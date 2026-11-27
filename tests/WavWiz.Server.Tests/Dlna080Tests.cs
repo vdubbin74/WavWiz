@@ -35,9 +35,58 @@ public class Dlna080Tests
         Assert.Equal("Kitchen & Bar", d.Name); Assert.Equal("1234-abcd", d.Key); Assert.Equal("10.0.0.5", d.Address);
         Assert.Equal("http://10.0.0.5:49152/dev/av/ctl", d.AvTransportUrl);      // relative to the description URL
         Assert.Equal("http://10.0.0.5:49152/rc/ctl", d.RenderingControlUrl);
-        var withBase = Desc.Replace("<specVersion>", "<URLBase>http://10.0.0.9:1400/</URLBase><specVersion>");
-        Assert.Equal("http://10.0.0.9:1400/av/ctl", Upnp.ParseDescription(withBase, "http://10.0.0.5:49152/dev/desc.xml")!.AvTransportUrl);
+        var withBase = Desc.Replace("<specVersion>", "<URLBase>http://10.0.0.5:1400/</URLBase><specVersion>");
+        Assert.Equal("http://10.0.0.5:1400/av/ctl", Upnp.ParseDescription(withBase, "http://10.0.0.5:49152/dev/desc.xml")!.AvTransportUrl);   // same device, other port
+        // 0.8.0 (review): control URLs never point at another machine (URLBase or an absolute controlURL)
+        Assert.Null(Upnp.ParseDescription(Desc.Replace("<specVersion>", "<URLBase>http://10.0.0.9:1400/</URLBase><specVersion>"), "http://10.0.0.5:49152/dev/desc.xml"));
+        Assert.Null(Upnp.ParseDescription(Desc.Replace("<controlURL>av/ctl</controlURL>", "<controlURL>http://192.168.1.1/admin</controlURL>"), "http://10.0.0.5:49152/dev/desc.xml"));
+        var noRc = Upnp.ParseDescription(Desc.Replace("<controlURL>/rc/ctl</controlURL>", "<controlURL>http://10.0.0.7/rc</controlURL>"), "http://10.0.0.5:49152/dev/desc.xml")!;
+        Assert.Null(noRc.RenderingControlUrl);
         Assert.Null(Upnp.ParseDescription(Desc.Replace("MediaRenderer", "MediaServer"), "http://10.0.0.5/d.xml"));
+    }
+
+    [Fact]
+    public void Ssdp_location_must_be_on_the_address_that_answered()
+    {
+        var from = IPAddress.Parse("192.168.1.62");
+        Assert.True(Upnp.LocationMatches("http://192.168.1.62:49152/desc.xml", from));
+        Assert.True(Upnp.LocationMatches("http://192.168.1.62/d.xml", IPAddress.Parse("192.168.1.62").MapToIPv6()));   // dual-stack socket
+        Assert.False(Upnp.LocationMatches("http://192.168.1.1/desc.xml", from));        // another machine (router admin page, a NAS, ...)
+        Assert.False(Upnp.LocationMatches("http://127.0.0.1:47800/api/v1/x", from));    // the server itself
+        Assert.False(Upnp.LocationMatches("http://evil.example/desc.xml", from));        // host names are not resolved
+        Assert.False(Upnp.LocationMatches("https://192.168.1.62/desc.xml", from));
+        Assert.False(Upnp.LocationMatches("file:///etc/passwd", from));
+        Assert.False(Upnp.LocationMatches("not a url", from));
+    }
+
+    [Fact]
+    public async Task Device_description_download_is_capped_at_256_KB()
+    {
+        Assert.Equal(256 * 1024, Upnp.MaxDescriptionBytes);
+        var l = new HttpListener(); int port = 0;
+        for (int i = 0; ; i++) { port = 20000 + Random.Shared.Next(30000); try { l.Prefixes.Clear(); l.Prefixes.Add($"http://127.0.0.1:{port}/"); l.Start(); break; } catch when (i < 10) { l = new HttpListener(); } }
+        using var cts = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                HttpListenerContext c; try { c = await l.GetContextAsync(); } catch { return; }
+                var path = c.Request.Url!.AbsolutePath; byte[] body;
+                if (path == "/ok") body = Encoding.UTF8.GetBytes(Desc);
+                else body = Encoding.UTF8.GetBytes("<root>" + new string('x', 300 * 1024) + "</root>");
+                if (path == "/chunked") c.Response.SendChunked = true; else c.Response.ContentLength64 = body.Length;
+                try { await c.Response.OutputStream.WriteAsync(body); c.Response.Close(); } catch { }
+            }
+        });
+        try
+        {
+            using var http = new HttpClient();
+            var ok = await Upnp.FetchDescriptionAsync(http, $"http://127.0.0.1:{port}/ok");
+            Assert.Equal("Kitchen & Bar", Upnp.ParseDescription(ok, $"http://127.0.0.1:{port}/ok")!.Name);
+            await Assert.ThrowsAsync<InvalidDataException>(() => Upnp.FetchDescriptionAsync(http, $"http://127.0.0.1:{port}/big"));       // by Content-Length
+            await Assert.ThrowsAsync<InvalidDataException>(() => Upnp.FetchDescriptionAsync(http, $"http://127.0.0.1:{port}/chunked"));   // no length: stops reading at the cap
+        }
+        finally { cts.Cancel(); l.Stop(); l.Close(); }
     }
 
     [Fact]

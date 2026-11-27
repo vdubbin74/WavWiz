@@ -49,7 +49,7 @@ public static class DlnaSpeakers
                     if (DlnaApi.Outs(s).IsConnected(k)) { left.Remove(k); continue; }
                     try
                     {
-                        var d = Upnp.ParseDescription(await DlnaApi.Http.GetStringAsync(sv.Location, s.Stop.Token), sv.Location) ?? throw new InvalidOperationException("not a media renderer any more");
+                        var d = Upnp.ParseDescription(await Upnp.FetchDescriptionAsync(DlnaApi.Http, sv.Location, s.Stop.Token), sv.Location) ?? throw new InvalidOperationException("not a media renderer any more");
                         var o = await DlnaApi.Outs(s).ConnectAsync(d, 0, 50, default, subscribe: false); Register(s, o, sv.Location); await Push(s, o.Sink.Id); left.Remove(k); log?.Invoke($"dlna {k}: reconnected");
                     }
                     catch (Exception e) { if (round == 0) log?.Invoke($"dlna {k}: reconnect failed ({e.Message}), retrying"); }

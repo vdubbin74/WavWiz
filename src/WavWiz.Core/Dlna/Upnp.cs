@@ -37,6 +37,33 @@ public static class Upnp
         return h;
     }
 
+    /// <summary>0.8.0 (review): a device description is at most this big (a real one is a few KB); larger answers are refused.</summary>
+    public const int MaxDescriptionBytes = 256 * 1024;
+
+    /// <summary>0.8.0 (review), pure: the SSDP answer's LOCATION must be a plain http URL on the address that sent the answer (no host
+    /// names, no other machine), so a forged reply cannot make the server fetch from somewhere else.</summary>
+    public static bool LocationMatches(string location, IPAddress from)
+    {
+        if (!Uri.TryCreate(location, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttp) return false;
+        if (u.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6) || !IPAddress.TryParse(u.Host.Trim('[', ']'), out var ip)) return false;
+        static IPAddress N(IPAddress a) => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a;
+        return N(ip).Equals(N(from));
+    }
+
+    /// <summary>0.8.0 (review): downloads a device description, refusing anything over <see cref="MaxDescriptionBytes"/> (by Content-Length, and
+    /// while reading when the length is not given).</summary>
+    public static async Task<string> FetchDescriptionAsync(HttpClient http, string location, CancellationToken ct = default)
+    {
+        using var r = await http.GetAsync(location, HttpCompletionOption.ResponseHeadersRead, ct);
+        r.EnsureSuccessStatusCode();
+        if (r.Content.Headers.ContentLength is long n && n > MaxDescriptionBytes) throw new InvalidDataException($"device description too large ({n} bytes)");
+        await using var st = await r.Content.ReadAsStreamAsync(ct);
+        var buf = new byte[MaxDescriptionBytes + 1]; int got = 0, k;
+        while (got < buf.Length && (k = await st.ReadAsync(buf.AsMemory(got), ct)) > 0) got += k;
+        if (got > MaxDescriptionBytes) throw new InvalidDataException("device description too large");
+        return Encoding.UTF8.GetString(buf, 0, got);
+    }
+
     /// <summary>Pure: the MediaRenderer in a device description (the root device or one in its deviceList) with its control URLs made absolute.</summary>
     public static DlnaDevice? ParseDescription(string xml, string location)
     {
@@ -48,7 +75,9 @@ public static class Upnp
         {
             var svc = dev.Element(D + "serviceList")?.Elements(D + "service").FirstOrDefault(x => (x.Element(D + "serviceType")?.Value ?? "").StartsWith(type[..^1], StringComparison.Ordinal));
             var c = svc?.Element(D + "controlURL")?.Value?.Trim();
-            return string.IsNullOrEmpty(c) ? null : new Uri(new Uri(baseUrl), c).ToString();
+            if (string.IsNullOrEmpty(c) || !Uri.TryCreate(new Uri(location), baseUrl, out var b) || !Uri.TryCreate(b, c, out var abs)) return null;
+            // 0.8.0 (review): control URLs stay on the device that was found (a URLBase or controlURL naming another host is ignored)
+            return abs.Scheme == Uri.UriSchemeHttp && string.Equals(abs.Host, new Uri(location).Host, StringComparison.OrdinalIgnoreCase) ? abs.ToString() : null;
         }
         var av = Ctl(AvTransport); if (av == null) return null;
         var host = new Uri(location).Host;
@@ -72,14 +101,16 @@ public static class Upnp
             {
                 var r = await u.ReceiveAsync(until.Token);
                 var h = ParseSsdp(Encoding.UTF8.GetString(r.Buffer));
-                if (h != null && h.TryGetValue("LOCATION", out var loc) && Uri.TryCreate(loc, UriKind.Absolute, out var lu) && lu.Scheme == "http") locations.Add(loc);
+                if (h == null || !h.TryGetValue("LOCATION", out var loc)) continue;
+                if (LocationMatches(loc, r.RemoteEndPoint.Address)) locations.Add(loc);   // 0.8.0 (review): only from the address that answered
+                else log?.Invoke($"dlna: ignored LOCATION {loc} from {r.RemoteEndPoint.Address} (not that device)");
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
         var found = new List<DlnaDevice>();
         foreach (var loc in locations)
         {
-            try { var d = ParseDescription(await http.GetStringAsync(loc, ct), loc); if (d != null && !found.Any(x => x.Udn == d.Udn)) found.Add(d); }
+            try { var d = ParseDescription(await FetchDescriptionAsync(http, loc, ct), loc); if (d != null && !found.Any(x => x.Udn == d.Udn)) found.Add(d); }
             catch (Exception e) { log?.Invoke($"dlna: {loc}: {e.Message}"); }
         }
         return found;
