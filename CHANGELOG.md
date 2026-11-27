@@ -56,8 +56,7 @@ on PCs, in containers and with simulated devices only.
 - The EQ window keeps Flat / Revert / Save visible at the bottom while you scroll.
 
 ### Fixed
-- **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song.
-- The Jukebox guest page no longer trips the browser's security policy on every load.
+- **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
