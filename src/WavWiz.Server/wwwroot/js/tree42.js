@@ -5,7 +5,7 @@ import { inlineDraft, inlineName } from './popover.js';   // 0.7.1 t2033u: names
 import { h, api, toast } from './util.js';
 import { icon, setIcon, setChev } from './icons.js';
 import { phoneZoneMembers, phoneZoneLevel, phoneZoneVolWriter, uniqueMembers } from './mixer-core.js';   // F250-P8: phone Devices max-based (desktop average untouched)
-import { startPointerDrag, pointerDropTarget } from './pdrag.js';
+import { startPointerDrag, pointerDropTarget, scrollParentOf } from './pdrag.js';
 import * as Z from './zones40.js';
 import { swapQuestion, offerSwap, dismissNote } from './zoneref.js';   // 0.6.8-#15
 import { flagNote, useRef, zoneRefBlock, zoneTimingRow } from './refrec.js';   // 0.7.1: recommended reference + flags (never switched by itself)
@@ -494,9 +494,12 @@ function attachDrag(root, S, move) {
       }
     };
     const onEnd = () => { offs.forEach(f => f()); offs = []; root.classList.remove('dragging'); src?.classList.remove('drag42-src'); root.querySelectorAll('.dropping,.droppable,.dropno').forEach(t => t.classList.remove('dropping', 'droppable', 'dropno')); };
-    startPointerDrag(ev, grip, () => ({ kind: 'device42', id, title: z.name }), { mode: 'pointer', pin: src || grip, onStart, onEnd, noSkip: true });
+    startPointerDrag(ev, grip, () => ({ kind: 'device42', id, title: z.name }), { mode: 'pointer', pin: src || grip, onStart, onEnd, noSkip: true, autoScroll: () => devScroller(root) });   // 0.8.0 t2286u: edge auto-scroll
   });
 }
+
+/** 0.8.0 t2286u: the box that scrolls the Devices tree (phone: .desk; PC: the tree column), found when the drag starts. */
+const devScroller = root => scrollParentOf(root);
 
 // ---------------------------------------------------------------- drag a zone (its card or its box title) to reorder the zone boxes
 // 0.4.6 F30: same pointer engine and feedback as the speaker drag (F26) - mouse 5 px, touch / pen a short hold, Esc cancels, the ghost is a copy of the
@@ -540,7 +543,7 @@ function attachZoneDrag(root, cards, onMove, onLink) {
     };
     const onEnd = () => { offs.forEach(f => f()); offs = []; root.classList.remove('dragging', 'zdrag'); box.classList.remove('drag42-src'); all.forEach(t => { clear(t); t.classList.remove('droppable'); }); setTimeout(() => { delete root.dataset.justdragged; }, 0); };
     const title = box.dataset.card === 'unassigned' ? 'Unassigned' : box.dataset.card === 'jukebox' ? 'Jukebox' : (box.querySelector('[data-zone]')?.dataset.zone || 'Zone');
-    startPointerDrag(ev, grab, () => ({ kind: 'zone42', id: from, title }), { mode: 'pointer', pin: grab.closest('.zcard42') || box, onStart, onEnd, noSkip: true });
+    startPointerDrag(ev, grab, () => ({ kind: 'zone42', id: from, title }), { mode: 'pointer', pin: grab.closest('.zcard42') || box, onStart, onEnd, noSkip: true, autoScroll: () => devScroller(root) });
   });
 }
 

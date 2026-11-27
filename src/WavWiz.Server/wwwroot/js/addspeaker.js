@@ -49,6 +49,7 @@ export function filterFoundList(list, showAdded) {
 }
 
 // ---------------------------------------------------------------- sheet state (survives tree rebuilds; one sheet at a time)
+let shownTab = null;   // 0.8.0: the tab the strip was last scrolled to
 let tab = 'wavwiz', showAdded = false, Sref = null, ctlRef = null, dlg = null, host = null, lan = null;
 const localUi = Object.create(null);
 const localSt = id => localUi[id] || (localUi[id] = { zonePick: 'none', newName: '', busy: '', problem: null });
@@ -59,7 +60,7 @@ function closeSheet() {
   dlSheetDetach();
   try { window.removeEventListener('resize', syncSheetDock); } catch { /* node */ }
   try { dlg?.el?.style?.removeProperty('--addspk-dock'); } catch { /* */ }
-  dlg = null; host = null;
+  dlg = null; host = null; shownTab = null;
 }
 function sheetShouldHold(ev) {
   const byIpOpen = !!(typeof window !== 'undefined' && window.__wwCsSnap?.()?.byIp?.open);
@@ -77,9 +78,11 @@ function sheetShouldHold(ev) {
 function paint() {
   if (!host || !host.isConnected || !Sref) return;
   const { ap, cs, dl } = snapshots();
+  const keep = host.querySelector?.('.addspk-tabs')?.scrollLeft || 0;   // 0.8.0: a background repaint keeps where the tab strip was scrolled
   host.replaceChildren(sheetBody(Sref, ctlRef, ap, cs, dl));
+  try { const bar = host.querySelector('.addspk-tabs'); if (bar && keep) bar.scrollLeft = keep; } catch { /* node */ }
   syncSheetDock();
-  keepTabInView();
+  if (shownTab !== tab) { shownTab = tab; keepTabInView(); } else tabFade(host.querySelector('.addspk-tabs'));   // only a tab change moves the strip (a poll repaint keeps the user's swipe)
 }
 /** 0.8.0: five tabs can be wider than a phone; scroll the tab strip (only) so the chosen tab is fully visible. */
 function keepTabInView() {
@@ -90,6 +93,19 @@ function keepTabInView() {
     if (r.right > b.right) bar.scrollLeft += r.right - b.right + 8;
     else if (r.left < b.left) bar.scrollLeft -= b.left - r.left + 8;
   } catch { /* node */ }
+  finally { try { tabFade(host.querySelector('.addspk-tabs')); } catch { /* node */ } }
+}
+/** Pure (0.8.0 t2286u): which sides of a horizontally scrolling strip have more tabs hidden. */
+export function fadeSides(scrollLeft, clientWidth, scrollWidth) {
+  const over = scrollWidth - clientWidth;
+  if (!(over > 1)) return { l: false, r: false };
+  return { l: scrollLeft > 1, r: scrollLeft < over - 1 };
+}
+/** Soft edge fade on the side(s) with hidden tabs (classes on the strip; updated on scroll, paint and resize). */
+function tabFade(bar) {
+  if (!bar?.classList) return;
+  const f = fadeSides(bar.scrollLeft, bar.clientWidth, bar.scrollWidth);
+  bar.classList.toggle('fade-l', f.l); bar.classList.toggle('fade-r', f.r);
 }
 function snapshots() {
   const ap = window.__wwApSnap ? window.__wwApSnap() : { devs: [], phase: 'idle', problem: null, ap2: false };
@@ -120,6 +136,7 @@ function sheetDockPx() {
   } catch { return 0; }
 }
 function syncSheetDock() {
+  try { tabFade(host?.querySelector?.('.addspk-tabs')); } catch { /* node */ }
   const el = dlg?.el;
   if (!el || typeof el.style?.setProperty !== 'function') return;
   const px = sheetDockPx();
@@ -179,7 +196,7 @@ function sheetBody(S, ctl, ap, cs, dl = { devs: [], phase: 'idle', problem: null
   const groups = (S.groups || []).filter(g => !g.jukebox);
   const zones = S.zones || [];
   const counts = Object.fromEntries(TABS.map(t => [t, tabNewCount(t, { zones, groups, apDevs: ap.devs, csDevs: cs.devs, dlDevs: dl.devs })]));
-  const tabs = h('div', { class: 'addspk-tabs', role: 'tablist', 'aria-label': 'Speaker type' },
+  const tabs = h('div', { class: 'addspk-tabs', role: 'tablist', 'aria-label': 'Speaker type', onscroll: ev => tabFade(ev.currentTarget || ev.target) },
     ...TABS.map(t => h('button', { type: 'button', role: 'tab', class: 'addspk-tab' + (tab === t ? ' on' : ''),
       'data-addspk-tab': t, 'aria-selected': String(tab === t), id: 'addspk-tab-' + t,
       onclick: () => { tab = t; paint(); } },
@@ -440,7 +457,7 @@ export function _addSpkReset() {
   try { window.removeEventListener('resize', syncSheetDock); } catch { /* node */ }
   try { dlg?.close?.(); } catch { /* already closed */ }
   try { document.querySelectorAll('dialog.addspk-dlg').forEach(el => el.remove()); } catch { /* node */ }
-  tab = 'wavwiz'; showAdded = false; Sref = null; ctlRef = null; dlg = null; host = null; lan = null;
+  tab = 'wavwiz'; shownTab = null; showAdded = false; Sref = null; ctlRef = null; dlg = null; host = null; lan = null;
   for (const k of Object.keys(localUi)) delete localUi[k];
 }
 export const _addSpkState = () => ({ tab, showAdded });

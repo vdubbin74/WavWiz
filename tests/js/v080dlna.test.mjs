@@ -101,3 +101,13 @@ test('0.8.0 DLNA: closing the sheet leaves a test-only connection', async () => 
   await waitFor(() => calls.some(c => c.url.includes('/dlna/setup/cancel') && c.body.key === 'k1'));
   reset();
 });
+
+test('0.8.0 t2286u: tab strip edge fade sides (pure) and CSS', () => {
+  assert.deepEqual(addMod.fadeSides(0, 390, 390), { l: false, r: false }, 'fits: no fade');
+  assert.deepEqual(addMod.fadeSides(0, 390, 470), { l: false, r: true });
+  assert.deepEqual(addMod.fadeSides(40, 390, 470), { l: true, r: true });
+  assert.deepEqual(addMod.fadeSides(80, 390, 470), { l: true, r: false });
+  const css = rd('app.css');
+  assert.match(css, /\.addspk-tabs\.fade-r\{[^}]*mask-image/); assert.match(css, /\.addspk-tabs\.fade-l\{[^}]*mask-image/); assert.match(css, /\.addspk-tabs\.fade-l\.fade-r\{/);
+  assert.match(rd('js/addspeaker.js'), /onscroll: ev => tabFade\(/);
+});
