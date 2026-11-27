@@ -71,7 +71,7 @@ public sealed class AudioHost : IAsyncDisposable
     public Action<PlayerSession, OutputsMsg>? OnOutputs; public Action<PlayerSession, CalResult>? OnCalResult; public Action<PlayerSession, PlayerStatus>? OnStatus;
     /// <summary>0.7.2 audio inputs: a player's input list changed (it came with an Outputs message), captured audio arrived, a player went away.
     /// Separate from OnOutputs / OnDisconnected (owned by ZoneManager) so the input service can listen without touching zones.</summary>
-    public Action<PlayerSession, string?>? OnInputsListed; public Action<PlayerSession, string, int, int, float[]>? OnInputAudio; public Action<PlayerSession>? OnInputsGone;
+    public Action<PlayerSession, string?>? OnInputsListed; public Action<PlayerSession, string, int, int, float[], long>? OnInputAudio; public Action<PlayerSession>? OnInputsGone;
     public Action<string>? Log;
     /// <summary>0.4.9 F77: Settings > Playback > Streaming quality (48000 or 96000).</summary>
     public Func<int> StreamRate { get; set; } = () => Wire.SampleRate;
@@ -174,7 +174,7 @@ public sealed class AudioHost : IAsyncDisposable
                         case MsgType.Outputs: { var o = Wire.DecodeJson<OutputsMsg>(mp); if (o != null) { sess.Outputs = o.Outputs; if (o.Mics != null) sess.Mics = o.Mics; OnOutputs?.Invoke(sess, o);
                                 if (o.Inputs != null && !sess.IsWeb) { sess.Inputs = o.Inputs; try { OnInputsListed?.Invoke(sess, o.Reason); } catch (Exception ie) { Log?.Invoke("inputs: " + ie.Message); } } } break; }
                         case MsgType.InputAudio:   // 0.7.2: only a player that asked to speak inputs; anything malformed is dropped (never ends the link)
-                            if (sess.SpeaksInputs && Wire.TryDecodeInputAudio(mp, out var inId, out var inRate, out var inCh, out _, out var inPcm, out _)) { try { OnInputAudio?.Invoke(sess, inId, inRate, inCh, inPcm); } catch { } }
+                            if (sess.SpeaksInputs && Wire.TryDecodeInputAudio(mp, out var inId, out var inRate, out var inCh, out var inUs, out var inPcm, out _)) { try { OnInputAudio?.Invoke(sess, inId, inRate, inCh, inPcm, inUs); } catch { } }
                             break;
                         case MsgType.CalResult: { var r = Wire.DecodeJson<CalResult>(mp); if (r != null) OnCalResult?.Invoke(sess, r); break; }
                         case MsgType.Bye: endReason = "the player said goodbye (closed or switched off)"; return;

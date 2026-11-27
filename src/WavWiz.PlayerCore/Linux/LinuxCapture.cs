@@ -36,8 +36,9 @@ public static class LinuxCaptureDevices
             var pcmName = m.Groups[4].Value.Trim();
             var name = card.Name.Equals(pcmName, StringComparison.OrdinalIgnoreCase) || pcmName.Length == 0 ? card.Name : $"{card.Name} - {pcmName}";
             if (card.Driver.Equals("Loopback", StringComparison.OrdinalIgnoreCase) || InputRules.Classify(name, 10) == null) continue;
-            bool usb = isUsb(ci);
-            res.Add(new LinuxCaptureDevice($"alsa:plughw:CARD={card.Id},DEV={di}", name, InputRules.Classify(name, 10)!, usb));
+            bool usb = isUsb(ci); var kind = InputRules.Classify(name, 10)!;
+            if (usb) kind = InputRules.ClassifyUsbCapture(name, kind);   // 0.8.0 t2300u: a USB line-in / interface is Aux in, not a mic
+            res.Add(new LinuxCaptureDevice($"alsa:plughw:CARD={card.Id},DEV={di}", name, kind, usb));
         }
         return res;
     }
@@ -173,7 +174,7 @@ public sealed class LinuxCaptureProvider : IInputProvider, IMicProvider
     }
     IReadOnlyList<MicInfo> IMicProvider.List()
     {
-        var d = Devices().Where(x => !x.Loopback && x.Kind == "mic").ToList();
+        var d = Devices().Where(x => !x.Loopback && (x.Kind == "mic" || x.Usb && x.Kind == "aux")).ToList();   // 0.8.0: a USB interface (now Aux in) still takes a measurement mic
         return d.Select((x, i) => LinuxCaptureDevices.ToMic(x, i == 0)).ToList();
     }
 

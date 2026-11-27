@@ -16,7 +16,7 @@ test('t2170u: the privacy line posts the one exact message in the Player and sho
   assert.match(src, /export const MIC_SETTINGS_MSG = \{ open: 'ms-settings:privacy-microphone' \};/);
   assert.match(src, /'Open microphone settings'/);
   assert.match(src, /globalThis\.chrome\.webview\.postMessage\(MIC_SETTINGS_MSG\)/);
-  assert.match(src, /'On the server PC: ' \+ MIC_SETTINGS_PATH/);
+  assert.match(src, /'On ' \+ \(i\.pc \|\| 'that PC'\) \+ ': ' \+ MIC_SETTINGS_PATH/);   // 0.8.0 t2300u: inputs come from any PC
   assert.equal((src.match(/\.\.\.problemEls\(i\)/g) || []).length, 2, 'tile and Settings row');
   const forms = readFileSync(new URL('../../src/WavWiz.Player/Forms.cs', import.meta.url), 'utf8');
   assert.match(forms, /if \(UiUrl\.IsMicSettingsMessage\(j\)\) \{ OpenInBrowser\(UiUrl\.MicSettingsUri\); return; \}/);

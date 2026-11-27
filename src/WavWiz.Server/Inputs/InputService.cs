@@ -56,13 +56,18 @@ public sealed class InputService : IDisposable
     public const int TargetMs = 800;
     public static readonly TimeSpan MeterLease = TimeSpan.FromSeconds(30);
     public const int RetryAfterErrorMs = 30_000;
-    public const string NoPlayerNote = "Open WavWiz Player on the server PC to use its Aux in, S/PDIF in, microphones and this PC's sound.";
+    public const string NoPlayerNote = "Open WavWiz Player on a PC (Windows, Linux or Raspberry Pi) to use its Aux in, S/PDIF in, USB audio interfaces, microphones and that PC's sound.";
 
     private readonly Services _s; private readonly object _l = new(); private readonly Timer _tick;
     private readonly Dictionary<string, Live> _live = new();     // by short id: inputs on a connected server-PC player
     private DateTime _meterUntil = DateTime.MinValue;
     /// <summary>Tests: which player sessions count as "the server PC". Default: a Windows Player on this machine (loopback address or same machine name).</summary>
     public Func<PlayerSession, bool> IsServerPc { get; set; } = DefaultIsServerPc;
+    /// <summary>0.8.0 t2300u: which players may offer inputs. Was the server PC only; now every WavWiz Player (Windows, Linux, Pi, the Linux /
+    /// Docker server's own in-process player) - its inputs carry its PC name ("PCBOXV3D · Aux in"). Never a browser (no capture). Inputs still
+    /// start off, and a microphone is never a live source until an administrator turns that on.</summary>
+    public Func<PlayerSession, bool> AcceptsInputs { get; set; } = DefaultAcceptsInputs;
+    public static bool DefaultAcceptsInputs(PlayerSession p) => !p.IsWeb;
     /// <summary>Tests: the detector used for new inputs (shorter holds).</summary>
     public Func<InputSignalDetector> NewDetector { get; set; } = () => new InputSignalDetector();
     /// <summary>Tests: the clock in milliseconds.</summary>
@@ -72,6 +77,8 @@ public sealed class InputService : IDisposable
     {
         public required string Id; public required PlayerSession Sess; public required InputInfo Info;
         public readonly LiveFeed Feed = new() { TargetMs = InputService.TargetMs };
+        public readonly InputClock Clock = new();   // 0.8.0 batch 5: timestamp sync (jitter / drift / lost audio)
+        public double BufEma = -1;                    // smoothed buffer level for the servo (the house reads in bursts)
         public InputSignalDetector Detector = new();
         public bool Capturing; public long ErrorAtMs = long.MinValue / 2; public double PeakDb = -120; public long LastLevelPubMs; public string? Error;
         public long LoudAtMs = long.MinValue / 2;   // 0.7.2 t2193u: the last time the raw level was above LocalSyncRules.SoundDb
@@ -116,7 +123,7 @@ public sealed class InputService : IDisposable
     // ---------------- player events ----------------
     private void OnListed(PlayerSession sess, string? reason)
     {
-        if (!IsServerPc(sess) || !sess.SpeaksInputs) return;
+        if (!AcceptsInputs(sess) || !sess.SpeaksInputs) return;
         if (reason != null && reason.StartsWith("input-error:", StringComparison.Ordinal)) OnPlayerError(sess, reason);
         lock (_l)
         {
@@ -172,7 +179,7 @@ public sealed class InputService : IDisposable
         if (any) _s.Events.Publish("inputs");
     }
 
-    private void OnAudio(PlayerSession sess, string endpointId, int rate, int ch, float[] pcm)
+    private void OnAudio(PlayerSession sess, string endpointId, int rate, int ch, float[] pcm, long serverUs)
     {
         Live? l; bool started = false, ended = false, publish = false; double db; bool phono;
         lock (_l)
@@ -188,6 +195,7 @@ public sealed class InputService : IDisposable
             phono = l.Detector.PhonoLow;
             if (l.Cond != null)
             {
+                Sync(l, serverUs, pcm.Length / ch, rate);
                 // the feed is stereo: mono is doubled, more than two channels keep front left / right (players send 1 or 2; this is the backstop)
                 if (ch == 1) { var st = new float[pcm.Length * 2]; for (int i = 0; i < pcm.Length; i++) st[i * 2] = st[i * 2 + 1] = pcm[i]; l.Feed.WriteFloat(st, rate); }
                 else if (ch == 2) l.Feed.WriteFloat(pcm, rate);
@@ -197,6 +205,18 @@ public sealed class InputService : IDisposable
         }
         if (publish) _s.Events.Publish("inputlevel", new { id = l.Id, peakDb = Math.Round(db, 1), phonoLow = phono });
         if (started || ended) OnSignal(l.Id, started, ended);
+    }
+
+    /// <summary>0.8.0 batch 5: feed the stamp to the input's <see cref="InputClock"/>; fill confirmed lost audio with silence; set the feed's rate
+    /// ratio (the card's drift, plus the buffer servo once the house is reading). A Player without clock sync sends 0: no correction (as 0.7.x).</summary>
+    private static void Sync(Live l, long serverUs, int frames, int rate)
+    {
+        var (kind, sil) = l.Clock.Observe(serverUs, frames, rate);
+        if (kind == InputClock.Kind.Gap) l.Feed.WriteSilence(sil, rate);
+        if (kind == InputClock.Kind.Reset) l.BufEma = -1;
+        if (!l.Feed.Reading) { l.BufEma = -1; l.Feed.RateRatio = l.Clock.Ratio; return; }
+        l.BufEma = l.BufEma < 0 ? l.Feed.BufferedMs : l.BufEma + (l.Feed.BufferedMs - l.BufEma) * 0.05;
+        l.Feed.RateRatio = InputClock.Servo(l.Clock.Ratio, (int)Math.Round(l.BufEma), TargetMs);
     }
 
     private void OnSignal(string id, bool started, bool ended)
@@ -353,7 +373,7 @@ public sealed class InputService : IDisposable
             if (l.Cond != null) StopNoLock(l, "moved");                    // already playing somewhere: move it
             if (everywhere) { try { _s.Links.EverywhereBegin(); } catch (Exception e) { _s.Log?.Invoke("inputs: link all zones failed: " + e.Message); } }
             l.Privacy = false; l.Error = null; l.ErrorAtMs = long.MinValue / 2;   // 0.7.2 t2170u: Play is the user's retry (also after a privacy refusal)
-            l.Feed.Flush(); l.Feed.Gain = GainOf(c.GainDb); l.Feed.Limit = LiveLimiter.Enabled(_s.Db);
+            l.Feed.Flush(); l.Clock.Reset(); l.BufEma = -1; l.Feed.Gain = GainOf(c.GainDb); l.Feed.Limit = LiveLimiter.Enabled(_s.Db);
             cond.RegisterFeed("input", l.Feed, l.Key);
             var pc = PcName(l.Sess); cond.BeginLive("input", c.Name ?? DefaultName(l.Info, pc), SourceLabel(pc, l.Info.Kind), "Audio input", null, l.Key);
             l.Cond = cond; l.Zone = zone; l.LinkedEverywhere = everywhere; l.AutoStarted = auto;
@@ -392,12 +412,12 @@ public sealed class InputService : IDisposable
     private void ForgetPlayNoLock(Live l)
     {
         if (l.Cond is { } c) c.UnregisterFeed(l.Key, l.Feed);
-        l.Cond = null; l.Zone = null; l.LinkedEverywhere = false; l.AutoStarted = false; l.Feed.Flush();
+        l.Cond = null; l.Zone = null; l.LinkedEverywhere = false; l.AutoStarted = false; l.Feed.Flush(); l.Clock.Reset(); l.BufEma = -1;
     }
 
     // ---------------- views ----------------
-    /// <summary>Is a Player on the server PC connected that can capture (0.7.2+)?</summary>
-    public bool PlayerReady => _s.Audio.Sessions.Any(p => p.SpeaksInputs && IsServerPc(p));
+    /// <summary>Is a Player connected that can capture (0.7.2+; any PC since 0.8.0)?</summary>
+    public bool PlayerReady => _s.Audio.Sessions.Any(p => p.SpeaksInputs && AcceptsInputs(p));
 
     public object View()
     {
@@ -414,6 +434,7 @@ public sealed class InputService : IDisposable
                     bluetooth = l.Info.Bluetooth, note = l.Info.Note, playing = l.Cond != null, zone = l.Cond != null ? (l.Zone ?? "default") : null, groupId = l.Cond?.GroupId,
                     capturing = l.Capturing, peakDb = l.Capturing ? Math.Round(l.PeakDb, 1) : (double?)null, phonoLow = c.Turntable && l.Detector.PhonoLow, error = l.Error, privacy = l.Error != null && l.Privacy,
                     localMode = l.Info.Kind == "loopback" ? (c.LocalMode ?? "realtime") : null, spareOutput = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Spare : null, syncSpeakers = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Speakers : null, synced = l.SyncOn, syncNote = l.SyncNote,
+                    sync = l.Cond != null && l.Clock.Locked ? new { driftPpm = Math.Round(l.Clock.DriftPpm, 1), jitterMs = Math.Round(l.Clock.JitterMs, 1), gaps = l.Clock.Gaps, gapMs = Math.Round(l.Clock.GapMsFilled), resets = l.Clock.Resets } : null,
                     outputs = l.Info.Kind == "loopback" ? l.Sess.Outputs.Where(o => o.Connected).Select(o => new { id = o.EndpointId, name = o.Name, active = o.Active, winDefault = o.WinDefault == true, headset = WavWiz.PlayerCore.LocalSyncRules.IsHeadset(o), rank = WavWiz.PlayerCore.LocalSyncRules.SpareRank(o) }).ToArray() : null,
                 };
             }).ToList();

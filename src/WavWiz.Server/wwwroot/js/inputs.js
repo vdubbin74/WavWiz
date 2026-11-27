@@ -6,7 +6,7 @@ import { canControl, isAdmin } from './ui.js';
 import { pcInput, sourceLine } from './pcname.js';   // 0.7.3: "PCBOXV2 · Speakers" on phones, "This PC · Speakers" on that PC
 
 export const INPUTS_TITLE = 'Audio inputs';
-export const NO_INPUTS = 'No audio inputs found on the server PC.';
+export const NO_INPUTS = 'No audio inputs found. Open WavWiz Player on the PC (Windows, Linux or Raspberry Pi) the sound is plugged into.';
 export const PHONO_WARN = 'Very quiet - is the turntable plugged in without a phono preamp? Turn on the PHONO/LINE switch on the turntable, or use a phono preamp.';
 export const MIC_MUTED = 'Muted - for Announce. An administrator can make it a live source.';
 export const INPUT_TERMS = 'audio inputs aux in line in turntable record player vinyl phono s/pdif spdif optical coaxial microphone mic headset announce this pc speakers what you hear loopback';
@@ -27,7 +27,7 @@ export function problemEls(i) {
   const els = [h('p', { class: 'small err' }, i.error)];
   if (i.privacy) els.push(inPlayer()
     ? h('div', { class: 'row inp-privacy' }, h('button', { type: 'button', class: 'btn sm', onclick: () => { try { globalThis.chrome.webview.postMessage(MIC_SETTINGS_MSG); } catch { /* not the Player */ } } }, 'Open microphone settings'))
-    : h('p', { class: 'small dim inp-privacy' }, 'On the server PC: ' + MIC_SETTINGS_PATH + '.'));
+    : h('p', { class: 'small dim inp-privacy' }, 'On ' + (i.pc || 'that PC') + ': ' + MIC_SETTINGS_PATH + '.'));
   return els;
 }
 
@@ -201,7 +201,7 @@ function syncBox(i, admin, put) {
 export function inputsCard(S, { admin }) {
   const list = h('div', { class: 'inp-setlist' }), note = h('p', { class: 'dim small' });
   const card = h('div', { class: 'card', id: 'sec-inputs' }, h('h3', null, INPUTS_TITLE),
-    h('p', { class: 'small dim' }, 'Sound plugged into the server PC: Aux in (with Turntable mode for a record player), S/PDIF in, microphones and headsets, and anything else this PC plays. Each one plays like a radio station in a zone; Stop brings back what was there, paused.'),
+    h('p', { class: 'small dim' }, 'Sound plugged into any PC running WavWiz Player: Aux / line in (with Turntable mode for a record player), S/PDIF in, USB audio interfaces, microphones and headsets, and anything that PC plays. Each one plays like a radio station in a zone; Stop brings back what was there, paused.'),
     h('p', { class: 'small inp-guide' }, h('a', { href: INPUTS_GUIDE_URL, target: '_blank', rel: 'noopener' }, INPUTS_GUIDE_TEXT)),
     note, list, h('span', { class: 'setterms', hidden: true }, INPUT_TERMS));
   let data = { inputs: [] };

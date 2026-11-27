@@ -1,4 +1,4 @@
-# Audio inputs: This PC · Speakers (loopback), Aux in, S/PDIF in and microphones (0.7.3)
+# Audio inputs: This PC · Speakers (loopback), Aux in, S/PDIF in and microphones (0.7.3, any PC since 0.8.0)
 
 WavWiz can play **sound from the server PC** in any zone, the same way it plays a radio station. The input everyone asks
 about is **This PC · Speakers (what you hear)**. It is a *loopback* input: it records whatever that Windows PC is playing
@@ -22,10 +22,10 @@ Contents: [What it is](#what-it-is) · [Requirements](#requirements) · [Set it 
 
 | Need | Why |
 | --- | --- |
-| **WavWiz Player running on the server PC** (the Windows PC that runs WavWiz Server) | The server is a Windows service and never opens a sound card itself. The Player on that PC does the capture and sends the audio to the server. Inputs on a Player on *another* PC are not offered (0.7.3): the server only lists a Player that connects from this machine (a loopback address or the same PC name). Without it, Library > Inputs says "Open WavWiz Player on the server PC to use its Aux in, S/PDIF in, microphones and this PC's sound." |
+| **WavWiz Player running on the PC the sound is on** | Since 0.8.0 any WavWiz Player offers its inputs: the server PC, another Windows PC, a Linux PC or a Raspberry Pi, and the Linux / Docker server's own built-in player. Each input carries its PC's name ("PCBOXV3D · Aux in"). The server never opens a sound card itself; the Player on that PC does the capture and sends the audio to the server. Without one, Library > Inputs says "Open WavWiz Player on a PC (Windows, Linux or Raspberry Pi) to use its Aux in, S/PDIF in, USB audio interfaces, microphones and that PC's sound." |
 | **Windows 10 version 2004 (May 2020 Update, build 19041) or later, recommended** | WavWiz uses Windows' *per-process* loopback: it records every app on the PC **except the WavWiz Player and its child processes**. So WavWiz never records the music it plays itself, and you get no feedback loop, even when WavWiz plays through the same speakers. |
 | Older Windows 10 | WavWiz falls back to a *whole-device* loopback of the Windows default speakers. That would also record WavWiz's own sound, so WavWiz **refuses** it while the WavWiz Player on that PC plays through the same speakers: "WavWiz plays through these speakers too, so capturing them would play WavWiz back into itself. Choose another output for this PC in WavWiz, or update Windows (10 version 2004 or later) for echo-free capture." |
-| A Windows server | Linux, Raspberry Pi and Docker servers have no audio inputs. There is no Linux Player yet, and a Windows Player on another PC is not the server PC. |
+| Loopback ("Speakers") on Linux | A desktop with PulseAudio or PipeWire: the default output's monitor. A Raspberry Pi OS Lite (no desktop sound server) lists its ALSA cards only. On Linux a USB line-in dongle or audio interface (USB Audio CODEC, Behringer UCA / UMC, Focusrite Scarlett) is listed as Aux in; a USB card whose name says mic, headset or camera stays a microphone. |
 
 You do **not** need "Stereo Mix". Capture devices named Stereo Mix, What U Hear, Wave Out Mix, What you hear or Loopback are hidden
 from the input list on purpose: they record the whole device, WavWiz included, and This PC · Speakers replaces them.
@@ -84,6 +84,13 @@ Wi-Fi hiccups, plus the house's normal 0.6 s lead that keeps every speaker in st
   - The Player tray menu has **Restore my speakers**.
   - When the speakers are handed back, their Windows volume is lowered (never raised) to the level you heard through WavWiz, so YouTube does not come back at 100%.
   - If the spare output disappears, the Player goes back to Real time by itself and the Audio inputs card shows why.
+
+## Inputs from other PCs and sync (0.8.0)
+
+Each block of captured sound carries the server time it was recorded at. The server takes out the Wi-Fi and USB delivery jitter, measures the
+sound card's own clock drift against the house clock and follows it smoothly (never more than a fraction of a percent), and fills a lost block
+with the same length of silence so the input stays in step with every speaker. The inputs list (`/api/v1/inputs`, `sync`) shows the drift (ppm), the
+jitter (ms) and how much was filled.
 
 ## How it works
 

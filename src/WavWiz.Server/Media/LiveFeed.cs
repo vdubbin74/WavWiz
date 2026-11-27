@@ -52,11 +52,24 @@ public sealed class LiveFeed
         WriteFloat(src, rate);
     }
 
+    /// <summary>0.8.0 batch 5: the sender's real rate over its nominal one (<see cref="InputClock.Ratio"/> with the buffer servo). 1 = as before
+    /// (AirPlay / Spotify keep the old trim); anything else runs the resampler even at 48 kHz so the card's clock drift is taken out smoothly.</summary>
+    public double RateRatio { get => Volatile.Read(ref _ratio); set => Volatile.Write(ref _ratio, double.IsFinite(value) && value > 0.99 && value < 1.01 ? value : 1.0); }
+    private double _ratio = 1.0;
+
+    /// <summary>0.8.0 batch 5: lost input audio, filled with the same length of silence (frames at <paramref name="rate"/>) to stay on the timeline.</summary>
+    public void WriteSilence(int frames, int rate)
+    {
+        if (frames <= 0) return;
+        for (int left = frames; left > 0; left -= 4800) { int n = Math.Min(4800, left); WriteFloat(new float[n * 2], rate); }
+    }
+
     public void WriteFloat(ReadOnlySpan<float> src, int rate)
     {
         lock (_wl)
         {
-            var outBuf = rate == 48000 ? src.ToArray() : Resample(src, rate);
+            double ratio = RateRatio;
+            var outBuf = rate == 48000 && ratio == 1.0 ? src.ToArray() : Resample(src, rate * ratio);
             int room = _ring.Capacity - _ring.Count, n = outBuf.Length / 2;
             if (n > room) { var junk = new float[(n - room) * 2]; _ring.Read(junk, n - room); }        // nobody reading: drop the oldest
             _ring.Write(outBuf, CancellationToken.None);
@@ -65,7 +78,7 @@ public sealed class LiveFeed
     }
 
     /// <summary>Catmull-Rom interpolation from <paramref name="rate"/> to 48 kHz. State carries across calls so packet joins are seamless.</summary>
-    private float[] Resample(ReadOnlySpan<float> src, int rate)
+    private float[] Resample(ReadOnlySpan<float> src, double rate)
     {
         double step = rate / 48000.0; int inFrames = src.Length / 2;
         var all = new float[(_histN + inFrames) * 2];

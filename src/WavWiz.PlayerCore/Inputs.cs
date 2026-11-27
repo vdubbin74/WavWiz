@@ -130,12 +130,15 @@ public sealed class InputResponder : IDisposable
     {
         if (ch is not (1 or 2) || interleaved.Length == 0) return;
         lock (_l) if (!_running.ContainsKey(id)) return;
-        long serverUs = _clock.IsValid ? _clock.ToServerUs(_local.NowUs) : 0;
-        // keep each message well under the 1 MiB frame limit: at most ~100 ms per message
         int maxFrames = Math.Max(1, rate / 10), frames = interleaved.Length / ch;
+        // 0.8.0 batch 5: stamp each message with the server time of ITS first frame, at capture: the block's last frame was captured about now,
+        // so its first is one block earlier (it was one fixed stamp per block, taken at delivery). The server's InputClock takes out the jitter.
+        long firstUs = _clock.IsValid ? _clock.ToServerUs(_local.NowUs) - (long)(frames * 1e6 / rate) : 0;
+        // keep each message well under the 1 MiB frame limit: at most ~100 ms per message
         for (int at = 0; at < frames; at += maxFrames)
         {
             int n = Math.Min(maxFrames, frames - at);
+            long serverUs = firstUs > 0 ? firstUs + (long)(at * 1e6 / rate) : 0;
             _q.Writer.TryWrite(Wire.EncodeInputAudio(Interlocked.Increment(ref _seq), id, rate, ch, serverUs, interleaved.AsSpan(at * ch, n * ch)));
         }
     }
@@ -181,12 +184,28 @@ public static class InputRules
     /// <summary>Kind of a Windows capture endpoint from its name and PKEY_AudioEndpoint_FormFactor (2 LineLevel, 4 Microphone, 5 Headset,
     /// 6 Handset, 8 SPDIF). Returns null for capture devices that are really loopbacks of the PC's own output ("Stereo Mix", "What U Hear",
     /// "Wave Out Mix"): they would record WavWiz itself - "This PC · Speakers" covers that need without the echo.</summary>
+    private static readonly System.Text.RegularExpressions.Regex LineWord = new(@"(^|[\s(\-])line(\s*\(|\s*\d|$|\s+\d)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>0.8.0 t2300u: the name says it is a microphone, headset or camera (also the common USB mics whose card name never says "mic").</summary>
+    public static bool MicLike(string name)
+    {
+        var n = (name ?? "").ToLowerInvariant();
+        foreach (var k in MicWords) if (n.Contains(k, StringComparison.Ordinal)) return true;
+        return false;
+    }
+    private static readonly string[] MicWords = { "mic", "headset", "headphone", "webcam", "camera", "hands-free", "quadcast", "yeti", "snowball", "rode", "samson", "fifine", "at2020", "podcast", "brio", "c920", "c922", "kinect", "airpods", "buds" };
+    /// <summary>0.8.0 t2300u, Linux / Pi: a USB card is an interface or a line-in dongle unless its name says it is a mic (an ALSA name has no form factor).</summary>
+    public static string ClassifyUsbCapture(string name, string kind) => kind == "mic" && !MicLike(name) ? "aux" : kind;
     public static string? Classify(string name, int formFactor)
     {
         var n = (name ?? "").ToLowerInvariant();
         if (n.Contains("stereo mix") || n.Contains("what u hear") || n.Contains("wave out mix") || n.Contains("what you hear") || n.Contains("loopback")) return null;
         if (formFactor == 8 || n.Contains("s/pdif") || n.Contains("spdif") || n.Contains("optical") || n.Contains("coaxial") || n.Contains("digital in")) return "spdif";
-        if (formFactor == 2 || n.Contains("line in") || n.Contains("line-in") || n.Contains("aux")) return "aux";
+        if (formFactor == 2 || n.Contains("line in") || n.Contains("line-in") || n.Contains("aux") || LineWord.IsMatch(n)) return "aux";
+        // 0.8.0 t2300u: Linux / Pi ALSA cards have no form factor (10): a USB line-in dongle or an audio interface ("USB Audio CODEC", Behringer
+        // UCA, Focusrite Scarlett, "Analogue 1 + 2") is Aux in, not a microphone. Anything that names a mic / headset / camera stays a mic.
+        if (MicLike(n)) return "mic";
+        if (n.Contains("usb audio codec") || n.Contains("audio interface") || n.Contains("instrument") || n.Contains("phono")
+            || n.Contains("scarlett") || n.Contains("focusrite") || n.Contains("behringer") || n.Contains("uca2") || n.Contains("capture")) return "aux";
         return "mic";
     }
 
