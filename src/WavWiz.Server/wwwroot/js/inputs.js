@@ -177,6 +177,11 @@ export const SYNC_NOTE = 'Windows sends this PC\u2019s sound to the spare output
 export const NO_SPARE = 'No spare output found. Sync needs a second, unused sound output that is switched on (for example monitor or HDMI audio).';
 export const VB_CABLE = 'Optional: install VB-Cable (a free virtual sound output), then pick it here. Until then this input plays in Real time.';
 
+/** 0.8.0 t2300u, pure: "this PC" for an input on the PC this browser runs on (or an older server without the PC name), else that PC's name. */
+export function syncWhere(i) {
+  const here = !i?.pc || /^this pc \u00b7 /i.test(String(i.source || ''));
+  return here ? { on: 'this PC', who: 'this PC' } : { on: i.pc, who: i.pc };
+}
 /** 0.7.2 t2175u: Real time / Sync with WavWiz for This PC · Speakers (Settings row). */
 function syncBox(i, admin, put) {
   if (i.kind !== 'loopback' || !i.localMode) return null;
@@ -187,9 +192,10 @@ function syncBox(i, admin, put) {
     h('select', { 'aria-label': label, disabled: !admin, onchange: ev => ev.target.value && put(i.id, { [key]: ev.target.value }) },
       val ? null : h('option', { value: '', selected: true }, 'Choose\u2026'),   // 0.7.2 t2183u: nothing safe to pick by itself (only headsets)
       ...list.map(o => h('option', { value: o.id, selected: o.id === val }, o.name + (o.headset ? (outRank(o) < 9 ? ' (headset, nothing plugged in)' : ' (headset)') : ''))))];
-  return h('div', { class: 'lsx' }, h('h4', null, 'Playback on this PC'),
-    h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Playback on this PC' },
-      seg('realtime', 'Real time', 'this PC plays live, zones follow'), seg('sync', 'Sync with WavWiz', 'this PC plays in step with every zone', v.none && !v.sync)),
+  const w = syncWhere(i);   // 0.8.0 t2300u: an input on another PC says which PC plays
+  return h('div', { class: 'lsx' }, h('h4', null, 'Playback on ' + w.on),
+    h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Playback on ' + w.on },
+      seg('realtime', 'Real time', w.who + ' plays live, zones follow'), seg('sync', 'Sync with WavWiz', w.who + ' plays in step with every zone', v.none && !v.sync)),
     v.none
       ? [h('p', { class: 'small warnc lsx-warn' }, NO_SPARE), h('p', { class: 'small dim' }, VB_CABLE)]
       : [h('div', { class: 'pk' }, ...pick('Spare output', v.spares, v.spare, 'spareOutput'), ...pick('Play synced on', v.outs, v.speakers, 'syncSpeakers')),

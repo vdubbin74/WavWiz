@@ -15,7 +15,7 @@ test('t2175u syncView: speakers = chosen or the active output; spares exclude th
 });
 
 test('t2175u: the Settings row has the two choices, both pickers, the note, and the amber no-spare state with VB-Cable', () => {
-  assert.match(src, /seg\('realtime', 'Real time', 'this PC plays live, zones follow'\), seg\('sync', 'Sync with WavWiz', 'this PC plays in step with every zone', v\.none && !v\.sync\)/);
+  assert.match(src, /seg\('realtime', 'Real time', w\.who \+ ' plays live, zones follow'\), seg\('sync', 'Sync with WavWiz', w\.who \+ ' plays in step with every zone', v\.none && !v\.sync\)/);   // 0.8.0 t2300u: w = syncWhere(i)
   assert.match(src, /pick\('Spare output', v\.spares, v\.spare, 'spareOutput'\)/); assert.match(src, /pick\('Play synced on', v\.outs, v\.speakers, 'syncSpeakers'\)/);
   assert.match(src, /h\('p', \{ class: 'small warnc lsx-warn' \}, NO_SPARE\)/); assert.match(src, /VB-Cable/);
   assert.match(src, /syncBox\(i, admin, put\),/);

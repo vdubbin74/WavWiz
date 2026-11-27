@@ -287,7 +287,7 @@ public sealed class InputService : IDisposable
         return (WavWiz.PlayerCore.LocalSyncRules.EffectiveSpare(outs, c.SpareOutput, c.SpareChosen == true, speakers), speakers);
     }
     private static bool SyncWantedNoLock(Live l, InputCfg c) =>
-        c.Kind == "loopback" && c.LocalMode == "sync" && c.Enabled && l.Cond != null && !l.Sess.Dead
+        c.Kind == "loopback" && l.Info.Note != "monitor" && c.LocalMode == "sync" && c.Enabled && l.Cond != null && !l.Sess.Dead
         && SyncPair(c, l.Sess.Outputs) is var sp && WavWiz.PlayerCore.LocalSyncRules.Problem(l.Sess.Outputs, sp.Spare, sp.Speakers) == null;
     private void ApplyGainsNoLock()
     {
@@ -335,6 +335,7 @@ public sealed class InputService : IDisposable
             {
                 if (lm.ValueKind != JsonValueKind.String || lm.GetString() is not ("realtime" or "sync")) return "localMode must be realtime or sync";
                 if (c.Kind != "loopback") return "only for This PC · Speakers";
+                if (l.Info.Note == "monitor" && lm.GetString() == "sync") return "Sync with WavWiz needs WavWiz Player on Windows; on Linux this input plays in Real time";
                 if (lm.GetString() == "sync")
                 {
                     var outs = l.Sess.Outputs;
@@ -433,7 +434,7 @@ public sealed class InputService : IDisposable
                     enabled = c.Enabled, gainDb = c.GainDb, maxGainDb = MaxGainFor(l.Info.Kind), turntable = c.Turntable, autoStart = AutoStartOn(c), liveSource = c.LiveSource, muted = l.Info.Kind == "mic" && !c.LiveSource,
                     bluetooth = l.Info.Bluetooth, note = l.Info.Note, playing = l.Cond != null, zone = l.Cond != null ? (l.Zone ?? "default") : null, groupId = l.Cond?.GroupId,
                     capturing = l.Capturing, peakDb = l.Capturing ? Math.Round(l.PeakDb, 1) : (double?)null, phonoLow = c.Turntable && l.Detector.PhonoLow, error = l.Error, privacy = l.Error != null && l.Privacy,
-                    localMode = l.Info.Kind == "loopback" ? (c.LocalMode ?? "realtime") : null, spareOutput = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Spare : null, syncSpeakers = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Speakers : null, synced = l.SyncOn, syncNote = l.SyncNote,
+                    localMode = l.Info.Kind == "loopback" && l.Info.Note != "monitor" ? (c.LocalMode ?? "realtime") : null, spareOutput = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Spare : null, syncSpeakers = l.Info.Kind == "loopback" ? SyncPair(c, l.Sess.Outputs).Speakers : null, synced = l.SyncOn, syncNote = l.SyncNote,
                     sync = l.Cond != null && l.Clock.Locked ? new { driftPpm = Math.Round(l.Clock.DriftPpm, 1), jitterMs = Math.Round(l.Clock.JitterMs, 1), gaps = l.Clock.Gaps, gapMs = Math.Round(l.Clock.GapMsFilled), resets = l.Clock.Resets } : null,
                     outputs = l.Info.Kind == "loopback" ? l.Sess.Outputs.Where(o => o.Connected).Select(o => new { id = o.EndpointId, name = o.Name, active = o.Active, winDefault = o.WinDefault == true, headset = WavWiz.PlayerCore.LocalSyncRules.IsHeadset(o), rank = WavWiz.PlayerCore.LocalSyncRules.SpareRank(o) }).ToArray() : null,
                 };
