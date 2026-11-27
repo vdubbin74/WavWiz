@@ -11,6 +11,7 @@ import { loadEqPrefs, ownEqName, loadEqLock, saveEqLock } from './eqstyle.js';
 import { eqArea } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
+import { bitPerfectCard } from './bitperfect.js';   // 0.8.0
 
 /** "Center" / "Left 20" / "Right 35". Pure. */
 export const balanceLabel = v => { const n = Math.round(v); return n === 0 ? 'Center' : n < 0 ? `Left ${-n}` : `Right ${n}`; };
@@ -345,21 +346,24 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   ro(directOn, tune, 'Only this device’s own owner or an admin can change the sound.');
   const directSub = h('div', { class: 'spk-direct-sub' }), directChips = h('div', { class: 'spk-direct-chips' });
   const directCard = h('div', { class: 'spk-direct', 'data-act': 'spk-direct' }, h('div', { class: 'spk-direct-h' }, h('span', { class: 'dlbl' }, 'DIRECT (NO PROCESSING)'), directOn), directSub, directChips);
+  const bpCard = bitPerfectCard({ cur, tune: mayTune, onChange: () => { paintDirect(); parts.onBitPerfect?.(z); } });   // 0.8.0 per-output bit-perfect
   const directNote = h('div', { class: 'small dim spk-direct-note' }, 'EQ, Bass / Treble, Balance, Trim, Loudness, Auto pre-gain and Limiter are off while Direct is on. Your settings are kept.');
   const volNote = h('div', { class: 'small spk-direct-vol' });
   function paintDirect() {
-    const on = !!real?.cur?.direct;
-    directOn.classList.toggle('on', on); directOn.setAttribute('aria-checked', String(on));
-    root.classList.toggle('spk-direct-on', on);
+    bpCard._paint(); const bp = bpCard._on(); root.classList.toggle('spk-bp-on', bp);   // 0.8.0: bit-perfect bypasses the processing like Direct
+    const dOn = !!real?.cur?.direct, on = dOn || bp;
+    directOn.classList.toggle('on', dOn); directOn.setAttribute('aria-checked', String(dOn));
+    root.classList.toggle('spk-direct-on', dOn);
     [balance, bass, treble, trim, ...dspBits].forEach(e => { e.inert = on; });
-    directSub.textContent = on ? 'All sound processing is off for this speaker: EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain and the limiter. Your settings are kept and come back when you turn this off.'
+    directSub.textContent = dOn ? 'All sound processing is off for this speaker: EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain and the limiter. Your settings are kept and come back when you turn this off.'
       : 'Turn off all sound processing (EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain, limiter) and play the music as decoded.';
-    directChips.replaceChildren(...(on ? directChipList(z) : []).map(([k, t, tip]) => h('span', { class: 'spk-chip ' + k, title: tip || '' }, t)));
-    const v = Math.round(z.volume ?? 100); volNote.hidden = !on || v >= 100; volNote.textContent = 'Volume still works. Below 100% the samples are scaled.';
+    directChips.replaceChildren(...(dOn ? directChipList(z) : []).map(([k, t, tip]) => h('span', { class: 'spk-chip ' + k, title: tip || '' }, t)));
+    const v = Math.round(z.volume ?? 100); volNote.hidden = !on || (!bp && v >= 100);
+    volNote.textContent = bp ? (cur()?.bitPerfectVolume === 'fixed' ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
   }
   const right = h('div', { class: 'spk-right' }, directNote, eqHead, presetRow, eqHost, extraSw, h('div', { class: 'dlbl' }, 'OUTPUT DEVICE'), outHost?.el || h('p', { class: 'small dim' }, 'No output yet.'), calLine, btns, parts.extra ? parts.extra(z) : null);
   root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, liveTag, h('span', { class: 'grow' }), cancel, done), tagRow, zoneHost, profRow, refHost,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
-     h('div', { class: 'spk-body' }, directCard, left, right));
+     h('div', { class: 'spk-body' }, directCard, bpCard, left, right));
   vol.append(volNote);
   vol._input?.addEventListener('input', () => queueMicrotask(paintDirect)); capRow._input?.addEventListener('change', () => queueMicrotask(paintDirect));   // 0.7.3: the volume chip follows the sliders
   capTitle();

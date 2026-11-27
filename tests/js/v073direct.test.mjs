@@ -39,9 +39,10 @@ test('0.7.3 Direct: Speaker Settings card, switch and greyed (inert, kept) DSP c
   assert.match(s, /const dspBits = \[eqHead, presetRow, eqHost, extraSw\]/);
   assert.match(s, /\[balance, bass, treble, trim, \.\.\.dspBits\]\.forEach\(e => \{ e\.inert = on; \}\)/);
   assert.doesNotMatch(s, /\[(vol|capRow|delay)[,\]].*spk-dsp/, 'volume rows never greyed');
-  assert.match(s, /h\('div', \{ class: 'spk-body' \}, directCard, left, right\)/);
+  assert.match(s, /h\('div', \{ class: 'spk-body' \}, directCard, bpCard, left, right\)/);
   assert.match(s, /Object\.assign\(c, j, \{ bypass: c\.bypass, direct: !!c\.direct, name: c\.name \}\)/, 'picking a preset keeps Direct');
-  assert.doesNotMatch(s, /Bit-perfect|BIT-PERFECT/);
+  // 0.8.0 batch 4: Bit-perfect now lives in its own module (bitperfect.js, tests/js/v080bitperfect.test.mjs), not in spkset's Direct text.
+  assert.doesNotMatch(s.replace(/bpCard[^\n]*/g, ''), /BIT-PERFECT/);
   const css = readFileSync(`${js}/../app.css`, 'utf8');
   assert.match(css, /\.spkset\.spk-direct-on \.spk-dsp\{opacity:\.38;filter:saturate\(\.3\);pointer-events:none\}/);
   assert.match(css, /\.spk-direct\{grid-column:1\/-1;/);

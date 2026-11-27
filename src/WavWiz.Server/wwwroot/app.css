@@ -2466,6 +2466,17 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 .spk-direct-note{display:none;margin:-2px 0 4px}.spkset.spk-direct-on .spk-direct-note{display:block}
 .spk-direct-vol{color:var(--warn,#e8b04a);font-size:11.5px;margin-top:2px}.spk-direct-vol[hidden]{display:none}
 /* 0.7.3: the same card as a notice over the center EQ / phone Sound sheet while Direct is on; the controls under it gray out */
+/* 0.8.0 per-output bit-perfect card (same frame as Direct; a segmented volume choice; the player's state line) */
+.spkset.spk-bp-on .spk-dsp{opacity:.38;filter:saturate(.3);pointer-events:none}
+.spk-bp.on{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.spk-bp.cannot .spk-direct-h .dlbl{opacity:.6}
+.spk-bp-vol{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:4px;overflow:hidden}.spk-bp-vol[hidden]{display:none}
+.spk-bp-vol button{font:inherit;font-size:12px;padding:5px 10px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.spk-bp-vol button+button{border-left:1px solid var(--line)}
+.spk-bp-vol button.on{background:var(--accent);color:#fff}.spk-bp-vol button:disabled{opacity:.5;cursor:default}
+.spk-bp-line{line-height:1.4}.spk-bp-line.ok{color:var(--ok,#3fb950)}.spk-bp-line.warn{color:var(--warn,#e8b04a)}.spk-bp-line.dim{color:var(--dim)}.spk-bp-line[hidden],.spk-bp-note[hidden]{display:none}
+.spk-bp-note{color:var(--warn,#e8b04a);font-size:11.5px}
+html.handset .spk-bp-vol{align-self:stretch}html.handset .spk-bp-vol button{flex:1;min-height:36px}
 .direct-banner{margin:6px 0 8px}.direct-banner .spk-direct-h{flex-wrap:wrap;row-gap:6px}.direct-banner .spk-direct-h .btn{flex:none}
 .direct-dim{opacity:.38;filter:saturate(.3);pointer-events:none}
 @media (max-width:600px){.spk-chip{white-space:normal}}
