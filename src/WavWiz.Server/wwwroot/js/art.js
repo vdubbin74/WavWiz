@@ -339,3 +339,11 @@ export function updateMediaSessionPosition(now, posMs, force = false, clock = nu
     ms.setPositionState({ duration, playbackRate: 1, position: Math.min(duration, Math.max(0, position / 1000)) });
   } catch { /* old browser / invalid state */ }
 }
+/** 0.8.0 t2279u: the silent keep-alive <audio> looped or restarted (room.js). iOS refreshed the lock screen from that element
+ * (position ~0); put the reconciled real position back right away instead of waiting for the next ~1 s update. */
+export function reassertMediaSessionPosition() {
+  if (!msLastPos || !msCurrent) return false;
+  updateMediaSessionPosition(msLastPos.now, msElapsed(), true, msClockPrev());
+  return true;
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('wavwiz:silentloop', () => reassertMediaSessionPosition());

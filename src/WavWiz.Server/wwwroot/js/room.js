@@ -9,7 +9,8 @@ import { isPhoneUa, isTvUa, isPlayerUa, wantsAutoJoin, deviceName } from './phon
 import { phoneRole, setPhoneRole } from './calmic-core.js';
 import { isRemote } from './remotemode.js';
 import { EqChain, eqPlan } from './roomeq.js';
-import { notePhone } from './phonepause.js';   // 0.7.1 t2044u/t2045u: interruptions drop out only this phone
+import { notePhone } from './phonepause.js';
+import { silentWav } from './silentwav.js';   // 0.8.0 t2279u   // 0.7.1 t2044u/t2045u: interruptions drop out only this phone
 export { isPhoneUa, isTvUa, isPlayerUa, wantsAutoJoin, deviceName };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -298,10 +299,12 @@ export function unlockAudio() {
   try { const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch { /* ok */ }
   try {
     if (!silentEl) {
-      const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf), w = (o, t) => [...t].forEach((ch, i) => dv.setUint8(o + i, ch.charCodeAt(0)));
-      w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+      const buf = silentWav();   // 0.8.0 t2279u: 60 s, not a 1 s loop (the iPhone lock-screen line jumped to 0 on every loop)
       silentEl = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.volume = 0.01;
       silentEl.addEventListener?.('pause', () => notePhone('silent-pause')); silentEl.addEventListener?.('playing', () => notePhone('silent-play'));   // t2045u: another app took the audio
+      // 0.8.0 t2279u: a loop (seeked back to 0) or a restart lets iOS refresh the lock screen from this element; re-send the real position at once
+      const relock = () => { try { window.dispatchEvent(new CustomEvent('wavwiz:silentloop')); } catch { /* old browser */ } };
+      silentEl.addEventListener?.('seeked', relock); silentEl.addEventListener?.('playing', relock);
     }
     const p = silentEl.play(); p && p.catch(() => {});
   } catch { /* optional */ }
