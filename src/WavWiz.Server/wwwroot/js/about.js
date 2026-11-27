@@ -2,10 +2,22 @@ import { h, dialog } from './util.js';
 import { wordmark } from './brand.js';
 import { LOGO, emblem } from './logo.js';   // 0.7.0 item 4
 
-export const WHATS_NEW_VERSION = '0.7.3';
+export const WHATS_NEW_VERSION = '0.8.0';
 // 0.2.0 item 25: shown once after the update (keyed on this version per browser) so nobody thinks something broke.
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
+  // 0.8.0
+  ['Linux and Raspberry Pi speakers', 'WavWiz Player now runs on Linux and on a Raspberry Pi (Pi 3/4/5, 64-bit OS). Pair it and that PC or Pi becomes a synced speaker through its jack, HDMI or a USB DAC, with volume, delay, calibration and EQ from the server. Not yet verified on real hardware.'],
+  ['AirPlay and Spotify on Linux', 'A Linux or Raspberry Pi server can now receive AirPlay (AirPlay 1) and Spotify Connect, like a Windows server. Not yet verified on real hardware.'],
+  ['DLNA speakers', 'Receivers, smart TVs and network speakers that accept DLNA show up in a DLNA tab under Add speaker. Add one to a zone like any other speaker.'],
+  ['Bit-perfect per speaker', 'Speaker settings has a Bit-perfect card: a WavWiz Player plays the file\'s own samples at its own rate (up to 192 kHz) straight to the DAC. Volume moves to the DAC or stays at 100 %, and the EQ is grayed out while it is on.'],
+  ['Inputs from any PC', 'Aux in, S/PDIF in, USB audio interfaces, microphones and a PC\'s own sound now work from any PC running WavWiz Player (Windows, Linux or Raspberry Pi), not only the server PC.'],
+  ['Inputs stay in sync', 'Live inputs now carry timestamps, so Wi-Fi hiccups, clock drift between PCs and short dropouts no longer pull them out of step with your other speakers.'],
+  ['Advanced EQ', 'Sound / EQ has a new Advanced card: up to 16 parametric bands, room correction imported from REW or Equalizer APO, an FIR filter from a .wav or text file (its delay is matched on the other speakers), and Classic, Equal-loudness or Gentle loudness curves.'],
+  ['Easier Devices on a phone', 'Zones and speakers have small grip dots, the screen edge starts a zone drag, long presses no longer select text, and dragging near the top or bottom scrolls the list.'],
+  ['iPhone lock screen fixed', 'The song progress on the iPhone lock screen no longer jumps back to 0. Phone calibration is no longer labeled as testing.'],
+  ['Jukebox: clearer messages and guest Wi-Fi', 'The Jukebox says when the library has no songs, and a guest phone that can\'t reach it is told to join the same Wi-Fi instead of loading forever. Settings > Jukebox can show your guest Wi-Fi name, and an optional join QR, on the big screen.'],
+  ['Antivirus hints', 'If a WavWiz helper (AirPlay, Spotify, ffmpeg, CD rip) is missing, Diagnostics names the file and, on Windows, explains how to get it back from antivirus quarantine.'],
   // 0.7.3
   ['Direct (no processing)', 'Speaker Settings has a Direct (no processing) switch: EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain and the limiter are all off for that speaker, and your settings come back when you turn it off. Volume and Delay still work.'],
   ['Bass, Treble and EQ boosts stay loud', 'Turning up Bass or Treble, or picking an EQ preset such as Bass Boost, no longer makes the whole track quiet: Auto pre-gain now takes back only part of a boost (at most 6 dB) and the limiter catches the peaks. Loudness now really adds bass and treble when the volume is low.'],

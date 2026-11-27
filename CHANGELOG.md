@@ -8,20 +8,60 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
-## [Unreleased]
+## [0.8.0] - in progress (beta)
+
+AirPlay 2 receiving and CD ripping on Linux are not in this release. Items marked *not yet verified on hardware* were built and tested
+on PCs, in containers and with simulated devices only.
 
 ### Added
-- Sound / EQ: a new **Advanced** card under the shared controls.
+- **WavWiz Player for Linux and Raspberry Pi** (Pi 3/4/5, 64-bit OS; a Pi 3 is low-end). A Linux PC or a Pi can be a synced speaker
+  without running a server: pair it, then it plays through ALSA (jack, HDMI, USB DAC) with volume, delay, calibration, EQ and sync from the
+  server. Media keys work on a Linux desktop (MPRIS). Packages: `.deb` and tarball for amd64 and arm64, with systemd units and
+  `install-player.sh`. See [docs/LINUX-PLAYER.md](docs/LINUX-PLAYER.md). *Not yet verified on hardware.*
+- **AirPlay 1 and Spotify Connect receivers on Linux** (tarball, `.deb` and Docker, Pi included), like on Windows. The AirPlay sender can
+  use UDP 319/320 on Linux. *Not yet verified on hardware.*
+- **DLNA / UPnP speakers.** Receivers, smart TVs and network speakers that accept DLNA show up in a DLNA tab under Add speaker. Add one to a
+  zone like any speaker. See [docs/DLNA.md](docs/DLNA.md). *Not yet verified with real DLNA devices.*
+- **Bit-perfect per speaker.** Speaker settings has a Bit-perfect card: a WavWiz Player plays the file's own samples at its own rate
+  (44.1 to 192 kHz) through WASAPI exclusive mode on Windows or ALSA `hw` on Linux. Volume moves to the DAC (or stays fixed at 100 %), and
+  the EQ and other sound processing are grayed out while it is on. *Not yet verified on real DACs.*
+- **Inputs from any PC.** Aux in, S/PDIF in, USB audio interfaces, microphones and a PC's own sound can come from any PC running WavWiz
+  Player (Windows, Linux or Raspberry Pi), not only the server PC. On Linux, USB line-in and audio interfaces count as Aux in.
+  Sync with WavWiz for a PC's own sound stays Windows-only. *Not yet verified on hardware.*
+- **Input sync.** Live inputs carry timestamps, so WavWiz smooths out network jitter, follows clock drift between PCs and fills short
+  gaps with silence, keeping inputs in step with the other speakers.
+- **EQ suite.** Sound / EQ has a new Advanced card:
   - **Parametric EQ**: up to 16 bands (peak, low / high shelf, low / high pass, notch) on top of the 10-band EQ.
-  - **Room correction**: import the filter file REW or Equalizer APO makes (up to 20 filters and a preamp). It runs before the EQ and has its own switch.
-  - **FIR filter**: import an impulse response (.wav or text, up to 16,384 taps, mono or stereo). It runs after the EQ. The card shows taps, rate and the delay it adds; the other speakers are held back by that delay so the house stays in sync. A preset whose FIR file is no longer on the server says so and plays without it.
+  - **Room correction**: import the filter file REW or Equalizer APO makes (up to 20 filters and a preamp). It runs before the EQ and has
+    its own switch.
+  - **FIR filter**: import an impulse response (.wav or text, up to 16,384 taps, mono or stereo). It runs after the EQ. The card shows taps,
+    rate and the delay it adds; the other speakers are held back by that delay so the house stays in sync. A preset whose FIR file is no
+    longer on the server says so and plays without it. FIR is not advised on a Pi 3.
   - **Loudness curve**: Classic (as before), Equal-loudness (ISO 226) or Gentle, with an amount from 25 to 150 %.
-- Phone, browser and TV speakers use the same filters as WavWiz Player (the FIR as a convolver; its delay is added to the speaker's sync delay). Existing presets sound the same as before.
+  - Phone, browser and TV speakers use the same filters as WavWiz Player. Existing presets sound the same as before.
+- **Jukebox guest Wi-Fi.** Settings > Jukebox has an optional "Wi-Fi name to show guests" (empty by default). When set, the big screen
+  shows "Join Wi-Fi: <name>" above the song QR. An optional Wi-Fi password (hidden by default) adds a standard Wi-Fi join QR on the big
+  screen only; guest phones never receive the password.
 
 ### Changed
-- Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then reinstall.
-- Jukebox: if the library has no songs, Start Jukebox and guest search say so. If a guest phone cannot reach the Jukebox, the page says so instead of hanging on Loading (the phone must be on the same Wi-Fi as the server). The QR code on the big screen has that hint.
-- Jukebox: Settings → Jukebox has an optional "Wi-Fi name to show guests" (empty by default). When set, the big screen shows "Join Wi-Fi: <name>" above the song QR. An optional Wi-Fi password (hidden by default) adds a standard WIFI: join QR on the big screen only; guest phones do not receive the password.
+- **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
+  path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then
+  reinstall.
+- **Jukebox messages.** If the library has no songs, Start Jukebox and guest search say so. If a guest phone cannot reach the Jukebox, the
+  page says so after 8 seconds instead of hanging on Loading (the phone must be on the same Wi-Fi as the server). The QR code on the big
+  screen has that hint.
+- **Phone Devices.** Zones and speakers have small grip dots, an invisible band at the edge starts a zone drag, and long presses no longer
+  select text or open the iPhone callout. Dragging near the top or bottom edge scrolls the list (touch and mouse).
+- Phone calibration is no longer labeled as testing.
+- The EQ window keeps Flat / Revert / Save visible at the bottom while you scroll.
+
+### Fixed
+- **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song.
+- The Jukebox guest page no longer trips the browser's security policy on every load.
+
+### Security
+- The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
+- DLNA: a speaker's description is fetched only from the address that answered the discovery, and its size is capped.
 
 ## [0.7.3] - in progress (beta)
 
