@@ -53,7 +53,12 @@ public class Release080JukeboxWifiTests
         Assert.True(host["libraryEmpty"]!.GetValue<bool>());
         Assert.True(guest["libraryEmpty"]!.GetValue<bool>());
 
-        var qr = await view.GetAsync("/api/v1/jukebox/wifi-qr.svg");
+        // 0.8.0 (review): the QR holds the password - a guest / paired view device gets 403, only an admin or the big screen's session gets it
+        var denied = await view.GetAsync("/api/v1/jukebox/wifi-qr.svg");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.DoesNotContain("<svg", await denied.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.As(f.Token(Role.Control)).GetAsync("/api/v1/jukebox/wifi-qr.svg")).StatusCode);
+        var qr = await admin.GetAsync("/api/v1/jukebox/wifi-qr.svg");
         Assert.Equal(HttpStatusCode.OK, qr.StatusCode);
         Assert.Equal("image/svg+xml", qr.Content.Headers.ContentType?.MediaType);
         Assert.True(qr.Headers.CacheControl?.NoStore == true, "wifi QR must not be cached");
@@ -70,6 +75,26 @@ public class Release080JukeboxWifiTests
         var hostOff = Obj(jb.Board(true));
         Assert.True(hostOff["wifiName"] is null || hostOff["wifiName"]!.GetValueKind() == JsonValueKind.Null);
         Assert.False(hostOff["hasWifiQr"]!.GetValue<bool>());
-        Assert.Equal(HttpStatusCode.NotFound, (await view.GetAsync("/api/v1/jukebox/wifi-qr.svg")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/api/v1/jukebox/wifi-qr.svg")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await view.GetAsync("/api/v1/jukebox/wifi-qr.svg")).StatusCode);   // no hint whether a QR exists
+    }
+
+    [Fact]
+    public async Task Wifi_QR_is_for_an_admin_or_the_session_that_started_the_Jukebox_only()
+    {
+        await using var f = await ServerFixture.StartAsync();
+        var admin = f.As(f.Token(Role.Admin));
+        var jb = f.Server.S.Jukebox;
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/v1/jukebox/config", new { wifiName = "Cafe", wifiPassword = "pw" })).StatusCode);
+        Assert.Equal(0, jb.HostTokenId);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/v1/jukebox/start", new { })).StatusCode);
+        var host = jb.HostTokenId; Assert.NotEqual(0, host);
+        Assert.True(jb.MayGetWifiQr(Role.Control, host), "the big screen keeps access even if its admin sign-in drops back to its paired role");
+        Assert.False(jb.MayGetWifiQr(Role.View, host + 1), "another paired device");
+        Assert.False(jb.MayGetWifiQr(Role.None, 0), "a guest");
+        Assert.True(jb.MayGetWifiQr(Role.Admin, host + 1));
+        jb.Stop();
+        Assert.Equal(0, jb.HostTokenId);
+        Assert.False(jb.MayGetWifiQr(Role.Control, host), "access ends when the Jukebox stops");
     }
 }

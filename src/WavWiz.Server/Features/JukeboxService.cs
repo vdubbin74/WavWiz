@@ -82,6 +82,11 @@ public sealed class JukeboxService
         return "WIFI:T:WPA;S:" + Esc(name) + ";P:" + Esc(password) + ";H:false;;";
     }
     public string? WifiQrPayload() { var c = Cfg(); return WifiQrPayload(c.WifiName, c.WifiPassword); }
+    /// <summary>0.8.0 (review): the session (token id) that started this Jukebox - the big screen. Only it and administrators may fetch the
+    /// Wi-Fi join QR, which holds the Wi-Fi password. 0 = none (stopped).</summary>
+    public long HostTokenId { get; set; }
+    /// <summary>0.8.0 (review): may this session get the Wi-Fi join QR? An administrator, or the big screen's own session while the Jukebox runs.</summary>
+    public bool MayGetWifiQr(Role role, long tokenId) => role == Role.Admin || (Running && HostTokenId != 0 && tokenId == HostTokenId);
 
     // ---- session state ----
     int _wifiCv;
@@ -150,6 +155,7 @@ public sealed class JukeboxService
     {
         lock (_l)
         {
+            HostTokenId = 0;   // 0.8.0 (review): the big screen's Wi-Fi QR access ends with the session
             if (!Running) return;
             Running = false; Code = null;
             // 0.3.5 J13: put the host's playlist back. The song playing now keeps playing; the old playlist sits around it in its old order and

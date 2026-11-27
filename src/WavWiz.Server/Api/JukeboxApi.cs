@@ -15,7 +15,9 @@ public static class JukeboxApi
             // 0.4.9 F76 fix: borrow the speakers picked in Start Jukebox (deviceIds), else the saved default speakers, for this session only
             var ids = b.ValueKind == JsonValueKind.Object ? b.LongList("deviceIds") : null; ids ??= jb.Cfg().DefaultSpeakers is { } dflt ? s.Links.KnownDevices(dflt) : null;   // t2038u: removed defaults are skipped
             if (ids != null) { var e0 = s.Links.CheckDevices(ids); if (e0 != null) return Ext.Bad(e0); }
-            var code = jb.Start(b.ValueKind == JsonValueKind.Object && b.TryGetProperty("theme", out var th) ? th : null, ids); return Results.Json(new { ok = true, code }); }).Req(Role.Admin);
+            var code = jb.Start(b.ValueKind == JsonValueKind.Object && b.TryGetProperty("theme", out var th) ? th : null, ids);
+            jb.HostTokenId = (c.Items["auth"] as AuthInfo)?.TokenId ?? 0;   // 0.8.0 (review): this session is the big screen (Wi-Fi QR access)
+            return Results.Json(new { ok = true, code }); }).Req(Role.Admin);
         // leaving the kiosk: admin, or the host PIN typed on the locked screen
         g.MapPost("/jukebox/stop", async (HttpContext c) =>
         {
@@ -33,8 +35,11 @@ public static class JukeboxApi
         g.MapGet("/jukebox/art/{id:long}", async (long id, int? size, HttpContext c) => await JbCover(c, id, size)).Req(Role.View);
         // join QR for the big screen: the guest page with this session's code
         g.MapGet("/jukebox/qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; return jb.Running ? Results.Content(SystemApi.QrSvg(JoinUrl(c)), "image/svg+xml") : Results.NotFound(); }).Req(Role.View);
-        // 0.8.0 t2311u: WIFI: join QR for the big screen (Role.View). Password is not returned as JSON; do not log the payload.
-        g.MapGet("/jukebox/wifi-qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; var p = jb.WifiQrPayload(); return p != null ? Results.Content(SystemApi.QrSvg(p), "image/svg+xml") : Results.NotFound(); }).Req(Role.View);
+        // 0.8.0 t2311u: WIFI: join QR for the big screen. Password is not returned as JSON; do not log the payload.
+        // 0.8.0 (review): the QR holds the Wi-Fi password, so only an administrator or the session that started the Jukebox (the big screen) gets it; 403 for anyone else.
+        g.MapGet("/jukebox/wifi-qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; var who = c.Items["auth"] as AuthInfo;
+            if (who == null || !jb.MayGetWifiQr(who.Role, who.TokenId)) return Ext.Bad("Only an administrator or the Jukebox screen can show the Wi-Fi QR.", 403);
+            var p = jb.WifiQrPayload(); return p != null ? Results.Content(SystemApi.QrSvg(p), "image/svg+xml") : Results.NotFound(); }).Req(Role.View);
         // 0.6.8-#6d: the view-only TV page (guest code, no sign-in) shows the same join QR
         g.MapGet("/jukebox/guest/qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; return jb.Guest(c) ? Results.Content(SystemApi.QrSvg(JoinUrl(c)), "image/svg+xml") : Results.NotFound(); }).Anon();
         g.MapGet("/jukebox/join", (HttpContext c) => jb.Running ? Results.Json(new { url = JoinUrl(c) }) : Results.NotFound()).Req(Role.View);
