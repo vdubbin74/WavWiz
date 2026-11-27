@@ -41,6 +41,8 @@ public sealed class Services
     public Cast.CastBrowser? CastBrowse; public Cast.CastOutputs? CastOut; public Action<string>? Log;      // 0.7.0 F169 Google Cast speakers (browser started on demand); 0.6.9 #22b: also the AirPlay browse started on demand
     /// <summary>0.7.0 item 5b: Cast devices typed in by IP address on the Cast card (not seen by mDNS), until added or the server restarts.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<string, CastApi.Manual> CastManual = new();
+    public Dlna.DlnaOutputs? DlnaOut;   // 0.8.0 DLNA / UPnP speakers
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, WavWiz.Core.Dlna.DlnaDevice> DlnaFound = new();
     public Library.NasLogon? Nas;      // 0.1.3
     public Library.SubsonicService? Remote;      // F164 remote libraries (Subsonic / OpenSubsonic client)
     public WavWiz.Core.Discovery.ServerBeacon Beacon()
