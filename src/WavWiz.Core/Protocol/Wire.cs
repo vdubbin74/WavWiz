@@ -231,9 +231,12 @@ public sealed record Welcome(string StreamId, string Codec, int SampleRate, int 
     string ServerVersion, string Channel, uint ClockSessionId = 0, string ClockKey = "", int ClockPort = 47802,
     string[]? Caps = null /* 0.7.2: optional features this server speaks, e.g. "inputs" (null from older servers) */);
 public sealed record ZoneUpdate(double Volume, bool Muted, bool Enabled, string? ActiveOutputId, double LatencyMs, string LatencySource /* measured|estimated|manual|default-guess|none */,
-    long? DspRevision, bool NotCalibrated = false, bool RecheckDue = false);
+    long? DspRevision, bool NotCalibrated = false, bool RecheckDue = false,
+    bool BitPerfect = false /* 0.8.0: play the active output bit-perfect (exclusive / hw at the stream's own rate); only sent to a "bitperfect" player */,
+    string? BitPerfectVolume = null /* 0.8.0: "dac" = the DAC's own volume control, "fixed" = 100 % (use the amp); null = "dac" */);
 public sealed record PlayerStatus(double BufferMs, double ClockOffsetUs, double ClockSkewPpm, long RttUs, double SyncErrorMs, double RatioPpm, int Underruns, int HardResyncs,
-    string? ActiveOutputId, double LatencyMs, string LinkType, double DspLatencyUs, double LimiterReductionDb, int ClipCount, bool Playing = false, int UnderrunEvents = 0, int Reconnects = 0, string? Note = null);
+    string? ActiveOutputId, double LatencyMs, string LinkType, double DspLatencyUs, double LimiterReductionDb, int ClipCount, bool Playing = false, int UnderrunEvents = 0, int Reconnects = 0, string? Note = null,
+    string? BitPerfect = null /* 0.8.0: null = not asked; "on:<rate>:<how>" (e.g. on:44100:exclusive) or "off:<reason>" */);
 public sealed record Bye(string Reason);
 /// <summary>kind = hdmi|spdif|bluetooth|analog|usb|other.</summary>
 public sealed record OutputInfo(string EndpointId, string Name, string Kind, string? BtAddress, bool Connected, bool Active, double? WinLatencyMs = null, string? Codec = null, string? ContainerId = null, int? FormFactor = null, bool? WinDefault = null, bool? JackEmpty = null);   // 0.7.2 t2183u: Windows form factor + "is the Windows default output" + t2186u "nothing is plugged into its jack" (true only when Windows says so; null = unknown) (null from older players)

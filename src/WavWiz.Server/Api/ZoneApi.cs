@@ -105,6 +105,17 @@ public static class ZoneApi
             return Results.Json(new { ok = true });
         }).Req(Role.Control);
 
+        // ---- 0.8.0 per-output bit-perfect (exclusive / hw at the music's own rate) ----
+        g.MapPut("/outputs/{deviceId}/bitperfect", async (string deviceId, HttpContext c) =>
+        {
+            var b = await c.Request.Body(); var on = b.Bool("on"); var vol = b.Str("volume");
+            if (on == null) return Ext.Bad("on must be true or false");
+            var pid = s.Db.Query("SELECT player_id FROM output_endpoint WHERE output_device_id=$d", r => r.GetString(0), ("$d", deviceId)).FirstOrDefault();
+            if (pid == null) return Ext.Bad("output not found", 404);
+            if (!IsAdmin(c) && !MineByPlayer(s, c, pid)) return Ext.Bad(AdminOnly("change bit-perfect on another device"), 403);
+            var err = s.Zones.SetBitPerfect(deviceId, on.Value, vol);
+            return err != null ? Ext.Bad(err, err == "output not found" ? 404 : 400) : Results.Json(new { ok = true, on, volume = vol });
+        }).Req(Role.Control);
         g.MapGet("/outputs/{deviceId}/calibrations", (string deviceId) => Results.Json(s.Cal.History(deviceId))).Req(Role.View);
         g.MapPost("/calibrations/{id:long}/restore", (long id, HttpContext c) =>
         {

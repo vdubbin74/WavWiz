@@ -37,6 +37,12 @@ public sealed class PlayerSession : IStreamSubscriber
     public string LinkType => Hello.LinkType;
     /// <summary>0.4.9 F77: 96 kHz only for players that offered it in HELLO (web speakers and older players get the 48 kHz copy).</summary>
     public int MaxRate => IsWeb ? Wire.SampleRate : Wire.NormalizeRate(Hello.MaxRate);
+    /// <summary>0.8.0: the player can play bit-perfect (exclusive / hw output at the music's own rate).</summary>
+    public bool SpeaksBitPerfect => !IsWeb && Hello.Caps?.Contains(Wire.CapBitPerfect) == true;
+    /// <summary>0.8.0: set by ZoneManager when this player's active output is marked bit-perfect (192 kHz), else 0. Change it only with a
+    /// re-subscribe (the engine sends a fresh EPOCH at the new rate).</summary>
+    public volatile int NativeMaxRate;
+    int IStreamSubscriber.NativeMaxRate => NativeMaxRate;
 
     public PlayerSession(Hello h, IPAddress remote)
     {
@@ -140,7 +146,7 @@ public sealed class AudioHost : IAsyncDisposable
             }
             var welcome = new Welcome(Guid.NewGuid().ToString("N")[..12], "pcm24", Math.Min(sess.MaxRate, SafeRate()), Wire.Channels, 24, Wire.FrameSamplesAt(Math.Min(sess.MaxRate, SafeRate())), _clock.NowUs, sess.BufferDepthMs,
                 WavWizInfo.Version, WavWizInfo.Channel, clockSession, clockKey, webUser != null ? 0 : (_clockHost.Port != 0 ? _clockHost.Port : _cfg.ClockPort),
-                webUser != null ? null : new[] { Wire.CapInputs });   // 0.7.2: a Windows Player may offer its audio inputs
+                webUser != null ? null : new[] { Wire.CapInputs, Wire.CapBitPerfect });   // 0.7.2: a Windows Player may offer its audio inputs; 0.8.0: bit-perfect outputs
             await FrameIO.WriteAsync(net, Wire.EncodeJson(MsgType.Welcome, 0, welcome), CancellationToken.None);
             Log?.Invoke($"player {sess.Id} ({hello.Name}) connected from {remote}, link {hello.LinkType}{(sess.IsWeb ? ", web page" : "")}");
             if (OnConnected != null) await OnConnected(sess);

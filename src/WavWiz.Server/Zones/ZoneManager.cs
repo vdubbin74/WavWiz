@@ -8,7 +8,8 @@ namespace WavWiz.Server.Zones;
 
 public sealed record OutputDto(long EndpointDbId, string DeviceId, string EndpointId, string Name, string Kind, string? BtAddress, bool Connected, bool Active,
     double LatencyMs, string LatencySource, string Label, bool NotCalibrated, bool RecheckDue, string? Reason, double? WinLatencyMs, string? Codec, int? DspPresetId, bool DspBypass,
-    string? MeasuredWith = null, string? MeasuredAt = null);     // 0.2.5: how and when the current delay was set (card note "Measured with … · date")
+    string? MeasuredWith = null, string? MeasuredAt = null,
+    bool BitPerfect = false, string BitPerfectVolume = "dac", string? BitPerfectCannot = null, string? BitPerfectState = null);   // 0.8.0 per-output bit-perfect     // 0.2.5: how and when the current delay was set (card note "Measured with … · date")
 public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connected, bool Enabled, double Volume, bool Muted, string? ActiveDeviceId, string? ActiveEndpointId,
     string Badge, string BadgeText, double? SyncErrorMs, double? BufferMs, int? Underruns, int? HardResyncs, double? RatioPpm, string? Link, string? RemoteIp, string? Health, List<OutputDto> Outputs, RoomState? Room = null, bool IsWeb = false, List<long>? GroupIds = null,
     bool Mine = false, bool Reference = false, bool OutputUnavailable = false, string? ChosenDeviceId = null, long? OwnerTokenId = null, string? LastSeen = null, double? VolCap = null, bool VolLocked = false,
@@ -241,7 +242,43 @@ public sealed class ZoneManager
     {
         var z = ZoneRow(s.Id); if (z == null) return;
         var d = DelayOf(s, z.Id, forceEndpoint, record: true);
-        s.SendJson(MsgType.ZoneUpdate, new ZoneUpdate(z.Volume, z.Muted, z.Enabled, d.EpId, d.Lat, d.Src, d.Rev, d.NotCal, d.Recheck));
+        var bp = BitPerfectFor(s, d.EpId);
+        s.SendJson(MsgType.ZoneUpdate, new ZoneUpdate(z.Volume, z.Muted, z.Enabled, d.EpId, d.Lat, d.Src, d.Rev, d.NotCal, d.Recheck, bp != null, bp?.Volume));
+        int want = bp != null ? WavWiz.Core.Protocol.Wire.MaxNativeRate : 0;
+        if (s.NativeMaxRate != want) { s.NativeMaxRate = want; _reg.Resubscribe(s); }   // 0.8.0: a fresh EPOCH at the new rate (and the zone's rate follows)
+    }
+
+    // ---------------- 0.8.0 per-output bit-perfect ----------------
+    public Dictionary<string, BitPerfect.Pref> BitPerfectPrefs() { try { return BitPerfect.Parse(_db.Setting(BitPerfect.Key)); } catch { return new(); } }
+    /// <summary>The bit-perfect setting of the output this player plays on (null = off, or the player / output cannot do it).</summary>
+    private BitPerfect.Pref? BitPerfectFor(PlayerSession s, string? epId)
+    {
+        if (!s.SpeaksBitPerfect || epId == null) return null;
+        var key = _db.Scalar("SELECT output_device_id FROM output_endpoint WHERE player_id=$p AND win_endpoint_id=$e", ("$p", s.Id), ("$e", epId)) as string;
+        var info = s.Outputs.FirstOrDefault(o => o.EndpointId == epId);
+        if (key == null || BitPerfect.CannotReason(info?.Kind ?? "", s.Id, true) != null) return null;
+        return BitPerfectPrefs().TryGetValue(key, out var p) ? p : null;
+    }
+    /// <summary>Turn bit-perfect on / off for an output (deviceId = output_device id) and push it to every player that has it.</summary>
+    public string? SetBitPerfect(string deviceId, bool on, string? volume)
+    {
+        var dev = _db.Query("SELECT kind FROM output_device WHERE id=$d", r => r.GetString(0), ("$d", deviceId)).FirstOrDefault();
+        if (dev == null) return "output not found";
+        if (volume != null && Array.IndexOf(BitPerfect.Volumes, volume) < 0) return "volume must be dac or fixed";
+        var pids = _db.Query("SELECT player_id FROM output_endpoint WHERE output_device_id=$d", r => r.GetString(0), ("$d", deviceId)).ToList();
+        if (on)
+        {
+            var why = pids.Select(p => BitPerfect.CannotReason(dev, p, _host.Get(p)?.SpeaksBitPerfect ?? true)).FirstOrDefault(r => r != null);
+            if (why != null) return why;
+        }
+        lock (_l)
+        {
+            var d = BitPerfectPrefs();
+            if (on) d[deviceId] = new BitPerfect.Pref(volume ?? (d.TryGetValue(deviceId, out var old) ? old.Volume : "dac")); else d.Remove(deviceId);
+            _db.SetSetting(BitPerfect.Key, BitPerfect.Serialize(d));
+        }
+        foreach (var p in pids) if (_host.Get(p) is { } s) { PushZone(s); PushDsp(s); }
+        _ev.Publish("zones"); return null;
     }
 
     /// <summary>0.7.2 D: the delay a speaker plays music with right now (ms, the engine plays that much early): its saved / estimated delay minus its
@@ -522,7 +559,7 @@ public sealed class ZoneManager
             var eps = _db.Query("SELECT e.id,e.output_device_id,e.win_endpoint_id,d.friendly_name,d.kind,d.bt_address,e.connected FROM output_endpoint e JOIN output_device d ON d.id=e.output_device_id WHERE e.player_id=$p ORDER BY d.friendly_name",
                 r => (Id: r.GetInt64(0), Dev: r.GetString(1), Ep: r.GetString(2), Name: r.GetString(3), Kind: r.GetString(4), Bt: r.IsDBNull(5) ? null : r.GetString(5), Conn: r.GetInt32(6) != 0), ("$p", z.PlayerId));
             var activeEp = s?.Outputs.FirstOrDefault(o => o.Active)?.EndpointId;
-            var outs = new List<OutputDto>();
+            var outs = new List<OutputDto>(); var bpPrefs = BitPerfectPrefs();
             foreach (var e in eps)
             {
                 var live = s?.Outputs.FirstOrDefault(o => o.EndpointId == e.Ep);
@@ -531,7 +568,9 @@ public sealed class ZoneManager
                 var how = r.NotCalibrated ? default : _db.Query("SELECT method,mic_source,measured_at FROM calibration WHERE output_device_id=$d AND is_current=1 AND (player_id=$p OR player_id IS NULL) ORDER BY measured_at DESC LIMIT 1",
                     q => (M: q.GetString(0), Src: q.IsDBNull(1) ? null : q.GetString(1), At: q.GetString(2)), ("$d", e.Dev), ("$p", z.PlayerId)).FirstOrDefault();
                 outs.Add(new OutputDto(e.Id, e.Dev, e.Ep, e.Name, e.Kind, e.Bt, ext || (s != null && (live?.Connected ?? false)), ext || e.Ep == activeEp, r.LatencyMs, SourceName(r.Source), r.Label, r.NotCalibrated, r.RecheckDue, r.Reason, live?.WinLatencyMs, live?.Codec, (int?)a?.PresetId, a?.Bypass ?? false,
-                    how.M == null ? null : how.Src == null ? how.M : how.M + ":" + how.Src, how.At));
+                    how.M == null ? null : how.Src == null ? how.M : how.M + ":" + how.Src, how.At,
+                    bpPrefs.TryGetValue(e.Dev, out var bpp), bpp?.Volume ?? "dac", BitPerfect.CannotReason(e.Kind, z.PlayerId, s?.SpeaksBitPerfect ?? true),
+                    e.Ep == activeEp && bpPrefs.ContainsKey(e.Dev) ? BitPerfect.Describe(st?.BitPerfect) : null));
             }
             var act = outs.FirstOrDefault(o => o.Active);
             string badge, text;

@@ -97,6 +97,12 @@ public sealed class ConductorRegistry : IDisposable
         List<Conductor> all; lock (_l) { _enabled.Remove(playerId); all = _live.Values.ToList(); }
         foreach (var c in all) c.Unsubscribe(playerId);
     }
+    /// <summary>0.8.0: the device's rate needs changed (bit-perfect on / off): a fresh EPOCH from its engine (only if it is listening).</summary>
+    public void Resubscribe(IStreamSubscriber s)
+    {
+        bool on; lock (_l) on = _enabled.Contains(s.Id) && !_silent.Contains(s.Id) && _sessions.ContainsKey(s.Id);
+        if (on) ForPlayer(s.Id).Resubscribe(s);
+    }
     /// <summary>A device disconnected: forget the session (membership in a group stays, so it comes back to the same group).</summary>
     public void Disconnected(string playerId) { Unsubscribe(playerId); lock (_l) _sessions.Remove(playerId); }
     /// <summary>The device was removed for good: it leaves its engine and its group membership.</summary>

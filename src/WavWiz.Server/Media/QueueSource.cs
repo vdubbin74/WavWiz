@@ -45,6 +45,14 @@ public sealed class QueueSource : ISampleSource, IDisposable
     public bool Ended => _ended;
     /// <summary>0.4.9 F77: the rate every decoder of this source was opened at (48 or 96 kHz).</summary>
     public int Rate { get; init; } = 48000;
+    /// <summary>0.8.0 bit-perfect: the rate the other speakers get (48 / 96 kHz copies); 0 = the stream's own normal rate.</summary>
+    public int SharedRate { get => _shared == 0 ? WavWiz.Core.Protocol.Wire.NormalizeRate(Rate) : _shared; init => _shared = value; }
+    private readonly int _shared;
+    /// <summary>0.8.0 bit-perfect: the rate an item would be opened at. A next item at another rate is not joined on: the source ends at the
+    /// boundary (no gapless, no crossfade) and <see cref="RateBreakIndex"/> tells the conductor to start a new epoch there (a short gap).</summary>
+    public Func<QueueItem, int>? RateOf { get; init; }
+    public int? RateBreakIndex { get; private set; }
+    private bool RateBreak(int idx) => RateOf != null && RateOf(_items[idx]) != Rate;
     public int CurrentIndex { get { lock (_l) return _index; } }
 
     public int Read(Span<float> dst, int frames)
@@ -55,7 +63,7 @@ public sealed class QueueSource : ISampleSource, IDisposable
             var cur = _cur;
             if (cur == null) { _ended = true; break; }
             if (_xf == null && _fadeInLeft == 0) TryStartCrossfade();
-            if (_next == null && _xf == null && cur is IReaderDone { ReaderDone: true } && NextIndex(_index) is int pre && pre != _index) { _nextIndex = pre; _next = SafeOpen(pre); }   // gapless: start the next decoder as soon as this one has read its last byte
+            if (_next == null && _xf == null && cur is IReaderDone { ReaderDone: true } && NextIndex(_index) is int pre && pre != _index && !RateBreak(pre)) { _nextIndex = pre; _next = SafeOpen(pre); }   // gapless: start the next decoder as soon as this one has read its last byte
             int n = cur.Read(dst[(got * 2)..], frames - got);
             if (n > 0) MixCrossfade(dst.Slice(got * 2, n * 2), n);
             got += n; _curFrames += n;
@@ -73,6 +81,7 @@ public sealed class QueueSource : ISampleSource, IDisposable
             var nx = NextIndex(_index);
             if (nx == null) { _cur = null; _ended = true; break; }
             int idx = nx.Value;
+            if (RateBreak(idx)) { RateBreakIndex = idx; _cur = null; _ended = true; break; }   // 0.8.0: the next song has another native rate
             var dec = _next != null && _nextIndex == idx ? _next : SafeOpen(idx);
             _next = null; _nextIndex = -1;
             lock (_l) { _index = idx; _cur = dec; Boundaries.Add((_frames + got, idx, 0)); } _curFrames = 0;
@@ -91,6 +100,7 @@ public sealed class QueueSource : ISampleSource, IDisposable
         if (NextIndex(_index) is not int nx || nx == _index) return;
         if (SameAlbumGapless(it, _items[nx]) && (nx == _index + 1)) return;
         if (it.Kind != "track" || _items[nx].Kind != "track") return;
+        if (RateBreak(nx)) return;   // 0.8.0: no crossfade across a rate change
         var dec = _next != null && _nextIndex == nx ? _next : SafeOpen(nx);
         if (ReferenceEquals(dec, _next)) { _next = null; _nextIndex = -1; } else { var old = _next; _next = null; _nextIndex = -1; old?.Dispose(); }
         _xf = dec; _xfPos = 0; _xfTotal = Math.Max(1, remainMs * (Rate / 1000));

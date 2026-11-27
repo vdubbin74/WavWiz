@@ -75,9 +75,9 @@ public static class Loudness
         return (float)g;
     }
 
-    /// <summary>Output frames (48 kHz) the file really has, from iTunSMPB; null = unknown.</summary>
-    public static long? ValidFrames(TrackTags t, long startMs) =>
-        t.ValidSamples is long v && t.SampleRate is int sr && sr > 0 ? Math.Max(0, (long)Math.Ceiling(v * 48000.0 / sr) - startMs * 48) : null;
+    /// <summary>Output frames (at the decode rate, 48 kHz by default) the file really has, from iTunSMPB; null = unknown.</summary>
+    public static long? ValidFrames(TrackTags t, long startMs, int rate = 48000) =>
+        t.ValidSamples is long v && t.SampleRate is int sr && sr > 0 ? Math.Max(0, (long)Math.Ceiling(v * (double)rate / sr) - startMs * rate / 1000) : null;   // 0.8.0: was fixed 48 kHz (wrong at 96 kHz / native)
 }
 
 /// <summary>Something whose file reader has delivered its last byte (QueueSource starts the next track's decoder then, for gapless joins).</summary>

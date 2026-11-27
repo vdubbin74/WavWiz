@@ -138,8 +138,42 @@ public sealed class Conductor : IDisposable
     public bool IsIdle { get { lock (_l) return _state != PlayState.Playing && !Engine.Playing && _source == null; } }
 
     // ---------------- engine-facing (subscribe/unsubscribe go through the same lock) ----------------
-    public void Subscribe(IStreamSubscriber s) { lock (_l) Engine.Subscribe(s); }
-    public void Unsubscribe(string id) { lock (_l) Engine.Unsubscribe(id); }
+    public void Subscribe(IStreamSubscriber s) { lock (_l) { Engine.Subscribe(s); if (s.NativeMaxRate > 0) RetuneNoLock(); } }
+    public void Unsubscribe(string id) { lock (_l) { bool bp = Engine.Subscribers.Any(x => x.Id == id && x.NativeMaxRate > 0); Engine.Unsubscribe(id); if (bp) RetuneNoLock(); } }
+    /// <summary>0.8.0 bit-perfect was switched on / off for this speaker: it gets a fresh EPOCH at its new rate, and the stream restarts at the
+    /// same place when the zone's rate has to change (a short gap for the whole zone).</summary>
+    public void Resubscribe(IStreamSubscriber s)
+    {
+        lock (_l) { if (!Engine.Subscribers.Any(x => x.Id == s.Id)) return; Engine.Unsubscribe(s.Id); Engine.Subscribe(s); RetuneNoLock(); }
+    }
+    // ---------------- 0.8.0 bit-perfect: the music's own rate when a bit-perfect speaker listens ----------------
+    /// <summary>Tests: the sample rate of a queue item's file (null = unknown).</summary>
+    public Func<QueueItem, int?>? NativeRateOverride { get; set; }
+    private readonly Dictionary<long, int> _rateCache = new();
+    public int NativeRateOf(QueueItem it)
+    {
+        if (it.Kind != "track") return 0;
+        int? r = NativeRateOverride != null ? NativeRateOverride(it) : null;
+        if (NativeRateOverride == null && it.RefId is long id)
+        {
+            if (!_rateCache.TryGetValue(id, out var c)) { try { c = Convert.ToInt32(_db.Scalar("SELECT sample_rate FROM track WHERE id=$i", ("$i", id)) ?? 0); } catch { c = 0; } _rateCache[id] = c; }
+            r = c;
+        }
+        return r is int v && WavWiz.Core.Protocol.Wire.IsNativeRate(v) ? v : 0;
+    }
+    /// <summary>The highest rate a listening bit-perfect output takes (0 = none listening).</summary>
+    public int BitPerfectMaxNoLock() => Engine.Subscribers.Select(x => x.NativeMaxRate).DefaultIfEmpty(0).Max();
+    /// <summary>The rate an item opens at: its own rate when a bit-perfect output listens and takes it, else the shared 48 / 96 kHz rate.</summary>
+    public static int OpenRateFor(int native, int shared, int bitPerfectMax) => bitPerfectMax > 0 && native > 0 && native <= bitPerfectMax ? native : shared;
+    private int OpenRateNoLock(QueueItem it, int shared) => OpenRateFor(NativeRateOf(it), shared, BitPerfectMaxNoLock());
+    private void RetuneNoLock()
+    {
+        if (_state != PlayState.Playing || _source == null || _queue.Count == 0) return;
+        var loc = _source.Locate(Math.Max(0, Engine.PositionSamplesAt(Clock.NowUs)));
+        int idx = Math.Clamp(loc.Index, 0, _queue.Count - 1);
+        if (OpenRateNoLock(_queue[idx], EpochRate(_queue)) == _openRate) return;
+        StartAt(idx, Math.Max(0, loc.OffsetMs));
+    }
     /// <summary>0.4.0: the device moves to another group; it fades out of this one's stream immediately.</summary>
     public void Release(string id) { lock (_l) Engine.Release(id, 30_000); }
     /// <summary>0.1.3 receiver health: who the house stream is sending to right now.</summary>
@@ -172,8 +206,8 @@ public sealed class Conductor : IDisposable
         }
         var dec = new FfmpegDecoder(_ffmpeg, it.Location, startMs, rate: _openRate);
         // 0.1.3 ReplayGain + iTunSMPB end trim (tags read off the stream thread)
-        var mode = ReplayGainMode(); bool albumCtx = mode == "auto" && AlbumContextNoLock(it); var path = it.Location;
-        return new ShapedDecoder(dec, Task.Run(() => { var t = TagReader(path); return (Loudness.Gain(t, mode, albumCtx), Loudness.ValidFrames(t, startMs)); }));
+        int rate = _openRate; bool exact = BitPerfectMaxNoLock() > 0 && NativeRateOf(it) == rate; var mode = ReplayGainMode(); bool albumCtx = mode == "auto" && AlbumContextNoLock(it); var path = it.Location;
+        return new ShapedDecoder(dec, Task.Run(() => { var t = TagReader(path); return (exact ? 1f : Loudness.Gain(t, mode, albumCtx), Loudness.ValidFrames(t, startMs, rate)); }));   // 0.8.0: no ReplayGain while bit-perfect (exact samples)
     }
 
     /// <summary>F164: "subsonic:{server}:{song}" → stream URL (set by the host to SubsonicService.StreamUrl).</summary>
@@ -210,7 +244,8 @@ public sealed class Conductor : IDisposable
                     // the stop time has passed (pause, stop or natural end of queue)
                     bool natural = _state == PlayState.Playing;
                     Engine.Halt(); _announceOnly = false;
-                    if (natural) { _state = PlayState.Stopped; _index = Math.Max(0, Math.Min(_index, _queue.Count - 1)); _pausedMs = 0; DisposeSource(); }
+                    if (natural && _source?.RateBreakIndex is int nb) { StartAt(nb, 0); }   // 0.8.0: the next song has another native rate - a new epoch (a short gap)
+                    else if (natural) { _state = PlayState.Stopped; _index = Math.Max(0, Math.Min(_index, _queue.Count - 1)); _pausedMs = 0; DisposeSource(); }
                 }
                 AnnounceTickNoLock();
                 if (_state == PlayState.Playing && _source != null)
@@ -288,7 +323,8 @@ public sealed class Conductor : IDisposable
         if (_queue.Count == 0) { Engine.Stop(0); _state = PlayState.Stopped; Bump(); return; }
         index = Math.Clamp(index, 0, _queue.Count - 1);
         _index = index; _liveTitle = null; _notice = null;
-        _openRate = EpochRate(_queue); _source = new QueueSource(_queue, index, startMs, _repeat, Open) { CrossfadeMs = CrossfadeMsSetting, Rate = _openRate }; NoteCurrent(); _source.Picker = _shuffle ? PickNext : null;
+        int shared = EpochRate(_queue); _openRate = OpenRateNoLock(_queue[index], shared); bool bp = BitPerfectMaxNoLock() > 0;   // 0.8.0: native rate for a bit-perfect output
+        _source = new QueueSource(_queue, index, startMs, _repeat, Open) { CrossfadeMs = CrossfadeMsSetting, Rate = _openRate, SharedRate = shared, RateOf = bp ? it => OpenRateNoLock(it, shared) : null }; NoteCurrent(); _source.Picker = _shuffle ? PickNext : null;
         _source.ItemFailed += (it, err) => { _notice = $"Skipped \"{it.Title}\": {err}"; _events.Publish("notice", new { message = _notice, zoneId = GroupId }); };
         Engine.Play(_source, LeadMs * 1000L); _announceOnly = false;   // 0.7.2: an announcement keeps going over the new music (Engine.Mixer survives Play)
         _state = PlayState.Playing; _pausedMs = startMs;
