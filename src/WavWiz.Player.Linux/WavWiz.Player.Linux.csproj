@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 0.8.0: the headless WavWiz Player for Linux x64 and Raspberry Pi (arm64). All logic lives in WavWiz.PlayerCore/Linux (unit-tested there);
+       this is only the executable. Packaged by build/publish-linux.sh (tarball + .deb). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>wavwiz-player</AssemblyName>
+    <RootNamespace>WavWiz.Player.Linux</RootNamespace>
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WavWiz.Core\WavWiz.Core.csproj" />
+    <ProjectReference Include="..\WavWiz.PlayerCore\WavWiz.PlayerCore.csproj" />
+  </ItemGroup>
+</Project>

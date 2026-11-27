@@ -17,6 +17,7 @@ internal static partial class AlsaNative
 {
     public const string Lib = "libasound.so.2";
     public const int StreamPlayback = 0;              // SND_PCM_STREAM_PLAYBACK
+    public const int StreamCapture = 1;               // SND_PCM_STREAM_CAPTURE (0.8.0 Linux Player inputs + mic)
     public const int AccessRwInterleaved = 3;         // SND_PCM_ACCESS_RW_INTERLEAVED
     public const int FormatS16Le = 2, FormatS32Le = 10, FormatFloatLe = 14;   // SND_PCM_FORMAT_*
     public const int StatePrepared = 2, StateRunning = 3, StateXrun = 4, StateSuspended = 7, StateDisconnected = 8;
@@ -26,6 +27,8 @@ internal static partial class AlsaNative
     [DllImport(Lib)] public static extern int snd_pcm_set_params(IntPtr pcm, int format, int access, uint channels, uint rate, int softResample, uint latencyUs);
     [DllImport(Lib)] public static extern int snd_pcm_get_params(IntPtr pcm, out nuint bufferSize, out nuint periodSize);
     [DllImport(Lib)] public static extern unsafe nint snd_pcm_writei(IntPtr pcm, void* buffer, nuint frames);
+    /// <summary>0.8.0: snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *pcm, void *buffer, snd_pcm_uframes_t size) - blocking interleaved capture read.</summary>
+    [DllImport(Lib)] public static extern unsafe nint snd_pcm_readi(IntPtr pcm, void* buffer, nuint frames);
     [DllImport(Lib)] public static extern int snd_pcm_delay(IntPtr pcm, out nint delay);
     [DllImport(Lib)] public static extern int snd_pcm_recover(IntPtr pcm, int err, int silent);
     [DllImport(Lib)] public static extern int snd_pcm_state(IntPtr pcm);

@@ -52,14 +52,19 @@ public sealed class LocalAudioHost : IAsyncDisposable
         s.Db.Exec("UPDATE api_token SET revoked=1 WHERE player_id=$p", ("$p", pid));         // same rule as /auth/pair-player: one live token per player
         var token = s.Auth.CreateToken("Player " + name + " (this server)", Role.Player, pid);
         var host = ConnectHost(s.Cfg.BindAddress);
-        var outputs = new AlsaOutputProvider(new StopwatchClock(), procAsound ?? "/proc/asound", extra);
+        var clock = new StopwatchClock();
+        var outputs = new AlsaOutputProvider(clock, procAsound ?? "/proc/asound", extra);
+        // 0.8.0: this machine's ALSA capture devices (USB line-in, S/PDIF in, mics) are audio inputs and calibration mics too. ALSA only: the
+        // server runs as a system service, which has no desktop PulseAudio / PipeWire session (the Linux Player covers "what you hear").
+        var capture = new LinuxCaptureProvider(clock, m => log("local audio: " + m), procAsound ?? "/proc/asound") { PulseReachable = () => false };
         var client = new PlayerClient(new PlayerClientOptions
         {
-            Host = host, AudioPort = s.Audio.Port, PlayerId = pid, Name = name, LinkType = "ethernet", Token = () => token, Outputs = outputs,
+            Host = host, AudioPort = s.Audio.Port, PlayerId = pid, Name = name, LinkType = "ethernet", Token = () => token, Outputs = outputs, Clock = clock, Mics = capture, Inputs = capture,
             CacheFile = Path.Combine(s.Cfg.DataDir, "local-audio-cache.json"),
         });
         client.Log += m => log("local audio: " + m);
         log($"local audio: player {pid} ({name}) -> {host}:{s.Audio.Port}; outputs: {string.Join(", ", outputs.List().Select(o => $"{o.Name} [{o.Kind}]"))}");
+        capture.ActiveOutput = () => client.State.ActiveOutputId;
         return new LocalAudioHost(client, outputs);
     }
 
