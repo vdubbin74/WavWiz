@@ -65,6 +65,7 @@ if [ "$START" = 1 ]; then
   ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
   echo "WavWiz server is starting. Open http://${ip:-<this-pi>}:47800/ from a phone or PC on the same network."
   echo "First-time setup: within 15 minutes, or use the code from: sudo cat $DATA/claim.txt   (log: journalctl -u wavwiz-server)"
+  [ -x "$DEST/wavwiz-firewall.sh" ] && echo "Firewall (ufw / firewalld): sudo $DEST/wavwiz-firewall.sh   (prints the commands; add --apply to run them)"
 else
   echo "Installed. Start it with: sudo systemctl start wavwiz-server"
 fi

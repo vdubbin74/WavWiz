@@ -1,0 +1,29 @@
+# 0.8.0: WavWiz Player as a SYSTEM service - for a Raspberry Pi / Linux box that is just a speaker (Pi OS Lite, no desktop session).
+# Plays straight to ALSA (headphone jack, HDMI, USB DAC). Installed by install-player.sh --system or the .deb (not enabled by default).
+# Pair first:  sudo wavwiz-player-system pair <6-digit code>     then: sudo systemctl enable --now wavwiz-player
+# On a desktop use the USER service instead (same name, systemctl --user), which can also capture "what you hear" through PipeWire / PulseAudio.
+[Unit]
+Description=WavWiz Player (speaker, system service)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wavwiz-player
+Group=wavwiz-player
+SupplementaryGroups=audio
+Environment=WAVWIZ_PLAYER_DIR=/var/lib/wavwiz-player
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+ExecStart=/opt/wavwiz-player/wavwiz-player run
+Restart=on-failure
+RestartSec=5
+# exit 3 = not paired yet: do not restart in a loop
+RestartPreventExitStatus=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wavwiz-player
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+# 0.8.0: WavWiz Player as a USER service on a Linux desktop (installed as ~/.config/systemd/user/wavwiz-player.service or
+# /usr/lib/systemd/user/wavwiz-player.service). Runs in your login session, so it reaches PipeWire / PulseAudio: "System default output"
+# follows your desktop's sound settings (Bluetooth speakers included) and "This PC · Speakers (what you hear)" can be a WavWiz input.
+# Pair first:  wavwiz-player pair <6-digit code>     then: systemctl --user enable --now wavwiz-player
+# To keep playing while logged out:  sudo loginctl enable-linger $USER
+[Unit]
+Description=WavWiz Player (speaker)
+After=pipewire.service pipewire-pulse.service pulseaudio.service
+
+[Service]
+Type=simple
+ExecStart=/opt/wavwiz-player/wavwiz-player run
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=3
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+[Install]
+WantedBy=default.target

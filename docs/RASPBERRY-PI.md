@@ -11,6 +11,8 @@ Remote, with playback to the Pi's **own headphone jack, HDMI or USB DAC** (new i
 **AirPlay** speakers, Windows WavWiz Players, and phones or browsers.
 It is the same headless server as the [Docker](DOCKER.md) and [Linux](LINUX.md) builds, compiled for 64-bit ARM (`linux/arm64`).
 
+**Just a speaker?** From 0.8.0 a Pi can run only the [WavWiz Player](LINUX-PLAYER.md) and play from a server elsewhere in the house.
+
 ## What you need
 
 **Supported boards: Raspberry Pi 4 and Raspberry Pi 5, 64-bit OS only.** Pi 3B+ and Zero 2 W may work but are not supported.
@@ -142,7 +144,7 @@ Avahi-style socket held by a different user; not yet tested with a real `avahi-d
 | CD ripper | Needs the Windows `wavwiz-cdda.exe` helper and Windows drive access; the Linux server shows an empty drive list | Rip on a Windows WavWiz PC |
 | AirPlay **receiver** ("WavWiz – Everywhere") and Spotify Connect | The bundled receiver helpers are Windows builds only | Play from the WavWiz web app; AirPlay *output* to speakers works |
 | Saved Windows-share logins | Windows-only API | Mount the share in Linux |
-| Server microphone for calibration | Headless | Calibrate with a phone or a Windows Player's mic |
+| Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA); or calibrate with a phone or a WavWiz Player's mic |
 
 ## Troubleshooting
 

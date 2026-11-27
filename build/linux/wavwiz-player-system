@@ -1,0 +1,5 @@
+#!/bin/sh
+# 0.8.0: run a wavwiz-player command as the system service's user, with the service's settings folder (pair / status / unpair / outputs).
+#   sudo wavwiz-player-system pair 123456
+[ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo $0 $*" >&2; exit 1; }
+exec runuser -u wavwiz-player -- env WAVWIZ_PLAYER_DIR=/var/lib/wavwiz-player /opt/wavwiz-player/wavwiz-player "$@"
