@@ -39,7 +39,12 @@ public sealed class DspChain : IAudioProcessor
         _pending = _cur;
     }
 
-    public long LatencyUs => 0;
+    /// <summary>0.8.0 batch 6: the FIR's latency (one block + its own delay); 0 without one.</summary>
+    public long LatencyUs => _fir?.LatencyUs ?? 0;
+    private volatile FirConvolver? _firPending; private FirConvolver? _fir; private string? _firKey; private volatile bool _firChanged;
+    /// <summary>Why the FIR is not running (damaged taps), or null.</summary>
+    public string? FirProblem { get; private set; }
+    public FirConvolver? Fir => _fir;
     public DspPreset Preset => _preset;
     public double VolumePercent => _volumePercent;
     public bool Muted => _muted;
@@ -49,6 +54,18 @@ public sealed class DspChain : IAudioProcessor
     {
         _preset = p.Normalize();
         _pending = new DspProgram(_preset, _fs, _volumePercent);
+        // 0.8.0 batch 6: FIR - rebuilt only when the taps (or on/off) change
+        var f = _preset.Fir; bool on = f.Enabled && !_preset.Bypass && !_preset.Direct && !string.IsNullOrEmpty(f.Taps);
+        string? key = on ? f.Rate + ":" + f.Channels + ":" + f.Taps!.Length + ":" + f.Taps.GetHashCode() : null;
+        if (key == _firKey) return;
+        _firKey = key; FirProblem = null; FirConvolver? conv = null;
+        if (on)
+        {
+            var taps = f.Decode();
+            if (taps == null) FirProblem = "The FIR filter is damaged (re-import it).";
+            else conv = new FirConvolver(taps.Select(t => FirConvolver.Resample(t, f.Rate, _fs)).ToArray(), _fs);
+        }
+        _firPending = conv; _firChanged = true;
     }
 
     public void SetBypass(bool on) => SetPreset(_preset with { Bypass = on });
@@ -112,6 +129,8 @@ public sealed class DspChain : IAudioProcessor
             if (_fadeLeft == 0) _old = null!;
         }
         else if (!cur.Process(buf, n)) NonFiniteResets++;
+        if (_firChanged) { _firChanged = false; _fir = _firPending; }
+        _fir?.Process(buf, n);   // 0.8.0 batch 6: after the room correction + EQ (all linear: the order only matters for headroom)
 
         // zone volume: ramp linearly across the block (no zipper noise)
         double g0 = _gainNow, g1 = _gainTarget;
@@ -151,6 +170,7 @@ public sealed class DspChain : IAudioProcessor
     public static double[] Response(DspPreset p, int sampleRate, double[] hz)
     {
         var prog = new DspProgram(p, sampleRate, 100);
-        return hz.Select(prog.TotalResponseDb).ToArray();
+        var n = p.Normalize(); var taps = n.Fir.Enabled && !n.Bypass && !n.Direct ? n.Fir.Decode() : null;   // 0.8.0: the FIR too
+        return hz.Select(f => prog.TotalResponseDb(f) + (taps != null && f < n.Fir.Rate / 2.0 ? FirConvolver.MagnitudeDb(taps[0], f, n.Fir.Rate) : 0)).ToArray();
     }
 }

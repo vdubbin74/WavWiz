@@ -43,6 +43,34 @@ public readonly record struct BiquadCoeffs(double B0, double B1, double B2, doub
                    2 * ((A - 1) - (A + 1) * c) / a0, ((A + 1) - (A - 1) * c - sq) / a0);
     }
 
+    /// <summary>0.8.0 batch 6: 12 dB/oct low-pass / high-pass (Q 0.707 = Butterworth), notch and the shelf / peak by REW type.</summary>
+    public static BiquadCoeffs LowPass(double hz, double q, double fs)
+    {
+        var (_, c, s) = W(hz, fs); double alpha = s / (2 * Math.Max(q, 0.05)), a0 = 1 + alpha;
+        return new((1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - alpha) / a0);
+    }
+    public static BiquadCoeffs HighPass(double hz, double q, double fs)
+    {
+        var (_, c, s) = W(hz, fs); double alpha = s / (2 * Math.Max(q, 0.05)), a0 = 1 + alpha;
+        return new((1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - alpha) / a0);
+    }
+    public static BiquadCoeffs Notch(double hz, double q, double fs)
+    {
+        var (_, c, s) = W(hz, fs); double alpha = s / (2 * Math.Max(q, 0.05)), a0 = 1 + alpha;
+        return new(1 / a0, -2 * c / a0, 1 / a0, -2 * c / a0, (1 - alpha) / a0);
+    }
+    /// <summary>One parametric band (types in <see cref="PeqBand.Types"/>); off or unknown = identity.</summary>
+    public static BiquadCoeffs ForBand(PeqBand b, double fs) => !b.On ? Identity : b.Type switch
+    {
+        "peak" => Peaking(b.Hz, b.GainDb, b.Q, fs),
+        "lowshelf" => LowShelf(b.Hz, b.GainDb, b.Q, fs),
+        "highshelf" => HighShelf(b.Hz, b.GainDb, b.Q, fs),
+        "lowpass" => LowPass(b.Hz, b.Q, fs),
+        "highpass" => HighPass(b.Hz, b.Q, fs),
+        "notch" => Notch(b.Hz, b.Q, fs),
+        _ => Identity,
+    };
+
     /// <summary>Magnitude in dB at <paramref name="hz"/>.</summary>
     public double MagnitudeDb(double hz, double fs)
     {

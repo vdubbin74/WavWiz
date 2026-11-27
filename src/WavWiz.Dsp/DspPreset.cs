@@ -1,7 +1,12 @@
 namespace WavWiz.Dsp;
 
 public sealed record ShelfSettings(double GainDb = 0, double Hz = 100);
-public sealed record LoudnessSettings(bool Enabled = false, double RefVolume = 80);   // off by default, one slider (D15)
+public sealed record LoudnessSettings(bool Enabled = false, double RefVolume = 80, string Curve = "classic", double Amount = 100)   // off by default, one slider (D15)
+{
+    /// <summary>0.8.0 batch 6: classic = the 0.x curve (bass +10 / treble +3 at the bottom); equal = follows the ISO 226 equal-loudness contours
+    /// (more deep bass, a little air); gentle = about half of classic. Amount scales the curve (25..150 %).</summary>
+    public static readonly string[] Curves = { "classic", "equal", "gentle" };
+}
 public sealed record LimiterSettings(bool Enabled = true, double CeilingDb = -0.3, double ReleaseMs = 120, double LookaheadMs = 0);
 
 /// <summary>Per-speaker DSP preset (spec 11.3, 11.7). Global across PCs (D14). Loudness is OFF unless the user turns it on (D15).</summary>
@@ -27,6 +32,12 @@ public sealed record DspPreset
     public ShelfSettings Treble { get; init; } = new(0, 10000);
     public LoudnessSettings Loudness { get; init; } = new();
     public LimiterSettings Limiter { get; init; } = new();
+    /// <summary>0.8.0 batch 6: up to 16 parametric bands (the user's own, after the graphic EQ).</summary>
+    public PeqBand[] Peq { get; init; } = Array.Empty<PeqBand>();
+    /// <summary>0.8.0 batch 6: room correction (imported or measured), applied first; its own switch.</summary>
+    public RoomCorrection Room { get; init; } = new();
+    /// <summary>0.8.0 batch 6: FIR filter (impulse response), after the room correction; its own switch.</summary>
+    public FirSettings Fir { get; init; } = new();
 
     public static DspPreset Flat => new();
 
@@ -43,7 +54,10 @@ public sealed record DspPreset
             GraphicDb = g,
             Bass = new ShelfSettings(Clamp(Fix(Bass.GainDb), -12, 12), Clamp(Fix(Bass.Hz), 40, 400)),
             Treble = new ShelfSettings(Clamp(Fix(Treble.GainDb), -12, 12), Clamp(Fix(Treble.Hz), 3000, 16000)),
-            Loudness = new LoudnessSettings(Loudness.Enabled, Clamp(Fix(Loudness.RefVolume), 10, 100)),
+            Loudness = new LoudnessSettings(Loudness.Enabled, Clamp(Fix(Loudness.RefVolume), 10, 100), LoudnessSettings.Curves.Contains(Loudness.Curve) ? Loudness.Curve : "classic", Clamp(double.IsFinite(Loudness.Amount) ? Loudness.Amount : 100, 25, 150)),
+            Peq = PeqBand.NormalizeAll(Peq),
+            Room = (Room ?? new()).Normalize(),
+            Fir = (Fir ?? new()).Normalize(),
             Limiter = new LimiterSettings(Limiter.Enabled, Clamp(Fix(Limiter.CeilingDb), -12, 0), Clamp(Fix(Limiter.ReleaseMs), 50, 200), 0),
         };
     }
