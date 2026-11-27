@@ -24,6 +24,11 @@ for rid in "${RIDS[@]}"; do
     cp build/linux/wavwiz-server.service "$dest/"
     install -m 0755 build/linux/install.sh "$dest/install.sh"
     install -m 0755 build/linux/wavwiz-firewall.sh "$dest/wavwiz-firewall.sh"
+    # 0.8.0: AirPlay 1 receiver + Spotify Connect helpers (build/build-receivers.sh $rid first); without them the server runs, minus those two
+    rcv="${WAVWIZ_TOOLS_CACHE:-.cache}/receivers/out-$rid"
+    if [ -x "$rcv/bin/wavwiz-airplay" ] && [ -x "$rcv/bin/librespot" ]; then
+      mkdir -p "$dest/receivers"; cp -a "$rcv/bin/." "$dest/receivers/"; cp -a "$rcv/source" "$dest/receivers/source"; cp "$rcv/VERSIONS.txt" "$dest/receivers/"
+    else echo "WARNING: no receivers for $rid in $rcv (run build/build-receivers.sh $rid): this tarball has no AirPlay receiver / Spotify Connect" >&2; fi
     chmod 0755 "$dest/wavwiz-server"
     pack "$rid" wavwiz-server
   fi

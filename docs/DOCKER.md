@@ -19,6 +19,8 @@ Docker is a **server only** build. It does not do everything the full Windows ap
 
 **Still included:** web UI, zones, scenes, schedules, alarms, Jukebox, Remote, and playback to Windows Players, phones/browsers and AirPlay 1 speakers.
 
+**New in 0.8.0:** the image includes the **AirPlay 1 receiver** ("WavWiz – Everywhere" on iPhone / Mac) and **Spotify Connect**, like the Windows server (host networking recommended so phones can see them). Built with `--build-arg RECEIVERS=0` the image has neither.
+
 ## Quick start
 
 ```yaml

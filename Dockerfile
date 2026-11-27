@@ -18,20 +18,44 @@ RUN case "$TARGETARCH" in amd64) RID=linux-x64;; arm64) RID=linux-arm64;; *) ech
  && dotnet publish src/WavWiz.Server/WavWiz.Server.csproj -c Release -r $RID --self-contained false \
       -p:DebugType=none -o /app
 
+# ---- receivers (0.8.0): AirPlay 1 receiver (shairplay) + Spotify Connect (librespot) + the event hook, for the TARGET arch ----
+# Cross-built on the build machine with build/linux/build-receivers-linux.sh (same pins and patches as the Windows helpers). Debian 12 (glibc 2.36)
+# so the binaries also run on the runtime image's newer glibc. RECEIVERS=0 skips this stage's work (an image without the receivers, as before 0.8.0).
+FROM --platform=$BUILDPLATFORM rust:1-bookworm AS receivers
+ARG TARGETARCH
+ARG RECEIVERS=1
+WORKDIR /src
+COPY build/build-receivers.sh build/
+COPY build/linux/build-receivers-linux.sh build/linux/
+COPY build/receivers/ build/receivers/
+RUN mkdir -p /out/bin && if [ "$RECEIVERS" = 1 ]; then \
+      case "$TARGETARCH" in amd64) RID=linux-x64;; arm64) RID=linux-arm64;; *) echo "unsupported arch $TARGETARCH"; exit 1;; esac \
+   && CROSS=""; if [ "$(uname -m)" != "$( [ "$RID" = linux-arm64 ] && echo aarch64 || echo x86_64)" ]; then \
+        CROSS="gcc-$( [ "$RID" = linux-arm64 ] && echo aarch64 || echo x86-64)-linux-gnu libc6-dev-$( [ "$RID" = linux-arm64 ] && echo arm64 || echo amd64)-cross"; fi \
+   && apt-get update && apt-get install -y --no-install-recommends python3 cmake $CROSS && rm -rf /var/lib/apt/lists/* \
+   && WAVWIZ_TOOLS_CACHE=/cache build/linux/build-receivers-linux.sh "$RID" \
+   && cp -a /cache/receivers/out-$RID/bin/. /out/bin/ && cp -a /cache/receivers/out-$RID/source /out/source && cp /cache/receivers/out-$RID/VERSIONS.txt /out/; fi
+
 # ---- runtime ----
+# 0.8.0: the dotnet host gets the one file capability cap_net_bind_service, so the non-root wavwiz user can open UDP 319/320 for AirPlay 2
+# speakers (PTP); Docker's default capability set includes it. Nothing else changes.
 # aspnet:10.0 = Ubuntu 24.04 "noble" (linux/amd64, linux/arm64, linux/arm/v7 manifests; WavWiz builds amd64 + arm64 only).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # APT_HTTPS=1: fetch Ubuntu packages over https (for build hosts whose proxy blocks plain-http apt). Default off = unchanged.
 ARG APT_HTTPS=0
 RUN if [ "$APT_HTTPS" = 1 ]; then sed -i 's#http://#https://#g' /etc/apt/sources.list.d/*.sources; fi \
  && apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates libasound2t64 \
+ && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates libasound2t64 libcap2-bin \
+ && setcap cap_net_bind_service=+ep "$(readlink -f /usr/bin/dotnet)" \
+ && apt-get purge -y libcap2-bin && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 wavwiz \
  && useradd --system --uid 10001 --gid wavwiz --home-dir /data --shell /usr/sbin/nologin wavwiz \
  && usermod -aG audio wavwiz \
  && mkdir -p /data /music && chown wavwiz:wavwiz /data
 COPY --from=build /app /opt/wavwiz-server
+# 0.8.0: AirPlay 1 receiver + Spotify Connect on Linux too (empty when built with RECEIVERS=0)
+COPY --from=receivers /out/ /opt/wavwiz-server/receivers/
 ENV WAVWIZ_DATA=/data \
     WAVWIZ_BIND=0.0.0.0 \
     WAVWIZ_ALLOW_ALL_INTERFACES=1 \

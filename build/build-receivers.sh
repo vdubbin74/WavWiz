@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Builds the two bundled receiver helpers for Windows x64 (cross build on Linux; separate processes, never linked into WavWiz):
+# Builds the two bundled receiver helpers (separate processes, never linked into WavWiz):
+#   build/build-receivers.sh [win|linux-x64|linux-arm64]    (default win = Windows x64, cross build on Linux - unchanged)
+# 0.8.0: linux-x64 / linux-arm64 build the same helpers for the Linux tarball, .deb and Docker image (gcc / aarch64-linux-gnu-gcc;
+# librespot with rustls + the OS certificate store instead of OpenSSL, so no target OpenSSL is needed). Output: .../receivers/out-<rid>/{bin,source}
 #   wavwiz-airplay.exe  = shairplay (LGPL-2.1+, pinned commit, unmodified) + build/receivers/wavwiz-airplay.c (MIT)
 #   librespot.exe       = librespot (MIT, pinned tag, unmodified; pipe backend + built-in zeroconf/mDNS, Windows SChannel TLS)
 #   wavwiz-hook.exe     = build/receivers/wavwiz-hook.c (MIT; librespot --onevent forwarder)
 # Output: $WAVWIZ_TOOLS_CACHE/receivers/out/{bin,source}
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; cache="${WAVWIZ_TOOLS_CACHE:-$here/../.cache}/receivers"; out="$cache/out"
+TARGET="${1:-win}"
+case "$TARGET" in win) ;; linux-x64|linux-arm64) exec "$here/linux/build-receivers-linux.sh" "$TARGET";; *) echo "unknown target $TARGET (win|linux-x64|linux-arm64)" >&2; exit 2;; esac
 SHAIRPLAY_COMMIT=096b61ad14c90169f438e690d096e3fcf87e504e
 LIBRESPOT_TAG=v0.8.0
 mkdir -p "$cache" "$out/bin" "$out/source"; cd "$cache"

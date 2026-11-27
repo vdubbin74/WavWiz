@@ -105,17 +105,22 @@ public sealed class SpotifyReceiver : IDisposable
         return a;
     }
 
+    /// <summary>0.8.0: the --onevent hook's file name on this OS.</summary>
+    public static string HookFileName(bool windows) => windows ? "wavwiz-hook.exe" : "wavwiz-hook";
+
     /// <summary>librespot splits --onevent on spaces, so the hook runs from the data folder (C:\ProgramData\WavWiz\receivers), not Program Files.</summary>
     private void EnsureHook()
     {
         try
         {
             if (_hookSock == null) { _hookSock = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); _ = Task.Run(HookLoop); }
-            var src = Path.Combine(AppContext.BaseDirectory, "receivers", "wavwiz-hook.exe"); if (!File.Exists(src)) return;
-            var dstDir = Path.Combine(_s.Cfg.DataDir, "receivers"); var dst = Path.Combine(dstDir, "wavwiz-hook.exe");
+            var hook = HookFileName(OperatingSystem.IsWindows());   // 0.8.0: Linux tarball / Docker image ship "wavwiz-hook"
+            var src = Path.Combine(AppContext.BaseDirectory, "receivers", hook); if (!File.Exists(src)) return;
+            var dstDir = Path.Combine(_s.Cfg.DataDir, "receivers"); var dst = Path.Combine(dstDir, hook);
             if (dst.Contains(' ')) { _log?.Invoke("spotify: data folder path has a space; track titles from Spotify are unavailable"); return; }
             Directory.CreateDirectory(dstDir);
             if (!File.Exists(dst) || new FileInfo(dst).Length != new FileInfo(src).Length) File.Copy(src, dst, true);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dst, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
             _hookExe = dst;
         }
         catch (Exception e) { _log?.Invoke("spotify hook: " + e.Message); }

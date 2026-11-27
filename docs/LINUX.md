@@ -51,4 +51,5 @@ hardware (tested with ALSA's null and file devices).
 
 ## Limitations
 
-CD ripping hidden, AirPlay 2 / Sonos output Windows-only, no server PC mic (use a Player PC or phone), no Windows share logins.
+CD ripping hidden, AirPlay 2 / Sonos output Windows-only, no Windows share logins. 0.8.0: the tarball and `.deb` include the AirPlay 1 receiver and
+Spotify Connect, a USB mic on the server can calibrate, and a Linux PC or Pi can be a speaker with the [WavWiz Player](LINUX-PLAYER.md).

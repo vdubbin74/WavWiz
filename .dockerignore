@@ -9,6 +9,10 @@
 !src/WavWiz.Server/
 !assets/
 !assets/**
+# 0.8.0: the receiver helpers' build script + sources (receivers stage)
+!build/build-receivers.sh
+!build/linux/build-receivers-linux.sh
+!build/receivers/
 **/bin/
 **/obj/
 src/WavWiz.Server/wwwroot/preview-*.html

@@ -97,13 +97,19 @@ real path, which must be readable by the `wavwiz` user, e.g. `sudo apt install a
 
 Music on a NAS: mount the share on the Pi first (`/etc/fstab` with `cifs` or `nfs`), then point WavWiz at the mount point.
 
+## AirPlay and Spotify Connect *to* the Pi (0.8.0)
+
+The 0.8.0 Linux tarball, `.deb` and Docker image include the same receivers as Windows: **AirPlay 1** ("WavWiz – Everywhere" and per-zone
+speakers on iPhone / Mac) and **Spotify Connect** (Premium). AirPlay 2 *receiving* is not included yet. Behind a strict firewall allow the home
+network to the Pi (the receivers pick their own ports; `wavwiz-firewall.sh` prints the commands).
+
 ## Speakers on a Pi
 
 - **Google Cast** (0.7.0): Nest speakers, Chromecast Audio, Cast TVs and soundbars appear in the **Cast speakers** card under Devices.
   The Cast device fetches the audio from the Pi over HTTP on port 47800, so allow it through any firewall.
-- **AirPlay** speakers (AirPlay 1; AirPlay 2 output is experimental and off by default). AirPlay 2 needs UDP ports 319/320: as a systemd
-  service uncomment the two `CAP_NET_BIND_SERVICE` lines in `/etc/systemd/system/wavwiz-server.service`; in Docker with host networking
-  run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=319` (or keep AirPlay 2 off).
+- **AirPlay** speakers (AirPlay 1; AirPlay 2 output is experimental and off by default). AirPlay 2 needs UDP ports 319/320: from 0.8.0 the
+  systemd unit and the Docker image allow them (`CAP_NET_BIND_SERVICE`). For an older install, or a container that drops that capability,
+  run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=319` on the host (or keep AirPlay 2 off).
 - **Windows WavWiz Players**, **phones and browsers** (including a browser on another Pi with a speaker).
 - **The Pi itself** (0.7.0): its headphone jack, HDMI or a USB DAC, see below.
 
@@ -142,7 +148,6 @@ Avahi-style socket held by a different user; not yet tested with a real `avahi-d
 | Feature | Why | Instead |
 |---|---|---|
 | CD ripper | Needs the Windows `wavwiz-cdda.exe` helper and Windows drive access; the Linux server shows an empty drive list | Rip on a Windows WavWiz PC |
-| AirPlay **receiver** ("WavWiz – Everywhere") and Spotify Connect | The bundled receiver helpers are Windows builds only | Play from the WavWiz web app; AirPlay *output* to speakers works |
 | Saved Windows-share logins | Windows-only API | Mount the share in Linux |
 | Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA); or calibrate with a phone or a WavWiz Player's mic |
 

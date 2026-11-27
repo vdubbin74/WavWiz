@@ -50,9 +50,18 @@ public sealed class AirPlayOutputs : IAsyncDisposable
     {
         using var probe = new System.Net.Sockets.UdpClient(speaker.AddressFamily); probe.Connect(speaker, 9);
         var local = ((IPEndPoint)probe.Client.LocalEndPoint!).Address;
-        if (!_ptp.TryGetValue(local, out var m)) { m = new PtpMaster(local); m.Start(); _ptp[local] = m; _log?.Invoke($"airplay: PTP master on {local} clock {m.ClockId:X16}"); }
+        if (!_ptp.TryGetValue(local, out var m))
+        {
+            try { m = new PtpMaster(local); }
+            catch (System.Net.Sockets.SocketException e) when (!OperatingSystem.IsWindows() && e.SocketErrorCode == System.Net.Sockets.SocketError.AccessDenied)
+            { throw new InvalidOperationException(LinuxPtpHint, e); }   // 0.8.0: Linux only; Windows behavior unchanged
+            m.Start(); _ptp[local] = m; _log?.Invoke($"airplay: PTP master on {local} clock {m.ClockId:X16}");
+        }
         return m;
     }
+
+    /// <summary>0.8.0: why an AirPlay 2 speaker cannot start on Linux when UDP 319/320 (below 1024) may not be opened by the service user.</summary>
+    public const string LinuxPtpHint = "AirPlay 2 speakers need UDP ports 319 and 320 (PTP timing), and this Linux service may not open ports below 1024. The 0.8.0 systemd unit allows it (AmbientCapabilities=CAP_NET_BIND_SERVICE); the 0.8.0 Docker image allows it too (unless the container drops NET_BIND_SERVICE); otherwise run sudo sysctl -w net.ipv4.ip_unprivileged_port_start=319 on the host. Then restart WavWiz.";
 
     public static string PlayerId(string key) => "airplay:" + key;
 
