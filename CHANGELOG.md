@@ -10,6 +10,11 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ## [Unreleased]
 
+### Changed
+- Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then reinstall.
+- Jukebox: if the library has no songs, Start Jukebox and guest search say so. If a guest phone cannot reach the Jukebox, the page says so instead of hanging on Loading (the phone must be on the same Wi-Fi as the server). The QR code on the big screen has that hint.
+- Jukebox: Settings → Jukebox has an optional "Wi-Fi name to show guests" (empty by default). When set, the big screen shows "Join Wi-Fi: <name>" above the song QR. An optional Wi-Fi password (hidden by default) adds a standard WIFI: join QR on the big screen only; guest phones do not receive the password.
+
 ## [0.7.3] - in progress (beta)
 
 ### Added

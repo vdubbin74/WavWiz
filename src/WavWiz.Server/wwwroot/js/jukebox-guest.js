@@ -2,7 +2,7 @@
 // 0.3.4 H6/H7: the page is built ONCE (name + search inputs never leave the DOM); refreshes and new results only replace the slots
 // around them, so typing a whole multi-word search keeps focus and the caret. H4: Modern or Retro CD (maroon) look, from the host's setting.
 import { applyTheme, PRESETS } from './theme.js';
-import { guestId, guestApi, groupHead, artistLine, albumLine, albumName, mineLine, minePicks, playsLine, playsLeft, NAME_KEY, selNo, addedLine, picksLeftLine, voteInfo, livePos } from './jukebox-core.js';
+import { guestId, guestApi, groupHead, artistLine, albumLine, albumName, mineLine, minePicks, playsLine, playsLeft, NAME_KEY, selNo, addedLine, picksLeftLine, voteInfo, livePos, EMPTY_LIBRARY_GUEST, reachHint, SAME_WIFI_HINT } from './jukebox-core.js';
 import { renderResults, el, artBox, rowsSig, artFailed } from './jukebox-view.js';
 
 const code = new URLSearchParams(location.search).get('j') || '';
@@ -24,7 +24,7 @@ const artOf = x => x?.trackId ? art(x.trackId) : x?.art ? `${x.art}?size=128&j=$
 const songKey = s => s.id ?? s.rid;
 
 const name = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
-function ended(text) { endedNow = true; app.replaceChildren(el('section', { class: 'jb-card' }, el('h1', {}, 'WavWiz Jukebox'), el('p', {}, text))); built = false; }
+function ended(text) { endedNow = true; app.dataset.ready = '1'; app.replaceChildren(el('section', { class: 'jb-card' }, el('h1', {}, 'WavWiz Jukebox'), el('p', {}, text))); built = false; }
 
 // ---- the fixed frame (built once) ----
 const title = el('h1', { class: 'jbg-title' }, 'WavWiz Jukebox');
@@ -47,6 +47,7 @@ function setTab(k) {
 }
 function paintTabs() { const n = (board?.next || []).length; const t = n ? `Queue (${n}${n >= 10 ? '+' : ''})` : 'Queue'; if (tabQueue.textContent !== t) tabQueue.textContent = t; }
 function build() {
+  app.dataset.ready = '1';
   if (built) return; built = true;
   if (tv) { document.body.classList.add('jbtv'); app.replaceChildren(title, npSlot, noteSlot, bodySlot, foot); return; }
   app.replaceChildren(title, npSlot, noteSlot, nameIn, tabs, searchBox, msgSlot, bodySlot, foot);
@@ -55,14 +56,15 @@ function build() {
 function paintTv() {
   const b = board, next = (b.next || []).slice(0, 8);
   // 0.6.9 J2: repaint only when the songs change (no cover re-requested or flashing every 3 s); no picture = placeholder, not a broken image
-  const sig = rowsSig(next, code); if (sig === tvSig && bodySlot.firstChild) return; tvSig = sig;
+  const wifi = (b.wifiName || '').trim();
+  const sig = rowsSig(next, code + '\0' + wifi); if (sig === tvSig && bodySlot.firstChild) return; tvSig = sig;
   bodySlot.replaceChildren(el('section', { class: 'jbtv-next' }, el('h2', { class: 'jb-gh' }, 'Up next'),
     ...(next.length ? next.map((s, i) => el('div', { class: 'jb-row' }, el('span', { class: 'jbtv-n' }, String(i + 1)),
       artBox(artOf(s), 'jb-thumb'),
       el('div', { class: 'jb-t' }, el('b', {}, s.title || ''), el('small', {}, [s.artist, s.by ? 'requested by ' + s.by : null].filter(Boolean).join(' · ')))))
       : [el('p', { class: 'jb-dim' }, 'Nothing queued yet - scan the code to add a song.')])));
   foot.replaceChildren(el('div', { class: 'jbtv-join' }, el('img', { src: `/api/v1/jukebox/guest/qr.svg?j=${encodeURIComponent(code)}`, alt: 'Scan to add a song' }),
-    el('div', {}, el('b', {}, 'Scan to add a song'), el('small', {}, location.host + '/jukebox.html?j=' + code))));
+    el('div', {}, wifi ? el('b', { class: 'jb-wifi' }, 'Join Wi-Fi: ' + wifi) : null, el('b', {}, 'Scan to add a song'), el('small', {}, location.host + '/jukebox.html?j=' + code), el('small', {}, SAME_WIFI_HINT))));
 }
 
 async function add(t, btn) {
@@ -187,7 +189,7 @@ function paintBody() {
   bodySlot.replaceChildren(list
     ? el('section', {}, el('button', { class: 'btn', type: 'button', onclick: () => { list = null; paintBody(); } }, '‹ Back'), el('h2', { class: 'jb-gh' }, list.title), ...list.songs.map((s, i) => songRow(s, i)))
     : results ? el('div', {}, retro() ? null : el('h2', { class: 'jb-gh jb-reshead' }, 'Results'), renderResults(results, { songRow, onArtist: a => open('artist', a), onAlbum: a => open('album', a) }))
-      : el('p', { class: 'jb-dim' }, 'Type to find a song. Every Add queues one song.'));
+      : el('p', { class: 'jb-dim' }, board?.libraryEmpty ? EMPTY_LIBRARY_GUEST : 'Type to find a song. Every Add queues one song.'));
 }
 let lastStyle = null;
 async function refresh() {
@@ -200,7 +202,7 @@ async function refresh() {
     if (tv) { paintTv(); return; }
     if (lastStyle !== board.style) { lastStyle = board.style; queueSig = null; paintBody(); }   // results restyle only when the host switches style
     else if (tab === 'queue') paintQueue();   // 0.6.9 J4: the Queue view follows the board live
-  } catch (e) { if (e.status === 403) ended(e.message); }
+  } catch (e) { if (e.status === 403 || !built) ended(e.message || reachHint(location.host, location.origin + '/jukebox.html')); else if (e.message) flash(e.message); }
 }
 if (!code) ended('Scan the QR code on the big screen to join.');
 else { refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 3000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }); }

@@ -1774,7 +1774,7 @@ export function receiverBlock(g, admin) {
   const draw = row => {
     const sw = (k, label, st) => ro(h('label', { class: 'row zsmember' }, h('input', { type: 'checkbox', checked: !!st?.enabled, 'data-recv': k, 'aria-label': label,
       onchange: async ev => { try { const r = await api(`/receivers/zones/${g.id}`, { method: 'PUT', body: { [k]: ev.target.checked } }); draw(r.zones.find(z => z.zoneId === g.id)); } catch (e) { ev.target.checked = !ev.target.checked; msg.textContent = e.message; } } }),
-      h('span', null, label), h('span', { class: 'small dim grow' }, st?.enabled ? (st.running ? (st.inSession ? ' · playing' : ' · ready') : st.installed === false ? ' · not installed' : ' · starting…') : '')), admin, 'Only an admin can change this.');
+      h('span', null, label), h('span', { class: 'small dim grow', title: st?.hint || '' }, st?.hint ? ' · ' + (st.shortHint || 'not installed') : st?.enabled ? (st.running ? (st.inSession ? ' · playing' : ' · ready') : st.installed === false ? ' · not installed' : ' · starting…') : '')), admin, 'Only an admin can change this.');
     wrap.replaceChildren(h('div', { class: 'dlbl' }, 'PHONE CASTING'), h('p', { class: 'small dim' }, `Shows as “${row.name}” on phones. Plays in this zone only. Shows on AirPlay only when this zone has a live speaker.`), sw('airplay', 'AirPlay', row.airplay), sw('spotify', 'Spotify Connect', row.spotify), msg);
   };
   api('/receivers/zones').then(r => { const row = (r.zones || []).find(z => z.zoneId === g.id); if (row) draw(row); }).catch(() => {});

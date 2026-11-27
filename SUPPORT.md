@@ -15,7 +15,7 @@ WavWiz is a **public beta**. Best-effort help from the community and maintainers
 
 1. Confirm you installed from the official [Releases](https://github.com/vdubbin74/WavWiz/releases) page.
 2. Try the latest beta.
-3. Skim [docs/FIRST-RUN.md](docs/FIRST-RUN.md) (Private network, admin password, music folders, AirPlay, optional Spotify Connect).
+3. Skim [docs/FIRST-RUN.md](docs/FIRST-RUN.md) (Private network, admin password, music folders, AirPlay, optional Spotify Connect, antivirus exceptions).
 4. Search existing Issues for duplicates.
 
 ## What to include in a bug report
@@ -25,7 +25,7 @@ WavWiz is a **public beta**. Best-effort help from the community and maintainers
 - **What you expected** vs **what happened**
 - **Steps to reproduce**
 - A copy of **Diagnostics** from the app (Help → Diagnostics — paste text; redact personal folder paths if you prefer)
-- Whether AirPlay or Spotify Connect was involved
+- Whether AirPlay or Spotify Connect was involved, and whether antivirus is installed (check its quarantine for `wavwiz-airplay.exe` or `librespot.exe`)
 - Screenshots or short clips when UI-related
 
 Feature requests: describe the problem you are solving, not only a preferred UI sketch.

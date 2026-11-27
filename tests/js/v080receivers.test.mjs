@@ -38,7 +38,7 @@ test('0.8.0 receivers: server code uses the Linux helper names and Linux hints',
   assert.match(sp, /HookFileName\(bool windows\) => windows \? "wavwiz-hook\.exe" : "wavwiz-hook"/);
   assert.match(sp, /File\.SetUnixFileMode\(dst/);
   assert.match(ap, /OperatingSystem\.IsWindows\(\) \? "wavwiz-airplay\.exe" : "wavwiz-airplay"/);
-  assert.match(R('src/WavWiz.Server/Api/DiagnosticsApi.cs'), /ReinstallHint => OperatingSystem\.IsWindows\(\)/);
+  assert.match(R('src/WavWiz.Server/Api/DiagnosticsApi.cs'), /ReinstallHint => WavWiz\.Server\.Receivers\.HelperHints\.AntivirusFix\(OperatingSystem\.IsWindows\(\)\)/);
   const o = R('src/WavWiz.Server/AirPlay/AirPlayOutputs.cs');
   assert.match(o, /when \(!OperatingSystem\.IsWindows\(\) && e\.SocketErrorCode == System\.Net\.Sockets\.SocketError\.AccessDenied\)/);
   assert.match(o, /LinuxPtpHint/);

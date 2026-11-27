@@ -2,7 +2,7 @@
 import { h, api, toast, dialog, ask } from './util.js';
 import { isAdmin, canControl } from './ui.js';
 import { loadTheme } from './theme.js';
-import { blockedKey, isExitChord, guestApi, plural, selNo, upNextLine } from './jukebox-core.js';
+import { blockedKey, isExitChord, guestApi, plural, selNo, upNextLine, EMPTY_LIBRARY_HOST, JUKEBOX_FIREWALL_HINT, SAME_WIFI_HINT } from './jukebox-core.js';
 import { RETRO_SVG } from './jukebox-retro.js';
 import { artBox, setArt, rowsSig, artFailed } from './jukebox-view.js';
 import { Viz, setVizZone } from './viz.js';
@@ -40,6 +40,7 @@ export async function startJukebox(S) {
   const warn = h('p', { class: 'err jbwarn76', role: 'alert', hidden: true }, 'Pick at least one speaker for the Jukebox to play on.');
   const body = h('div', null,
     h('p', null, 'Guests scan a QR code to add songs. The screen locks; only the host PIN gets out.'),
+    cfg.libraryEmpty ? h('p', { class: 'err', role: 'status' }, EMPTY_LIBRARY_HOST) : null,
     h('p', { class: 'small' }, `${plural(cfg.perGuest, 'song')} per guest · vote to skip ${cfg.voteSkip ? 'on' : 'off'} · ${cfg.style === 'retro' ? 'Retro CD' : 'Modern'} style. Change these in Settings > Jukebox.`),
     h('div', { class: 'fld jbstart76' }, h('span', null, 'Speakers'), spk, h('label', { class: 'row small' }, saveDef, h('span', null, 'Save as default'))), warn,
     h('label', { class: 'row' }, zoneOn, h('span', null, 'Jukebox zone on (play guests’ songs on these speakers)')),
@@ -196,6 +197,8 @@ export function openKiosk(S) {
   // 0.6.9 #17 (t1843): no song search button on the big screen - a TV has no mouse and the screen would only get its own 3 picks; guests add from
   // their phones with the QR code ("Scan to add a song"). Host controls (hold the logo, the host panel) are unchanged.
   const qrSrc = () => '/api/v1/jukebox/qr.svg?t=' + encodeURIComponent(code || '');
+  const wifiQrSrc = cv => '/api/v1/jukebox/wifi-qr.svg?t=' + encodeURIComponent(String(cv ?? ''));
+  const joinWifiLabel = name => { name = (name || '').trim(); return name ? 'Join Wi-Fi: ' + name : ''; };
   // 0.6.9 J1: covers come from the Jukebox art endpoint (a song with no picture of its own gets its album's cover); no picture = the tidy
   // placeholder (artBox), never a broken-image icon. The build's art version keeps them in the browser cache.
   const jbArt = (id, size) => (id ? `/api/v1/jukebox/art/${id}?size=${size}${artCv() ? '&cv=' + encodeURIComponent(artCv()) : ''}` : '');
@@ -214,8 +217,9 @@ export function openKiosk(S) {
   const left = h('div', { class: 'jb-left' }, disc, h('span', { class: 'jb-kick' }, 'NOW PLAYING'), mTitle, mArtist, mProg,
     h('div', { class: 'row jb-times' }, mPos, h('span', { class: 'grow' }), mDur), mBy);
   const nextBox = h('div', { class: 'jb-next' }), jUrl = h('code', { class: 'jb-url' }), jQr = h('img', { class: 'jb-qr', alt: 'QR code to join the Jukebox' });
+  const jWifi = h('b', { class: 'jb-wifi', hidden: true }), jWifiQr = h('img', { class: 'jb-wifiqr', alt: 'QR code to join the Wi-Fi', hidden: true });
   const right = h('div', { class: 'jb-right' }, nextBox,
-    h('div', { class: 'jb-join' }, h('div', { class: 'jb-jtxt' }, h('b', null, 'Scan to add a song'), jUrl, h('small', { class: 'jb-dim' }, 'No app, no login')), jQr));
+    h('div', { class: 'jb-join' }, h('div', { class: 'jb-jtxt' }, jWifi, h('b', null, 'Scan to add a song'), jUrl, h('small', { class: 'jb-dim' }, 'No app, no login'), h('small', { class: 'jb-dim' }, JUKEBOX_FIREWALL_HINT)), jWifiQr, jQr));
   const chips = h('div', { class: 'jb-chips' });
   let nextSig = null;
   mod.append(left, right);
@@ -230,9 +234,12 @@ export function openKiosk(S) {
       nextSig = sig;
       nextBox.replaceChildren(h('h2', null, h('span', null, 'UP NEXT'), h('span', { class: 'jb-nmeta' }, upNextLine(b.next))),
         ...(rows.length ? rows.map((x, i) => h('div', { class: 'jb-nrow' }, h('span', { class: 'n' }, String(i + 1)), thumb(x), h('div', { class: 'jb-t' }, h('b', null, x.title), h('small', null, x.artist, x.by ? h('span', { class: 'by' }, ' · ' + x.by) : null))))
-          : [h('p', { class: 'jb-dim' }, 'Nothing queued yet. Scan the code to add a song.')]));
+          : [h('p', { class: 'jb-dim' }, b.libraryEmpty ? EMPTY_LIBRARY_HOST : 'Nothing queued yet. Scan the code to add a song.')]));
     }
     txt(jUrl, joinUrl); if (jQr.getAttribute('src') !== qrSrc()) jQr.src = qrSrc();
+    const wifi = joinWifiLabel(b.wifiName); txt(jWifi, wifi); jWifi.hidden = !wifi;
+    if (b.hasWifiQr) { const wsrc = wifiQrSrc(b.wifiQrCv); if (jWifiQr.getAttribute('src') !== wsrc) jWifiQr.src = wsrc; jWifiQr.hidden = false; }
+    else { jWifiQr.removeAttribute('src'); jWifiQr.hidden = true; }
   }
 
   // ---- 0.3.4 H4 Retro CD: rebuilt to the approved render (980 x 551 design stage, scaled to the screen) ----
@@ -241,7 +248,8 @@ export function openKiosk(S) {
     <span class="jbr-badge l"></span><span class="jbr-badge r"></span>
     <div class="jbr-plac"><span class="jbr-kick">NOW&nbsp;&nbsp;PLAYING</span><span class="jbr-vfd"></span><div class="jbr-line"><b class="jbr-title"></b><span class="jbr-artist"></span></div><span class="jbr-by"></span></div>
     <div class="jbr-rack"><span class="jbr-h a">UP NEXT</span><span class="jbr-h b">MORE TO PICK</span><div class="jbr-col a"></div><div class="jbr-col b"></div></div>
-    <div class="jbr-qr"><span>Scan to pick<br>a song</span><img alt="QR code to join the Jukebox"><small></small></div>`;
+    <div class="jbr-qr"><span class="jbr-joinwifi" hidden></span><span class="jbr-scan">Scan to pick<br>a song</span><img class="jbr-songqr" alt="QR code to join the Jukebox"><small></small></div>
+    <div class="jbr-wifiqr" hidden><img alt="QR code to join the Wi-Fi"></div>`;
   const q = sel => ret.querySelector(sel);
   const strip = (cls, codeTxt, kids) => h('div', { class: 'jbr-strip ' + cls }, h('span', { class: 'jbr-code' }, codeTxt), h('span', { class: 'jbr-st' }, kids));
   async function loadPicks() { if (!code || Date.now() - picksAt < 45000) return; picksAt = Date.now(); try { picks = await guestApi(code)('/picks?n=5'); } catch { /* keep the old ones */ } }
@@ -258,7 +266,12 @@ export function openKiosk(S) {
     q('.jbr-col.a').replaceChildren(...[0, 1, 2, 3, 4].map(i => { const x = b.next[i]; return strip(x ? '' : 'empty', 'A' + (i + 1), x ? [h('span', { class: 'jbr-tt' }, x.title), x.by ? h('span', { class: 'jbr-who' }, ' · ' + x.by) : null] : ''); }));
     const more = picks.filter(p => !b.next.some(x => x.trackId === p.id)).slice(0, 5);
     q('.jbr-col.b').replaceChildren(...[0, 1, 2, 3, 4].map(i => { const p = more[i]; return strip('dim', 'B' + (i + 1), p ? `${p.title} · ${p.artist}` : ''); }));
-    const qi = q('.jbr-qr img'); if (qi.getAttribute('src') !== qrSrc()) qi.src = qrSrc(); q('.jbr-qr small').textContent = joinUrl;
+    const qi = q('.jbr-songqr'); if (qi.getAttribute('src') !== qrSrc()) qi.src = qrSrc(); q('.jbr-qr small').textContent = joinUrl ? joinUrl + ' · ' + SAME_WIFI_HINT : SAME_WIFI_HINT;
+    const wifi = joinWifiLabel(b.wifiName), wlab = q('.jbr-joinwifi');
+    wlab.textContent = wifi; wlab.hidden = !wifi; q('.jbr-qr').classList.toggle('has-name', !!wifi);
+    const wbox = q('.jbr-wifiqr'), wi = q('.jbr-wifiqr img');
+    if (b.hasWifiQr) { const wsrc = wifiQrSrc(b.wifiQrCv); if (wi.getAttribute('src') !== wsrc) wi.src = wsrc; wbox.hidden = false; }
+    else { wi.removeAttribute('src'); wbox.hidden = true; }
   }
   // 0.3.5 J14: both styles are fixed 16:9 stages scaled to the screen. The page zoom (Display size) is taken out first, so a TV or PC at any
   // size, resolution or pixel ratio gets a stage that fills it (Retro 980 x 551, Modern 1920 x 1080).

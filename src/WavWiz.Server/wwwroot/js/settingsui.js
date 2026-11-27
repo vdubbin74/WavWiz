@@ -178,7 +178,7 @@ export function calibrationExtras(S, settings, { admin, put, go }) {
 }
 
 // ---------------------------------------------------------------- §1.7 Jukebox tab (admin)
-export const JB_DEFAULTS = { style: 'modern', folders: [], playlists: [], perGuest: 3, voteSkip: true, votesNeeded: 3, explicitFilter: false, artistCooldownMin: 0, autofill: { kind: 'playlist', id: null, genre: '' }, beat: 50, cdSound: false, showInDevices: true, defaultSpeakers: null, hasPin: false };
+export const JB_DEFAULTS = { style: 'modern', folders: [], playlists: [], perGuest: 3, voteSkip: true, votesNeeded: 3, explicitFilter: false, artistCooldownMin: 0, autofill: { kind: 'playlist', id: null, genre: '' }, beat: 50, cdSound: false, showInDevices: true, defaultSpeakers: null, hasPin: false, wifiName: '', wifiPassword: '' };
 export function jukeboxPane(S, settings, { admin }) {
   const box = h('div', { class: 'jbset' });
   let cfg = { ...JB_DEFAULTS }, roots = [], playlists = [], genres = [];
@@ -234,6 +234,19 @@ export function jukeboxPane(S, settings, { admin }) {
         h('div', { class: 'setrow' }, tog('explicitFilter', 'Hide songs marked explicit')),
         h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Same artist again after (minutes, 0 = off)'), num('artistCooldownMin', 0, 240, 'Artist cooldown')),
         h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'When the queue runs dry, play from'), fillSel)),
+      h('div', { class: 'card', id: 'sec-jbwifi' }, h('h3', null, 'Guest Wi-Fi ', admin ? null : adminTag()),
+        learn('Shown on the big screen next to the QR code so guests can join the right network. Leave the name blank to hide it. The password is optional: if you set one, the screen also shows a join-network QR code. Guest phones never receive the password.'),
+        h('div', { class: 'jbwifi-field' }, h('div', null, 'Wi-Fi name to show guests'), h('div', { class: 'small dim' }, 'Appears as “Join Wi-Fi: <name>” above the song QR.'),
+          A(h('input', { type: 'text', maxlength: 64, autocomplete: 'off', spellcheck: 'false', placeholder: 'e.g. Home Wi-Fi', 'aria-label': 'Wi-Fi name to show guests', 'data-jbk': 'wifiName', value: cfg.wifiName || '',
+            oninput: ev => saveLater({ wifiName: ev.target.value }, ev.target),
+            onchange: ev => save({ wifiName: ev.target.value.trim() }, ev.target) }))),
+        (() => {
+          const pw = A(h('input', { type: 'password', maxlength: 63, autocomplete: 'new-password', spellcheck: 'false', placeholder: cfg.wifiPassword ? '•••• (set)' : 'Optional', 'aria-label': 'Wi-Fi password', 'data-jbk': 'wifiPassword', value: cfg.wifiPassword || '', style: 'min-width:12em',
+            oninput: ev => saveLater({ wifiPassword: ev.target.value }, ev.target),
+            onchange: ev => save({ wifiPassword: ev.target.value }, ev.target) }));
+          const show = A(h('button', { type: 'button', class: 'btn sm', 'aria-pressed': 'false', 'aria-label': 'Show Wi-Fi password', onclick: ev => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; ev.currentTarget.textContent = on ? 'Hide' : 'Show'; ev.currentTarget.setAttribute('aria-pressed', String(on)); ev.currentTarget.setAttribute('aria-label', on ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'); } }, 'Show'));
+          return h('div', { class: 'jbwifi-field' }, h('div', null, 'Wi-Fi password'), h('div', { class: 'small dim' }, 'Off by default. Used only to make a join QR on the big screen.'), h('div', { class: 'row' }, pw, show));
+        })()),
       h('div', { class: 'card', id: 'sec-jbpin' }, h('h3', null, 'Host PIN ', admin ? null : adminTag()), learn('Needed to leave the Jukebox screen.', 'Long-press the corner logo or press Ctrl+Shift+J, then type the PIN. For a fully locked PC also set up Windows Assigned Access (WavWiz can’t block Ctrl+Alt+Del or the Windows key).'),
         h('div', { class: 'row' }, pin, A(h('button', { class: 'btn', type: 'button', onclick: async ev => { if (!/^\d{4,8}$/.test(pin.value)) return toast('The PIN must be 4 to 8 digits.', true); await save({ pin: pin.value }, ev.currentTarget); pin.value = ''; pin.placeholder = '•••• (set)'; } }, 'Set PIN')))));
     paintPreview();

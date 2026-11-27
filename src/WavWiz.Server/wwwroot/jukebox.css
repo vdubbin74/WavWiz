@@ -112,6 +112,9 @@
 .jb-join{display:flex;gap:2vw;align-items:center;justify-content:flex-end;text-align:right}
 .jb-jtxt{display:flex;flex-direction:column;gap:1vh;align-items:flex-end} .jb-jtxt b{font-size:clamp(16px,3vh,32px)}
 .jb-join img{width:min(24vh,13vw);aspect-ratio:1;background:var(--jr-c24);padding:8px;border-radius:var(--radius)}
+.jb-wifi{font-weight:700;font-size:clamp(15px,2.6vh,28px);color:var(--accent2-text,var(--accent2))}
+.jb-join img.jb-wifiqr{width:min(16vh,9vw);padding:6px}
+
 .jb-join code{color:var(--accent2-text,var(--accent2));font-size:clamp(13px,2.2vh,24px)}
 .jb-dlg{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent)}
 .jb-pin{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:20px;width:300px;text-align:center}
@@ -168,8 +171,13 @@
 .jbr .jbr-strip.empty .jbr-st{opacity:.4}
 .jbr-qr{left:100px;top:352px;width:122px;height:160px;box-sizing:border-box;background:linear-gradient(var(--jr-c54),var(--jr-c55));border:2px solid var(--jr-c6);border-radius:4px;color:var(--jr-c56);text-align:center;box-shadow:inset 0 0 0 3px var(--jr-c57),inset 0 0 0 4px var(--jr-c21)}
 .jbr-qr>span{position:absolute;left:0;right:0;top:9px;font:400 12px/15px "Righteous",sans-serif}
+.jbr-qr .jbr-joinwifi{left:4px;right:4px;top:4px;font:400 9px/11px "Righteous",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jbr-qr.has-name .jbr-scan{top:26px;font:400 10px/12px "Righteous",sans-serif}
+.jbr-qr.has-name img{top:52px;width:68px;height:68px;left:25px}
 .jbr-qr img{position:absolute;left:19px;top:48px;width:80px;height:80px;background:var(--jr-c24);padding:3px;box-sizing:border-box;border-radius:2px}
 .jbr-qr small{position:absolute;left:4px;right:4px;bottom:5px;font-size:8.5px;line-height:10px;overflow-wrap:anywhere}
+.jbr-wifiqr{position:absolute;left:28px;top:400px;width:64px;height:64px;box-sizing:border-box;background:var(--jr-c24);padding:3px;border-radius:2px;border:2px solid var(--jr-c6)}
+.jbr-wifiqr img{width:100%;height:100%;display:block}
 .jb.retro .jb-logo{color:var(--jr-c64);font-family:"Special Elite",monospace;font-size:10px;top:1vh;left:1vw}
 .jb.retro .jb-logo b{display:none} .jb.retro .jb-logo br{display:none}
 @media (max-width:800px){.jbm{grid-template-columns:1fr;overflow:auto;padding-top:10vh}.jb-join{justify-content:flex-start}.jb-disc{width:min(36vh,60vw)}}
@@ -246,6 +254,9 @@
 .jb-stage .jb-jtxt{display:flex;flex-direction:column;gap:10.8px;align-items:flex-end}
 .jb-stage .jb-jtxt b{font-size:38px}
 .jb-stage .jb-join img{width:272px;aspect-ratio:1;background:var(--jr-c24);padding:8px;border-radius:var(--radius)}
+.jb-stage .jb-wifi{font-size:28px}
+.jb-stage .jb-join img.jb-wifiqr{width:180px;padding:6px}
+
 .jb-stage .jb-join code{color:var(--accent2-text,var(--accent2));font-size:23.8px}
 .jb-stage .jb-logo{font-size:20px} .jb-stage .jb-logo b{font-size:30px}
 .jb-stage .jb-chip{font-size:20px;padding:7px 14px} .jb-stage .jb-chips{gap:12px}
@@ -320,3 +331,9 @@ body.jbtv .jb-np span.jb-art>img{width:100%;height:100%}
 .jbother{display:flex;flex-direction:column;gap:4px} .jbother .jbother-u{font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:3px;user-select:all} .jbother p{margin:0}
 .jbpm-logo small{opacity:.72}
 .jbr-preview .jbr-hold{position:absolute;left:10px;top:6px;z-index:2;font:10px "Special Elite",monospace;color:var(--jr-c64);opacity:.72}
+
+/* 0.8.0 t2311u: Guest Wi-Fi fields in Settings > Jukebox, and readable QR-side hint on the big screen */
+.jbwifi-field{display:flex;flex-direction:column;gap:4px;padding:9px 0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);align-items:stretch}
+.jbwifi-field input{max-width:24em;width:100%}
+.jb-jtxt small,.jb-join small{max-width:28em}
+.jb-stage .jb-jtxt small{font-size:16px;line-height:1.35;max-width:420px}

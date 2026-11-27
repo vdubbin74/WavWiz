@@ -82,6 +82,9 @@ public sealed class SpotifyReceiver : IDisposable
 
     public bool Enabled => _zt != null ? _zt.Enabled() : _s.Db.Setting("spotify.enabled") == "true";
     public bool Installed => _proc.Installed;
+    public string ExePath => _proc.Exe;
+    public string HookPath => Path.Combine(AppContext.BaseDirectory, "receivers", HookFileName(OperatingSystem.IsWindows()));
+    public bool HookInstalled => File.Exists(HookPath);
     public bool Running => _proc.Running;
     public string? LastError => _proc.LastError;
     public int Restarts => _proc.Restarts;

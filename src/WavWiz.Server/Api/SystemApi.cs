@@ -238,12 +238,20 @@ public static class SystemApi
         var zones = new List<long>(); try { foreach (var (id, _) in s.Links.ZoneList()) if (s.Links.PlaybackId(id) == Playback.Conductor.DefaultGroupId) zones.Add(id); } catch { }
         return new { active = true, kind, name = kind == "airplay" ? Receivers.AirPlayReceiver.Name : Receivers.SpotifyReceiver.Name, sender, title, artist, zones };
     }
-    public static object ReceiversDto(Services s) => new
+    public static object ReceiversDto(Services s)
     {
-        airplay = new { name = Receivers.AirPlayReceiver.Name, enabled = s.Cfg.AirPlay, installed = s.AirPlay?.Installed ?? false, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, port = s.Cfg.AirPlayPort, inSession = s.AirPlay?.InSession ?? false, title = s.AirPlay?.Title, lastSender = s.AirPlay?.LastSender, levelDb = s.AirPlay?.LevelDb ?? 0, lastError = s.AirPlay?.LastError, restarts = s.AirPlay?.Restarts ?? 0 },
-        houseReady = s.ZoneRecv?.HouseAllowed ?? true,   // 0.7.1 t2078u: false = "WavWiz – Everywhere" hidden until a speaker in a zone is online
-        spotify = new { name = Receivers.SpotifyReceiver.Name, enabled = s.Spotify?.Enabled ?? false, installed = s.Spotify?.Installed ?? false, running = s.Spotify?.Running ?? false, port = s.Cfg.SpotifyPort, inSession = s.Spotify?.SessionActive ?? false, title = s.Spotify?.Title, user = s.Spotify?.User, levelDb = s.Spotify?.LevelDb ?? 0, zeroconfFallback = s.Spotify?.ZeroconfFallback ?? false, lastError = s.Spotify?.LastError, restarts = s.Spotify?.Restarts ?? 0 },
-    };
+        var win = OperatingSystem.IsWindows();
+        var apPath = s.AirPlay?.ExePath ?? WavWiz.Server.Receivers.HelperHints.ReceiverPath(AppContext.BaseDirectory, "wavwiz-airplay", win);
+        var spPath = s.Spotify?.ExePath ?? WavWiz.Server.Receivers.HelperHints.ReceiverPath(AppContext.BaseDirectory, "librespot", win);
+        var apSt = WavWiz.Server.Receivers.HelperHints.Status(s.AirPlay?.Installed ?? false, apPath, s.AirPlay?.LastError, win);
+        var spSt = WavWiz.Server.Receivers.HelperHints.Status(s.Spotify?.Installed ?? false, spPath, s.Spotify?.LastError, win);
+        return new
+        {
+            airplay = new { name = Receivers.AirPlayReceiver.Name, enabled = s.Cfg.AirPlay, installed = s.AirPlay?.Installed ?? false, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, port = s.Cfg.AirPlayPort, inSession = s.AirPlay?.InSession ?? false, title = s.AirPlay?.Title, lastSender = s.AirPlay?.LastSender, levelDb = s.AirPlay?.LevelDb ?? 0, lastError = s.AirPlay?.LastError, restarts = s.AirPlay?.Restarts ?? 0, path = apPath, hint = apSt.Hint, shortHint = apSt.ShortHint },
+            houseReady = s.ZoneRecv?.HouseAllowed ?? true,   // 0.7.1 t2078u: false = "WavWiz – Everywhere" hidden until a speaker in a zone is online
+            spotify = new { name = Receivers.SpotifyReceiver.Name, enabled = s.Spotify?.Enabled ?? false, installed = s.Spotify?.Installed ?? false, running = s.Spotify?.Running ?? false, port = s.Cfg.SpotifyPort, inSession = s.Spotify?.SessionActive ?? false, title = s.Spotify?.Title, user = s.Spotify?.User, levelDb = s.Spotify?.LevelDb ?? 0, zeroconfFallback = s.Spotify?.ZeroconfFallback ?? false, lastError = s.Spotify?.LastError, restarts = s.Spotify?.Restarts ?? 0, path = spPath, hint = spSt.Hint, shortHint = spSt.ShortHint, hookInstalled = s.Spotify?.HookInstalled ?? false, hookPath = s.Spotify?.HookPath },
+        };
+    }
     /// <summary>One bad stored value must not break GET /settings.</summary>
     static JsonElement? TryJson(string v) { try { return JsonDocument.Parse(v).RootElement.Clone(); } catch (JsonException) { return null; } }
 }

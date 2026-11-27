@@ -91,6 +91,7 @@ Set-Step 'server: CD-ROM read access for the WavWiz service'
 Grant-WavWizCdromAccess
 
 Set-Step 'server: firewall rules (private networks, local subnet only)'
+# HTTP/HTTPS are also the Jukebox guest page (jukebox.html) and its API - no extra port.
 Set-ServerFirewall $exe @([int]$plan.Config['httpPort'], [int]$plan.Config['httpsPort'], [int]$plan.Config['audioPort']) (Get-ServerUdpPorts $plan.Config)
 Set-ServerVpnFirewall $exe @([int]$plan.Config['httpPort'], [int]$plan.Config['httpsPort']) (Test-AllNetworksConfig $plan.Config)
 Set-Step 'server: firewall rules for the AirPlay and Spotify Connect receivers (private networks, local subnet only)'

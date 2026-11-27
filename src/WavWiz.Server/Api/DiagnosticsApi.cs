@@ -12,8 +12,8 @@ public sealed record DiagCheck(string Id, string Title, string Status, string De
 /// </summary>
 public static class DiagnosticsApi
 {
-    /// <summary>0.8.0: a missing receiver helper - the Windows installer, or on Linux the 0.8.0+ tarball / .deb / Docker image, which carry them.</summary>
-    public static string ReinstallHint => OperatingSystem.IsWindows() ? "Run the WavWiz installer again." : "Install WavWiz 0.8.0 or later (the Linux tarball, .deb and Docker image include the receivers in /opt/wavwiz-server/receivers).";
+    /// <summary>0.8.0: a missing receiver helper - the Windows installer (antivirus may have blocked it), or on Linux the 0.8.0+ tarball / .deb / Docker image, which carry them.</summary>
+    public static string ReinstallHint => WavWiz.Server.Receivers.HelperHints.AntivirusFix(OperatingSystem.IsWindows());
     public const string FirewallRule = "WavWiz Server (web, audio, clock)";
     public const string AirPlayPtpFirewallRule = "WavWiz AirPlay speakers (PTP)";
 
@@ -116,18 +116,30 @@ public static class DiagnosticsApi
             : new DiagCheck("discovery", "Automatic finding of the server", s.Cfg.Discovery ? "warn" : "ok", s.Cfg.Discovery ? "Discovery could not start." : "Switched off in server.json (discovery: false).", s.Cfg.Discovery ? "Players can still connect if you type the PC's address once." : null));
 
         // --- 0.1.1: AirPlay / Spotify Connect receivers ---
+        var win = OperatingSystem.IsWindows();
+        var baseDir = AppContext.BaseDirectory;
         if (s.AirPlay is { } ap)
-            checks.Add(!s.Cfg.AirPlay ? new DiagCheck("airplay", "AirPlay speaker", "ok", "Switched off in server.json (airPlay: false).", null)
-                : !ap.Installed ? new DiagCheck("airplay", "AirPlay speaker", "warn", "The AirPlay receiver is not installed.", ReinstallHint)
-                : !ap.Running && s.ZoneRecv is { HouseAllowed: false } ? new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is hidden on phones until a speaker in a zone is online (add a speaker to a zone in Devices).", null)   // 0.7.1 t2078u
-                : ap.Running && ap.Ready ? new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is listening on TCP {s.Cfg.AirPlayPort}{(ap.InSession ? " and is playing from a phone or Mac" + (ap.Title != null ? $" ({ap.Title})" : "") : "")}; mDNS (Bonjour) is {(s.Discovery?.MdnsActive == true ? "on" : "off")}.", s.Discovery?.MdnsActive == true ? null : "Without mDNS iPhones cannot see the speaker; check that UDP 5353 is allowed on the private network.")
-                : new DiagCheck("airplay", "AirPlay speaker", "fail", "The AirPlay receiver is not running" + (ap.LastError != null ? $" ({ap.LastError})" : "") + ".", $"Another program may be using TCP {s.Cfg.AirPlayPort}. Restart the WavWiz service."));
+        {
+            var apPath = ap.ExePath;
+            if (!s.Cfg.AirPlay) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", "Switched off in server.json (airPlay: false).", null));
+            else if (!ap.Installed) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("The AirPlay receiver", apPath), ReinstallHint));
+            else if (!ap.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is hidden on phones until a speaker in a zone is online (add a speaker to a zone in Devices).", null));   // 0.7.1 t2078u
+            else if (ap.Running && ap.Ready) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is listening on TCP {s.Cfg.AirPlayPort}{(ap.InSession ? " and is playing from a phone or Mac" + (ap.Title != null ? $" ({ap.Title})" : "") : "")}; mDNS (Bonjour) is {(s.Discovery?.MdnsActive == true ? "on" : "off")}.", s.Discovery?.MdnsActive == true ? null : "Without mDNS iPhones cannot see the speaker; check that UDP 5353 is allowed on the private network."));
+            else if (WavWiz.Server.Receivers.HelperHints.LooksBlocked(ap.LastError)) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "fail", WavWiz.Server.Receivers.HelperHints.BlockedDetail(apPath, ap.LastError), ReinstallHint));
+            else checks.Add(new DiagCheck("airplay", "AirPlay speaker", "fail", "The AirPlay receiver is not running" + (ap.LastError != null ? $" ({ap.LastError})" : "") + ".", $"Another program may be using TCP {s.Cfg.AirPlayPort}. Restart the WavWiz service."));
+        }
         if (s.Spotify is { } sp)
-            checks.Add(!sp.Enabled ? new DiagCheck("spotify", "Spotify Connect", "ok", "Off (optional add-on; turn it on in Settings > Network).", null)
-                : !sp.Installed ? new DiagCheck("spotify", "Spotify Connect", "warn", "librespot is not installed.", ReinstallHint)
-                : !sp.Running && s.ZoneRecv is { HouseAllowed: false } ? new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is hidden in the Spotify app until a speaker in a zone is online (add a speaker to a zone in Devices).", null)   // 0.7.1 t2078u
-                : sp.Running ? new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is available in the Spotify app on this network (zeroconf TCP {s.Cfg.SpotifyPort}{(sp.ZeroconfFallback ? ", advertised by WavWiz" : "")}){(sp.SessionActive ? "; playing" + (sp.Title != null ? $" {sp.Title}" : "") : "")}. Requires Spotify Premium.", null)
-                : new DiagCheck("spotify", "Spotify Connect", "fail", "librespot is not running" + (sp.LastError != null ? $" ({sp.LastError})" : "") + ".", "Turn Spotify Connect off and on again, or restart the WavWiz service."));
+        {
+            var spPath = sp.ExePath;
+            if (!sp.Enabled) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", "Off (optional add-on; turn it on in Settings > Network).", null));
+            else if (!sp.Installed) checks.Add(new DiagCheck("spotify", "Spotify Connect", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("librespot", spPath), ReinstallHint));
+            else if (!sp.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is hidden in the Spotify app until a speaker in a zone is online (add a speaker to a zone in Devices).", null));   // 0.7.1 t2078u
+            else if (sp.Running) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is available in the Spotify app on this network (zeroconf TCP {s.Cfg.SpotifyPort}{(sp.ZeroconfFallback ? ", advertised by WavWiz" : "")}){(sp.SessionActive ? "; playing" + (sp.Title != null ? $" {sp.Title}" : "") : "")}. Requires Spotify Premium.", null));
+            else if (WavWiz.Server.Receivers.HelperHints.LooksBlocked(sp.LastError)) checks.Add(new DiagCheck("spotify", "Spotify Connect", "fail", WavWiz.Server.Receivers.HelperHints.BlockedDetail(spPath, sp.LastError), ReinstallHint));
+            else checks.Add(new DiagCheck("spotify", "Spotify Connect", "fail", "librespot is not running" + (sp.LastError != null ? $" ({sp.LastError})" : "") + ".", "Turn Spotify Connect off and on again, or restart the WavWiz service."));
+            if (sp.Enabled && !sp.HookInstalled)
+                checks.Add(new DiagCheck("spotify-hook", "Spotify track titles", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("wavwiz-hook", sp.HookPath), ReinstallHint));
+        }
 
         // --- firewall (Windows only, best effort) ---
         checks.Add(await Firewall());
@@ -167,7 +179,16 @@ public static class DiagnosticsApi
                            : laOuts.Count == 0 ? "No ALSA playback devices were found." : $"{(la.Client.State.Connected ? "Connected" : "Connecting")}; outputs: {string.Join(", ", laOuts.Select(o => $"{o.Name} ({o.Kind})"))}.",
                 laOff ? null : la == null ? "Docker: run with --device /dev/snd and --group-add audio (or the host's audio group id). Linux service: the wavwiz user must be in the 'audio' group (install.sh does this)." : laOuts.Count == 0 ? "Check `aplay -l` on this machine and that the wavwiz user is in the 'audio' group." : null));
         }
-        checks.Add(new("ffmpeg", "Audio decoder (ffmpeg)", ff ? "ok" : "fail", ff ? s.FfmpegPath : "ffmpeg was not found.", ff ? null : OperatingSystem.IsWindows() ? "Re-run the WavWiz installer (it includes ffmpeg), or set ffmpegPath in server.json." : "Install ffmpeg (apt install ffmpeg), or set WAVWIZ_FFMPEG / ffmpegPath in server.json."));
+        var ffPath = string.IsNullOrWhiteSpace(s.FfmpegPath) || s.FfmpegPath == "ffmpeg" ? WavWiz.Server.Receivers.HelperHints.FfmpegDefaultPath(baseDir, win) : s.FfmpegPath;
+        checks.Add(new("ffmpeg", "Audio decoder (ffmpeg)", ff ? "ok" : "fail", ff ? s.FfmpegPath : WavWiz.Server.Receivers.HelperHints.MissingDetail("ffmpeg", ffPath), ff ? null : WavWiz.Server.Receivers.HelperHints.FfmpegFix(win)));
+        // 0.8.0 t2309u: optional CD helper (Windows only in practice)
+        if (win)
+        {
+            var cdda = WavWiz.Server.Receivers.HelperHints.CddaDefaultPath(baseDir, true);
+            if (!File.Exists(cdda))
+                checks.Add(new("cdda", "CD ripper helper", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("wavwiz-cdda", cdda), WavWiz.Server.Receivers.HelperHints.CddaFix(true)));
+        }
+
 
         // --- 0.7.0 item 3: the service account (Local Service on new installs) must read the music folders and write CD rips ---
         if (OperatingSystem.IsWindows())

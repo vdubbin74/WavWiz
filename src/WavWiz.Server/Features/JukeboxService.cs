@@ -26,21 +26,34 @@ public sealed class JukeboxService
         public List<long>? DefaultSpeakers { get; set; } public bool ShowInDevices { get; set; } = true;
         /// <summary>0.6.9 #19 (t1847): the Jukebox zone's OFF / ON (see JukeboxPower). Off by default - fresh setups and installs that never set it.</summary>
         public bool ZoneOn { get; set; }
+        /// <summary>0.8.0 t2311u: optional Wi-Fi name shown above the big-screen QR as "Join Wi-Fi: &lt;name&gt;". Empty (default) = hidden.</summary>
+        public string WifiName { get; set; } = "";
+        /// <summary>0.8.0 t2311u: optional Wi-Fi password for a WIFI: join QR on the big screen only. Empty = no join QR. Never sent on guest or non-admin APIs.</summary>
+        public string WifiPassword { get; set; } = "";
     }
     public sealed class AutoFill { public string Kind { get; set; } = "playlist"; public long? Id { get; set; } public string Genre { get; set; } = ""; }
     private static readonly JsonSerializerOptions J = new(JsonSerializerDefaults.Web);
 
     public Config Cfg() { try { var j = _db.Setting("jukebox.config"); if (j != null) { var s = JsonSerializer.Deserialize<string>(j); if (s != null) return JsonSerializer.Deserialize<Config>(s, J) ?? new(); } } catch { } return new(); }
-    public object CfgDto() { var c = Cfg(); var n = JsonSerializer.SerializeToNode(c, J)!.AsObject(); n["hasPin"] = _db.Setting("jukebox.pinHash") != null; return n; }
+    public object CfgDto(bool admin = false)
+    {
+        var c = Cfg(); var n = JsonSerializer.SerializeToNode(c, J)!.AsObject();
+        n["hasPin"] = _db.Setting("jukebox.pinHash") != null; n["libraryEmpty"] = LibraryEmpty();
+        n["wifiName"] = (c.WifiName ?? "").Trim();
+        if (admin) n["wifiPassword"] = c.WifiPassword ?? "";
+        else n.Remove("wifiPassword");
+        return n;
+    }
 
     public string? Update(JsonElement b)
     {
-        if (b.Bool("reset") == true) { _db.Exec("DELETE FROM setting WHERE key='jukebox.config'"); try { Saved?.Invoke(); } catch { } _ev.Publish("jukebox", State()); return null; }
+        if (b.Bool("reset") == true) { _db.Exec("DELETE FROM setting WHERE key='jukebox.config'"); _wifiCv++; try { Saved?.Invoke(); } catch { } _ev.Publish("jukebox", State()); return null; }
+        var prevName = TrimWifi(Cfg().WifiName, 64); var prevPw = TrimWifi(Cfg().WifiPassword, 63);
         var node = JsonSerializer.SerializeToNode(Cfg(), J)!.AsObject();
         foreach (var p in b.EnumerateObject())
         {
             if (p.Name == "pin") { var pin = p.Value.GetString() ?? ""; if (pin.Length is < 4 or > 8 || !pin.All(char.IsDigit)) return "The PIN must be 4 to 8 digits."; _db.SetSetting("jukebox.pinHash", JsonSerializer.Serialize(AuthService.HashPassword(pin, 50_000))); continue; }
-            if (p.Name is "hasPin") continue;
+            if (p.Name is "hasPin" or "libraryEmpty" or "hasWifiQr") continue;
             if (!node.ContainsKey(p.Name)) return $"unknown option {p.Name}";
             node[p.Name] = JsonNode.Parse(p.Value.GetRawText());
         }
@@ -48,6 +61,9 @@ public sealed class JukeboxService
         if (c.Style is not ("modern" or "retro")) return "Pick Modern or Retro CD.";
         c.PerGuest = Math.Clamp(c.PerGuest, 1, 20); c.VotesNeeded = Math.Clamp(c.VotesNeeded, 1, 50); c.ArtistCooldownMin = Math.Clamp(c.ArtistCooldownMin, 0, 240); c.Beat = Math.Clamp(c.Beat, 0, 100);
         if (c.DefaultSpeakers != null) c.DefaultSpeakers = c.DefaultSpeakers.Where(x => x > 0).Distinct().Take(200).ToList();   // 0.4.9 F76
+        c.WifiName = TrimWifi(c.WifiName, 64);
+        c.WifiPassword = TrimWifi(c.WifiPassword, 63);
+        if (!string.Equals(prevName, c.WifiName) || !string.Equals(prevPw, c.WifiPassword)) _wifiCv++;
         _db.SetSetting("jukebox.config", JsonSerializer.Serialize(JsonSerializer.Serialize(c, J)));
         try { Saved?.Invoke(); } catch { }   // 0.6.9 #19: the Jukebox zone's speakers follow a saved OFF / ON
         _ev.Publish("jukebox", State()); _ev.Publish("zones"); return null;
@@ -56,8 +72,20 @@ public sealed class JukeboxService
     public Action? Saved;
     public bool CheckPin(string? pin) { var hj = _db.Setting("jukebox.pinHash"); if (hj == null || string.IsNullOrEmpty(pin)) return false; var hash = JsonSerializer.Deserialize<string>(hj)!; return AuthService.VerifyPassword(pin, hash); }
 
+    static string TrimWifi(string? s, int max) { s = (s ?? "").Trim(); return s.Length <= max ? s : s[..max]; }
+    /// <summary>0.8.0 t2311u: a WIFI: join-network payload for a QR, or null when the name or password is empty. The password is not logged.</summary>
+    public static string? WifiQrPayload(string? name, string? password)
+    {
+        name = (name ?? "").Trim(); password = password ?? "";
+        if (name.Length == 0 || password.Length == 0) return null;
+        static string Esc(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace(":", "\\:");
+        return "WIFI:T:WPA;S:" + Esc(name) + ";P:" + Esc(password) + ";H:false;;";
+    }
+    public string? WifiQrPayload() { var c = Cfg(); return WifiQrPayload(c.WifiName, c.WifiPassword); }
+
     // ---- session state ----
-    public bool Running { get; private set; }
+    int _wifiCv;
+        public bool Running { get; private set; }
     /// <summary>0.4.9 F76 fix: hands the borrowed speakers back to their own zones (set by the host; runs after Stop).</summary>
     public Action? Release;
     private volatile bool _starting;
@@ -181,6 +209,9 @@ public sealed class JukeboxService
         return id == null ? null : Convert.ToInt64(id);
     }
     public bool IsAllowed(long trackId) { var (w, ps) = Allowed(Cfg()); return Convert.ToInt32(_db.Scalar($"SELECT COUNT(*) FROM track WHERE id=$id AND {w}", ps.Append(("$id", (object?)trackId)).ToArray())) > 0; }
+    /// <summary>0.8.0 t2309u: allowed local tracks (missing=0, folder/playlist/explicit filters). Remote-only libraries can still be empty here.</summary>
+    public int AllowedCount() { var (w, ps) = Allowed(Cfg()); return Convert.ToInt32(_db.Scalar($"SELECT COUNT(*) FROM track WHERE {w}", ps) ?? 0); }
+    public bool LibraryEmpty() => AllowedCount() == 0;
 
     /// <summary>0.6.9 #28 (t1878): Remote library songs join the guest search only when the host allows ALL music (no folder / playlist picks -
     /// those name local music only). Radio is never in it.</summary>
@@ -224,7 +255,8 @@ public sealed class JukeboxService
     public object Search(string q, IEnumerable<(QueueItem It, string Src)>? remote)
     {
         var (w, ps) = Allowed(Cfg()); var terms = (q ?? "").ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(6).ToArray();
-        if (terms.Length == 0) return new { artists = Array.Empty<object>(), albums = Array.Empty<object>(), songs = Array.Empty<object>() };
+        var libraryEmpty = LibraryEmpty();
+        if (terms.Length == 0) return new { artists = Array.Empty<object>(), albums = Array.Empty<object>(), songs = Array.Empty<object>(), libraryEmpty };
         var tw = string.Join(" AND ", terms.Select((_, i) => $"search LIKE $t{i} ESCAPE '\\'"));
         var all = ps.Concat(terms.Select((t, i) => ($"$t{i}", (object?)("%" + t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%")))).ToArray();
         var artists = _db.Query($"SELECT a, COUNT(*) FROM (SELECT CASE WHEN album_artist<>'' THEN album_artist ELSE artist END a FROM track WHERE {w}) WHERE a IN (SELECT CASE WHEN album_artist<>'' THEN album_artist ELSE artist END FROM track WHERE {w} AND {tw} AND (lower(artist) LIKE $t0 OR lower(album_artist) LIKE $t0)) GROUP BY a ORDER BY a COLLATE NOCASE LIMIT 20",
@@ -233,7 +265,7 @@ public sealed class JukeboxService
             r => new { artist = r.GetString(0), name = r.GetString(1), tracks = r.GetInt32(2) }, all);
         var songs = _db.Query($"SELECT id,title,artist,album,duration_ms FROM track WHERE {w} AND {tw} ORDER BY artist, album, disc_no, track_no LIMIT 50",
             r => new Song(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4)), all);
-        return new { artists, albums, songs = remote == null ? songs : MergeSongs(songs, remote, Cfg().ExplicitFilter) };
+        return new { artists, albums, songs = remote == null ? songs : MergeSongs(songs, remote, Cfg().ExplicitFilter), libraryEmpty };
     }
     /// <summary>0.3.4 H4 Retro CD: "More to pick" (B1-B5) - a few random allowed songs that are not already queued. Read-only suggestions.</summary>
     public object Picks(int n = 5)
@@ -338,7 +370,7 @@ public sealed class JukeboxService
         var now = Cond.Now(); var q = Cond.Queue(); var c = Cfg();
         string? Who(long id) => _req.TryGetValue(id, out var r) ? r.Name : null;
         int? left = null; if (!string.IsNullOrEmpty(me)) lock (_l) left = Math.Max(0, c.PerGuest - Waiting(me, net));
-        return new { running = Running, locked = Locked, style = c.Style, playsLeft = left, filler = now.Item != null && _filler.Contains(now.Item.Id), voteSkip = c.VoteSkip, votesNeeded = c.VotesNeeded, votes = _voteItem == now.Item?.Id ? _votes.Count : 0, voted = !string.IsNullOrEmpty(me) && _voteItem == now.Item?.Id && (_votes.Contains(me) || net != null && _voteNets.Contains(net)), beat = c.Beat, cdSound = c.CdSound, theme = Theme, perGuest = c.PerGuest,
+        return new { running = Running, locked = Locked, style = c.Style, playsLeft = left, filler = now.Item != null && _filler.Contains(now.Item.Id), voteSkip = c.VoteSkip, votesNeeded = c.VotesNeeded, votes = _voteItem == now.Item?.Id ? _votes.Count : 0, voted = !string.IsNullOrEmpty(me) && _voteItem == now.Item?.Id && (_votes.Contains(me) || net != null && _voteNets.Contains(net)), beat = c.Beat, cdSound = c.CdSound, theme = Theme, perGuest = c.PerGuest, libraryEmpty = LibraryEmpty(), wifiName = !string.IsNullOrWhiteSpace(c.WifiName) ? c.WifiName.Trim() : null, hasWifiQr = host && WifiQrPayload(c.WifiName, c.WifiPassword) != null, wifiQrCv = host && WifiQrPayload(c.WifiName, c.WifiPassword) != null ? _wifiCv : (int?)null,
             now = now.Item == null ? null : new { title = now.Item.Title, artist = now.Item.Artist, album = now.Item.Album, trackId = now.Item.Kind == "track" ? now.Item.RefId : null, art = GuestArt(now.Item), by = Who(now.Item.Id), mine = !string.IsNullOrEmpty(me) && _req.TryGetValue(now.Item.Id, out var r0) && Same(r0, me, net), state = now.State, positionMs = now.PositionMs, durationMs = now.DurationMs },
             next = q.Skip(Math.Max(0, now.Index + 1)).Take(10).Select((x, i) => new { id = x.Id, index = Math.Max(0, now.Index + 1) + i, title = x.Title, artist = x.Artist, trackId = x.Kind == "track" ? x.RefId : null, art = GuestArt(x), by = Who(x.Id), guest = host && _req.TryGetValue(x.Id, out var r) && r.Guest.Length > 0 ? r.Guest : null, mine = !string.IsNullOrEmpty(me) && _req.TryGetValue(x.Id, out var r2) && Same(r2, me, net) }) };
     }

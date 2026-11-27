@@ -8,8 +8,8 @@ public static class JukeboxApi
     public static void Map(RouteGroupBuilder g, Services s)
     {
         var jb = s.Jukebox;
-        g.MapGet("/jukebox/config", () => Results.Json(jb.CfgDto())).Req(Role.View);
-        g.MapPut("/jukebox/config", async (HttpContext c) => { var b = await c.Request.Body(); if (b.ValueKind != JsonValueKind.Object) return Ext.Bad("expected an object"); var err = jb.Update(b); return err != null ? Ext.Bad(err) : Results.Json(jb.CfgDto()); }).Req(Role.Admin);
+        g.MapGet("/jukebox/config", (HttpContext c) => Results.Json(jb.CfgDto((c.Items["auth"] as AuthInfo)?.Role == Role.Admin))).Req(Role.View);
+        g.MapPut("/jukebox/config", async (HttpContext c) => { var b = await c.Request.Body(); if (b.ValueKind != JsonValueKind.Object) return Ext.Bad("expected an object"); var err = jb.Update(b); return err != null ? Ext.Bad(err) : Results.Json(jb.CfgDto(true)); }).Req(Role.Admin);
         g.MapGet("/jukebox", () => Results.Json(jb.State())).Req(Role.View);
         g.MapPost("/jukebox/start", async (HttpContext c) => { var b = await c.Request.Body();
             // 0.4.9 F76 fix: borrow the speakers picked in Start Jukebox (deviceIds), else the saved default speakers, for this session only
@@ -33,6 +33,8 @@ public static class JukeboxApi
         g.MapGet("/jukebox/art/{id:long}", async (long id, int? size, HttpContext c) => await JbCover(c, id, size)).Req(Role.View);
         // join QR for the big screen: the guest page with this session's code
         g.MapGet("/jukebox/qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; return jb.Running ? Results.Content(SystemApi.QrSvg(JoinUrl(c)), "image/svg+xml") : Results.NotFound(); }).Req(Role.View);
+        // 0.8.0 t2311u: WIFI: join QR for the big screen (Role.View). Password is not returned as JSON; do not log the payload.
+        g.MapGet("/jukebox/wifi-qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; var p = jb.WifiQrPayload(); return p != null ? Results.Content(SystemApi.QrSvg(p), "image/svg+xml") : Results.NotFound(); }).Req(Role.View);
         // 0.6.8-#6d: the view-only TV page (guest code, no sign-in) shows the same join QR
         g.MapGet("/jukebox/guest/qr.svg", (HttpContext c) => { c.Response.Headers.CacheControl = "no-store"; return jb.Guest(c) ? Results.Content(SystemApi.QrSvg(JoinUrl(c)), "image/svg+xml") : Results.NotFound(); }).Anon();
         g.MapGet("/jukebox/join", (HttpContext c) => jb.Running ? Results.Json(new { url = JoinUrl(c) }) : Results.NotFound()).Req(Role.View);

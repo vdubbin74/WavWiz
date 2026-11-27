@@ -13,5 +13,14 @@
 </head>
 <body class="jbg">
 <main id="app" aria-live="polite"><p class="jb-dim">Loading…</p></main>
+<script>
+/* 0.8.0 t2309u: if the modules never load or the API hangs (phone off this Wi-Fi), don't leave "Loading…" forever. */
+setTimeout(function () {
+  var a = document.getElementById('app');
+  if (!a || a.getAttribute('data-ready')) return;
+  a.setAttribute('data-ready', '1');
+  a.innerHTML = '<section class="jb-card"><h1>WavWiz Jukebox</h1><p>Can\'t reach the Jukebox. Phone must be on the same Wi-Fi as the server. If this PC\'s network is Public, or the firewall is blocking WavWiz, check Help &gt; Diagnostics.</p></section>';
+}, 8000);
+</script>
 </body>
 </html>

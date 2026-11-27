@@ -79,6 +79,7 @@ public sealed class AirPlayReceiver : IDisposable
     }
 
     public bool Installed => _proc.Installed;
+    public string ExePath => _proc.Exe;
     public bool Running => _proc.Running;
     public string? LastError => _proc.LastError;
     public int Restarts => _proc.Restarts;

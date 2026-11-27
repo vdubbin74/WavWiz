@@ -20,6 +20,7 @@ public sealed class ReceiverProcess : IDisposable
     { _name = name; _exe = exe; _args = args; _onPcm = onPcm; _onLine = onLine; _log = log; }
 
     public bool Installed => File.Exists(_exe);
+    public string Exe => _exe;
 
     public void Start()
     {
@@ -27,7 +28,7 @@ public sealed class ReceiverProcess : IDisposable
         {
             if (Wanted) return;
             Wanted = true; _cts = new CancellationTokenSource(); var ct = _cts.Token;
-            if (!Installed) { LastError = $"{Path.GetFileName(_exe)} is not installed"; return; }
+            if (!Installed) { LastError = HelperHints.MissingError(_exe, OperatingSystem.IsWindows()); return; }
             KillStrays();
             _ = Task.Run(() => Supervise(ct));
         }
@@ -75,7 +76,7 @@ public sealed class ReceiverProcess : IDisposable
                 LastError = $"exited with code {p.ExitCode}";
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception e) { LastError = e.Message; }
+            catch (Exception e) { LastError = HelperHints.StartError(_exe, e, OperatingSystem.IsWindows()); }
             lock (_l) { _p = null; StartedAt = null; }
             if (ct.IsCancellationRequested) break;
             try { Exited?.Invoke(); } catch { }

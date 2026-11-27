@@ -244,7 +244,7 @@ public sealed class CdRipService
             drives = list,
             libcdio = helper != null,
             signature = DiscSignature(list),
-            note = list.Count == 0 ? "No optical drive found on this PC." : helper == null ? "wavwiz-cdda (libcdio helper) is missing next to FFmpeg — reinstall WavWiz 0.6.8+." : null,
+            note = list.Count == 0 ? "No optical drive found on this PC." : helper == null ? Receivers.HelperHints.MissingDetail("wavwiz-cdda", Receivers.HelperHints.CddaDefaultPath(AppContext.BaseDirectory, OperatingSystem.IsWindows())) + " " + Receivers.HelperHints.CddaFix(OperatingSystem.IsWindows()) : null,
         };
     }
 
@@ -394,7 +394,7 @@ public sealed class CdRipService
         if (format == "mp3" && !EncoderOk("libmp3lame")) return (0, "MP3 encoder (LAME) is not in this FFmpeg build. Rebuild FFmpeg with libmp3lame, or choose FLAC, AAC, or WAV.");
         if (string.IsNullOrWhiteSpace(drive)) return (0, "drive is required (e.g. E:)");
         if (!drive.EndsWith(':')) drive += ":";
-        if (FindCddaHelper() == null) return (0, "wavwiz-cdda helper not found next to FFmpeg (needed for CDDA via libcdio).");
+        if (FindCddaHelper() == null) return (0, Receivers.HelperHints.MissingDetail("wavwiz-cdda", Receivers.HelperHints.CddaDefaultPath(AppContext.BaseDirectory, OperatingSystem.IsWindows())) + " " + Receivers.HelperHints.CddaFix(OperatingSystem.IsWindows()));
         lock (_l) if (_busy) return (0, "a rip is already running");
 
         var root = _db.Query("SELECT path FROM library_root WHERE enabled=1 ORDER BY id LIMIT 1", r => r.GetString(0)).FirstOrDefault()
@@ -465,7 +465,7 @@ public sealed class CdRipService
 
     async Task RunJob(long id, string drive, string format, string? quality, string dest, string album, string artist, string year, List<(int N, string Title, string? Artist)> picks, string coverMbid, CancellationToken ct)
     {
-        var helper = FindCddaHelper() ?? throw new InvalidOperationException("wavwiz-cdda missing");
+        var helper = FindCddaHelper() ?? throw new InvalidOperationException(Receivers.HelperHints.MissingDetail("wavwiz-cdda", Receivers.HelperHints.CddaDefaultPath(AppContext.BaseDirectory, OperatingSystem.IsWindows())) + " " + Receivers.HelperHints.CddaFix(OperatingSystem.IsWindows()));
         try
         {
             UpdateJob(id, "ripping", 0.02, "Reading the disc…", 0, 0, null);

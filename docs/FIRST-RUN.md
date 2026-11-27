@@ -125,7 +125,7 @@ An admin can give any device a **max volume** in its Settings and lock it. While
 
 ### Jukebox (beta)
 
-**Playback → Start Jukebox…** (admin) asks for a host PIN (4–8 digits) and opens the locked big screen. Guests scan the QR code to add songs. Leave with the PIN: hold the WavWiz logo in the corner or press **Ctrl+Shift+J**. The Jukebox screen blocks Esc, Alt+Tab and right-click inside WavWiz, but Windows keys such as Ctrl+Alt+Del still work. For a public PC that must stay locked, set it up with **Windows Assigned Access** (kiosk mode) and run WavWiz Player as the kiosk app. Running the Jukebox big screen in a smart-TV browser is still in testing.
+**Playback → Start Jukebox…** (admin) asks for a host PIN (4–8 digits) and opens the locked big screen. Guests scan the QR code to add songs. The phone must be on the **same Wi-Fi as the server**; if it is not, the page cannot be reached and will say so instead of hanging. Leave with the PIN: hold the WavWiz logo in the corner or press **Ctrl+Shift+J**. The Jukebox screen blocks Esc, Alt+Tab and right-click inside WavWiz, but Windows keys such as Ctrl+Alt+Del still work. For a public PC that must stay locked, set it up with **Windows Assigned Access** (kiosk mode) and run WavWiz Player as the kiosk app. Running the Jukebox big screen in a smart-TV browser is still in testing. If the library has no songs yet, Start Jukebox and the guest search say so and point to **Settings → Library**. Guests use the same HTTP/HTTPS ports already allowed by the installer firewall (Private network, local subnet). In **Settings → Jukebox** you can set a **Wi-Fi name to show guests**; the big screen then shows **Join Wi-Fi:** and that name above the QR code. An optional Wi-Fi password adds a join-network QR on the big screen only.
 
 ### Alarms, sleep timer and crossfade
 
@@ -185,5 +185,9 @@ This uses an **unofficial** open-source client. WavWiz does not store your Spoti
 ## 10. When something goes wrong
 
 Open **Help → Diagnostics** in the app, copy the text, and include it with your version and OS in a [GitHub Issue](https://github.com/vdubbin74/WavWiz/issues). See [SUPPORT.md](../SUPPORT.md).
+
+## 11. Antivirus
+
+Windows antivirus may quarantine the unsigned AirPlay and Spotify helpers (`wavwiz-airplay.exe`, `librespot.exe`, `wavwiz-hook.exe`) or `ffmpeg.exe` during Setup. Diagnostics names the missing file and, on Windows, tells you to check the quarantine, add an exception for the WavWiz folder, and reinstall. Add those exceptions before you run Setup: the install folder (usually `C:\Program Files\WavWiz`), `C:\ProgramData\WavWiz`, the folder that holds the Setup exe, and Temp. See the Antivirus section in the [README](../README.md).
 
 Security problems: email **vdubbin74@proton.me** only — see [SECURITY.md](../SECURITY.md).

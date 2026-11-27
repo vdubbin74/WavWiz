@@ -126,6 +126,18 @@ AirPlay is a trademark of Apple Inc. Spotify is a trademark of Spotify AB. WavWi
 
 The installer is **not Authenticode-signed yet**, so Windows SmartScreen may warn. Prefer downloads from the official [Releases](https://github.com/vdubbin74/WavWiz/releases) page only.
 
+## Antivirus
+
+Windows antivirus (Avast, Windows Defender and others) may quarantine unsigned helpers during Setup or later. If AirPlay or Spotify Connect says a receiver is not installed, or Setup fails with "Access is denied" while copying a file, check the antivirus quarantine, add an exception, then reinstall.
+
+Exclude these folders **before** running the installer:
+
+- The install folder, usually `C:\Program Files\WavWiz` (or the folder you choose in Setup), including `Server\receivers` and `Server\ffmpeg`
+- `C:\ProgramData\WavWiz` (settings, logs, and a copy of `wavwiz-hook.exe`)
+- The folder you downloaded `WavWiz-Setup-*.exe` into, plus your Temp folder (Setup extracts to a `.tmp` file there)
+
+The helpers in `Server\receivers` are `wavwiz-airplay.exe`, `librespot.exe` and `wavwiz-hook.exe`. On Linux, 0.8.0+ ships the same programs (without `.exe`) in `/opt/wavwiz-server/receivers`.
+
 ---
 
 ## Quick install

@@ -208,11 +208,18 @@ public sealed class ZoneReceivers : IDisposable
         return _s.Links.ZoneList().Select(z =>
         {
             cfg.TryGetValue(z.Id, out var c); var ap = AirPlayOf(z.Id); var sp = SpotifyOf(z.Id);
+            var win = OperatingSystem.IsWindows();
+            var apPath = ap?.ExePath ?? _s.AirPlay?.ExePath ?? HelperHints.ReceiverPath(AppContext.BaseDirectory, "wavwiz-airplay", win);
+            var spPath = sp?.ExePath ?? _s.Spotify?.ExePath ?? HelperHints.ReceiverPath(AppContext.BaseDirectory, "librespot", win);
+            var apInst = ap?.Installed ?? _s.AirPlay?.Installed ?? false;
+            var spInst = sp?.Installed ?? _s.Spotify?.Installed ?? false;
+            var apSt = HelperHints.Status(apInst, apPath, ap?.LastError, win);
+            var spSt = HelperHints.Status(spInst, spPath, sp?.LastError, win);
             return new
             {
                 zoneId = z.Id, key = "g:" + z.Id, zone = z.Name, name = NameOf(z.Name),
-                airplay = new { enabled = c?.AirPlay ?? false, running = ap?.Running ?? false, ready = ap?.Ready ?? false, inSession = ap?.InSession ?? false, port = ap?.Port, installed = ap?.Installed ?? _s.AirPlay?.Installed ?? false, error = ap?.LastError },
-                spotify = new { enabled = c?.Spotify ?? false, running = sp?.Running ?? false, inSession = sp?.SessionActive ?? false, port = sp?.Port, installed = sp?.Installed ?? _s.Spotify?.Installed ?? false, error = sp?.LastError },
+                airplay = new { enabled = c?.AirPlay ?? false, running = ap?.Running ?? false, ready = ap?.Ready ?? false, inSession = ap?.InSession ?? false, port = ap?.Port, installed = apInst, error = ap?.LastError, path = apPath, hint = apSt.Hint, shortHint = apSt.ShortHint },
+                spotify = new { enabled = c?.Spotify ?? false, running = sp?.Running ?? false, inSession = sp?.SessionActive ?? false, port = sp?.Port, installed = spInst, error = sp?.LastError, path = spPath, hint = spSt.Hint, shortHint = spSt.ShortHint },
             };
         }).ToList();
     }

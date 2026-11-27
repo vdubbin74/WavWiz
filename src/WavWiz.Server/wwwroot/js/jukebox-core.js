@@ -45,10 +45,29 @@ export function blockedKey(e) {
   if (e.ctrlKey && /^[wrnqtlp]$/i.test(e.key)) return true;
   return false;
 }
-/** Guest API: the session code rides in a header; no sign-in, no cookies. */
-export function guestApi(code, fetchFn = (...a) => fetch(...a)) {
+/** 0.8.0 t2309u: empty local library (host vs guest wording). */
+export const EMPTY_LIBRARY_HOST = 'No songs in your library yet. Add a music folder in Settings > Library.';
+export const EMPTY_LIBRARY_GUEST = 'No songs in the library yet. Ask the host to add a music folder in Settings > Library.';
+/** Short line next to the Jukebox QR: the phone has to be on this network or the scan hangs. */
+export const SAME_WIFI_HINT = 'Phone must be on the same Wi-Fi as the server.';
+export const JUKEBOX_FIREWALL_HINT = SAME_WIFI_HINT + ' If the page will not open, this PC\'s network should be Private and the firewall should allow WavWiz (Help > Diagnostics).';
+export const GUEST_FETCH_MS = 8000;
+/** Phones could not reach the Jukebox URL (wrong Wi-Fi, firewall, or Public network). */
+export function reachHint(host, url) {
+  const where = url || (host ? 'http://' + host + '/jukebox.html' : 'the address on the big screen');
+  return "Can't reach the Jukebox. " + SAME_WIFI_HINT + ' Try ' + where + '. If this PC\'s network is Public, or the firewall is blocking WavWiz, check Help > Diagnostics.';
+}
+/** Guest API: the session code rides in a header; no sign-in, no cookies. Times out so a phone off the LAN does not hang on Loading. */
+export function guestApi(code, fetchFn = (...a) => fetch(...a), loc = typeof location !== 'undefined' ? location : null, timeoutMs = GUEST_FETCH_MS) {
   return async (path, body) => {
-    const r = await fetchFn('/api/v1/jukebox/guest' + path, { method: body ? 'POST' : 'GET', headers: { 'X-WavWiz-Guest': code, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    let r;
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac && timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
+    try {
+      r = await fetchFn('/api/v1/jukebox/guest' + path, { method: body ? 'POST' : 'GET', headers: { 'X-WavWiz-Guest': code, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ac ? ac.signal : undefined });
+    } catch (err) {
+      const e = new Error(reachHint(loc?.host, loc ? (loc.origin + '/jukebox.html') : '')); e.status = 0; e.cause = err; throw e;
+    } finally { if (timer) clearTimeout(timer); }
     let j = null; try { j = await r.json(); } catch { /* empty */ }
     if (!r.ok) { const e = new Error(j?.error || 'Something went wrong. Try again.'); e.status = r.status; throw e; }
     return j;
