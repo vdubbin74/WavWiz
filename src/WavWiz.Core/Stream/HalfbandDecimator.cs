@@ -6,7 +6,7 @@ namespace WavWiz.Core.Stream;
 /// look-ahead, so the 48 kHz copy has ZERO delay against the 96 kHz stream: a fallback speaker stays sample-aligned with the rest of the zone.
 /// Push a 96 kHz frame, get the 48 kHz version of the PREVIOUS frame back; <see cref="Flush"/> returns the last one (silence look-ahead).
 /// </summary>
-public sealed class HalfbandDecimator
+public sealed class HalfbandDecimator : IFrameConverter
 {
     public const int Half = 47;                       // taps on each side of the centre
     private static readonly float[] H = Design();

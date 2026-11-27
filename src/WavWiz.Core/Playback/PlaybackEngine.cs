@@ -13,6 +13,10 @@ public sealed class EngineOptions
     /// <summary>Time constant (s) over which the PI controller removes an error.</summary>
     public double SettleSeconds { get; init; } = 8;
     public double FadeMs { get; init; } = 10;
+    /// <summary>0.8.0 bit-perfect: keep the (smoothed) sync error inside this by slipping single samples (no resampling).</summary>
+    public double SlipMs { get; init; } = 0.2;
+    /// <summary>0.8.0: smoothing (s) of the sync error that drives the slips (the clock estimate is noisy; slips follow the slow drift).</summary>
+    public double SlipSmoothSeconds { get; init; } = 1.0;
 }
 
 /// <summary>
@@ -62,6 +66,17 @@ public sealed class PlaybackEngine
     public int UnderrunEvents { get; private set; }
     private bool _prevMissing;
     public int HardResyncs { get; private set; }
+    /// <summary>0.8.0: single-sample slips done to stay in sync on a bit-perfect output (instead of resampling).</summary>
+    public int Slips { get; private set; }
+    /// <summary>0.8.0: the last block went out untouched: bit-perfect asked for, the output runs at the stream's rate, no processing.</summary>
+    public bool BitPerfectActive { get; private set; }
+    private volatile bool _bitPerfect;
+    private double _errF; private bool _errFInit;
+    /// <summary>0.8.0 bit-perfect output: when the output is opened at the stream's own rate, samples go out untouched (no resampling, no DSP,
+    /// no software volume; the shared clock is followed by slipping one sample at the quietest point of a block now and then). When the rates
+    /// differ it falls back to the normal resampling path (<see cref="BitPerfectActive"/> false).</summary>
+    public void SetBitPerfect(bool on) { _bitPerfect = on; }
+    public bool BitPerfect => _bitPerfect;
     public double BufferMs { get; private set; }
     public bool IsPlaying => _mode == Mode.Playing || _mode == Mode.FadingOut;
     public uint CurrentEpoch => _state?.Id ?? 0;
@@ -148,6 +163,8 @@ public sealed class PlaybackEngine
             LastBlock = (0, 0, false);
             return frames;
         }
+        if (_bitPerfect && st.Rate == _rate) return RenderExact(st, dst, frames, dacLocalUs);
+        BitPerfectActive = false;
         var proc = Volatile.Read(ref _processor);
         int sr = st.Rate, fs = st.FrameSamples; double baseRatio = (double)sr / _rate;
         long latUs = Interlocked.Read(ref _latencyUs) + proc.LatencyUs;
@@ -238,6 +255,82 @@ public sealed class PlaybackEngine
         BufferMs = Math.Max(0, (st.Jitter.HighWater - _pos) / (sr / 1000.0));
         LastBlock = (startPos, p, clean && _fadeInLeft == 0);
         proc.Process(dst, frames);
+        return frames;
+    }
+
+    /// <summary>0.8.0 bit-perfect render: integer positions, samples copied as they arrived. Sync by slipping (drop or repeat) one sample per block
+    /// while the smoothed error is outside <see cref="EngineOptions.SlipMs"/>; a large error still does the normal fade-out / jump / fade-in.</summary>
+    private int RenderExact(EpochState st, Span<float> dst, int frames, long dacLocalUs)
+    {
+        int sr = st.Rate, fs = st.FrameSamples;
+        long latUs = Interlocked.Read(ref _latencyUs);
+        double serverUs = _clock.ToServerUsExact(dacLocalUs) + latUs;
+        double target = (serverUs - st.StartUs) * (sr / 1e6);
+        double stopPos = st.StopAtUs == long.MaxValue ? double.PositiveInfinity : (st.StopAtUs - st.StartUs) * (sr / 1e6);
+        int first = 0; bool clean = true; int slip = 0;   // +1 = drop a sample (we are behind), -1 = repeat one (ahead)
+        if (_mode == Mode.Idle)
+        {
+            double lastTarget = target + frames - 1;
+            if (lastTarget < 0) { LastBlock = (0, 0, false); return frames; }
+            first = target >= 0 ? 0 : (int)Math.Ceiling(-target);
+            _pos = Math.Round(target + first);
+            _mode = Mode.Playing; _errFInit = false;
+            _fadeInTotal = _fadeInLeft = _fadeFrames; clean = false;
+        }
+        else if (_mode == Mode.Playing)
+        {
+            double err = _pos - target; ErrorMs = err / (sr / 1000.0); RatioPpm = 0;
+            if (Math.Abs(ErrorMs) > _o.HardResyncMs) { _mode = Mode.FadingOut; HardResyncs++; }
+            else
+            {
+                double a = Math.Min(1, (double)frames / _rate / Math.Max(0.01, _o.SlipSmoothSeconds));
+                _errF = _errFInit ? _errF + a * (ErrorMs - _errF) : ErrorMs; _errFInit = true;
+                if (_errF > _o.SlipMs) slip = -1; else if (_errF < -_o.SlipMs) slip = 1;
+            }
+        }
+        bool fading = _mode == Mode.FadingOut; if (fading) clean = false;
+        long p = (long)_pos;
+        // the quietest frame of this block takes the slip (least audible)
+        int slipAt = -1;
+        if (slip != 0)
+        {
+            float best = float.MaxValue;
+            for (int i = first; i < frames; i++) { if (st.Jitter.TryGet(p + (i - first), out float l0, out float r0, fs)) { float m = Math.Abs(l0) + Math.Abs(r0); if (m < best) { best = m; slipAt = i; } } }
+            if (slipAt < 0) slip = 0; else { Slips++; _errF += slip > 0 ? 1000.0 / sr : -1000.0 / sr; }
+        }
+        int missing = 0; bool stopped = false; int fadeOutLen = Math.Max(frames - first, 1);
+        long startPos = p;
+        for (int i = first; i < frames; i++)
+        {
+            if (p >= stopPos) { stopped = true; clean = false; break; }
+            if (i == slipAt && slip > 0) p++;                      // drop one sample
+            float l, r;
+            if (!st.Jitter.TryGet(p, out l, out r, fs))
+            {
+                if (p >= 0) missing++;
+                if (!_wasMissing) { _wasMissing = true; _holdGain = 1f; }
+                _holdGain *= 0.998f; l = _lastL * _holdGain; r = _lastR * _holdGain; clean = false;
+            }
+            else
+            {
+                if (_wasMissing) { _wasMissing = false; _fadeInTotal = _fadeInLeft = _fadeFrames; }
+                _lastL = l; _lastR = r;
+            }
+            float g = 1f;
+            if (_fadeInLeft > 0) { g = 1f - (float)_fadeInLeft / _fadeInTotal; _fadeInLeft--; }
+            if (fading) g *= 1f - (float)(i - first + 1) / fadeOutLen;
+            double toStop = stopPos - p;
+            if (toStop < _fadeFrames * 2) { g *= (float)Math.Max(0, toStop / (_fadeFrames * 2)); clean = false; }
+            if (g == 1f) { dst[i * 2] = l; dst[i * 2 + 1] = r; } else { dst[i * 2] = l * g; dst[i * 2 + 1] = r * g; }
+            if (!(i == slipAt && slip < 0)) p++;                  // repeat: the next frame plays this sample again
+        }
+        _pos = p;
+        if (stopped) _mode = Mode.Stopped;
+        if (fading) { _mode = Mode.Playing; _pos = Math.Round(target + frames); _errFInit = false; _fadeInTotal = _fadeInLeft = _fadeFrames; }
+        if (missing > 0) { Underruns++; if (!_prevMissing) UnderrunEvents++; _prevMissing = true; clean = false; } else _prevMissing = false;
+        BufferMs = Math.Max(0, (st.Jitter.HighWater - _pos) / (sr / 1000.0));
+        LastBlock = (startPos, p, clean && _fadeInLeft == 0);
+        BitPerfectActive = !fading && missing == 0 && _fadeInLeft == 0;
         return frames;
     }
 

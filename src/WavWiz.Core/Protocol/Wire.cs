@@ -39,6 +39,13 @@ public static class Wire
     public static int FrameSamplesAt(int rate) => rate / 50;
     /// <summary>0.4.9 F77: the only stream rates (48 kHz = Studio, 96 kHz = Studio Max).</summary>
     public static int NormalizeRate(int rate) => rate >= MaxStreamRate ? MaxStreamRate : SampleRate;
+    /// <summary>0.8.0 bit-perfect: the music's own rates a stream may run at while a bit-perfect speaker listens. Sent only to players that list
+    /// <see cref="CapBitPerfect"/> (older players and every other speaker get the 48 / 96 kHz copy, same timeline).</summary>
+    public static readonly int[] NativeRates = { 44100, 48000, 88200, 96000, 176400, 192000 };
+    public const int MaxNativeRate = 192000;
+    public static bool IsNativeRate(int rate) => Array.IndexOf(NativeRates, rate) >= 0;
+    /// <summary>0.8.0: the player can play any of <see cref="NativeRates"/> untouched on a bit-perfect output (exclusive / direct hardware).</summary>
+    public const string CapBitPerfect = "bitperfect";
     public const int FrameSamples = 960;
     public const int Channels = 2;
 
@@ -136,7 +143,7 @@ public static class Wire
         if (p.Length == 16)
         {
             int r = (int)BinaryPrimitives.ReadUInt32LittleEndian(p[12..]);
-            if (r != SampleRate && r != MaxStreamRate) { epoch = 0; startUs = 0; return false; }
+            if (!IsNativeRate(r)) { epoch = 0; startUs = 0; return false; }   // 0.8.0: any native rate (only sent to bit-perfect players)
             rate = r; p = p[..12];
         }
         return TryDecodeEpoch(p, out epoch, out startUs);

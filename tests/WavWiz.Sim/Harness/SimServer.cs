@@ -12,6 +12,9 @@ public sealed class RampSource : ISampleSource
     private long _n;
     public long TotalFrames { get; init; } = long.MaxValue;
     public int Rate { get; init; } = 48000;
+    /// <summary>0.8.0: the rate the non-bit-perfect speakers get (48 or 96 kHz).</summary>
+    public int SharedRate { get => _shared == 0 ? WavWiz.Core.Protocol.Wire.NormalizeRate(Rate) : _shared; init => _shared = value; }
+    private readonly int _shared;
     public bool Ended => _n >= TotalFrames;
     public int Read(Span<float> dst, int frames)
     {

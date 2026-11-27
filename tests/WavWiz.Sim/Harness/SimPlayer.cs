@@ -15,6 +15,9 @@ public sealed class PlayerConfig
     /// <summary>0.4.9 F77: HELLO MaxRate (48000 = a pre-F77 player / 44.1-48 kHz device; 96000 = takes Studio Max).</summary>
     public int MaxRate { get; init; } = 48000;
     public int PeriodFrames { get; init; } = 480;
+    /// <summary>0.8.0: a bit-perfect output (takes the music's own rate up to this; 0 = no) and the engine's bit-perfect mode.</summary>
+    public int NativeMaxRate { get; init; }
+    public bool BitPerfect { get; init; }
     /// <summary>What WASAPI would report as the output pipeline latency (the engine knows this).</summary>
     public long ReportedLatencyUs { get; init; } = 20_000;
     /// <summary>Delay inside e.g. a Bluetooth speaker that Windows does NOT report; only calibration can know it.</summary>
@@ -55,12 +58,14 @@ public sealed class SimPlayer : IStreamSubscriber
     public string Id => Cfg.Name;
     public int BufferDepthMs => Cfg.BufferDepthMs;
     public int MaxRate => Cfg.MaxRate;
+    public int NativeMaxRate => Cfg.NativeMaxRate;
 
     public SimPlayer(SimKernel k, SimServer server, PlayerConfig cfg)
     {
         _k = k; _server = server; Cfg = cfg; ProcessorTrueLatencyUs = cfg.ProcessorTrueLatencyUs;
         Engine = new PlaybackEngine(Clock, cfg.Engine ?? new EngineOptions { OutputRate = cfg.OutputRate });
         if (cfg.SavedLatencyMs is double ms) Engine.SetDeviceLatencyMs(ms);
+        Engine.SetBitPerfect(cfg.BitPerfect);
         if (cfg.Processor != null) Engine.SetProcessor(cfg.Processor);
         _out = new float[cfg.PeriodFrames * 2];
         _cardStartUs = cfg.StartAtUs;

@@ -10,8 +10,11 @@ public interface ISampleSource
     /// has nothing available right now (see <see cref="Ended"/>).</summary>
     int Read(Span<float> interleavedStereo, int frames);
     bool Ended { get; }
-    /// <summary>0.4.9 F77: the rate this source delivers (48 or 96 kHz). Read once at <see cref="StreamEngine.Play"/>.</summary>
+    /// <summary>0.4.9 F77: the rate this source delivers (48 or 96 kHz; 0.8.0: any <see cref="Wire.NativeRates"/> while a bit-perfect speaker
+    /// listens). Read once at <see cref="StreamEngine.Play"/>.</summary>
     int Rate => Wire.SampleRate;
+    /// <summary>0.8.0: the rate every speaker that is not bit-perfect gets (48 kHz, or 96 kHz with Studio Max). Equals Rate for a plain stream.</summary>
+    int SharedRate => Wire.NormalizeRate(Rate);
 }
 
 public interface IStreamSubscriber
@@ -22,6 +25,8 @@ public interface IStreamSubscriber
     void Send(byte[] message);
     /// <summary>0.4.9 F77: the highest rate this subscriber takes (HELLO MaxRate). A 96 kHz stream is sent to anyone below that as a 48 kHz copy.</summary>
     int MaxRate => Wire.SampleRate;
+    /// <summary>0.8.0: &gt; 0 when this subscriber is a bit-perfect output that takes the music's own rate (up to this) untouched.</summary>
+    int NativeMaxRate => 0;
 }
 
 /// <summary>
@@ -45,14 +50,14 @@ public sealed class StreamEngine
     /// <summary>0.7.2: set while an announcement plays (null otherwise). Survives <see cref="Play"/> (a new song keeps the announcement going).</summary>
     public IFrameMixer? Mixer;
     public const long FrameUs = 20_000;
-    private sealed class Sent { public long Index; public byte[] Message = null!; public byte[]? Message48; }   // F77: Message48 = the 48 kHz copy (same bytes at 48 kHz; filled one frame late at 96 kHz)
+    private sealed class Sent { public long Index; public byte[] Message = null!; public byte[]? Message48, Message96; }   // F77: Message48 = the 48 kHz copy (same bytes at 48 kHz; filled one frame late at 96 kHz); 0.8.0 Message96 = the 96 kHz copy of a faster native stream
 
     private readonly IMonotonicClock _clock;
     private readonly List<IStreamSubscriber> _subs = new();
     private readonly Dictionary<string, long> _nextIdx = new();
     private readonly List<Sent> _ring = new();
-    private readonly float[] _buf = new float[Wire.FrameSamplesAt(Wire.MaxStreamRate) * 2];
-    private HalfbandDecimator? _dec;
+    private readonly float[] _buf = new float[Wire.FrameSamplesAt(Wire.MaxNativeRate) * 2];
+    private IFrameConverter? _dec, _dec96;   // 0.8.0: native -> 48 kHz (and -> 96 kHz with Studio Max) copies
     private ISampleSource? _src;
     private long _produced;          // next frame index to produce
     private int _fill;               // frames already in _buf for the frame being assembled
@@ -63,8 +68,19 @@ public sealed class StreamEngine
     /// <summary>0.4.9 F77: the rate of the current epoch (48 kHz or 96 kHz); frames are always 20 ms, so <see cref="FrameSamples"/> follows it.</summary>
     public int Rate { get; private set; } = Wire.SampleRate;
     public int FrameSamples => Wire.FrameSamplesAt(Rate);
-    /// <summary>The rate a subscriber gets: the epoch's rate if it can take it, else 48 kHz (the server-side copy; same timeline, so the zone stays in sync).</summary>
-    public int RateFor(IStreamSubscriber s) => Rate > Wire.SampleRate && s.MaxRate >= Rate ? Rate : Wire.SampleRate;
+    /// <summary>0.8.0: the rate the speakers that are not bit-perfect get (48 or 96 kHz).</summary>
+    public int SharedRate { get; private set; } = Wire.SampleRate;
+    /// <summary>The rate a subscriber gets: the epoch's rate if it can take it (0.8.0: a bit-perfect output takes the music's own rate), else the
+    /// shared 96 / 48 kHz server-side copy (same timeline, so the zone stays in sync).</summary>
+    public int RateFor(IStreamSubscriber s) => RateFor(Rate, SharedRate, s.MaxRate, s.NativeMaxRate);
+    /// <summary>Pure (0.8.0): see <see cref="RateFor(IStreamSubscriber)"/>.</summary>
+    public static int RateFor(int rate, int sharedRate, int maxRate, int nativeMaxRate)
+    {
+        if (nativeMaxRate >= rate && Wire.IsNativeRate(rate)) return rate;
+        if (rate == Wire.SampleRate) return rate;
+        if (rate == Wire.MaxStreamRate && sharedRate == rate) return maxRate >= rate ? rate : Wire.SampleRate;   // F77 Studio Max as before
+        return sharedRate >= Wire.MaxStreamRate && maxRate >= Wire.MaxStreamRate && rate > Wire.MaxStreamRate ? Wire.MaxStreamRate : Wire.SampleRate;
+    }
     public uint Epoch { get; private set; }
     public long EpochStartUs { get; private set; }
     public bool Playing { get; private set; }
@@ -81,8 +97,10 @@ public sealed class StreamEngine
         _src = source; _sourceDone = false; _fill = 0; _stopAtUs = long.MaxValue;
         Epoch++; EpochStartUs = _clock.NowUs + leadUs; _produced = 0; _ring.Clear(); _nextIdx.Clear();
         Playing = true;
-        Rate = Wire.NormalizeRate(source.Rate);
-        _dec = Rate == Wire.SampleRate ? null : new HalfbandDecimator(FrameSamples);
+        Rate = Wire.IsNativeRate(source.Rate) ? source.Rate : Wire.NormalizeRate(source.Rate);
+        SharedRate = Wire.NormalizeRate(Math.Min(source.SharedRate, Rate >= Wire.MaxStreamRate ? Wire.MaxStreamRate : Wire.SampleRate));
+        _dec = Converter(Rate, Wire.SampleRate, FrameSamples);
+        _dec96 = SharedRate == Wire.MaxStreamRate && Rate > Wire.MaxStreamRate ? Converter(Rate, Wire.MaxStreamRate, FrameSamples) : null;
         uint seq = _seq++;
         foreach (var s in _subs) { s.Send(Wire.EncodeEpoch(seq, Epoch, EpochStartUs, RateFor(s))); _nextIdx[s.Id] = 0; }
     }
@@ -116,7 +134,7 @@ public sealed class StreamEngine
     }
 
     /// <summary>After the stop time has passed: forget the source so nothing more is produced. Subscribers already got STOP_AT.</summary>
-    public void Halt() { Playing = false; _src = null; _dec = null; _ring.Clear(); _nextIdx.Clear(); _stopAtUs = long.MaxValue; }
+    public void Halt() { Playing = false; _src = null; _dec = null; _dec96 = null; _ring.Clear(); _nextIdx.Clear(); _stopAtUs = long.MaxValue; }
     public long StopAtUs => _stopAtUs;
 
     /// <summary>0.4.0: a subscriber moves to another group - tell it to fade out right away (STOP_AT now + lead), then drop it. Others are unaffected.</summary>
@@ -164,12 +182,12 @@ public sealed class StreamEngine
         {
             long next = _nextIdx.TryGetValue(s.Id, out var n) ? n : 0;
             long limit = now + s.BufferDepthMs * 1000L;
-            bool low = Rate != Wire.SampleRate && RateFor(s) == Wire.SampleRate;
+            int want = RateFor(s);
             foreach (var f in _ring)
             {
                 if (f.Index < next) continue;
                 if (EpochStartUs + f.Index * FrameUs > limit) break;
-                var m = low ? f.Message48 : f.Message;
+                var m = want == Rate ? f.Message : want == Wire.SampleRate ? f.Message48 : f.Message96;
                 if (m == null) break;                    // its 48 kHz copy needs the next frame (look-ahead): next pump
                 s.Send(m);
                 next = f.Index + 1;
@@ -190,13 +208,26 @@ public sealed class StreamEngine
         var buf = _buf.AsSpan(0, FrameSamples * 2);
         Mixer?.Mix(buf, FrameSamples, Rate);
         var msg = Wire.EncodeAudio((uint)idx, playAt, Epoch, buf);
-        if (_dec == null) { _ring.Add(new Sent { Index = idx, Message = msg, Message48 = msg }); FrameTap?.Invoke(playAt, buf); return; }
+        var sent = new Sent { Index = idx, Message = msg, Message96 = Rate == Wire.MaxStreamRate ? msg : null };
+        if (_dec == null) { sent.Message48 = msg; _ring.Add(sent); FrameTap?.Invoke(playAt, buf); return; }
+        _ring.Add(sent);
         var low = _dec.Push(buf);                    // the 48 kHz copy of the PREVIOUS frame (zero-delay filter, one frame look-ahead)
         if (low != null) SetLow(idx - 1, low);
-        _ring.Add(new Sent { Index = idx, Message = msg });
+        if (_dec96?.Push(buf) is { } mid) SetMid(idx - 1, mid);
     }
 
-    private void FlushDecimator() { if (_dec?.Flush() is { } low) SetLow(_produced - 1, low); }
+    /// <summary>0.8.0: the converter from the epoch's rate to <paramref name="to"/> (null when equal): the exact half-band filter for 2:1, else the
+    /// windowed-sinc resampler.</summary>
+    public static IFrameConverter? Converter(int from, int to, int framesIn) =>
+        from == to ? null : from == 2 * to ? new HalfbandDecimator(framesIn) : new FrameResampler(from, to);
+
+    private void FlushDecimator() { if (_dec?.Flush() is { } low) SetLow(_produced - 1, low); if (_dec96?.Flush() is { } mid) SetMid(_produced - 1, mid); }
+
+    private void SetMid(long idx, float[] mid)
+    {
+        long playAt = EpochStartUs + idx * FrameUs;
+        for (int i = _ring.Count - 1; i >= 0; i--) if (_ring[i].Index == idx) { _ring[i].Message96 = Wire.EncodeAudio((uint)idx, playAt, Epoch, mid); break; }
+    }
 
     private void SetLow(long idx, float[] low)
     {
