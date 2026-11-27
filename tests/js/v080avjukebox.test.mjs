@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import vm from 'node:vm';
 
 const root = new URL('../../', import.meta.url).pathname;
 const R = p => readFileSync(join(root, p), 'utf8');
@@ -49,10 +50,37 @@ test('t2309u: Jukebox names an empty library, times out a hung fetch, and hints 
   assert.match(kiosk, /JUKEBOX_FIREWALL_HINT/);
   assert.match(kiosk, /SAME_WIFI_HINT/);
   assert.match(js('jukebox-view.js'), /EMPTY_LIBRARY_GUEST/);
-  const html = R('src/WavWiz.Server/wwwroot/jukebox.html');
-  assert.match(html, /8000/);
-  assert.match(html, /data-ready/);
-  assert.match(html, /same Wi-Fi as the server/);
+});
+
+// 0.8.0 (review): the 8 s can't-reach fallback was an inline script, which the CSP (script-src 'self') blocks on every guest load.
+const html = () => R('src/WavWiz.Server/wwwroot/jukebox.html');
+const fallbackRig = ready => {
+  const app = { attrs: ready ? { 'data-ready': '1' } : {}, innerHTML: '<p class="jb-dim">Loading…</p>', getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = String(v); } };
+  const timers = [];
+  const ctx = { document: { getElementById: id => (id === 'app' ? app : null) }, setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; } };
+  ctx.window = ctx;
+  vm.runInNewContext(R('src/WavWiz.Server/wwwroot/js/jukebox-fallback.js'), ctx);
+  return { app, timers };
+};
+
+test('jukebox.html runs no inline script (the CSP allows only same-origin script files)', () => {
+  const tags = [...html().matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(tags.length >= 2);
+  for (const [, attrs, body] of tags) { assert.match(attrs, /\ssrc="\/js\/[\w-]+\.js"/, 'every script is a file under /js/'); assert.equal(body.trim(), '', 'no inline code'); }
+  assert.doesNotMatch(html(), /\son[a-z]+=/i, 'no inline event handlers');
+  assert.match(html(), /<script src="\/js\/jukebox-fallback\.js"><\/script>/, 'the fallback is a classic script, so it runs even when the modules fail');
+});
+
+test('the can\'t-reach fallback fires after 8 s while the page is still Loading, and stays out of the way once the page is ready', () => {
+  const r = fallbackRig(false);
+  assert.equal(r.timers.length, 1); assert.equal(r.timers[0].ms, 8000);
+  assert.equal(r.app.innerHTML, '<p class="jb-dim">Loading…</p>', 'nothing changes before the timer');
+  r.timers[0].f();
+  assert.equal(r.app.getAttribute('data-ready'), '1');
+  assert.match(r.app.innerHTML, /Can't reach the Jukebox\. Phone must be on the same Wi-Fi as the server\./);
+  assert.match(r.app.innerHTML, /Help &gt; Diagnostics/);
+  const done = fallbackRig(true); done.timers[0].f();
+  assert.equal(done.app.innerHTML, '<p class="jb-dim">Loading…</p>', 'a page that loaded (data-ready) is left alone');
 });
 
 test('t2311u: admin Wi-Fi name is empty by default; password is optional, hidden, and stays off guest APIs', () => {
