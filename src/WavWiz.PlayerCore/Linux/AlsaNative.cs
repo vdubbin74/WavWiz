@@ -20,6 +20,7 @@ internal static partial class AlsaNative
     public const int StreamCapture = 1;               // SND_PCM_STREAM_CAPTURE (0.8.0 Linux Player inputs + mic)
     public const int AccessRwInterleaved = 3;         // SND_PCM_ACCESS_RW_INTERLEAVED
     public const int FormatS16Le = 2, FormatS32Le = 10, FormatFloatLe = 14;   // SND_PCM_FORMAT_*
+    public const int FormatS24Le = 6, FormatS24_3Le = 32;                      // 0.8.0 bit-perfect: 24 in the low bits of 32, packed 3-byte
     public const int StatePrepared = 2, StateRunning = 3, StateXrun = 4, StateSuspended = 7, StateDisconnected = 8;
     public const int ENODEV = 19, EPIPE = 32, ESTRPIPE = 86, EBADFD = 77, EAGAIN = 11, EBUSY = 16, ENOENT = 2;
 
@@ -35,6 +36,22 @@ internal static partial class AlsaNative
     [DllImport(Lib)] public static extern int snd_pcm_drop(IntPtr pcm);
     [DllImport(Lib)] public static extern int snd_pcm_close(IntPtr pcm);
     [DllImport(Lib)] private static extern IntPtr snd_strerror(int err);
+    // 0.8.0 DAC volume (simple mixer element API, https://www.alsa-project.org/alsa-doc/alsa-lib/group___simple_mixer.html)
+    [DllImport(Lib)] public static extern int snd_mixer_open(out IntPtr mixer, int mode);
+    [DllImport(Lib)] public static extern int snd_mixer_attach(IntPtr mixer, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_register(IntPtr mixer, IntPtr options, IntPtr classp);
+    [DllImport(Lib)] public static extern int snd_mixer_load(IntPtr mixer);
+    [DllImport(Lib)] public static extern int snd_mixer_close(IntPtr mixer);
+    [DllImport(Lib)] public static extern IntPtr snd_mixer_first_elem(IntPtr mixer);
+    [DllImport(Lib)] public static extern IntPtr snd_mixer_elem_next(IntPtr elem);
+    [DllImport(Lib)] public static extern IntPtr snd_mixer_selem_get_name(IntPtr elem);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_has_playback_volume(IntPtr elem);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_has_playback_switch(IntPtr elem);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_get_playback_dB_range(IntPtr elem, out nint min, out nint max);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_set_playback_dB_all(IntPtr elem, nint value, int dir);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_get_playback_volume_range(IntPtr elem, out nint min, out nint max);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_set_playback_volume_all(IntPtr elem, nint value);
+    [DllImport(Lib)] public static extern int snd_mixer_selem_set_playback_switch_all(IntPtr elem, int value);
 
     public static string Error(int err) { try { return Marshal.PtrToStringUTF8(snd_strerror(err)) ?? ("error " + err); } catch { return "error " + err; } }
 

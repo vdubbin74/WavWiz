@@ -80,8 +80,9 @@ public static class Wire
         for (int i = 0; i < src.Length; i++)
         {
             float f = src[i];
-            if (f > 1f) f = 1f; else if (f < -1f) f = -1f;
-            int v = (int)MathF.Round(f * 8388607f);
+            // 0.8.0: the exact inverse of Pcm24ToFloat (v / 8388608), so 16- and 24-bit music crosses the wire bit-exact (was * 8388607: off by one
+            // LSB in the top half of the range). Full-scale positive clamps to 8388607.
+            int v = float.IsNaN(f) ? 0 : (int)Math.Clamp(MathF.Round(f * 8388608f), -8388608f, 8388607f);
             dst[i * 3] = (byte)v; dst[i * 3 + 1] = (byte)(v >> 8); dst[i * 3 + 2] = (byte)(v >> 16);
         }
     }

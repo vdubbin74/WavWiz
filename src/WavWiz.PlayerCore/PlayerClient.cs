@@ -104,7 +104,7 @@ public sealed class PlayerClient : IAsyncDisposable
         {
             _sink?.Dispose(); _sink = null;
             IAudioSink sink;
-            try { sink = _o.Outputs.Open(endpointId, Render); }
+            try { sink = OpenSinkNoLock(endpointId, _engine.StreamRate); }
             catch (Exception e)
             {
                 _activeOutput = null; Say($"output unavailable: {endpointId}: {e.Message}");
@@ -114,13 +114,54 @@ public sealed class PlayerClient : IAsyncDisposable
             _activeOutput = endpointId;
             sink.Faulted += why => OnSinkFaulted(sink, endpointId, why);
             _engine.SetOutputRate(sink.MixRate);
-            if (_tcp != null && OfferedRate(sink.MixRate) != _helloRate) { Say($"output mixes at {sink.MixRate} Hz: reconnecting to get the {OfferedRate(sink.MixRate) / 1000} kHz stream"); try { _tcp?.Client.Shutdown(System.Net.Sockets.SocketShutdown.Both); } catch { } }   // F77: renegotiate the rate
+            if (sink is not IExactSink && _tcp != null && OfferedRate(sink.MixRate) != _helloRate) { Say($"output mixes at {sink.MixRate} Hz: reconnecting to get the {OfferedRate(sink.MixRate) / 1000} kHz stream"); try { _tcp?.Client.Shutdown(System.Net.Sockets.SocketShutdown.Both); } catch { } }   // F77: renegotiate the rate
             if (_zoneCache.TryGetValue(endpointId, out var z)) ApplyZone(z, fromCache: true);   // saved delay is applied before the first sample
             _sink = sink; sink.Start();
             Publish(s => s with { ActiveOutputId = endpointId, Error = null });
         }
         _ = SendOutputsAsync("switch");
         Say("active output: " + endpointId);
+    }
+
+    // ---------- 0.8.0 bit-perfect ----------
+    private volatile bool _bpWanted; private volatile string? _bpVolume; private volatile string? _bpStatus; private volatile bool _serverBitPerfect;
+    private ZoneUpdate? _lastZone;
+    public const string NoDacVol = ", this DAC has no volume control: fixed at 100 %";
+    /// <summary>"on:&lt;rate&gt;:&lt;how&gt;" / "off:&lt;reason&gt;" / null (not asked) - sent in PlayerStatus and shown on the speaker's card.</summary>
+    public string? BitPerfectStatus => _bpStatus;
+    /// <summary>Opens the output: exclusive / hw at <paramref name="rate"/> when bit-perfect is wanted and possible, else the normal shared sink.</summary>
+    private IAudioSink OpenSinkNoLock(string endpointId, int rate)
+    {
+        if (_bpWanted && _o.Outputs is IExactOutputs ex)
+        {
+            try
+            {
+                var s = ex.OpenExact(endpointId, rate, Render);
+                _engine.SetBitPerfect(true); _bpStatus = $"on:{rate}:{(s as IExactSink)?.How ?? "exclusive"}";
+                ApplyExactVolume(s, _lastZone);
+                Say($"bit-perfect: {endpointId} opened at {rate} Hz ({(s as IExactSink)?.How})");
+                return s;
+            }
+            catch (Exception e) { _bpStatus = "off:" + (e is BitPerfectUnavailableException ? e.Message : "the device could not be opened exclusively (" + e.Message + ")"); Say("bit-perfect unavailable: " + e.Message); }
+        }
+        else if (_bpWanted) _bpStatus = "off:this player cannot open devices exclusively";
+        _engine.SetBitPerfect(false); _engine.SetExactMute(false); if (!_bpWanted) _bpStatus = null;
+        return _o.Outputs.Open(endpointId, Render);
+    }
+    /// <summary>Volume while bit-perfect: the DAC's own control ("dac"), or 100 % with the amp doing it ("fixed"). Mute uses the DAC's mute, else silence.</summary>
+    private void ApplyExactVolume(IAudioSink sink, ZoneUpdate? z)
+    {
+        if (sink is not IExactSink ex || z == null) return;
+        bool fixedVol = z.BitPerfectVolume == "fixed";
+        if (ex.HasHardwareVolume) { try { ex.SetHardwareVolume(fixedVol ? 100 : z.Volume, z.Muted); } catch (Exception e) { Say("DAC volume: " + e.Message); } _engine.SetExactMute(false); }
+        else { _engine.SetExactMute(z.Muted); if (!fixedVol && _bpStatus?.StartsWith("on:") == true && !_bpStatus.Contains(NoDacVol)) _bpStatus += NoDacVol; }
+    }
+    /// <summary>An EPOCH at another rate while bit-perfect: reopen the device at that rate (the server leaves a short gap at a rate change).</summary>
+    private void OnEpochRate(int rate)
+    {
+        if (!_bpWanted) return;
+        lock (_gate) { if (_sink is IAudioSink cur && cur.MixRate == rate) return; }
+        var ep = _activeOutput; if (ep != null) Task.Run(() => SwitchOutput(ep));
     }
 
     private void OnSinkFaulted(IAudioSink sink, string endpointId, string why)
@@ -199,13 +240,14 @@ public sealed class PlayerClient : IAsyncDisposable
         _tcp = tcp;
         var net = tcp.GetStream();
         await FrameIO.WriteAsync(net, Wire.EncodeJson(MsgType.Hello, 0, new Hello(_o.PlayerId, _o.Token(), WavWizInfo.Version, new[] { "pcm24" }, _helloRate = OfferedRate(_engine.OutputRate), _o.LinkType, _o.Name, Environment.MachineName,
-            _o.Inputs != null ? new[] { Wire.CapInputs } : null)), ct);
+            Caps())), ct);
         using var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct); hsCts.CancelAfter(_o.ConnectTimeoutMs);
         var (h, p) = await FrameIO.ReadAsync(net, hsCts.Token);
         if (h.Type == MsgType.Bye) throw new InvalidOperationException("server refused: " + Wire.DecodeJson<Bye>(p)?.Reason);
         if (h.Type != MsgType.Welcome) throw new InvalidDataException("expected WELCOME");
         var w = Wire.DecodeJson<Welcome>(p)!;
         _serverInputs = _o.Inputs != null && w.Caps?.Contains(Wire.CapInputs) == true;   // 0.7.2: an older server never hears about inputs
+        _serverBitPerfect = _o.Outputs is IExactOutputs && w.Caps?.Contains(Wire.CapBitPerfect) == true;   // 0.8.0
         var key = Convert.FromBase64String(w.ClockKey);
         _clock.Reset(keepSkew: true);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -227,6 +269,8 @@ public sealed class PlayerClient : IAsyncDisposable
         if (done.IsFaulted) throw done.Exception!.GetBaseException();
         throw new IOException("server closed the connection");
     }
+    /// <summary>The HELLO Caps: "inputs" with an input provider (0.7.2), "bitperfect" with an exact-output provider (0.8.0).</summary>
+    private string[]? Caps() { var c = new List<string>(); if (_o.Inputs != null) c.Add(Wire.CapInputs); if (_o.Outputs is IExactOutputs) c.Add(Wire.CapBitPerfect); return c.Count > 0 ? c.ToArray() : null; }
     private bool _everConnected;
     private volatile int _helloRate = Wire.SampleRate;
     /// <summary>0.4.9 F77: the stream rate this player offers in HELLO. 96 kHz only when the output device mixes at 88.2 kHz or more; a 48/44.1 kHz
@@ -253,7 +297,7 @@ public sealed class PlayerClient : IAsyncDisposable
             Interlocked.Exchange(ref _lastRxMs, NowMs); Interlocked.Exchange(ref _lastTcpMs, NowMs);
             switch (h.Type)
             {
-                case MsgType.Epoch: if (Wire.TryDecodeEpoch(p, out var e, out var st, out var er)) _engine.OnEpoch(e, st, er); break;
+                case MsgType.Epoch: if (Wire.TryDecodeEpoch(p, out var e, out var st, out var er)) { _engine.OnEpoch(e, st, er); OnEpochRate(er); } break;
                 case MsgType.Audio: if (Wire.TryDecodeAudio(p, out var f, out _)) _engine.OnAudio(f!); break;
                 case MsgType.StopAt: if (Wire.TryDecodeStopAt(p, out var se, out var at)) _engine.OnStopAt(se, at); break;
                 case MsgType.ZoneUpdate: ApplyZone(Wire.DecodeJson<ZoneUpdate>(p)!, fromCache: false); break;
@@ -269,6 +313,10 @@ public sealed class PlayerClient : IAsyncDisposable
     private void ApplyZone(ZoneUpdate z, bool fromCache)
     {
         if (!_calVol.Hold(z.Volume, z.Muted)) { _dsp.SetMuted(z.Muted); _dsp.SetVolume(z.Volume); }   // 0.4.9 F71: held while the calibration sound plays
+        _lastZone = z;
+        bool want = !fromCache && _serverBitPerfect && z.BitPerfect || fromCache && _bpWanted;   // 0.8.0: only a bitperfect server asks
+        if (want != _bpWanted) { _bpWanted = want; _bpVolume = z.BitPerfectVolume; var ep = _activeOutput; if (ep != null && ep == z.ActiveOutputId) Task.Run(() => SwitchOutput(ep)); }
+        else { IAudioSink? cur; lock (_gate) cur = _sink; if (cur != null) ApplyExactVolume(cur, z); }
         _engine.SetDeviceLatencyMs(z.LatencyMs);
         if (!z.Enabled) _engine.Flush();
         Publish(s => s with { Volume = z.Volume, Muted = z.Muted, ZoneEnabled = z.Enabled, LatencyMs = z.LatencyMs, LatencySource = z.LatencySource, NotCalibrated = z.NotCalibrated, RecheckDue = z.RecheckDue });
@@ -347,7 +395,7 @@ public sealed class PlayerClient : IAsyncDisposable
             await Task.Delay(1000, ct);
             var st = _state;
             var s = new PlayerStatus(_engine.BufferMs, 0, _clock.IsValid ? _clock.SkewPpm : 0, _clock.LastRttUs, _engine.ErrorMs, _engine.RatioPpm, _engine.Underruns, _engine.HardResyncs,
-                _activeOutput, _engine.DeviceLatencyMs, _o.LinkType, 0, _dsp.LimiterReductionDb, _dsp.ClipCount, _engine.IsPlaying, _engine.UnderrunEvents, _reconnects);
+                _activeOutput, _engine.DeviceLatencyMs, _o.LinkType, 0, _dsp.LimiterReductionDb, _dsp.ClipCount, _engine.IsPlaying, _engine.UnderrunEvents, _reconnects, BitPerfect: _bpStatus);
             if (_engine.UnderrunEvents > _lastEventsLogged)
             {
                 Say($"UNDERRUN: audio ran out {_engine.UnderrunEvents - _lastEventsLogged}x (total {_engine.UnderrunEvents}); buffer {_engine.BufferMs:0} ms, link {_o.LinkType}, hard resyncs {_engine.HardResyncs}, clock rtt {_clock.LastRttUs / 1000.0:0.0} ms");

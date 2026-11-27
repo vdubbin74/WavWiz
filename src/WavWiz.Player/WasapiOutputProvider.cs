@@ -10,7 +10,7 @@ namespace WavWiz.Player;
 /// UNVERIFIED ON WINDOWS: the property keys below (form factor, controller device id, container id) are the documented ones but are untested against real
 /// Bluetooth/HDMI hardware. When no Bluetooth address can be read the server falls back to a per-PC key and the user can link the endpoint by hand.
 /// </summary>
-public sealed class WasapiOutputProvider : IOutputProvider, IDisposable
+public sealed class WasapiOutputProvider : IOutputProvider, IExactOutputs, IDisposable
 {
     private readonly IMonotonicClock _clock; private readonly MMDeviceEnumerator _enum = new(); private readonly System.Threading.Timer _poll; private string _sig = "";
     public event Action? DevicesChanged;
@@ -65,6 +65,8 @@ public sealed class WasapiOutputProvider : IOutputProvider, IDisposable
     }
 
     public IAudioSink Open(string endpointId, SinkRender render) => new WasapiSink(endpointId, render, _clock);
+    /// <summary>0.8.0 bit-perfect: WASAPI exclusive at the stream's own rate.</summary>
+    public IAudioSink OpenExact(string endpointId, int rate, SinkRender render) => new WasapiExclusiveSink(endpointId, rate, render, _clock);
 
     private string Signature() => string.Join('|', List().Select(o => o.EndpointId + (o.Connected ? '+' : '-')));
 

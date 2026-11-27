@@ -4,6 +4,10 @@ using WavWiz.Server;
 using WavWiz.Server.Media;
 using WavWiz.Server.Playback;
 using WavWiz.Server.Zones;
+using WavWiz.PlayerCore;
+using WavWiz.PlayerCore.Linux;
+using WavWiz.Core.Clock;
+using System.Net.Http.Json;
 
 namespace WavWiz.Server.Tests;
 
@@ -85,5 +89,92 @@ public class BitPerfect080Tests
         dac.NativeMaxRate = 192000; c.Resubscribe(dac); Assert.Equal(44100, c.Engine.Rate);
         c.Unsubscribe("dac"); Assert.Equal(48000, c.Engine.Rate);  // the last bit-perfect listener left
         c.Subscribe(dac); c.Next(); Assert.Equal(192000, c.Engine.Rate); Assert.Equal(192000, dac.EpochRates().Last()); Assert.Equal(48000, pc.EpochRates().Last());
+    }
+
+    // ---------------- player side ----------------
+    private sealed class ExactSink(SinkRender r, IMonotonicClock c, int rate, bool hw) : IAudioSink, IExactSink
+    {
+        private readonly CaptureSink _inner = new(r, c, rate);
+        public int MixRate => rate; public double ReportedLatencyMs => 5; public string How => "test-exclusive"; public bool HasHardwareVolume => hw;
+        public double? HwVol; public bool? HwMute;
+        public void SetHardwareVolume(double p, bool m) { HwVol = p; HwMute = m; }
+        public void Start() => _inner.Start(); public void Dispose() => _inner.Dispose();
+        public event Action<string>? Faulted { add { } remove { } }
+    }
+    private sealed class ExactOutputs(bool hw, string? refuse = null) : IOutputProvider, IExactOutputs
+    {
+        private readonly CaptureOutputProvider _cap = new();
+        public List<OutputInfo> Outputs => _cap.Outputs; public ExactSink? Last; public List<int> Rates = new();
+        public IReadOnlyList<OutputInfo> List() => _cap.List(); public string? DefaultEndpointId => _cap.DefaultEndpointId;
+        public IAudioSink Open(string id, SinkRender r) => _cap.Open(id, r);
+        public IAudioSink OpenExact(string id, int rate, SinkRender r) { if (refuse != null) throw new BitPerfectUnavailableException(refuse); Rates.Add(rate); return Last = new ExactSink(r, new StopwatchClock(), rate, hw); }
+    }
+    static async Task Until(Func<bool> c, string what, int ms = 10000) { var sw = System.Diagnostics.Stopwatch.StartNew(); while (!c() && sw.ElapsedMilliseconds < ms) await Task.Delay(50); Assert.True(c(), "timed out: " + what); }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    [InlineData(true, "another app is using this DAC in exclusive mode")]
+    public async Task Turning_bit_perfect_on_reopens_the_output_exclusively_and_the_card_shows_what_it_does(bool hw, string? refuse)
+    {
+        await using var f = await ServerFixture.StartAsync();
+        var r = await f.Http.PostAsJsonAsync("/api/v1/auth/pair-player", new { playerId = "pc-bp", name = "pc-bp" }); r.EnsureSuccessStatusCode();
+        var tok = (await r.Json()).GetProperty("token").GetString()!;
+        var outs = new ExactOutputs(hw, refuse); outs.Outputs.Clear(); outs.Outputs.Add(new OutputInfo("ep-dac", "USB DAC", "usb", null, true, true)); outs.Outputs.Add(new OutputInfo("ep-bt", "BT", "bluetooth", "AA:BB:CC:DD:EE:FF", true, false));
+        var client = new PlayerClient(new PlayerClientOptions { Host = "127.0.0.1", AudioPort = f.Server.S.Audio.Port, PlayerId = "pc-bp", Name = "pc-bp", Token = () => tok, Outputs = outs });
+        using var cts = new CancellationTokenSource(); var run = Task.Run(() => client.RunAsync(cts.Token));
+        try
+        {
+            await Until(() => f.Server.S.Zones.Zones().Any(z => z.PlayerId == "pc-bp" && z.Connected && z.Outputs.Any(o => o.Active)), "connected with an active output");
+            var sess = f.Server.S.Audio.Get("pc-bp")!; Assert.True(sess.SpeaksBitPerfect);
+            var dac = f.Server.S.Zones.Zones().First(z => z.PlayerId == "pc-bp").Outputs.First(o => o.EndpointId == "ep-dac");
+            var bt = f.Server.S.Zones.Zones().First(z => z.PlayerId == "pc-bp").Outputs.First(o => o.EndpointId == "ep-bt");
+            Assert.Null(dac.BitPerfectCannot); Assert.Contains("Bluetooth", bt.BitPerfectCannot); Assert.False(dac.BitPerfect);
+            Assert.Contains("Bluetooth", f.Server.S.Zones.SetBitPerfect(bt.DeviceId, true, null));
+            Assert.Equal("volume must be dac or fixed", f.Server.S.Zones.SetBitPerfect(dac.DeviceId, true, "loud"));
+            Assert.Null(f.Server.S.Zones.SetBitPerfect(dac.DeviceId, true, "dac"));
+            if (refuse != null)
+            {
+                await Until(() => client.BitPerfectStatus?.StartsWith("off:") == true, "refused");
+                Assert.Equal("off:" + refuse, client.BitPerfectStatus); Assert.False(client.Engine.BitPerfect);
+                await Until(() => f.Server.S.Zones.Zones().First(z => z.PlayerId == "pc-bp").Outputs.First(o => o.EndpointId == "ep-dac").BitPerfectState?.Contains("not active") == true, "card says why");
+                return;
+            }
+            await Until(() => client.BitPerfectStatus?.StartsWith("on:48000:test-exclusive") == true, "exclusive at the idle stream rate");
+            Assert.True(client.Engine.BitPerfect); Assert.Equal(48000, outs.Rates.Last()); Assert.Equal(192000, sess.NativeMaxRate);
+            if (hw) { await Until(() => outs.Last!.HwVol != null, "DAC volume set"); Assert.DoesNotContain(PlayerClient.NoDacVol, client.BitPerfectStatus); }
+            else Assert.Contains(PlayerClient.NoDacVol, client.BitPerfectStatus);
+            await Until(() => f.Server.S.Zones.Zones().First(z => z.PlayerId == "pc-bp").Outputs.First(o => o.EndpointId == "ep-dac").BitPerfectState?.StartsWith("Bit-perfect 48 kHz") == true, "card shows it");
+            using var admin = f.As(f.Token(Role.Admin));
+            var put = await admin.PutAsJsonAsync($"/api/v1/outputs/{Uri.EscapeDataString(dac.DeviceId)}/bitperfect", new { on = false }); put.EnsureSuccessStatusCode();
+            await Until(() => client.BitPerfectStatus == null && !client.Engine.BitPerfect, "off again");
+            Assert.Equal(0, sess.NativeMaxRate);
+            Assert.Equal(404, (int)(await admin.PutAsJsonAsync("/api/v1/outputs/nope/bitperfect", new { on = true })).StatusCode);
+            Assert.Equal(400, (int)(await admin.PutAsJsonAsync($"/api/v1/outputs/{Uri.EscapeDataString(dac.DeviceId)}/bitperfect", new { })).StatusCode);
+        }
+        finally { cts.Cancel(); try { await run; } catch { } }
+    }
+
+    [Fact]
+    public void Exact_sample_packing_keeps_the_24_bit_value()
+    {
+        int[] vals = { 0, 1, -1, 4194304, 8388607, -8388608, 123456, -654321 };
+        var fl = vals.Select(v => v / 8388608f).ToArray();
+        var b32 = new byte[fl.Length * 4]; AlsaSink.ExactPack(fl, 10, b32);
+        var b24 = new byte[fl.Length * 3]; AlsaSink.ExactPack(fl, 32, b24);
+        var b16 = new byte[fl.Length * 2]; AlsaSink.ExactPack(fl, 2, b16);
+        for (int i = 0; i < vals.Length; i++)
+        {
+            Assert.Equal(vals[i] << 8, BitConverter.ToInt32(b32, i * 4));
+            int v24 = b24[i * 3] | b24[i * 3 + 1] << 8 | (sbyte)b24[i * 3 + 2] << 16; Assert.Equal(vals[i], v24);
+            Assert.Equal((short)(vals[i] >> 8), BitConverter.ToInt16(b16, i * 2));
+        }
+        // the wire itself is exact now: 24-bit values survive encode / decode (was off by one LSB in the top half)
+        var m = Wire.EncodeAudio(0, 0, 1, fl); Wire.TryReadHeader(m, out var h, out _); Wire.TryDecodeAudio(m.AsSpan(Wire.HeaderSize, (int)h.PayloadLen), out var fr, out _);
+        Assert.Equal(fl, fr!.Samples.Take(fl.Length).ToArray());
+        Assert.Equal(-1, AlsaMixer.Pick(Array.Empty<string>())); Assert.Equal(1, AlsaMixer.Pick(new[] { "Mic", "PCM" })); Assert.Equal(0, AlsaMixer.Pick(new[] { "Weird" }));
+        Assert.Equal(0, AlsaMixer.ValueFor(100, true, -10239, 400)); Assert.Equal(-2500, AlsaMixer.ValueFor(50, true, -10239, 0)); Assert.Equal(-10239, AlsaMixer.ValueFor(0, true, -10239, 0));
+        Assert.Equal(64, AlsaMixer.ValueFor(50, false, 0, 127)); Assert.Equal("hw:CARD=Device,DEV=0", AlsaOutputProvider.HwName(new AlsaDevice("alsa:hw:Device,0", "plughw:CARD=Device,DEV=0", "USB", "usb", 1, 0, "Device")));
+        Assert.Null(AlsaOutputProvider.HwName(new AlsaDevice("alsa:default", "default", "Default", "other")));
     }
 }

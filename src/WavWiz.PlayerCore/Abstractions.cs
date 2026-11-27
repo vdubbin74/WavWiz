@@ -23,6 +23,22 @@ public interface IOutputProvider
     string? DefaultEndpointId { get; }
 }
 
+/// <summary>0.8.0 bit-perfect: an output provider that can open a device exclusively at an exact rate (WASAPI exclusive on Windows, the ALSA hw
+/// device on Linux). Throws <see cref="BitPerfectUnavailableException"/> with words for the person when it cannot (in use, rate not supported).</summary>
+public interface IExactOutputs
+{
+    IAudioSink OpenExact(string endpointId, int rate, SinkRender render);
+}
+/// <summary>0.8.0: an exact sink says how it plays (e.g. "exclusive", "hw:1,0"); with a volume control on the DAC itself it can use that.</summary>
+public interface IExactSink
+{
+    string How { get; }
+    bool HasHardwareVolume { get; }
+    /// <summary>Percent 0-100; muted where the device has a mute switch (else volume 0).</summary>
+    void SetHardwareVolume(double percent, bool muted);
+}
+public sealed class BitPerfectUnavailableException(string reason) : Exception(reason);
+
 /// <summary>Per-user secret storage (DPAPI on Windows, a 0600 file elsewhere).</summary>
 public interface ISecretStore
 {

@@ -77,6 +77,9 @@ public sealed class PlaybackEngine
     /// differ it falls back to the normal resampling path (<see cref="BitPerfectActive"/> false).</summary>
     public void SetBitPerfect(bool on) { _bitPerfect = on; }
     public bool BitPerfect => _bitPerfect;
+    /// <summary>0.8.0: mute while bit-perfect when the DAC has no mute of its own (the DSP chain, which normally mutes, is bypassed then).</summary>
+    public void SetExactMute(bool on) { _exactMute = on; }
+    private volatile bool _exactMute;
     public double BufferMs { get; private set; }
     public bool IsPlaying => _mode == Mode.Playing || _mode == Mode.FadingOut;
     public uint CurrentEpoch => _state?.Id ?? 0;
@@ -325,6 +328,7 @@ public sealed class PlaybackEngine
             if (!(i == slipAt && slip < 0)) p++;                  // repeat: the next frame plays this sample again
         }
         _pos = p;
+        if (_exactMute) dst[..(frames * 2)].Clear();
         if (stopped) _mode = Mode.Stopped;
         if (fading) { _mode = Mode.Playing; _pos = Math.Round(target + frames); _errFInit = false; _fadeInTotal = _fadeInLeft = _fadeFrames; }
         if (missing > 0) { Underruns++; if (!_prevMissing) UnderrunEvents++; _prevMissing = true; clean = false; } else _prevMissing = false;

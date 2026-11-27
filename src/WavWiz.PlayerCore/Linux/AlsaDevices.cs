@@ -87,7 +87,7 @@ public static class AlsaDevices
 /// plug/unplug (USB DACs, HDMI), like the WASAPI provider. <c>WAVWIZ_ALSA_DEVICES</c> / server.json alsaDevices adds extra PCM names from
 /// ~/.asoundrc or /etc/asound.conf (e.g. a softvol or a loopback; server.json alsaDevices), also used by tests ("null", "file:...").
 /// </summary>
-public sealed class AlsaOutputProvider : IOutputProvider, IDisposable
+public sealed class AlsaOutputProvider : IOutputProvider, IExactOutputs, IDisposable
 {
     private readonly WavWiz.Core.Clock.IMonotonicClock _clock; private readonly string _proc; private readonly string[] _extra; private readonly bool _default;
     private readonly Timer? _poll; private string _sig = "";
@@ -122,6 +122,25 @@ public sealed class AlsaOutputProvider : IOutputProvider, IDisposable
         var d = Devices().FirstOrDefault(x => x.EndpointId == endpointId) ?? throw new InvalidOperationException("output not available: " + endpointId);
         return new AlsaSink(d.OpenName, render, _clock, Rate, LatencyUs);
     }
+
+    /// <summary>0.8.0 bit-perfect: the card's "hw:" device itself (no plug layer, no resampling, no dmix / PipeWire) at the stream's rate, in the first
+    /// sample format the card takes (S32, S24_3, S24, S16). Only real cards (alsa:hw:...) - "default" and extra PCM names go through a mixer.</summary>
+    public IAudioSink OpenExact(string endpointId, int rate, SinkRender render)
+    {
+        var d = Devices().FirstOrDefault(x => x.EndpointId == endpointId) ?? throw new BitPerfectUnavailableException("this output is not connected");
+        var hw = HwName(d) ?? throw new BitPerfectUnavailableException("only a sound card or USB DAC can be bit-perfect (not the system default output)");
+        string? last = null;
+        foreach (var fmt in ExactFormats)
+        {
+            try { return new AlsaSink(hw, render, _clock, rate, LatencyUs, fmt, $"hw:CARD={d.CardId}"); }
+            catch (InvalidOperationException e) when (e.Message.Contains("refused")) { last = e.Message; }
+            catch (InvalidOperationException e) when (e.Message.Contains("another program")) { throw new BitPerfectUnavailableException("another program (PipeWire, PulseAudio or a music app) is using this card - stop it or give WavWiz the card"); }
+        }
+        throw new BitPerfectUnavailableException($"this DAC can't play {rate / 1000.0:0.#} kHz untouched" + (last != null ? "" : ""));
+    }
+    public static readonly int[] ExactFormats = { AlsaNative.FormatS32Le, AlsaNative.FormatS24_3Le, AlsaNative.FormatS24Le, AlsaNative.FormatS16Le };
+    /// <summary>"plughw:CARD=x,DEV=n" -> "hw:CARD=x,DEV=n"; null for PCM names that are not a card. Pure.</summary>
+    public static string? HwName(AlsaDevice d) => d.CardId != null && d.Device >= 0 ? $"hw:CARD={d.CardId},DEV={d.Device}" : null;
 
     private string Signature() => string.Join('|', Devices().Select(d => d.EndpointId));
     public void Dispose() => _poll?.Dispose();
