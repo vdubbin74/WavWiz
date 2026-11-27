@@ -49,3 +49,11 @@ test('phone layout is gated on html.handset; 44 px targets; desktop is a one-lin
   assert.doesNotMatch(block, /@media/);
   assert.match(block, /\n\.eqpeq-head,\.eqpeq-row\{display:grid;grid-template-columns:22px 40px/);
 });
+
+test('review fix: the EQ window footer (Flat / Revert / Save) sticks to the bottom on a solid background', () => {
+  const m = css.match(/dialog\.eqdialog \.eqfoot\{([^}]*)\}/);
+  assert.ok(m, 'rule exists');
+  assert.match(m[1], /position:sticky/); assert.match(m[1], /bottom:-12px/); assert.match(m[1], /background:var\(--panel\)/); assert.match(m[1], /z-index:\d/);
+  assert.match(m[1], /margin:0 -14px -12px/, 'edge to edge over dialog>.body padding (12px 14px)');
+  assert.match(css, /dialog>\.body\{padding:12px 14px;overflow:auto/);
+});

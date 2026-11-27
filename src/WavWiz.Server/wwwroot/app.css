@@ -6853,3 +6853,8 @@ html.handset .eqpeq-row .eqadv-num>span{display:block}
 html.handset .eqpeq-row input,html.handset .eqpeq-row select,html.handset .eqloud select{min-height:44px;font-size:16px}
 html.handset .eqloud{grid-template-columns:1fr;gap:12px}
 html.handset .eqadv-actions .btn{min-height:44px}
+
+/* 0.8.0 (review): the Advanced card made the EQ window taller, so Flat / Revert / Save went below the fold on a 1000 px desktop (0.7.3 fit).
+   The footer now sticks to the bottom of the window's scroll area (bottom -12px: over the body's bottom padding), on a solid background, edge to edge over the body padding. */
+dialog.eqdialog .eqfoot{position:sticky;bottom:-12px;z-index:4;background:var(--panel);margin:0 -14px -12px;padding:10px 14px 12px;border-top:1px solid var(--line);box-shadow:0 -8px 14px -10px rgba(0,0,0,.55)}
+html.handset dialog.eqdialog .eqfoot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
