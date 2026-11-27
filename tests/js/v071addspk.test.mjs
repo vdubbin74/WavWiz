@@ -142,7 +142,7 @@ test('sheet: admin-only, tabs with new counts, default WavWiz, AirPlay scan, Sho
   const el = sheet();
   assert.ok(el);
   const tabs = [...el.querySelectorAll('[data-addspk-tab]')].map(b => b.getAttribute('data-addspk-tab'));
-  assert.deepEqual(tabs, ['wavwiz', 'browser', 'airplay', 'cast']);
+  assert.deepEqual(tabs, ['wavwiz', 'browser', 'airplay', 'cast', 'dlna']);   // 0.8.0: + DLNA
   const counts = Object.fromEntries([...el.querySelectorAll('[data-addspk-tab]')].map(b => [b.getAttribute('data-addspk-tab'), b.querySelector('.addspk-n').textContent]));
   assert.equal(counts.wavwiz, '1', 'Office PC is not in a zone');
   assert.equal(counts.browser, '1');

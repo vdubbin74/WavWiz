@@ -1,18 +1,22 @@
-// 0.7.1: one Add speaker sheet (WavWiz, Browser, AirPlay, Cast) instead of the AirPlay / Cast cards in the Devices list.
+// 0.7.1: one Add speaker sheet (WavWiz, Browser, AirPlay, Cast; 0.8.0 DLNA) instead of the AirPlay / Cast cards in the Devices list.
 import { h, api, toast, dialog } from './util.js';
 import { movePlan, applyMovePlan, createZone } from './tree42.js';
 import { apRow, apBadge, apStatus, apProblem, apScanView, TV_STEPS, SCAN_MS, apSheetAttach, apSheetDetach } from './airplaysetup.js';
 import { csRow, csBadge, csStatus, csScanView, csByIpBody, SYNC_NOTE, CS_SCAN_MS, csSheetAttach, csSheetDetach } from './castsetup.js';
+import { dlRow, dlBadge, dlStatus, dlScanView, DL_SYNC_NOTE, DL_TIPS, DL_NOCHIME, dlSheetAttach, dlSheetDetach } from './dlnasetup.js';
 
 const isAdmin = S => S?.auth?.role === 'admin';
-export const TABS = ['wavwiz', 'browser', 'airplay', 'cast'];
-export const TAB_LABEL = { wavwiz: 'WavWiz', browser: 'Browser', airplay: 'AirPlay', cast: 'Cast' };
+export const TABS = ['wavwiz', 'browser', 'airplay', 'cast', 'dlna'];
+export const TAB_LABEL = { wavwiz: 'WavWiz', browser: 'Browser', airplay: 'AirPlay', cast: 'Cast', dlna: 'DLNA' };
+/** 0.8.0: the found-device kinds that share one panel (search, Test, Add). */
+export const FOUND = ['airplay', 'cast', 'dlna'];
 
 /** Kind of a speaker already in Devices (pure). */
 export function speakerKind(z) {
   const pid = String(z?.playerId || '');
   if (pid.startsWith('airplay:')) return 'airplay';
   if (pid.startsWith('cast:')) return 'cast';
+  if (pid.startsWith('dlna:')) return 'dlna';
   if (z?.isWeb) return 'browser';
   return 'wavwiz';
 }
@@ -28,11 +32,12 @@ export const browserPlayers = (zones, { connectedOnly = true } = {}) =>
 /** A found AirPlay/Cast device counts as "new" when it is not already added (blocked / unsupported still count: they are found, not added). Pure. */
 export const isFoundNew = d => !!d && !d.added && !d.self;
 
-export function tabNewCount(tab, { zones, groups, apDevs, csDevs } = {}) {
+export function tabNewCount(tab, { zones, groups, apDevs, csDevs, dlDevs } = {}) {
   if (tab === 'wavwiz') return wavwizPlayers(zones).filter(z => !inAZone(z, groups)).length;
   if (tab === 'browser') return browserPlayers(zones).filter(z => !inAZone(z, groups)).length;
   if (tab === 'airplay') return (apDevs || []).filter(isFoundNew).length;
   if (tab === 'cast') return (csDevs || []).filter(isFoundNew).length;
+  if (tab === 'dlna') return (dlDevs || []).filter(isFoundNew).length;
   return 0;
 }
 
@@ -51,6 +56,7 @@ const localSt = id => localUi[id] || (localUi[id] = { zonePick: 'none', newName:
 function closeSheet() {
   apSheetDetach();
   csSheetDetach();
+  dlSheetDetach();
   try { window.removeEventListener('resize', syncSheetDock); } catch { /* node */ }
   try { dlg?.el?.style?.removeProperty('--addspk-dock'); } catch { /* */ }
   dlg = null; host = null;
@@ -59,7 +65,7 @@ function sheetShouldHold(ev) {
   const byIpOpen = !!(typeof window !== 'undefined' && window.__wwCsSnap?.()?.byIp?.open);
   // Intentional AirPlay/Cast paints (test, add, rescan, Add-by-IP submit) must update the sheet even if a field is focused.
   // An AirPlay poll must not rebuild an open Add-by-IP form.
-  if (ev?.type === 'wavwiz:cssetup-paint') return false;
+  if (ev?.type === 'wavwiz:cssetup-paint' || ev?.type === 'wavwiz:dlsetup-paint') return false;
   if (ev?.type === 'wavwiz:apsetup-paint') return byIpOpen;
   const root = dlg?.el;
   if (!root) return false;
@@ -70,14 +76,26 @@ function sheetShouldHold(ev) {
 }
 function paint() {
   if (!host || !host.isConnected || !Sref) return;
-  const { ap, cs } = snapshots();
-  host.replaceChildren(sheetBody(Sref, ctlRef, ap, cs));
+  const { ap, cs, dl } = snapshots();
+  host.replaceChildren(sheetBody(Sref, ctlRef, ap, cs, dl));
   syncSheetDock();
+  keepTabInView();
+}
+/** 0.8.0: five tabs can be wider than a phone; scroll the tab strip (only) so the chosen tab is fully visible. */
+function keepTabInView() {
+  try {
+    const bar = host.querySelector('.addspk-tabs'), on = bar?.querySelector('.addspk-tab.on');
+    if (!bar || !on || bar.scrollWidth <= bar.clientWidth) return;
+    const b = bar.getBoundingClientRect(), r = on.getBoundingClientRect();
+    if (r.right > b.right) bar.scrollLeft += r.right - b.right + 8;
+    else if (r.left < b.left) bar.scrollLeft -= b.left - r.left + 8;
+  } catch { /* node */ }
 }
 function snapshots() {
   const ap = window.__wwApSnap ? window.__wwApSnap() : { devs: [], phase: 'idle', problem: null, ap2: false };
   const cs = window.__wwCsSnap ? window.__wwCsSnap() : { devs: [], phase: 'idle', problem: null, byIp: { open: false } };
-  return { ap, cs };
+  const dl = window.__wwDlSnap ? window.__wwDlSnap() : { devs: [], phase: 'idle', problem: null };
+  return { ap, cs, dl };
 }
 
 
@@ -132,6 +150,7 @@ export function openCastTab(S, ctl) { return openAddSpeaker(S, ctl, 'cast'); }
 function attachModules(S, ctl) {
   apSheetAttach(S, ctl);
   csSheetAttach(S, ctl);
+  dlSheetAttach(S, ctl);
 }
 function listen() {
   if (listen._on) return;
@@ -139,6 +158,7 @@ function listen() {
   try {
     window.addEventListener('wavwiz:apsetup-paint', listen._on);
     window.addEventListener('wavwiz:cssetup-paint', listen._on);
+    window.addEventListener('wavwiz:dlsetup-paint', listen._on);
     window.addEventListener('wavwiz:zones-changed', listen._on);
     window.addEventListener('wavwiz:airplay-outputs', listen._on);
   } catch { /* node */ }
@@ -153,16 +173,18 @@ function fetchLan() {
   } catch { /* node / offline */ }
 }
 
-function sheetBody(S, ctl, ap, cs) {
+function sheetBody(S, ctl, ap, cs, dl = { devs: [], phase: 'idle', problem: null }) {
+  const snapOf = { airplay: ap, cast: cs, dlna: dl };
+  const searching = FOUND.includes(tab) && snapOf[tab].phase === 'searching';
   const groups = (S.groups || []).filter(g => !g.jukebox);
   const zones = S.zones || [];
-  const counts = Object.fromEntries(TABS.map(t => [t, tabNewCount(t, { zones, groups, apDevs: ap.devs, csDevs: cs.devs })]));
+  const counts = Object.fromEntries(TABS.map(t => [t, tabNewCount(t, { zones, groups, apDevs: ap.devs, csDevs: cs.devs, dlDevs: dl.devs })]));
   const tabs = h('div', { class: 'addspk-tabs', role: 'tablist', 'aria-label': 'Speaker type' },
     ...TABS.map(t => h('button', { type: 'button', role: 'tab', class: 'addspk-tab' + (tab === t ? ' on' : ''),
       'data-addspk-tab': t, 'aria-selected': String(tab === t), id: 'addspk-tab-' + t,
       onclick: () => { tab = t; paint(); } },
       TAB_LABEL[t], h('span', { class: 'addspk-n', 'aria-label': `${counts[t]} new` }, String(counts[t])))));
-  const status = statusLine(tab, { zones, groups, ap, cs, counts });
+  const status = statusLine(tab, { zones, groups, ap, cs, dl, counts });
   const bar = h('div', { class: 'addspk-bar' },
     h('div', { class: 'addspk-status small', role: 'status' }, status),
     h('div', { class: 'addspk-bar-acts' },
@@ -170,19 +192,18 @@ function sheetBody(S, ctl, ap, cs) {
         h('input', { type: 'checkbox', 'data-act': 'addspk-show-added', checked: showAdded, onchange: ev => { showAdded = ev.target.checked; paint(); } }),
         'Show added'),
       h('button', { type: 'button', class: 'btn sm apsetup-again', 'data-act': 'addspk-again',
-        onclick: () => searchAgain(tab), disabled: (tab === 'airplay' && ap.phase === 'searching') || (tab === 'cast' && cs.phase === 'searching') },
-        (tab === 'airplay' && ap.phase === 'searching') || (tab === 'cast' && cs.phase === 'searching') ? 'Searching…' : 'Search again')));
+        onclick: () => searchAgain(tab), disabled: searching },
+        searching ? 'Searching…' : 'Search again')));
 
   let panel;
   if (tab === 'wavwiz') panel = wavwizPanel(S, ctl, groups, zones);
   else if (tab === 'browser') panel = browserPanel(S, ctl, groups, zones);
-  else if (tab === 'airplay') panel = foundPanel('airplay', S, ctl, ap);
-  else panel = foundPanel('cast', S, ctl, cs);
+  else panel = foundPanel(tab, S, ctl, snapOf[tab]);
 
   return h('div', { class: 'addspk-body' }, tabs, bar, h('div', { class: 'addspk-panel', role: 'tabpanel', 'aria-labelledby': 'addspk-tab-' + tab }, panel));
 }
 
-function statusLine(tab, { zones, groups, ap, cs, counts }) {
+function statusLine(tab, { zones, groups, ap, cs, dl, counts }) {
   if (tab === 'wavwiz') {
     const n = wavwizPlayers(zones).length, neu = counts.wavwiz;
     return neu ? `${neu} waiting to be added to a zone` : (n ? 'All paired WavWiz players are in a zone' : 'No WavWiz players paired yet');
@@ -198,16 +219,18 @@ function statusLine(tab, { zones, groups, ap, cs, counts }) {
     if (view.kind === 'none') return view.note || 'None found';
     return counts.airplay ? `${counts.airplay} new on this network` : (view.note || 'On this network');
   }
-  const view = csScanView({ phase: cs.phase === 'idle' ? 'searching' : cs.phase, n: (cs.devs || []).length, problem: cs.problem });
+  const snap = tab === 'dlna' ? (dl || { devs: [] }) : cs;
+  const view = (tab === 'dlna' ? dlScanView : csScanView)({ phase: snap.phase === 'idle' ? 'searching' : snap.phase, n: (snap.devs || []).length, problem: snap.problem });
   if (view.kind === 'busy') return view.note || 'Looking…';
   if (view.kind === 'err') return view.note || 'Couldn’t search';
   if (view.kind === 'none') return view.note || 'None found';
-  return counts.cast ? `${counts.cast} new on this network` : (view.note || 'On this network');
+  return counts[tab] ? `${counts[tab]} new on this network` : (view.note || 'On this network');
 }
 
 function searchAgain(which) {
   if (which === 'airplay') { window.__wwApRescan?.(); return; }
   if (which === 'cast') { window.__wwCsRescan?.(); return; }
+  if (which === 'dlna') { window.__wwDlRescan?.(); return; }
   ctlRef?.refreshAll?.();
   paint();
 }
@@ -313,6 +336,7 @@ function foundEmpty(kind, view, againInBody) {
     const tips = kind === 'airplay'
       ? [h('li', null, 'Check the speaker is switched on and on the same network as this PC (VPN off).'),
         h('li', null, 'Windows Firewall can block the speakers’ answers. Settings › Network › AirPlay speakers has the firewall rules.')]
+      : kind === 'dlna' ? DL_TIPS.map(t => h('li', null, t))
       : [h('li', null, 'Check the device is switched on and on the same network as this PC (VPN off). A Cast group needs its speakers on too.'),
         h('li', null, 'Windows Firewall or the router can block the devices’ answers. Not listed? Add it by its IP address below.')];
     return h('div', { class: 'small apsetup-empty apsetup-none', role: 'status' }, h('b', null, view.title), h('ul', { class: 'small dim' }, ...tips), againInBody ? again() : null);
@@ -322,13 +346,13 @@ function foundEmpty(kind, view, againInBody) {
 
 function foundPanel(kind, S, ctl, snap) {
   const devs = snap.devs || [];
-  const view = (kind === 'airplay' ? apScanView : csScanView)({
+  const view = ({ airplay: apScanView, cast: csScanView, dlna: dlScanView }[kind])({
     phase: snap.phase === 'idle' ? 'searching' : snap.phase,
     n: devs.length, problem: snap.problem
   });
   const shown = filterFoundList(devs, showAdded);
   const empty = !devs.length ? foundEmpty(kind, view, false) : (!shown.length ? h('div', { class: 'small dim apsetup-empty', role: 'status' }, 'Already-added devices are hidden. Turn on Show added to see them.') : null);
-  const list = h('div', { class: 'apsetup-list', role: 'list', 'aria-label': kind === 'airplay' ? 'AirPlay speakers' : 'Cast speakers', 'aria-busy': snap.phase === 'searching' ? 'true' : null },
+  const list = h('div', { class: 'apsetup-list', role: 'list', 'aria-label': { airplay: 'AirPlay speakers', cast: 'Cast speakers', dlna: 'DLNA speakers' }[kind], 'aria-busy': snap.phase === 'searching' ? 'true' : null },
     shown.length ? shown.map(d => foundRow(kind, d, snap)) : empty);
   const foot = [];
   if (kind === 'airplay') {
@@ -337,6 +361,8 @@ function foundPanel(kind, S, ctl, snap) {
       h('button', { type: 'button', class: 'linkbtn', 'data-act': 'apsetup-settings',
         onclick: () => import('./settings.js').then(({ openSettings }) => openSettings(S, ctl?.refreshAll, ctl?.go, 'airplay')).catch(e => toast(e.message, true)) },
         'Turn them on in Settings')));
+  } else if (kind === 'dlna') {
+    foot.push(h('p', { class: 'small dim apsetup-note' }, DL_SYNC_NOTE));
   } else {
     foot.push(h('p', { class: 'small dim apsetup-note' }, SYNC_NOTE));
     if (snap.byIp?.open) foot.push(window.__wwCsByIpForm ? window.__wwCsByIpForm() : null);
@@ -346,20 +372,27 @@ function foundPanel(kind, S, ctl, snap) {
   return h('div', { class: 'addspk-sec' }, list, h('div', { class: 'addspk-found-foot' }, ...foot.filter(Boolean)));
 }
 
+/** Per-kind row helpers and the setup modules' window hooks (looked up at call time). */
+const KINDS = {
+  airplay: { row: apRow, badge: apBadge, status: apStatus, ui: () => window.__wwApUi, test: () => window.__wwApTest, add: () => window.__wwApAdd },
+  cast: { row: csRow, badge: csBadge, status: csStatus, ui: () => window.__wwCsUi, test: () => window.__wwCsTest, add: () => window.__wwCsAdd },
+  dlna: { row: dlRow, badge: dlBadge, status: dlStatus, ui: () => window.__wwDlUi, test: () => window.__wwDlTest, add: () => window.__wwDlAdd },
+};
 function foundRow(kind, d, snap) {
-  const ui = (kind === 'airplay' ? window.__wwApUi : window.__wwCsUi)?.(d.id) || { heard: null, problem: null, busy: '', added: false, zonePick: 'new', newName: '' };
-  const row = kind === 'airplay' ? apRow(d) : csRow(d);
-  const badge = kind === 'airplay' ? apBadge(d) : csBadge(d);
-  const status = kind === 'airplay' ? apStatus(d, ui) : csStatus(d, ui);
+  const K = KINDS[kind];
+  const ui = K.ui()?.(d.id) || { heard: null, problem: null, busy: '', added: false, zonePick: 'new', newName: '' };
+  const row = K.row(d);
+  const badge = K.badge(d);
+  const status = K.status(d, ui);
   const extras = [];
   if (ui.busy) extras.push(h('div', { class: 'apsetup-prog', role: 'progressbar', 'aria-label': ui.busy }, h('span', { class: 'apsetup-prog-fill' })));
   if (kind === 'airplay' && d.tv && !ui.heard && !ui.problem) extras.push(h('ul', { class: 'small apsetup-tv' }, TV_STEPS.slice(0, 1).map(t => h('li', null, t))));
   if (ui.problem) extras.push(h('div', { class: 'apsetup-prob ' + (ui.problem.code || 'other'), role: 'alert' },
     h('b', null, ui.problem.title), h('p', { class: 'small' }, ui.problem.text),
     kind === 'airplay' && ui.problem.code === 'denied' && d.tv ? h('ul', { class: 'small' }, TV_STEPS.slice(1).map(t => h('li', null, t))) : null,
-    ui.problem.retry ? h('button', { type: 'button', class: 'btn sm primary', 'data-act': kind + '-retry', onclick: () => (kind === 'airplay' ? window.__wwApTest : window.__wwCsTest)?.(d) }, 'Retry') : null));
+    ui.problem.retry ? h('button', { type: 'button', class: 'btn sm primary', 'data-act': kind + '-retry', onclick: () => K.test()?.(d) }, 'Retry') : null));
   if (ui.heard === 'ask') extras.push(h('div', { class: 'apsetup-ask' },
-    h('b', null, 'Did you hear it?'), h('span', { class: 'small dim' }, kind === 'cast' ? ' It can take a few seconds on a Cast device.' : (ui.tested?.kind ? ` ${ui.tested.kind}` : '')),
+    h('b', null, 'Did you hear it?'), h('span', { class: 'small dim' }, kind === 'cast' ? ' It can take a few seconds on a Cast device.' : kind === 'dlna' ? ' It can take a few seconds on a DLNA speaker.' : (ui.tested?.kind ? ` ${ui.tested.kind}` : '')),
     h('div', { class: 'row apsetup-yn' },
       h('button', { type: 'button', class: 'btn sm primary', 'data-act': kind + '-heard', onclick: () => { ui.heard = 'yes'; ui.newName = ui.newName || d.name; paint(); } }, 'Yes'),
       h('button', { type: 'button', class: 'btn sm', 'data-act': kind + '-notheard', onclick: () => { ui.heard = 'no'; paint(); } }, 'No'))));
@@ -368,6 +401,7 @@ function foundRow(kind, d, snap) {
       ? [h('li', null, 'Turn the speaker’s own volume up and check it isn’t playing something else.'),
         h('li', null, 'It can take a couple of seconds the first time. Play it again.'),
         h('li', null, 'Still silent: the PC firewall may block AirPlay audio. Settings › Network › AirPlay speakers has the rules (the installer can add them).')]
+      : kind === 'dlna' ? DL_NOCHIME.map(t => h('li', null, t))
       : [h('li', null, 'Turn the device’s own volume up. A TV may need its input switched to the Chromecast.'),
         h('li', null, 'Cast devices buffer a few seconds before they start. Play it again.'),
         h('li', null, 'Still silent: the PC firewall may block the device from fetching WavWiz’s audio. Allow WavWiz on the private network.')])));
@@ -376,7 +410,7 @@ function foundRow(kind, d, snap) {
   if (canAct) {
     const acts = [
       h('button', { type: 'button', class: 'btn sm', 'data-act': kind + '-test', disabled: !!ui.busy,
-        onclick: () => (kind === 'airplay' ? window.__wwApTest : window.__wwCsTest)?.(d) },
+        onclick: () => K.test()?.(d) },
         ui.busy && ui.busy !== 'Adding…' ? ui.busy : (ui.heard ? 'Play again' : 'Test')),
     ];
     if (canAdd) {
@@ -384,7 +418,7 @@ function foundRow(kind, d, snap) {
         h('label', { class: 'apsetup-addto' }, h('span', { class: 'small dim' }, 'Add to:'), zoneSelect(ui, kind + '-zone')),
         ui.zonePick === 'new' ? h('input', { type: 'text', class: 'apsetup-name', value: ui.newName || '', 'aria-label': 'New zone name', maxlength: 40, oninput: ev => { ui.newName = ev.target.value; } }) : null,
         h('button', { type: 'button', class: 'btn sm primary', 'data-act': kind + '-add', disabled: !!ui.busy,
-          onclick: () => (kind === 'airplay' ? window.__wwApAdd : window.__wwCsAdd)?.(d) },
+          onclick: () => K.add()?.(d) },
           ui.busy === 'Adding…' ? 'Adding…' : 'Add'));
     }
     extras.push(h('div', { class: 'addspk-rowacts' }, ...acts));

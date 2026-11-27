@@ -5237,7 +5237,7 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
 .apsetup-empty.apsetup-none ul,.apsetup-empty.apsetup-err p{margin:0;padding-left:18px}
 .apsetup-empty.apsetup-err p{padding-left:0}
 .apsetup-empty.apsetup-err b{color:var(--bad,#e5484d)}
-.dtag.otype.airplay,.dtag.otype.cast{letter-spacing:.4px}
+.dtag.otype.airplay,.dtag.otype.cast,.dtag.otype.dlna{letter-spacing:.4px}
 
 
 /* 0.6.8-#15: quiet "Reference changed, re-check timing" note in a zone card */
