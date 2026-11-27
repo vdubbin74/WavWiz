@@ -472,7 +472,26 @@ export function treeEl(S, ctl, kit, st) {
 // 0.4.5 F26: runs on the shared pointer engine (pdrag.js) - mouse 5 px, touch / pen a short hold (a swipe still scrolls); the ghost is a copy of the
 // speaker row pinned at the exact point it was grabbed at any Display size / Windows scaling; zones that are not targets dim.
 const PHONE_ROW_SKIP = 'input,select,textarea,a[href],[role="slider"],.sp42-mute,.mutebtn,.tagact,.ctxmenu,button:not(.dname)';
+/** 0.8.0 t2288u (phone): a touch hold anywhere in the Devices tree never starts an iOS text selection (the CSS covers the callout; this
+ *  covers selection that starts in a node the CSS misses). Text fields keep normal selection. */
+export const SELECT_OK = 'input,textarea,[contenteditable],[contenteditable] *';
+export function blockTreeSelect(root, doc = globalThis.document) {
+  if (root._noSel80) return; root._noSel80 = true;
+  root.addEventListener('selectstart', ev => { if (doc?.documentElement?.classList.contains('handset') && !ev.target?.closest?.(SELECT_OK)) ev.preventDefault(); });
+}
+/** 0.8.0 t2289u (phone): the zone's left trim stays 6 px but takes a finger from its first EDGE_HIT px (an invisible hit area over the card's own
+ *  left padding - zero added layout width). Pure: is x inside the hit band of a trim that starts at `left`? */
+export const EDGE_HIT = 18;
+export const inEdgeHit = (x, left, w = EDGE_HIT) => x >= left - 2 && x <= left + w;
+const EDGE_SKIP = 'button,input,select,textarea,a[href],[role="slider"],[role="switch"],.zcard42,.zsp42,.sp42,.ctxmenu';
+export function edgeGrip(ev, root, doc = globalThis.document) {
+  if (ev.pointerType !== 'touch' || !doc?.documentElement?.classList.contains('handset') || ev.target?.closest?.(EDGE_SKIP)) return null;
+  const box = ev.target?.closest?.('[data-card]'); if (!box || box.parentElement !== root) return null;
+  const grip = box.querySelector(':scope > .cgrip69, :scope > .zgut42'); if (!grip) return null;
+  return inEdgeHit(ev.clientX, grip.getBoundingClientRect().left) ? grip : null;
+}
 function attachDrag(root, S, move) {
+  blockTreeSelect(root);
   root.addEventListener('pointerdown', ev => {
     // 0.7.2 t2190u (phone only): the thin edge trim is hard to hit with a finger, so a touch hold on the speaker row itself (its name or empty
     // space, not the mute / % / tag buttons) starts the same drag; the approved engine decides (short hold + move = drag, a swipe scrolls)
@@ -519,7 +538,7 @@ function attachZoneDrag(root, cards, onMove, onLink) {
     ev.preventDefault(); onMove(box.dataset.card, t.dataset.card, ev.key === 'ArrowDown');
   });
   root.addEventListener('pointerdown', ev => {
-    const grab = ev.target.closest('.zgut42,.cgrip69'); if (!grab || !root.contains(grab) || ev.button > 0) return;
+    const grab = ev.target.closest('.zgut42,.cgrip69') || edgeGrip(ev, root); if (!grab || !root.contains(grab) || ev.button > 0) return;   // 0.8.0 t2289u: + the invisible edge band
     const box = grab.closest('[data-card]'); if (!box || box.parentElement !== root) return;
     const all = top(); if (all.length < 2) return;
     const from = box.dataset.card; let offs = [], where = null;

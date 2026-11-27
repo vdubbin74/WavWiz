@@ -6584,6 +6584,16 @@ html.phonelook .tree42.mx-on .mx-drawer .mv-drow>.n{min-width:0;overflow:hidden;
 html.phonelook .lsx .pk{grid-template-columns:1fr}
 /* 0.7.2 t2190u (phone): holding a speaker / zone row to drag it never selects text or shows the iOS Copy / Look Up callout */
 html.handset .tree42 .sp42,html.handset .tree42 .sp42 *,html.handset .tree42 .zcard42,html.handset .tree42 .zcard42 *,html.handset .tree42 .zgut42,html.handset .tree42 .cgrip69,html.handset .tree42 .dgrip42,html.handset .tree42 .un42-row,html.handset .tree42 .un42-row *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 0.8.0 t2288u (phone): the 0.7.2 rule above covered the speaker rows and the inner zone card only - a hold on the queue box's own header
+   (Queue: name, the now-playing line, the progress bar), the Unassigned / Jukebox titles or a box's padding still selected text and showed the
+   iOS Copy / Look Up / Translate callout. Now the whole tree, every node, except text fields. */
+html.handset .tree42,html.handset .tree42 *:not(input):not(textarea):not([contenteditable]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 0.8.0 t2288u / t2289u (phone): a visible grip inside the existing trims - zero added width. Zone box: ⋮⋮ dots on the 6 px accent trim
+   (its ::before / ::after are the edge light, so the dots are a background image). Speaker: three dots over the 3 px tick. */
+html.handset .tree42 > [data-card] > .cgrip69{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='22' viewBox='0 0 6 22'%3E%3Cg fill='%23000' fill-opacity='.55'%3E%3Ccircle cx='1.6' cy='3' r='1.1'/%3E%3Ccircle cx='4.4' cy='3' r='1.1'/%3E%3Ccircle cx='1.6' cy='8.3' r='1.1'/%3E%3Ccircle cx='4.4' cy='8.3' r='1.1'/%3E%3Ccircle cx='1.6' cy='13.7' r='1.1'/%3E%3Ccircle cx='4.4' cy='13.7' r='1.1'/%3E%3Ccircle cx='1.6' cy='19' r='1.1'/%3E%3Ccircle cx='4.4' cy='19' r='1.1'/%3E%3C/g%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:center 50%!important;background-size:6px 22px!important}
+html.handset .tree42 .sp42 > .dgrip42{position:relative;overflow:visible!important}
+html.handset .tree42 .sp42 > .dgrip42::before{content:'';position:absolute;left:-1px;top:50%;width:5px;height:15px;margin-top:-7.5px;pointer-events:none;
+  background:radial-gradient(circle,var(--ink,#e8edf0) 0 1.1px,transparent 1.5px) center top/5px 5px repeat-y;opacity:.6}
 /* 0.7.2 t2191u (phone): Library tiles / rows (albums, artists, songs, stations, genres, years, playlists, lists) never select text or show the iOS callout when held */
 html.handset .ldrag,html.handset .ldrag *,html.handset .tile,html.handset .tile *,html.handset .item,html.handset .item *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* drag a Library item onto the mini player / Now Playing = Play now */
