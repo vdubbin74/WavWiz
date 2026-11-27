@@ -69,7 +69,8 @@ public sealed class DspService
             if (e.ValueKind != JsonValueKind.Object) return (null, "preset must be a JSON object");
             if (e.GetRawText().Length > 8192) return (null, "preset is too large");
             var p = JsonSerializer.Deserialize<DspPreset>(e.GetRawText(), J);
-            return p == null ? (null, "empty preset") : (p.Normalize(), null);
+            // 0.8.0 batch 6: an FIR is kept by its hash (taps live in the FIR store, see ImportFir); a preset never carries taps itself
+            return p == null ? (null, "empty preset") : (p.Normalize() is var n ? n with { Fir = n.Fir with { Taps = null } } : null, null);
         }
         catch (Exception ex) { return (null, "invalid preset: " + ex.Message); }
     }
@@ -125,6 +126,50 @@ public sealed class DspService
         if (a == null || !a.Enabled || a.PresetId == null) return (a?.Revision ?? 0, a?.Bypass ?? false, null);
         var row = Get(a.PresetId.Value); if (row == null) return (a.Revision, a.Bypass, null);
         return (Math.Max(a.Revision, row.Revision) * 1000 + row.Revision, a.Bypass, row.Json);
+    }
+
+    // ---------------- 0.8.0 batch 6: imports + the FIR store ----------------
+    public const string FirKeyPrefix = "dsp.fir.";
+    private sealed record FirBlob(string? Name, int Rate, int Channels, string Taps);
+
+    /// <summary>A REW "Filter Settings" / Equalizer APO text -> room correction bands (not saved: the page puts them in the preset).</summary>
+    public static object ImportRew(string text, string? name)
+    {
+        var r = RewImport.Parse(text ?? "");
+        if (r.Bands.Length == 0) return new { ok = false, error = "No filters found. Export from REW with \"Save filter settings as text\" (EQ window), or use an Equalizer APO config file.", notes = r.Notes };
+        var room = new RoomCorrection(true, string.IsNullOrWhiteSpace(name) ? "Imported room EQ" : name, r.Equaliser != null ? "REW (" + r.Equaliser + ")" : "REW / APO", r.PreampDb, r.Bands).Normalize();
+        return new { ok = true, room, notes = r.Notes };
+    }
+
+    /// <summary>An FIR file (WAV or text) -> stored under its hash; returns the preset's <see cref="FirSettings"/> (without taps).</summary>
+    public (FirSettings? Fir, string? Error, int TrimmedFrom) ImportFir(byte[] data, string? name)
+    {
+        var r = FirImport.Parse(data, name);
+        if (r.Taps == null) return (null, r.Error ?? "not an FIR file", 0);
+        var taps = FirSettings.Encode(r.Taps);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(taps)))[..16].ToLowerInvariant();
+        var nm = string.IsNullOrWhiteSpace(name) ? "FIR filter" : Path.GetFileNameWithoutExtension(name.Trim());
+        _db.SetSetting(FirKeyPrefix + hash, JsonSerializer.Serialize(new FirBlob(nm, r.Rate, r.Taps.Length, taps), J));
+        return (new FirSettings(true, nm, r.Rate, r.Taps.Length, null, hash).Normalize(), null, r.TrimmedFrom);
+    }
+
+    /// <summary>The preset with its FIR taps filled in from the store (null taps when the hash is unknown: the FIR is then off).</summary>
+    public DspPreset WithTaps(DspPreset p)
+    {
+        if (!p.Fir.Enabled || string.IsNullOrEmpty(p.Fir.Hash)) return p;
+        try
+        {
+            var raw = _db.Setting(FirKeyPrefix + p.Fir.Hash); if (string.IsNullOrEmpty(raw)) return p with { Fir = p.Fir with { Enabled = false } };
+            var b = JsonSerializer.Deserialize<FirBlob>(raw, J)!; return p with { Fir = p.Fir with { Taps = b.Taps, Rate = b.Rate, Channels = b.Channels } };
+        }
+        catch { return p with { Fir = p.Fir with { Enabled = false } }; }
+    }
+
+    /// <summary>A preset JSON for a player: the FIR taps inlined (the player has no store).</summary>
+    public JsonElement? ForPlayer(JsonElement? preset)
+    {
+        if (preset is not JsonElement e || e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("fir", out var f) || f.ValueKind != JsonValueKind.Object || !f.TryGetProperty("hash", out var h) || h.ValueKind != JsonValueKind.String) return preset;
+        try { var p = JsonSerializer.Deserialize<DspPreset>(e.GetRawText(), J)!; return JsonSerializer.SerializeToElement(WithTaps(p), J); } catch { return preset; }
     }
 
     public static object Response(DspPreset p, int points = 96, int rate = 48000)

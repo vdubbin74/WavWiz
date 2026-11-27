@@ -350,12 +350,13 @@ public sealed class ZoneManager
     {
         var key = ActiveDeviceKey(s); if (key == null) return;
         var (rev, bypass, preset) = _dsp.Effective(key);
-        s.SendJson(MsgType.DspConfig, new DspConfig(key, rev, bypass, preset));
+        s.SendJson(MsgType.DspConfig, new DspConfig(key, rev, bypass, _dsp.ForPlayer(preset)));   // 0.8.0: FIR taps inlined
     }
 
     public void PushPreview(string deviceKey, JsonElement? preset, bool bypass)
     {
-        foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) s.SendJson(MsgType.DspConfig, new DspConfig(deviceKey, -1, bypass, preset, Preview: true));
+        var full = _dsp.ForPlayer(preset);   // 0.8.0: FIR taps inlined
+        foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) s.SendJson(MsgType.DspConfig, new DspConfig(deviceKey, -1, bypass, full, Preview: true));
     }
 
     public void Revert(string deviceKey) { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) PushDsp(s); }

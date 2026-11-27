@@ -139,8 +139,21 @@ public static class ZoneApi
 
         g.MapPost("/dsp/response", async (HttpContext c) =>
         {
-            var b = await c.Request.Body(); var (p, err) = Dsp.DspService.Parse(b.Prop("preset") ?? default); return p == null ? Ext.Bad(err ?? "bad preset") : Results.Json(Dsp.DspService.Response(p));
+            var b = await c.Request.Body(); var (p, err) = Dsp.DspService.Parse(b.Prop("preset") ?? default); return p == null ? Ext.Bad(err ?? "bad preset") : Results.Json(Dsp.DspService.Response(s.Dsp.WithTaps(p)));
         }).Req(Role.View);
+        // 0.8.0 batch 6: imports. REW / Equalizer APO filter text -> room correction bands; an FIR file (WAV / text, raw body) -> the FIR store
+        g.MapPost("/dsp/import/rew", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body(); var text = b.Str("text") ?? ""; if (text.Length > 200_000) return Ext.Bad("file is too large");
+            return Results.Json(Dsp.DspService.ImportRew(text, b.Str("name")));
+        }).Req(Role.Control);
+        g.MapPost("/dsp/import/fir", async (HttpContext c) =>
+        {
+            if (c.Request.ContentLength is > 8_000_000) return Ext.Bad("file is too large (8 MB at most)");
+            using var ms = new MemoryStream(); await c.Request.Body.CopyToAsync(ms); if (ms.Length > 8_000_000) return Ext.Bad("file is too large (8 MB at most)");
+            var (fir, err, trimmed) = s.Dsp.ImportFir(ms.ToArray(), c.Request.Query["name"]);
+            return fir == null ? Ext.Bad(err ?? "not an FIR file") : Results.Json(new { ok = true, fir, trimmedFrom = trimmed });
+        }).Req(Role.Control);
 
         g.MapGet("/dsp/assignments/{deviceId}", (string deviceId) => Results.Json(s.Dsp.AssignmentFor(deviceId))).Req(Role.View);
         g.MapPut("/dsp/assignments/{deviceId}", async (string deviceId, HttpContext c) =>
