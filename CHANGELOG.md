@@ -10,6 +10,14 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ## [Unreleased]
 
+### Added
+- Sound / EQ: a new **Advanced** card under the shared controls.
+  - **Parametric EQ**: up to 16 bands (peak, low / high shelf, low / high pass, notch) on top of the 10-band EQ.
+  - **Room correction**: import the filter file REW or Equalizer APO makes (up to 20 filters and a preamp). It runs before the EQ and has its own switch.
+  - **FIR filter**: import an impulse response (.wav or text, up to 16,384 taps, mono or stereo). It runs after the EQ. The card shows taps, rate and the delay it adds; the other speakers are held back by that delay so the house stays in sync. A preset whose FIR file is no longer on the server says so and plays without it.
+  - **Loudness curve**: Classic (as before), Equal-loudness (ISO 226) or Gentle, with an amount from 25 to 150 %.
+- Phone, browser and TV speakers use the same filters as WavWiz Player (the FIR as a convolver; its delay is added to the speaker's sync delay). Existing presets sound the same as before.
+
 ### Changed
 - Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then reinstall.
 - Jukebox: if the library has no songs, Start Jukebox and guest search say so. If a guest phone cannot reach the Jukebox, the page says so instead of hanging on Loading (the phone must be on the same Wi-Fi as the server). The QR code on the big screen has that hint.
