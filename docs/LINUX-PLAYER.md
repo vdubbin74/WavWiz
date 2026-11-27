@@ -39,6 +39,13 @@ The headphone jack, HDMI, USB DACs and "System default output" (on a desktop: yo
 are listed with HDMI / USB / ANALOG tags and switched from the web app. Extra ALSA devices from `~/.asoundrc` or `/etc/asound.conf` can be
 added to `alsaDevices` in `player.json`.
 
+## Media keys
+
+On a desktop the user service is an MPRIS media player ("WavWiz"): your keyboard's media keys, the lock-screen / panel media widget and
+`playerctl` play, pause, skip and change the WavWiz master volume. Controlling needs the speaker's web session, which a player paired on the
+server PC or approved by the administrator gets; with only a pairing code from another PC the widget shows the music but cannot control it.
+Set `WAVWIZ_MPRIS=0` in the service to switch this off. A system service has no desktop session, so no media keys there.
+
 ## Inputs and calibration mic
 
 USB line-ins, S/PDIF ins and microphones show up as WavWiz audio inputs and as calibration microphones. On a desktop the user service also offers

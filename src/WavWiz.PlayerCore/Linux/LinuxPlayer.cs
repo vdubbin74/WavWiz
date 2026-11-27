@@ -237,6 +237,8 @@ public static class LinuxPlayer
         }
         if (r.Token == null) { Console.Error.WriteLine("Pairing failed: " + r.Error); return 1; }
         sec.Save("token", r.Token);
+        // the speaker's own web session (MPRIS controls use it), same rule as the Windows Player
+        switch (PairingClient.WindowTokenStep(r.UiToken, PairingClient.IsThisMachine(host))) { case WindowTokenAction.Save: sec.Save("uitoken", r.UiToken!); break; case WindowTokenAction.Delete: sec.Delete("uitoken"); break; }
         s.ServerHost = host; s.HttpPort = port; if (r.AudioPort > 0) s.AudioPort = r.AudioPort;
         var who = await PairingClient.WhoAreYouAsync(host, port);
         if (who.Id != null) { s.ServerId = who.Id; s.ServerName = who.Name ?? ""; }
@@ -283,8 +285,23 @@ public static class LinuxPlayer
                 try { var b = (await ServerFinder.FindAsync(TimeSpan.FromSeconds(2), ct: cts.Token)).FirstOrDefault(x => x.Id == s.ServerId); if (b != null && b.Host != s.ServerHost) { Log($"server moved: {s.ServerHost} -> {b.Host}"); s.ServerHost = b.Host; s.Save(dir); } } catch { }
             }
         });
+        // Desktop media keys / lock-screen widgets / playerctl through MPRIS (user service only: a system service has no session bus).
+        MprisService? mpris = null;
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")) && Environment.GetEnvironmentVariable("WAVWIZ_MPRIS") != "0")
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await WindowSessionKeeper.EnsureAsync(sec, s.ServerHost, s.HttpPort, cts.Token, Log);
+                    if (sec.Load("uitoken") == null) Log("media keys: this speaker has no web session, so the desktop media widget shows the music but cannot control it (pair with the server's approval to get one)");
+                    mpris = await MprisService.StartAsync(new ServerMprisBackend(() => s.ServerHost, () => s.HttpPort, () => sec.Load("uitoken")), Log, ct: cts.Token);
+                    Log("media keys: MPRIS player " + MprisService.BusName + " is on the session bus");
+                }
+                catch (Exception e) { Log("media keys (MPRIS) not available: " + e.Message); }
+            });
         started?.Invoke(client);
         try { await client.RunAsync(cts.Token); } catch (OperationCanceledException) { }
+        if (mpris != null) await mpris.DisposeAsync();
         return 0;
     }
 }
