@@ -1,6 +1,6 @@
 # WavWiz Player for Linux and Raspberry Pi
 
-New in 0.8.0. The WavWiz Player makes a Linux PC or a Raspberry Pi (64-bit Raspberry Pi OS, Pi 3/4/5) a synced WavWiz speaker, the same way
+New in 0.8.0. The WavWiz Player makes a Linux PC or a Raspberry Pi (64-bit Raspberry Pi OS, Pi 3/4/5; a Pi 3 is low-end, so FIR filters are not advised on it) a synced WavWiz speaker, the same way
 the Windows Player does: it pairs with your WavWiz server, joins as a zone, and gets volume, mute, per-speaker delay, calibration, EQ / DSP,
 sync and output switching from the server. A Pi that is only a speaker no longer has to run a whole server.
 

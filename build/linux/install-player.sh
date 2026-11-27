@@ -24,7 +24,7 @@ arch="$(uname -m)"; want=""
 case "$(head -c 20 "$SRC/wavwiz-player" | od -An -tx1 | tr -d ' \n' | cut -c37-40)" in b700) want=aarch64;; 3e00) want=x86_64;; esac
 if [ -n "$want" ] && [ "$arch" != "$want" ]; then
   echo "This package is for $want but this machine is $arch." >&2
-  { [ "$arch" = armv7l ] || [ "$arch" = armv6l ]; } && echo "32-bit Raspberry Pi OS is not supported: install Raspberry Pi OS (64-bit) on a Pi 3/4/5." >&2
+  { [ "$arch" = armv7l ] || [ "$arch" = armv6l ]; } && echo "32-bit Raspberry Pi OS is not supported: install Raspberry Pi OS (64-bit) on a Pi 3/4/5 (a Pi 3 is low-end: FIR filters are not advised)." >&2
   exit 1
 fi
 

@@ -1,6 +1,6 @@
-# WavWiz server in Docker (0.7.3, F166/F167)
+# WavWiz server in Docker (0.8.0, F166/F167)
 
-Headless WavWiz **server** (not the Windows Player) for a home server, NAS, mini PC, or Raspberry Pi 4/5, on **64-bit Intel/AMD (`linux/amd64`)** and **64-bit ARM (`linux/arm64`)**. Same web UI, zones, scenes, schedules, alarms, Jukebox and Remote as on Windows.
+Headless WavWiz **server** (not the Windows Player) for a home server, NAS, mini PC, or Raspberry Pi 3/4/5 (64-bit OS; Pi 4/5 recommended), on **64-bit Intel/AMD (`linux/amd64`)** and **64-bit ARM (`linux/arm64`)**. Same web UI, zones, scenes, schedules, alarms, Jukebox and Remote as on Windows.
 Audio plays on WavWiz Players (Windows PCs), phones/browsers, Cast and AirPlay 1 speakers, and (0.7.0) the host's own sound card when you
 pass `/dev/snd` through, see [Local speakers](#local-speakers-070).
 
@@ -186,6 +186,20 @@ Ports:
 ```
 
 Other env: `WAVWIZ_ADVERTISE_ADDRESS` (bridge mode, above), `WAVWIZ_SERVER_NAME`, `WAVWIZ_DISCOVERY=0`, `WAVWIZ_AIRPLAY=0`, `WAVWIZ_BIND` (default `0.0.0.0` in the image), `WAVWIZ_FFMPEG`.
+
+### UDP 319/320 (AirPlay 2 timing) and `cap_drop: ALL`
+
+AirPlay 2 output (experimental, off by default) needs UDP ports 319 and 320, which are below 1024. From 0.8.0 the image gives the .NET host
+the file capability `cap_net_bind_service` (setcap), so the non-root `wavwiz` user can open them. A file capability only works if the
+container still has that capability in its bounding set. **`cap_drop: ALL` (or `--cap-drop ALL`) conflicts with it**: Linux then refuses
+to run the `dotnet` host at all ("Operation not permitted"), so the server does not start. If you drop all capabilities, add this one back:
+
+```yaml
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+```
+
+Or keep AirPlay 2 off, or set `net.ipv4.ip_unprivileged_port_start=319` on the host (with `network_mode: host`) instead.
 
 ## iPhone: Pair / Administrator only reloads the sign-in page (fixed in 0.7.3)
 

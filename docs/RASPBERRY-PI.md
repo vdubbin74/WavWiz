@@ -1,26 +1,30 @@
-# WavWiz server on Raspberry Pi (0.7.3)
+# WavWiz server on Raspberry Pi (0.8.0)
 
-> **Status: published, not yet verified on real Raspberry Pi hardware.** The 0.7.3 arm64 build is on Docker Hub (`vdubbin74/wavwiz-server:0.7.3`,
-> also tagged `latest`, in a multi-arch manifest with amd64) and GitHub Releases (`wavwiz-server-0.7.3-linux-arm64.tar.gz`).
-> It has been built and smoke-tested only under QEMU arm64 emulation on an x86-64 build machine (Docker image, plus the bare tarball
-> in Debian 13 and Debian 12 arm64 containers). Microsoft does not support running .NET under QEMU, so performance and timing on a
-> real Pi are still unknown. Please report what you find.
+> **Status: not yet verified on real Raspberry Pi hardware.** The arm64 builds (Docker image `vdubbin74/wavwiz-server`, multi-arch with
+> amd64, and `wavwiz-server-<version>-linux-arm64.tar.gz` on GitHub Releases) have been built and smoke-tested only under QEMU arm64
+> emulation on an x86-64 build machine (Docker image, plus the bare tarball in Debian 13 and Debian 12 arm64 containers). Microsoft does not
+> support running .NET under QEMU, so performance and timing on a real Pi are still unknown.
+> **New in 0.8.0 and also not yet verified on a Pi:** the [WavWiz Player](LINUX-PLAYER.md) for Linux / Pi, the AirPlay 1 and Spotify Connect
+> receivers, and USB microphones (as audio inputs and calibration mics). Please report what you find.
 
 A Raspberry Pi makes a quiet, low-power, always-on **WavWiz server**: the web UI, library, zones, scenes, schedules, alarms, Jukebox and
 Remote, with playback to the Pi's **own headphone jack, HDMI or USB DAC** (new in 0.7.0), **Google Cast** speakers (new in 0.7.0),
 **AirPlay** speakers, Windows WavWiz Players, and phones or browsers.
 It is the same headless server as the [Docker](DOCKER.md) and [Linux](LINUX.md) builds, compiled for 64-bit ARM (`linux/arm64`).
 
-**Just a speaker?** From 0.8.0 a Pi can run only the [WavWiz Player](LINUX-PLAYER.md) and play from a server elsewhere in the house.
+**Just a speaker?** From 0.8.0 a Pi can run only the [WavWiz Player](LINUX-PLAYER.md) and play from a server elsewhere in the house
+(not yet verified on a real Pi).
 
 ## What you need
 
-**Supported boards: Raspberry Pi 4 and Raspberry Pi 5, 64-bit OS only.** Pi 3B+ and Zero 2 W may work but are not supported.
+**Supported boards: Raspberry Pi 3, 4 and 5, 64-bit OS only.** A Pi 4 or Pi 5 is recommended for the server. A Pi 3 (1 GB) is low-end:
+fine as a speaker (WavWiz Player) or a small server, but FIR filters (Sound / EQ > Advanced) are not advised on it. The Zero 2 W may work but is
+not supported.
 
 | | Recommended | Minimum (expected; unverified) |
 |---|---|---|
-| Board | Raspberry Pi 5 (best) or Pi 4 Model B | Pi 4 with 2 GB |
-| RAM | 4 GB or more | 2 GB |
+| Board | Raspberry Pi 5 (best) or Pi 4 Model B | Pi 3 Model B / B+ (low-end; no FIR) |
+| RAM | 4 GB or more | 1 GB |
 | OS | **Raspberry Pi OS (64-bit)**, Debian 13 "trixie" (the current release; Lite is fine) | Raspberry Pi OS (Legacy, 64-bit), Debian 12 "bookworm" |
 | Storage | SSD/USB drive or a good A2 microSD card; music on USB or a NAS | 8 GB free for the OS + WavWiz + library database |
 | Network | Wired Ethernet | Wi-Fi works but adds jitter for in-sync playback |
@@ -41,7 +45,7 @@ mkdir -p ~/wavwiz/wavwiz-data && cd ~/wavwiz && sudo chown 10001:10001 wavwiz-da
 ```yaml
 services:
   wavwiz:
-    image: docker.io/vdubbin74/wavwiz-server:0.7.3
+    image: docker.io/vdubbin74/wavwiz-server:0.8.0
     container_name: wavwiz
     network_mode: host          # needed for discovery, mDNS (AirPlay/Cast speakers) and Players finding the server
     user: "10001:10001"
@@ -66,10 +70,10 @@ The image is Ubuntu 24.04 based (`mcr.microsoft.com/dotnet/aspnet:10.0`) and inc
 
 ## Option B: without Docker (systemd)
 
-Download `wavwiz-server-0.7.3-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
+Download `wavwiz-server-0.8.0-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
 
 ```sh
-tar -xzf wavwiz-server-0.7.3-linux-arm64.tar.gz
+tar -xzf wavwiz-server-0.8.0-linux-arm64.tar.gz
 sudo ./wavwiz-server/install.sh
 ```
 
@@ -102,6 +106,8 @@ Music on a NAS: mount the share on the Pi first (`/etc/fstab` with `cifs` or `nf
 The 0.8.0 Linux tarball, `.deb` and Docker image include the same receivers as Windows: **AirPlay 1** ("WavWiz – Everywhere" and per-zone
 speakers on iPhone / Mac) and **Spotify Connect** (Premium). AirPlay 2 *receiving* is not included yet. Behind a strict firewall allow the home
 network to the Pi (the receivers pick their own ports; `wavwiz-firewall.sh` prints the commands).
+
+> Built and tested on x86-64 and under QEMU arm64; **not yet verified on a real Pi**.
 
 ## Speakers on a Pi
 
@@ -149,7 +155,7 @@ Avahi-style socket held by a different user; not yet tested with a real `avahi-d
 |---|---|---|
 | CD ripper | Needs the Windows `wavwiz-cdda.exe` helper and Windows drive access; the Linux server shows an empty drive list | Rip on a Windows WavWiz PC |
 | Saved Windows-share logins | Windows-only API | Mount the share in Linux |
-| Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA); or calibrate with a phone or a WavWiz Player's mic |
+| Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA; not yet verified on a real Pi); or calibrate with a phone or a WavWiz Player's mic |
 
 ## Troubleshooting
 

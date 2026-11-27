@@ -1,7 +1,8 @@
 # DLNA / UPnP speakers (0.8.0)
 
 WavWiz can play to **DLNA / UPnP AV MediaRenderers**: network speakers, AV receivers, TVs and streamers that show up as a "DLNA" or "UPnP" renderer.
-It works the same on Windows, Linux, Docker and the Raspberry Pi. It uses plain HTTP and SOAP, so it needs no extra software.
+It uses plain HTTP and SOAP, so it needs no extra software, and the same code runs on Windows, Linux, Docker and the Raspberry Pi.
+It has been tested against simulated renderers only: **not yet verified with real DLNA speakers or receivers, or on a real Pi**.
 
 ## How it works
 
