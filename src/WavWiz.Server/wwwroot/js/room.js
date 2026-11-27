@@ -154,13 +154,15 @@ export class PhoneRoom {
     }
   }
   /** 0.4.3 #10: rebuild the filters only when the plan changes (loudness follows the volume). */
+  /** 0.8.0 batch 6: the output's own delay plus the FIR's (its main peak): the speaker starts that much earlier. */
+  outDelay() { return outputDelaySec(this.ctx) + (this.eq?.delaySec || 0); }
   applyEq() { if (!this.eq) return; const plan = eqPlan(this.dsp, this.zone.volume), key = JSON.stringify(plan); if (key === this._eqKey) return; this._eqKey = key; this.eq.set(plan); }
   applyGain() { if (this.gain) this.gain.gain.value = this.zone.enabled && !this.zone.muted ? volumeToGain(this.zone.volume) : 0; }
 
   onAudio(a) {
     if (!this.pair || this.est.offsetUs == null || !this.zone.enabled || this.ctx.state !== 'running') return;      // not unlocked yet / re-measuring (F44): the next tap starts the sound
     if (a.epoch !== this.epoch) { this.epoch = a.epoch; this.dropAudio(); this.sched.reset(); }
-    const startCtx = ctxTimeFor(a.playAtUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: outputDelaySec(this.ctx) });
+    const startCtx = ctxTimeFor(a.playAtUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: this.outDelay() });
     const now = this.ctx.currentTime, p = this.sched.plan(startCtx, now, a.epoch);
     this.buffered = Math.max(0, (this.sched.next ?? now) - now) * 1000;
     if (p.action === 'drop') { this.stats.late++; return; }
@@ -176,7 +178,7 @@ export class PhoneRoom {
     for (const s of this.sources) (s._ww && s._ww.start > now + 0.03 ? move : keep).push(s);
     if (!move.length) return;
     for (const s of move) { try { s.onended = null; s.stop(); s.disconnect(); } catch { /* ended */ } }
-    const computeStart = us => ctxTimeFor(us, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: outputDelaySec(this.ctx) });
+    const computeStart = us => ctxTimeFor(us, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: this.outDelay() });
     const plans = retimeFrames(move.map(s => s._ww), { nowCtx: now, computeStart, sched: this.sched, epoch: this.epoch });
     this.sources = keep;
     for (const p of plans) {
@@ -189,7 +191,7 @@ export class PhoneRoom {
   }
   dropAudio() { for (const s of this.sources) { try { s.onended = null; s.stop(); s.disconnect(); } catch { /* already finished */ } } this.sources = []; this.buffered = 0; for (const s of this._calSources || []) { try { s.onended = null; s.stop(); s.disconnect(); } catch { /* ended */ } } this._calSources = []; }
   stopSoon(atUs) {
-    if (!this.pair) return; const at = ctxTimeFor(atUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: outputDelaySec(this.ctx) });
+    if (!this.pair) return; const at = ctxTimeFor(atUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: this.outDelay() });
     for (const s of this.sources) { try { s.stop(Math.max(this.ctx.currentTime, at)); } catch { /* ended */ } }
   }
 
@@ -241,7 +243,7 @@ export class PhoneRoom {
     }
   }
   chime(atUs) {
-    const when = this.pair ? Math.max(this.ctx.currentTime + 0.02, ctxTimeFor(atUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: outputDelaySec(this.ctx) })) : this.ctx.currentTime + 0.1;
+    const when = this.pair ? Math.max(this.ctx.currentTime + 0.02, ctxTimeFor(atUs, { pair: this.pair, offsetUs: this.est.offsetUs, latencyMs: this.zone.latencyMs, outputLatencySec: this.outDelay() })) : this.ctx.currentTime + 0.1;
     [[659.25, 0], [880, 0.28]].forEach(([f, dt]) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, when + dt); g.gain.linearRampToValueAtTime(0.35, when + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.001, when + dt + 0.5); o.connect(g); g.connect(this.gain); o.start(when + dt); o.stop(when + dt + 0.55); });
   }
 

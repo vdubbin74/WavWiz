@@ -59,6 +59,6 @@ test('0.7.3 the Player (DspProgram.cs) and the browser (roomeq.js) use the same 
   assert.match(d, /AutoScanLoHz = 40, AutoScanHiHz = 12000, AutoMaxCutDb = 6/);
   assert.deepEqual([r.AUTO_LO_HZ, r.AUTO_HI_HZ, r.AUTO_MAX_CUT_DB], [40, 12000, 6]);
   assert.match(d, /Math\.Min\(AutoMaxCutDb, 0\.5 \* Math\.Max\(0, peakDb\)\)/);
-  assert.match(d, /for \(int i = 0; i < 12; i\+\+\) if \(Active\[i\]\)/, 'loudness shelves (12, 13) are left out');
+  assert.match(d, /for \(int i = GraphicAt; i < LoudAt; i\+\+\) if \(Active\[i\]\)/, 'loudness shelves (and, 0.8.0, the room correction) are left out');
   assert.match(d, /auto = -AutoCutDb\(UserPeakDb\(\)\)/);
 });
