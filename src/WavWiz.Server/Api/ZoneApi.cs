@@ -139,7 +139,7 @@ public static class ZoneApi
 
         g.MapPost("/dsp/response", async (HttpContext c) =>
         {
-            var b = await c.Request.Body(); var (p, err) = Dsp.DspService.Parse(b.Prop("preset") ?? default); return p == null ? Ext.Bad(err ?? "bad preset") : Results.Json(Dsp.DspService.Response(s.Dsp.WithTaps(p)));
+            var b = await c.Request.Body(); var (p, err) = Dsp.DspService.Parse(b.Prop("preset") ?? default); return p == null ? Ext.Bad(err ?? "bad preset") : Results.Json(s.Dsp.ResponseFor(p));   // 0.8.0: + fir info
         }).Req(Role.View);
         // 0.8.0 batch 6: imports. REW / Equalizer APO filter text -> room correction bands; an FIR file (WAV / text, raw body) -> the FIR store
         g.MapPost("/dsp/import/rew", async (HttpContext c) =>

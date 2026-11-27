@@ -172,6 +172,26 @@ public sealed class DspService
         try { var p = JsonSerializer.Deserialize<DspPreset>(e.GetRawText(), J)!; return JsonSerializer.SerializeToElement(WithTaps(p), J); } catch { return preset; }
     }
 
+    /// <summary>0.8.0 batch 6: the graph for a stored preset - taps from the store, plus what the EQ screen shows about the FIR
+    /// (taps, rate, channels, the delay it adds, or missing when the preset names an FIR this server does not have).</summary>
+    public object ResponseFor(DspPreset p)
+    {
+        var w = WithTaps(p); var info = WithTaps(p with { Fir = p.Fir with { Enabled = true } }); var taps = info.Fir.Decode();   // info even while the FIR is switched off
+        object? fir = null;
+        if (!string.IsNullOrEmpty(p.Fir.Hash))
+        {
+            if (taps == null) fir = new { missing = true };
+            else
+            {
+                int peak = 0; var t = taps[0]; for (int i = 1; i < t.Length; i++) if (Math.Abs(t[i]) > Math.Abs(t[peak])) peak = i;
+                fir = new { missing = false, taps = t.Length, rate = info.Fir.Rate, channels = taps.Length, latencyMs = Math.Round((FirConvolver.Block + peak) * 1000.0 / info.Fir.Rate, 1) };
+            }
+        }
+        var hz = Enumerable.Range(0, 96).Select(i => 20 * Math.Pow(1000, i / 95.0)).ToArray();
+        var db = DspChain.Response(w.Normalize(), 48000, hz);
+        return new { hz = hz.Select(x => Math.Round(x, 1)), db = db.Select(x => Math.Round(double.IsFinite(x) ? x : 0, 2)), preGainDb = Math.Round(new DspProgram(w.Normalize(), 48000, 100).PreGainDb, 2), fir };
+    }
+
     public static object Response(DspPreset p, int points = 96, int rate = 48000)
     {
         var hz = Enumerable.Range(0, points).Select(i => 20 * Math.Pow(1000, i / (double)(points - 1))).ToArray();

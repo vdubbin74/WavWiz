@@ -1,0 +1,51 @@
+// 0.8.0 batch 6: the Sound / EQ "Advanced" card - parametric EQ, room correction, FIR, loudness curve (helpers + wiring + phone layout).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const www = process.env.WWW_DIR || new URL('../../src/WavWiz.Server/wwwroot', import.meta.url).pathname;
+const js = process.env.JS_DIR || join(www, 'js');
+const src = f => readFileSync(join(js, f), 'utf8');
+const css = readFileSync(join(js, '..', 'app.css'), 'utf8');
+globalThis.Element ??= class {}; globalThis.HTMLElement ??= class {};   // util.js / ui helpers look these up on import
+let A = null; try { A = await import(pathToFileURL(join(js, 'eqadv.js')).href); } catch { /* needs a browser */ }
+
+test('helpers: band text, Hz format, new band placement, gain only where it applies', { skip: !A && 'eqadv.js needs a DOM' }, () => {
+  assert.equal(A.fmtHz(63.5), '63.5 Hz'); assert.equal(A.fmtHz(1200), '1.2 kHz'); assert.equal(A.fmtHz(16000), '16 kHz'); assert.equal(A.fmtHz(250), '250 Hz');
+  assert.equal(A.bandText({ type: 'peak', hz: 63.5, gainDb: -8, q: 5 }), 'PK 63.5 Hz −8.0 dB Q 5');
+  assert.equal(A.bandText({ type: 'highpass', hz: 28, gainDb: 0, q: 0.707 }), 'HP 28 Hz Q 0.71');
+  assert.deepEqual(['peak', 'lowshelf', 'highshelf', 'lowpass', 'highpass', 'notch'].map(A.gainUsed), [true, true, true, false, false, false]);
+  assert.equal(A.newBand([]).hz, 1000); assert.equal(A.newBand([{ hz: 1000 }]).hz, 2000); assert.equal(A.newBand([{ hz: 1100 }, { hz: 2000 }]).hz, 500);
+  assert.deepEqual(Object.keys(A.CURVE_NAMES), ['classic', 'equal', 'gentle']);
+});
+
+test('FIR and room summaries: taps / rate / channels / delay, missing file, none', { skip: !A && 'eqadv.js needs a DOM' }, () => {
+  assert.equal(A.firText({ enabled: false }, null), null);
+  const t = A.firText({ hash: 'ab' }, { missing: false, taps: 8192, rate: 48000, channels: 2, latencyMs: 90.7 });
+  assert.equal(t.text, '8,192 taps · 48 kHz · stereo'); assert.match(t.delay, /Adds 90\.7 ms/); assert.equal(t.bad, false);
+  assert.equal(A.firText({ hash: 'ab' }, { missing: true }).bad, true);
+  assert.equal(A.roomText({ bands: [{}, {}], preampDb: -4.5, source: 'REW (Generic)' }), '2 filters · preamp −4.5 dB · REW (Generic)');
+  assert.equal(A.roomText({ bands: [] }), '');
+});
+
+test('wiring: the card sits under the shared controls, uses the import endpoints and the response FIR info', () => {
+  const e = src('eq.js'), a = src('eqadv.js');
+  assert.match(e, /mainHost, lower, adv\.el, footer/);
+  assert.match(e, /adv\.setInfo\(lastResp\.fir\)/);
+  assert.match(e, /peq: \[\], room: \{ enabled: false, bands: \[\], preampDb: 0 \}, fir: \{ enabled: false \}/);
+  assert.match(e, /curve: 'classic', amount: 100/);
+  assert.match(a, /'\/dsp\/import\/rew'/); assert.match(a, /\/dsp\/import\/fir\?name=/); assert.match(a, /raw: await f\.arrayBuffer\(\)/);
+  assert.match(a, /PEQ_MAX/); assert.match(a, /min: 25, max: 150/);
+});
+
+test('phone layout is gated on html.handset; 44 px targets; desktop is a one-line table', () => {
+  const block = css.slice(css.indexOf('0.8.0 batch 6: Sound / EQ "Advanced" card'));
+  assert.ok(block.length > 100);
+  for (const line of block.split('\n').filter(l => /eqpeq-row\{grid-template-areas|eqpeq-nums\{display:grid/.test(l))) assert.match(line, /^html\.handset /);
+  assert.match(block, /html\.handset \.eqpeq-row>\.eqpeq-x\{[^}]*min-height:44px/);
+  assert.match(block, /html\.handset \.eqpeq-row input,html\.handset \.eqpeq-row select,html\.handset \.eqloud select\{min-height:44px;font-size:16px\}/);
+  assert.doesNotMatch(block, /@media/);
+  assert.match(block, /\n\.eqpeq-head,\.eqpeq-row\{display:grid;grid-template-columns:22px 40px/);
+});

@@ -9,9 +9,10 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { loadEqPrefs, saveEqPrefs, glowWords, fmtDb, loadEqLock, saveEqLock, eqTarget } from './eqstyle.js';
 import { thisDevice } from './ui.js';
 import { spectrumTap } from './viz.js';
+import { eqAdvanced } from './eqadv.js';   // 0.8.0 batch 6
 
 /** A flat (neutral) EQ; exported for the Appearance > EQ preview (0.2.3 U10). */
-export const flatEq = () => ({ name: 'Custom', graphicDb: new Array(10).fill(0), trimDb: 0, preampDb: 0, autoPreamp: true, bypass: false, direct: false, bass: { gainDb: 0, hz: 100 }, treble: { gainDb: 0, hz: 10000 }, loudness: { enabled: false, refVolume: 80 }, limiter: { enabled: true, ceilingDb: -0.3, releaseMs: 120, lookaheadMs: 0 } });
+export const flatEq = () => ({ name: 'Custom', graphicDb: new Array(10).fill(0), trimDb: 0, preampDb: 0, autoPreamp: true, bypass: false, direct: false, bass: { gainDb: 0, hz: 100 }, treble: { gainDb: 0, hz: 10000 }, loudness: { enabled: false, refVolume: 80, curve: 'classic', amount: 100 }, peq: [], room: { enabled: false, bands: [], preampDb: 0 }, fir: { enabled: false }, limiter: { enabled: true, ceilingDb: -0.3, releaseMs: 120, lookaheadMs: 0 } });
 
 /** 0.3.0 §3.4: "Sound · Kitchen" */
 export const soundTitle = speaker => (speaker ? `Sound · ${speaker}` : 'Sound (EQ)');
@@ -41,7 +42,7 @@ export async function openEq(S, refresh, deviceId, host = null) {
   const liveTag = h('span', { class: 'eqprev small', hidden: true }, h('i', { 'aria-hidden': 'true' }), 'Previewing live');
   const preGain = h('span', { class: 'eqpregain', hidden: true, title: 'Level drop applied by Auto pre-gain so boosts never clip' });
   const sync = debounce(async () => {
-    try { lastResp = await api('/dsp/response', { method: 'POST', body: { preset: cur } }); area?.setResponse(lastResp); preGain.hidden = !lastResp.preGainDb; preGain.textContent = `${fmtDb(lastResp.preGainDb || 0)} dB`; } catch { area?.setResponse(null); }
+    try { lastResp = await api('/dsp/response', { method: 'POST', body: { preset: cur } }); area?.setResponse(lastResp); adv.setInfo(lastResp.fir); preGain.hidden = !lastResp.preGainDb; preGain.textContent = `${fmtDb(lastResp.preGainDb || 0)} dB`; } catch { area?.setResponse(null); }
     try { await api('/dsp/preview', { method: 'POST', body: { deviceId: dev, preset: cur, bypass: cur.bypass } }); previewing = true; liveTag.hidden = false; } catch (e) { toast(e.message, true); }
   }, 150);
   const changed = () => { if (!dirty) { dirty = true; paintPreset(); } sync(); };
@@ -76,7 +77,7 @@ export async function openEq(S, refresh, deviceId, host = null) {
     const sws = [sw('Auto pre-gain', 'Prevents clipping when boosting', () => cur.autoPreamp, v => { cur.autoPreamp = v; }, preGain),
       sw('Loudness', 'More bass and treble at low volume', () => cur.loudness.enabled, v => { cur.loudness = { ...cur.loudness, enabled: v }; }),
       sw('Limiter', 'Protects the speaker', () => cur.limiter.enabled, v => { cur.limiter = { ...cur.limiter, enabled: v }; }),
-      sw('Bypass', 'Hear the speaker without EQ', () => cur.bypass, v => { cur.bypass = v; })];
+      sw('Bypass', 'Hear the speaker without EQ', () => cur.bypass, v => { cur.bypass = v; adv.paint(); })];
     const st = loadEqPrefs(), [gl, gh] = glowWords(st.style);
     const gOut = h('b', { class: 'mono' }, st.glow + '%');
     const glowR = h('input', { type: 'range', min: 0, max: 100, step: 1, value: st.glow, 'aria-label': gl, 'data-eqglow': '1', oninput: ev => { const v = +ev.target.value; gOut.textContent = v + '%'; area?.setGlow(v); if (glowWasOff(lastGlow, v)) area?.startLive(spectrumTap); lastGlow = v; },
@@ -88,7 +89,8 @@ export async function openEq(S, refresh, deviceId, host = null) {
     lower.replaceChildren(h('div', { class: 'eqknobs' }, bass.el, treble.el, trim.el), h('div', { class: 'eqsws' }, sws.map(s => s.el)),
       h('div', { class: 'eqglowrow' }, h('b', null, gl), h('span', { class: 'small dim' }, gh), h('span', { class: 'grow' }), glowR, gOut));
   }
-  function paintAll() { buildArea(); buildLower(); paintPreset(); }
+  const adv = eqAdvanced({ get: () => cur, changed });   // 0.8.0 batch 6: parametric EQ, room correction, FIR, loudness curve
+  function paintAll() { buildArea(); buildLower(); adv.paint(); paintPreset(); }
   const footer = h('div', { class: 'eqfoot' },
     h('button', { class: 'btn', onclick: () => { cur = flatEq(); presetId = null; dirty = true; paintAll(); sync(); } }, 'Flat'),
     h('button', { class: 'btn', onclick: async () => { try { await api('/dsp/revert', { method: 'POST', body: { deviceId: dev } }); previewing = false; liveTag.hidden = true; await load(); toast('Back to the saved sound'); } catch (e) { toast(e.message, true); } } }, 'Revert'),
@@ -96,7 +98,7 @@ export async function openEq(S, refresh, deviceId, host = null) {
     h('button', { class: 'btn primary', onclick: save }, 'Save & use on this speaker'));
   body.replaceChildren(
     h('div', { class: 'eqtop' }, h('span', { class: 'eqlbl' }, 'SPEAKER'), h('b', { class: 'eqspk' }, devOut ? `${devOut.zone} — ${devOut.name}` : ''), liveTag, h('span', { class: 'grow' }), h('span', { class: 'eqlbl' }, 'PRESET'), preSel),
-    mainHost, lower, footer);
+    mainHost, lower, adv.el, footer);
   let builtStyle = loadEqPrefs().style;   // 0.3.3 G14: rebuild only when the EQ style itself changed (never for a glow save, never mid-drag)
   const onStyle = () => { if (!d.el.isConnected) return window.removeEventListener('wavwiz:eqstyle', onStyle); const s2 = loadEqPrefs().style; if (s2 === builtStyle || userDragging(d.el)) return; builtStyle = s2; buildArea(); buildLower(); };
   window.addEventListener('wavwiz:eqstyle', onStyle);
@@ -130,7 +132,7 @@ export async function openEq(S, refresh, deviceId, host = null) {
   async function load() {
     try { const a = await api(`/dsp/assignments/${encodeURIComponent(dev)}`); const p = a && presets.find(x => x.id === a.presetId); cur = p ? { ...flatEq(), ...structuredClone(p.json) } : flatEq(); presetId = p ? p.id : null; } catch { cur = flatEq(); presetId = null; }
     dirty = false; lastResp = null; paintAll();
-    try { lastResp = await api('/dsp/response', { method: 'POST', body: { preset: cur } }); area?.setResponse(lastResp); preGain.hidden = !lastResp.preGainDb; preGain.textContent = `${fmtDb(lastResp.preGainDb || 0)} dB`; } catch { /* approx curve stays */ }
+    try { lastResp = await api('/dsp/response', { method: 'POST', body: { preset: cur } }); area?.setResponse(lastResp); adv.setInfo(lastResp.fir); preGain.hidden = !lastResp.preGainDb; preGain.textContent = `${fmtDb(lastResp.preGainDb || 0)} dB`; } catch { /* approx curve stays */ }
   }
   load();
   return d;

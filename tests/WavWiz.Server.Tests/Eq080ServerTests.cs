@@ -36,6 +36,12 @@ public class Eq080ServerTests
         var resp = await (await c.PostAsJsonAsync("/api/v1/dsp/response", new { preset })).Content.ReadFromJsonAsync<JsonElement>();
         var hz = resp.GetProperty("hz").EnumerateArray().Select(x => x.GetDouble()).ToArray(); var db = resp.GetProperty("db").EnumerateArray().Select(x => x.GetDouble()).ToArray();
         int k = Array.FindIndex(hz, x => x > 900); Assert.InRange(db[k], -6.3, -5.7);              // the FIR's -6 dB is in the graph
+        var fi = resp.GetProperty("fir"); Assert.False(fi.GetProperty("missing").GetBoolean()); Assert.Equal(1, fi.GetProperty("taps").GetInt32()); Assert.Equal(5.3, fi.GetProperty("latencyMs").GetDouble());   // what the EQ screen shows (the silent tail was trimmed on import)
+        var off = await (await c.PostAsJsonAsync("/api/v1/dsp/response", new { preset = new { fir = new { enabled = false, hash } } })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, off.GetProperty("fir").GetProperty("taps").GetInt32());                   // info while switched off too
+        var lost = await (await c.PostAsJsonAsync("/api/v1/dsp/response", new { preset = new { fir = new { enabled = true, hash = "0000000000000000" } } })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(lost.GetProperty("fir").GetProperty("missing").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, (await (await c.PostAsJsonAsync("/api/v1/dsp/response", new { preset = new { name = "plain" } })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fir").ValueKind);
 
         var created = await (await c.PostAsJsonAsync("/api/v1/dsp/presets", new { name = "Room + FIR", preset })).Content.ReadFromJsonAsync<JsonElement>();
         var row = f.Server.S.Dsp.Get(created.GetProperty("id").GetInt64())!;
