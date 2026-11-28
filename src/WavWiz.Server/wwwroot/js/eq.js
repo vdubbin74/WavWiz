@@ -34,7 +34,12 @@ export async function openEq(S, refresh, deviceId, host = null) {
     const el = h('div', { class: 'eqinline' }, h('header', { class: 'eqi-h' }, h('span', { class: 'grow' }, soundTitle(devOut?.zone)), h('button', { class: 'btn sm', type: 'button', onclick: () => d.close() }, 'Done')), h('div', { class: 'body' }, body));
     host.replaceChildren(el); d = { el, close: () => { el.remove(); onClose(); } };
   } else d = dialog(soundTitle(devOut?.zone), body, [], { cls: 'eqdialog', onClose });
-  d.el.querySelector('header .grow')?.append(h('span', { class: 'small dim eqsub' }, 'Changes play live on this speaker.'));
+  const grow = d.el.querySelector('header .grow');
+  if (grow) {
+    const titleEl = h('span', { class: 'eqtitle' });
+    while (grow.firstChild) titleEl.append(grow.firstChild);
+    grow.append(titleEl, h('span', { class: 'small dim eqsub' }, 'Changes play live on this speaker.'));
+  }
   // 0.2.3 U9: Lock EQ in the header (remembered on this device): the sliders then ignore the wheel, drag and click
   const lock = eqLockBox(loadEqLock(), v => { saveEqLock(v); area?.setLocked(v); });
   d.el.querySelector('header .grow')?.after(lock.el);
@@ -95,7 +100,9 @@ export async function openEq(S, refresh, deviceId, host = null) {
     h('button', { class: 'btn', onclick: () => { cur = flatEq(); presetId = null; dirty = true; paintAll(); sync(); } }, 'Flat'),
     h('button', { class: 'btn', onclick: async () => { try { await api('/dsp/revert', { method: 'POST', body: { deviceId: dev } }); previewing = false; liveTag.hidden = true; await load(); toast('Back to the saved sound'); } catch (e) { toast(e.message, true); } } }, 'Revert'),
     h('span', { class: 'grow' }),
-    h('button', { class: 'btn primary', onclick: save }, 'Save & use on this speaker'));
+    h('button', { class: 'btn primary', type: 'button', title: 'Save & use on this speaker', 'aria-label': 'Save & use on this speaker', onclick: save },
+      h('span', { class: 'eqsave-full' }, 'Save & use on this speaker'),
+      h('span', { class: 'eqsave-short', 'aria-hidden': 'true' }, 'Save')));
   body.replaceChildren(
     h('div', { class: 'eqtop' }, h('span', { class: 'eqlbl' }, 'SPEAKER'), h('b', { class: 'eqspk' }, devOut ? `${devOut.zone} — ${devOut.name}` : ''), liveTag, h('span', { class: 'grow' }), h('span', { class: 'eqlbl' }, 'PRESET'), preSel),
     mainHost, lower, adv.el, footer);

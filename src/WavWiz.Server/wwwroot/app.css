@@ -1156,6 +1156,10 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 /* 0.2.1 F12: Sound (EQ) - three looks share header, lower card and footer; tight 4-6 px corners; theme colors only */
 dialog.eqdialog{width:min(780px,calc(calc(100vw / var(--z,1)) - 16px))}
 dialog.eqdialog header .grow{display:flex;align-items:baseline;gap:12px;min-width:0}
+dialog.eqdialog > header{align-items:center}
+dialog.eqdialog header .eqtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+dialog.eqdialog header .eqsub{flex:0 1 auto;min-width:0}
+dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{flex:none;align-self:center;box-sizing:border-box;border-radius:3px}
 .eqsub{font-weight:400}
 .eqdlg{display:flex;flex-direction:column;gap:12px}
 .eqtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1221,6 +1225,21 @@ dialog.eqdialog header .grow{display:flex;align-items:baseline;gap:12px;min-widt
   .eqarea[data-eqstyle=faders] .eqb-val{width:34px;font-size:9px}
   .eqknobs{grid-template-columns:1fr} .eqsws{grid-template-columns:repeat(2,minmax(0,1fr))}
   .eqchips{grid-template-columns:repeat(5,minmax(0,1fr))}
+  /* 0.8.0 review fix 5: title on one line, subtitle below; equal-height footer with a short Save label */
+  dialog.eqdialog > header{flex-wrap:wrap;row-gap:4px}
+  dialog.eqdialog header .grow{display:contents}
+  dialog.eqdialog header .eqtitle{flex:1 1 0;order:1}
+  dialog.eqdialog > header .eqlockbox{order:2}
+  dialog.eqdialog > header .ww-close{order:3}
+  dialog.eqdialog header .eqsub{flex:1 0 100%;order:4;margin:0}
+  dialog.eqdialog .eqfoot .btn{min-height:46px;height:46px;padding:0 12px;font-size:14px}
+  dialog.eqdialog .eqsave-full{display:none}
+  dialog.eqdialog .eqsave-short{display:inline}
+}
+@media (max-width:900px),(pointer:coarse){
+  dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{height:44px;min-height:44px;border-radius:3px}
+  dialog.eqdialog > header .eqlockbox{padding:0 10px;margin-right:0}
+  dialog.eqdialog > header .ww-close{width:44px;min-width:44px;padding:0}
 }
 .eqsw b{white-space:nowrap}
 .eqprevbox{margin-top:12px;border:1px solid color-mix(in srgb,var(--accent2) 55%,var(--line));border-radius:4px;background:var(--bg);padding:8px 10px}
@@ -6855,6 +6874,10 @@ html.handset .eqloud{grid-template-columns:1fr;gap:12px}
 html.handset .eqadv-actions .btn{min-height:44px}
 
 /* 0.8.0 (review): the Advanced card made the EQ window taller, so Flat / Revert / Save went below the fold on a 1000 px desktop (0.7.3 fit).
-   The footer now sticks to the bottom of the window's scroll area (bottom -12px: over the body's bottom padding), on a solid background, edge to edge over the body padding. */
-dialog.eqdialog .eqfoot{position:sticky;bottom:-12px;z-index:4;background:var(--panel);margin:0 -14px -12px;padding:10px 14px 12px;border-top:1px solid var(--line);box-shadow:0 -8px 14px -10px rgba(0,0,0,.55)}
-html.handset dialog.eqdialog .eqfoot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+   The footer now sticks to the bottom of the window's scroll area (bottom -12px: over the body's bottom padding), on a solid background, edge to edge over the body padding.
+   0.8.0 (review fix 5): footer buttons share one height and font; extra padding keeps them off the edge. Phone header: Lock EQ and Close match;
+   the title stays on one line (ellipsis) and the subtitle sits on its own line; a short Save label avoids a wrapped, taller button. */
+dialog.eqdialog .eqfoot{position:sticky;bottom:-12px;z-index:4;background:var(--panel);margin:0 -14px -12px;padding:12px 16px 20px;border-top:1px solid var(--line);box-shadow:0 -8px 14px -10px rgba(0,0,0,.55);flex-wrap:nowrap;align-items:center;gap:8px}
+dialog.eqdialog .eqfoot .btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;font-size:13px;line-height:1.2;white-space:nowrap;border-radius:3px;flex:none}
+dialog.eqdialog .eqsave-short{display:none}
+html.handset dialog.eqdialog .eqfoot,html.phonelook dialog.eqdialog .eqfoot{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px))}

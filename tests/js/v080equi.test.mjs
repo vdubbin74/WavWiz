@@ -41,7 +41,9 @@ test('wiring: the card sits under the shared controls, uses the import endpoints
 });
 
 test('phone layout is gated on html.handset; 44 px targets; desktop is a one-line table', () => {
-  const block = css.slice(css.indexOf('0.8.0 batch 6: Sound / EQ "Advanced" card'));
+  const start = css.indexOf('0.8.0 batch 6: Sound / EQ "Advanced" card');
+  const end = css.indexOf('0.8.0 (review): the Advanced card made the EQ window taller');
+  const block = css.slice(start, end > start ? end : undefined);
   assert.ok(block.length > 100);
   for (const line of block.split('\n').filter(l => /eqpeq-row\{grid-template-areas|eqpeq-nums\{display:grid/.test(l))) assert.match(line, /^html\.handset /);
   assert.match(block, /html\.handset \.eqpeq-row>\.eqpeq-x\{[^}]*min-height:44px/);
@@ -56,4 +58,40 @@ test('review fix: the EQ window footer (Flat / Revert / Save) sticks to the bott
   assert.match(m[1], /position:sticky/); assert.match(m[1], /bottom:-12px/); assert.match(m[1], /background:var\(--panel\)/); assert.match(m[1], /z-index:\d/);
   assert.match(m[1], /margin:0 -14px -12px/, 'edge to edge over dialog>.body padding (12px 14px)');
   assert.match(css, /dialog>\.body\{padding:12px 14px;overflow:auto/);
+});
+
+test('review fix 5: Sound header title stays one line; subtitle moves under it on a narrow screen; Lock EQ matches Close', () => {
+  const e = src('eq.js');
+  assert.match(e, /class: 'eqtitle'/);
+  assert.match(e, /class: 'small dim eqsub'/);
+  assert.match(css, /dialog\.eqdialog header \.eqtitle\{[^}]*white-space:nowrap/);
+  assert.match(css, /dialog\.eqdialog header \.eqtitle\{[^}]*text-overflow:ellipsis/);
+  const phone = [...css.matchAll(/@media \(max-width:700px\)\{([^]*?)\n\}/g)].map(m => m[1]).join('\n');
+  assert.match(phone, /dialog\.eqdialog header \.grow\{display:contents\}/);
+  assert.match(phone, /dialog\.eqdialog header \.eqsub\{flex:1 0 100%/);
+  assert.match(css, /dialog\.eqdialog > header \.eqlockbox,dialog\.eqdialog > header \.ww-close\{[^}]*height:44px;min-height:44px/);
+  assert.match(css, /dialog\.eqdialog > header \.eqlockbox,dialog\.eqdialog > header \.ww-close\{[^}]*border-radius:3px/);
+});
+
+test('review fix 5: Sound footer buttons share one height; short Save label on a narrow screen; padding keeps them off the edge', () => {
+  const e = src('eq.js');
+  assert.match(e, /title: 'Save & use on this speaker'/);
+  assert.match(e, /'aria-label': 'Save & use on this speaker'/);
+  assert.match(e, /class: 'eqsave-full'/);
+  assert.match(e, /class: 'eqsave-short'[^\n]*'Save'/);
+  const m = css.match(/dialog\.eqdialog \.eqfoot\{([^}]*)\}/);
+  assert.ok(m, 'sticky footer rule exists');
+  assert.match(m[1], /padding:12px 16px 20px/, 'desktop footer inset');
+  assert.match(m[1], /position:sticky/);
+  assert.match(m[1], /bottom:-12px/);
+  assert.match(m[1], /margin:0 -14px -12px/);
+  assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{[^}]*min-height:40px/);
+  assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{[^}]*white-space:nowrap/);
+  assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{[^}]*font-size:13px/);
+  assert.match(css, /dialog\.eqdialog \.eqsave-short\{display:none\}/);
+  assert.match(css, /dialog\.eqdialog \.eqsave-full\{display:none\}/);
+  assert.match(css, /dialog\.eqdialog \.eqsave-short\{display:inline\}/);
+  // Scoped to the Sound window, so speaker settings / mixer / the phone Now Playing sheet keep their own buttons.
+  assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{/);
+  assert.doesNotMatch(css, /(?<!dialog\.eqdialog )\.eqfoot \.btn\{/);
 });

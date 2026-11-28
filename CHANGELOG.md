@@ -54,6 +54,10 @@ on PCs, in containers and with simulated devices only.
   select text or open the iPhone callout. Dragging near the top or bottom edge scrolls the list (touch and mouse).
 - Phone calibration is no longer labeled as testing.
 - The EQ window keeps Flat / Revert / Save visible at the bottom while you scroll.
+- Sound / EQ buttons line up: Lock EQ and Close are the same height in the phone header; the title stays on one line
+  (ellipsis if the speaker name is long) and the subtitle sits on its own line underneath. Flat, Revert and Save share one
+  height and font, with a short Save label on a narrow screen (the full wording stays in the tooltip and for screen readers)
+  and comfortable padding in the footer so the buttons are not on the edge.
 
 ### Fixed
 - **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*
