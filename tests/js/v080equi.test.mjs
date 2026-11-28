@@ -89,6 +89,9 @@ test('review fix 5: Sound footer buttons share one height; short Save label on a
   assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{[^}]*white-space:nowrap/);
   assert.match(css, /dialog\.eqdialog \.eqfoot \.btn\{[^}]*font-size:13px/);
   assert.match(css, /dialog\.eqdialog \.eqsave-short\{display:none\}/);
+  const noneAt = css.indexOf('dialog.eqdialog .eqsave-short{display:none}');
+  const showAt = css.indexOf('dialog.eqdialog .eqsave-short{display:inline}');
+  assert.ok(noneAt >= 0 && showAt > noneAt, 'the default hide must come before the 700px show rule, or a later hide wins and the phone Save label is blank');
   assert.match(css, /dialog\.eqdialog \.eqsave-full\{display:none\}/);
   assert.match(css, /dialog\.eqdialog \.eqsave-short\{display:inline\}/);
   // Scoped to the Sound window, so speaker settings / mixer / the phone Now Playing sheet keep their own buttons.

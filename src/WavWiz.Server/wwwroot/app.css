@@ -1220,6 +1220,7 @@ dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{flex:none
 .eqpregain{font:700 10px ui-monospace,Consolas,monospace;color:#111;background:var(--hl,#ffb300);border-radius:3px;padding:1px 5px}
 .eqglowrow{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap} .eqglowrow input{flex:0 1 260px;min-width:120px} .eqglowrow>.small{flex:0 1 auto;min-width:0}
 .eqfoot{display:flex;align-items:center;gap:8px}
+dialog.eqdialog .eqsave-short{display:none}
 @media (max-width:700px){
   .eqa-plot{height:240px;padding-left:30px} .eqa-scale{width:28px} .eqb-val{font-size:9px} .eqb-hz{font-size:9px}
   .eqarea[data-eqstyle=faders] .eqb-val{width:34px;font-size:9px}
@@ -6879,5 +6880,4 @@ html.handset .eqadv-actions .btn{min-height:44px}
    the title stays on one line (ellipsis) and the subtitle sits on its own line; a short Save label avoids a wrapped, taller button. */
 dialog.eqdialog .eqfoot{position:sticky;bottom:-12px;z-index:4;background:var(--panel);margin:0 -14px -12px;padding:12px 16px 20px;border-top:1px solid var(--line);box-shadow:0 -8px 14px -10px rgba(0,0,0,.55);flex-wrap:nowrap;align-items:center;gap:8px}
 dialog.eqdialog .eqfoot .btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;font-size:13px;line-height:1.2;white-space:nowrap;border-radius:3px;flex:none}
-dialog.eqdialog .eqsave-short{display:none}
 html.handset dialog.eqdialog .eqfoot,html.phonelook dialog.eqdialog .eqfoot{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px))}
