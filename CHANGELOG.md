@@ -65,8 +65,9 @@ on PCs, in containers and with simulated devices only.
   one title and one Back/Done (Back still discards unsaved changes); Equalizer Loudness / Auto pre-gain / Limiter are each
   their own switch row, like the Sound dialog; What's new keeps Got it on one line at the same height as the close button.
 - **Phone mini player art.** On a phone or a narrow phone-look window, album art (Square, Disc, Jacket and Tape) fills the
-  left side of the bottom Now Playing banner — full banner height, flush to the left edge, rounded with the card — and the
-  title, artist and on-zone line stay in one text column to the right with ellipsis. The desktop mini player is unchanged.
+  left side of the bottom Now Playing banner at nearly full height, with a small even inset (6px from the left, top and
+  bottom) and its own rounded corners, and the title, artist and on-zone line stay in one text column to the right with
+  ellipsis. The desktop mini player is unchanged.
 
 ### Fixed
 - **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*

@@ -6946,7 +6946,8 @@ html.handset .wncard .wn-h>button{box-sizing:border-box;white-space:nowrap;min-h
 html.handset .wncard .wn-h>.ww-close{width:44px;min-width:44px;padding:0}
 
 
-/* 0.8.0 phone mini bar: album art fills the left side of the banner; title, artist
+/* 0.8.0 phone mini bar: album art fills the left side of the banner with a 6px inset
+   and its own rounded corners (not flush in the card corner); title, artist
    and on-zone stay in one text column to the right (ellipsis, never under the art).
    Look-only: html.handset and html.phonelook (narrow PC windows share this markup).
    The desktop column mini player (.mp) is unchanged. */
@@ -6955,16 +6956,15 @@ html.handset #app>.mini,html.phonelook #app>.mini{
   align-items:stretch;column-gap:10px;row-gap:0;min-width:0;margin:6px 8px;
   border:1px solid var(--line);border-radius:12px;padding:0 8px 0 0;background:var(--panel2);overflow:visible}
 html.handset #app>.mini>.mini-art,html.phonelook #app>.mini>.mini-art{
-  grid-column:1;grid-row:1/-1;align-self:stretch;min-height:0;margin:0;padding:0;
+  grid-column:1;grid-row:1/-1;align-self:stretch;min-height:0;margin:0;padding:6px 0 6px 6px;box-sizing:border-box;
   display:flex;align-items:stretch;justify-content:flex-start;flex:none;width:auto;height:auto}
 html.handset #app>.mini .npa-box,html.phonelook #app>.mini .npa-box{
   height:100%;width:auto;aspect-ratio:1/1;max-height:none;margin:0;
-  border-radius:11px 0 0 11px}
+  border-radius:8px;overflow:hidden}
 html.handset #app>.mini .npa-box.pn-art-cassette,html.phonelook #app>.mini .npa-box.pn-art-cassette{
   aspect-ratio:1.52/1;width:auto;height:100%}
-html.handset #app>.mini .npa-box.pn-art-sleeve,html.phonelook #app>.mini .npa-box.pn-art-sleeve{margin-right:16px}
-html.handset #app>.mini .npa-box>.pn-art,html.phonelook #app>.mini .npa-box>.pn-art{
-  border-top-left-radius:11px;border-bottom-left-radius:11px}
+html.handset #app>.mini .npa-box.pn-art-sleeve,html.phonelook #app>.mini .npa-box.pn-art-sleeve{margin-right:16px;overflow:visible}
+html.handset #app>.mini .npa-box>.pn-art,html.phonelook #app>.mini .npa-box>.pn-art{border-radius:8px}
 html.handset #app>.mini>.mini-open,html.phonelook #app>.mini>.mini-open{
   grid-column:2;grid-row:1;display:flex;align-items:flex-end;min-width:0;min-height:0;width:auto;
   padding:8px 0 2px;text-align:left;background:none;border:0;cursor:pointer}

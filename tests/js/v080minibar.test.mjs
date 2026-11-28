@@ -29,9 +29,11 @@ test('mini-bar markup: art is a sibling of the open button and the zone picker i
   assert.match(now, /zoneLink\('zl-phone'\)/);
 });
 
-test('art stretches the full banner height; on-zone is in the text column with ellipsis', () => {
+test('art fills the left side at nearly full height with a 6px inset and its own corners; on-zone is in the text column with ellipsis', () => {
   assert.match(block, /#app>\.mini>\.mini-art[\s\S]*?grid-row:1\/-1/);
-  assert.match(block, /#app>\.mini \.npa-box\{[^}]*height:100%;width:auto;aspect-ratio:1\/1/);
+  assert.match(block, /#app>\.mini>\.mini-art\{[^}]*padding:6px 0 6px 6px;box-sizing:border-box/);
+  assert.match(block, /#app>\.mini \.npa-box\{[^}]*height:100%;width:auto;aspect-ratio:1\/1[^}]*border-radius:8px/);
+  assert.doesNotMatch(block, /border-radius:11px 0 0 11px/);
   assert.match(block, /#app>\.mini \.npa-box\.pn-art-cassette\{[^}]*aspect-ratio:1\.52\/1/);
   assert.match(block, /#app>\.mini>\.mini-open\{[^}]*grid-column:2;grid-row:1/);
   assert.match(block, /#app>\.mini>\.mini-zone\{[^}]*grid-column:2;grid-row:2[^}]*padding:0 0 8px/);
