@@ -439,9 +439,10 @@ function remoteCard() {
     let r; try { r = await api('/remote/servers'); } catch (e) { list.replaceChildren(h('p', { class: 'small err' }, e.message)); return; }
     if (!r.available) list.replaceChildren(h('p', { class: 'small dim' }, 'Saved remote library logins need the server to run on Windows.'));
     else list.replaceChildren(...(r.servers.length ? r.servers.map(x => h('div', { class: 'row wrap nl-saved' + (x.lastError ? ' dim' : ''), style: 'margin:4px 0' },
-      h('div', { class: 'grow' }, h('b', null, x.label), ' ', h('span', { class: 'mono small dim' }, x.url), ' as ', h('b', null, x.user), h('div', { class: 'small ' + (x.lastError ? 'err' : 'dim') }, x.lastError || (x.online ? 'Online' : 'Saved'))),
-      h('button', { class: 'btn', onclick: async () => { try { const t = await api('/remote/servers/test', { method: 'POST', body: { id: x.id } }); toast(t.ok ? 'Connected' : t.error, !t.ok); load(); } catch (e) { toast(e.message, true); } } }, 'Test'),
-      h('button', { class: 'btn danger', onclick: async () => { try { await api('/remote/servers/remove', { method: 'POST', body: { id: x.id } }); load(); } catch (e) { toast(e.message, true); } } }, 'Remove'))) : [h('p', { class: 'small dim' }, 'No remote libraries.')]));
+      h('div', { class: 'grow nl-meta' }, h('b', { class: 'nl-name' }, x.label), h('span', { class: 'mono small dim nl-url', title: x.url }, x.url), h('span', { class: 'nl-user' }, 'as ', h('b', null, x.user)), h('div', { class: 'small nl-st ' + (x.lastError ? 'err' : 'dim') }, x.lastError || (x.online ? 'Online' : 'Saved'))),
+      h('div', { class: 'nl-acts' },
+        h('button', { class: 'btn', onclick: async () => { try { const t = await api('/remote/servers/test', { method: 'POST', body: { id: x.id } }); toast(t.ok ? 'Connected' : t.error, !t.ok); load(); } catch (e) { toast(e.message, true); } } }, 'Test'),
+        h('button', { class: 'btn danger', onclick: async () => { try { await api('/remote/servers/remove', { method: 'POST', body: { id: x.id } }); load(); } catch (e) { toast(e.message, true); } } }, 'Remove')))) : [h('p', { class: 'small dim' }, 'No remote libraries.')]));
   }
   box.append(h('h3', null, 'Remote libraries'),
     h('p', { class: 'dim small' }, 'Play music from a Subsonic / OpenSubsonic server such as Navidrome. WavWiz connects as a client (it is not a Subsonic server); songs stream from the server and show under Library > Remote. Your local folders are never changed. The password is encrypted by Windows for the WavWiz service on this PC and is never shown again.'),
@@ -460,9 +461,10 @@ function nasCard() {
     let r; try { r = await api('/library/nas'); } catch (e) { list.replaceChildren(h('p', { class: 'small err' }, e.message)); return; }
     if (!r.available) list.replaceChildren(h('p', { class: 'small dim' }, 'Saved network-share logins need the server to run on Windows.'));
     else list.replaceChildren(...(r.shares.length ? r.shares.map(x => h('div', { class: 'row wrap nl-saved', style: 'margin:4px 0' },
-      h('div', { class: 'grow' }, h('span', { class: 'mono' }, x.share), ' as ', h('b', null, x.user), h('div', { class: 'small ' + (x.lastError ? 'err' : 'dim') }, x.lastError || (x.connected ? 'Connected' : 'Saved'))),
-      h('button', { class: 'btn', onclick: async () => { try { const t = await api('/library/nas/test', { method: 'POST', body: { share: x.share } }); toast(t.ok ? 'Connected' : t.error, !t.ok); load(); } catch (e) { toast(e.message, true); } } }, 'Test'),
-      h('button', { class: 'btn danger', onclick: async () => { try { await api('/library/nas/remove', { method: 'POST', body: { share: x.share } }); load(); } catch (e) { toast(e.message, true); } } }, 'Forget'))) : [h('p', { class: 'small dim' }, 'No saved logins.')]));
+      h('div', { class: 'grow nl-meta' }, h('span', { class: 'mono nl-url', title: x.share }, x.share), h('span', { class: 'nl-user' }, 'as ', h('b', null, x.user)), h('div', { class: 'small nl-st ' + (x.lastError ? 'err' : 'dim') }, x.lastError || (x.connected ? 'Connected' : 'Saved'))),
+      h('div', { class: 'nl-acts' },
+        h('button', { class: 'btn', onclick: async () => { try { const t = await api('/library/nas/test', { method: 'POST', body: { share: x.share } }); toast(t.ok ? 'Connected' : t.error, !t.ok); load(); } catch (e) { toast(e.message, true); } } }, 'Test'),
+        h('button', { class: 'btn danger', onclick: async () => { try { await api('/library/nas/remove', { method: 'POST', body: { share: x.share } }); load(); } catch (e) { toast(e.message, true); } } }, 'Forget')))) : [h('p', { class: 'small dim' }, 'No saved logins.')]));
   }
   box.append(h('h3', null, 'Network share logins (NAS)'),
     h('p', { class: 'dim small' }, 'If your music is on a NAS or another PC that asks for a user name and password, save it here first, then add the folder above. The password is encrypted by Windows for the WavWiz service on this PC and is never shown again or sent anywhere.'),

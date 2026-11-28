@@ -129,14 +129,15 @@ export function inputsView(S) {
   const tile = i => {
     const act = mainAction(i, canControl(S));
     const kids = [
-      h('div', { class: 'inp-top' }, glyph(i), h('div', { class: 'inp-txt' }, h('b', { class: 'ell' }, i.name), h('span', { class: 'small dim inp-src' }, sourceLine(i)))),
-      h('div', { class: 'inp-badges' }, ...inputBadges(i).map(([t, c]) => h('span', { class: 'pill ' + c }, t))),
+      h('div', { class: 'inp-top' }, glyph(i), h('div', { class: 'inp-txt' },
+        h('div', { class: 'inp-name' }, h('b', { class: 'ell' }, i.name), ...inputBadges(i).map(([t, c]) => h('span', { class: 'pill ' + c }, t))),
+        h('span', { class: 'small dim inp-src' }, sourceLine(i)))),
       showMeter(i) ? meter(i) : null,
       i.playing ? h('p', { class: 'small inp-where' }, whereText(i, S.zones)) : null,
       i.muted && i.enabled ? h('p', { class: 'small dim' }, MIC_MUTED) : null,
       i.turntable ? h('p', { class: 'small warn-t inp-phono', 'data-in': i.id, hidden: !i.phonoLow }, PHONO_WARN) : null,
       ...problemEls(i),
-      !i.enabled ? h('p', { class: 'small dim' }, isAdmin(S) ? 'Turn it on in Settings > Devices > Audio inputs.' : 'An administrator can turn it on in Settings > Devices > Audio inputs.') : null,
+      !i.enabled ? h('p', { class: 'small dim inp-hint' }, isAdmin(S) ? 'Turn it on in Settings > Devices > Audio inputs.' : 'An administrator can turn it on in Settings > Devices > Audio inputs.') : null,
       act ? h('div', { class: 'row inp-acts' },
         act === 'stop'
           ? h('button', { class: 'btn', onclick: () => askStopPc(i, async pause => { await go(`/inputs/${i.id}/stop`, pause ? { pausePc: true } : {}); if (pause) toast(data.pausedPc ? 'Paused the PC audio and stopped' : 'Stopped (nothing was playing on the PC)'); }) }, '■ Stop')

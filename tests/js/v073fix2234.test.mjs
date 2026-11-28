@@ -43,7 +43,8 @@ test('Settings > Audio inputs: a "Display name" label over the name box (default
   assert.match(s, /h\('label', \{ class: 'inp-namef' \}, h\('span', \{ class: 'small inp-namel' \}, 'Display name'\), name\), h\('div', \{ class: 'small dim inp-src' \}, sourceLine\(i\)\)/);
   assert.match(s, /placeholder: i\.defaultName \|\| ''/);
   assert.match(s, /onchange: ev => put\(i\.id, \{ name: ev\.target\.value\.trim\(\) \|\| null \}\)/);   // empty = back to the default; custom names are kept
-  assert.match(s, /h\('b', \{ class: 'ell' \}, i\.name\), h\('span', \{ class: 'small dim inp-src' \}, sourceLine\(i\)\)/);   // Library tile (no rename box there)
+  assert.match(s, /class: 'inp-name' \}, h\('b', \{ class: 'ell' \}, i\.name\)/);   // Library tile: name + badges, then Source line (no rename box)
+  assert.match(s, /h\('span', \{ class: 'small dim inp-src' \}, sourceLine\(i\)\)/);
   assert.doesNotMatch(s, /i\.source \+ \(i\.kind !== 'loopback'/);
   assert.match(b34, /\.inp-src\{white-space:normal;overflow-wrap:break-word;word-break:normal/);
 });

@@ -58,6 +58,12 @@ on PCs, in containers and with simulated devices only.
   (ellipsis if the speaker name is long) and the subtitle sits on its own line underneath. Flat, Revert and Save share one
   height and font, with a short Save label on a narrow screen (the full wording stays in the tooltip and for screen readers)
   and comfortable padding in the footer so the buttons are not on the edge.
+- **Phone wrapping and button sizes.** On a real phone (not a narrow PC window): Library > Inputs cards keep the Off badge
+  beside the name, a one-line source, and Play / Everywhere at the same height; zone Phone casting status sits under the
+  label; Link to and Delete zone match; Remote libraries and NAS logins stack name, URL (ellipsis), user and buttons;
+  Slider style (and other Settings segmented controls) sit under their description at full width; Speaker settings keeps
+  one title and one Back/Done (Back still discards unsaved changes); Equalizer Loudness / Auto pre-gain / Limiter are each
+  their own switch row, like the Sound dialog; What's new keeps Got it on one line at the same height as the close button.
 
 ### Fixed
 - **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*

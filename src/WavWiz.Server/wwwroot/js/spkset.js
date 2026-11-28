@@ -333,9 +333,12 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     const opt = p => h('option', { value: String(p.id), selected: p.name === act }, p.name);
     presetSel.replaceChildren(h('option', { value: '', selected: act == null, disabled: true }, 'Custom'), ...groups.flatMap(g => g.label ? [h('optgroup', { label: g.label }, ...g.items.map(opt))] : g.items.map(opt)));
   }
-  const loud = h('label', { class: 'spk-loud' }, h('input', { type: 'checkbox', 'data-act': 'loudness', onchange: ev => edit(c => { c.loudness = { ...c.loudness, enabled: ev.target.checked }; }) }), ' Loudness ', h('span', { class: 'small dim' }, 'More bass and treble at low volume'));
-  const preamp = h('label', { class: 'spk-loud spk-preamp' }, h('input', { type: 'checkbox', 'data-act': 'autopreamp', onchange: ev => edit(c => { c.autoPreamp = ev.target.checked; }) }), ' Auto pre-gain ', h('span', { class: 'small dim' }, 'Prevents clipping when boosting.'));
-  const limiter = h('label', { class: 'spk-loud spk-limiter' }, h('input', { type: 'checkbox', 'data-act': 'limiter', onchange: ev => edit(c => { c.limiter = { ...c.limiter, enabled: ev.target.checked }; }) }), ' Limiter ', h('span', { class: 'small dim' }, 'Protects the speaker.'));
+  const eqToggle = (cls, act, lbl, hint, set) => h('label', { class: 'eqsw spk-loud ' + cls },
+    h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', 'data-act': act, 'aria-label': lbl, onchange: ev => edit(c => set(c, ev.target.checked)) }), h('span', { 'aria-hidden': 'true' })),
+    h('span', null, h('b', null, lbl), h('span', { class: 'small dim' }, hint)));
+  const loud = eqToggle('', 'loudness', 'Loudness', 'More bass and treble at low volume', (c, v) => { c.loudness = { ...c.loudness, enabled: v }; });
+  const preamp = eqToggle('spk-preamp', 'autopreamp', 'Auto pre-gain', 'Prevents clipping when boosting.', (c, v) => { c.autoPreamp = v; });
+  const limiter = eqToggle('spk-limiter', 'limiter', 'Limiter', 'Protects the speaker.', (c, v) => { c.limiter = { ...c.limiter, enabled: v }; });
   const extraSw = h('div', { class: 'spk-sw' }, loud, preamp, limiter);
   // ---- 0.7.3 DIRECT (NO PROCESSING): one switch per speaker, saved in the speaker's own preset (direct: true). Turns off EQ, Bass / Treble, Balance,
   // Trim, Loudness, pre-gain, the limiter's turning-down and the browser clip guard; the settings stay and come back. Volume, Max volume and Delay stay.
