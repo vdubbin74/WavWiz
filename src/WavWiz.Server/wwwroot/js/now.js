@@ -287,12 +287,13 @@ export function createNow(S, ctl) {
   window.addEventListener('resize', () => { if (!matchMedia('(max-width:900px)').matches) closePhone(); });
   E.ovTitles = ovTitles;
 
-  const miniArtB = npArtBox({ cls: 'npa-sm npa-phone' }), miniCover = h('div', { class: 'mini-art' }, miniArtB.el), miniT = h('div', { class: 't1 ell' }, 'Nothing playing'), miniS = h('div', { class: 't2 ell' });
+  const miniArtB = npArtBox({ cls: 'npa-sm npa-phone' }), miniCover = h('div', { class: 'mini-art', onclick: ev => { ev.stopPropagation(); ctl.go('now'); } }, miniArtB.el), miniT = h('div', { class: 't1 ell' }, 'Nothing playing'), miniS = h('div', { class: 't2 ell' });
   // F250-P1: one persistent projection of this Now instance, not another player.
-  // Native body button is keyboard-reachable; the zone picker is not nested in it.
+  // Native body button is keyboard-reachable; the zone picker is not nested in it
+  // (and the art is a sibling so it can span the full banner height on a phone).
   const miniPlay = h('button', { type: 'button', class: 'tbtn play mini-play', disabled: true, 'aria-label': 'Play', onclick: ev => { ev.stopPropagation(); if (canControl(S)) play.click(); } }, icon('play'));
-  const miniOpen = h('button', { type: 'button', class: 'mini-open', 'aria-label': 'Open Now Playing', onclick: ev => { ev.stopPropagation(); ctl.go('now'); } }, miniCover, h('div', { class: 'grow' }, miniT, miniS));
-  const mini = h('section', { class: 'mini', 'aria-label': 'Now playing', onclick: () => ctl.go('now') }, miniOpen, h('div', { class: 'mini-zone' }, zoneLink('zl-phone')), miniPlay);
+  const miniOpen = h('button', { type: 'button', class: 'mini-open', 'aria-label': 'Open Now Playing', onclick: ev => { ev.stopPropagation(); ctl.go('now'); } }, h('div', { class: 'grow' }, miniT, miniS));
+  const mini = h('section', { class: 'mini', 'aria-label': 'Now playing', onclick: () => ctl.go('now') }, miniCover, miniOpen, h('div', { class: 'mini-zone' }, zoneLink('zl-phone')), miniPlay);
 
   // 0.2.0 items 16 + 27: full-width Now Playing bar for the expanded Library / Devices views (art, titles, transport, seek + times,
   // this-device volume, Mute, More). Same Classic button style as the panel.

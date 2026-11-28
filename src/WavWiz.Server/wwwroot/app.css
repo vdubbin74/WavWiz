@@ -6944,3 +6944,36 @@ html.handset .wncard .wn-h>b{white-space:normal;overflow-wrap:break-word;min-wid
 html.handset .wncard .wn-h>.grow{display:none}
 html.handset .wncard .wn-h>button{box-sizing:border-box;white-space:nowrap;min-height:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 html.handset .wncard .wn-h>.ww-close{width:44px;min-width:44px;padding:0}
+
+
+/* 0.8.0 phone mini bar: album art fills the left side of the banner; title, artist
+   and on-zone stay in one text column to the right (ellipsis, never under the art).
+   Look-only: html.handset and html.phonelook (narrow PC windows share this markup).
+   The desktop column mini player (.mp) is unchanged. */
+html.handset #app>.mini,html.phonelook #app>.mini{
+  display:grid;grid-template-columns:auto minmax(0,1fr) 44px;grid-template-rows:auto auto;
+  align-items:stretch;column-gap:10px;row-gap:0;min-width:0;margin:6px 8px;
+  border:1px solid var(--line);border-radius:12px;padding:0 8px 0 0;background:var(--panel2);overflow:visible}
+html.handset #app>.mini>.mini-art,html.phonelook #app>.mini>.mini-art{
+  grid-column:1;grid-row:1/-1;align-self:stretch;min-height:0;margin:0;padding:0;
+  display:flex;align-items:stretch;justify-content:flex-start;flex:none;width:auto;height:auto}
+html.handset #app>.mini .npa-box,html.phonelook #app>.mini .npa-box{
+  height:100%;width:auto;aspect-ratio:1/1;max-height:none;margin:0;
+  border-radius:11px 0 0 11px}
+html.handset #app>.mini .npa-box.pn-art-cassette,html.phonelook #app>.mini .npa-box.pn-art-cassette{
+  aspect-ratio:1.52/1;width:auto;height:100%}
+html.handset #app>.mini .npa-box.pn-art-sleeve,html.phonelook #app>.mini .npa-box.pn-art-sleeve{margin-right:16px}
+html.handset #app>.mini .npa-box>.pn-art,html.phonelook #app>.mini .npa-box>.pn-art{
+  border-top-left-radius:11px;border-bottom-left-radius:11px}
+html.handset #app>.mini>.mini-open,html.phonelook #app>.mini>.mini-open{
+  grid-column:2;grid-row:1;display:flex;align-items:flex-end;min-width:0;min-height:0;width:auto;
+  padding:8px 0 2px;text-align:left;background:none;border:0;cursor:pointer}
+html.handset #app>.mini>.mini-open>.grow,html.phonelook #app>.mini>.mini-open>.grow{min-width:0;flex:1}
+html.handset #app>.mini>.mini-zone,html.phonelook #app>.mini>.mini-zone{
+  grid-column:2;grid-row:2;min-width:0;padding:0 0 8px;line-height:1}
+html.handset #app>.mini .t1,html.handset #app>.mini .t2,html.phonelook #app>.mini .t1,html.phonelook #app>.mini .t2,
+html.handset #app>.mini .zl-phone,html.phonelook #app>.mini .zl-phone{
+  max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.handset #app>.mini>.mini-play,html.phonelook #app>.mini>.mini-play{
+  grid-column:3;grid-row:1/-1;align-self:center;justify-self:center;
+  width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
