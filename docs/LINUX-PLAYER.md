@@ -12,6 +12,9 @@ Debian / Ubuntu / Raspberry Pi OS: install the package for your CPU (`amd64` for
 
     sudo apt install ./wavwiz-player_<version>_arm64.deb
 
+A full walkthrough for a headless Pi, including pairing with `--server host:48800` when the server is not on the default port, is in
+[RASPBERRY-PI-HEADLESS.md](RASPBERRY-PI-HEADLESS.md).
+
 Or from the tarball:
 
     tar -xzf wavwiz-player-<version>-linux-arm64.tar.gz

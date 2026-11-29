@@ -63,7 +63,11 @@ systemctl enable wavwiz-server >/dev/null
 if [ "$START" = 1 ]; then
   systemctl start wavwiz-server
   ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
-  echo "WavWiz server is starting. Open http://${ip:-<this-pi>}:47800/ from a phone or PC on the same network."
+  http_port=47800
+  ev=$(systemctl show -p Environment wavwiz-server --value 2>/dev/null || true)
+  p=$(printf '%s' "$ev" | grep -oE 'WAVWIZ_HTTP_PORT=[0-9]+' | tail -1 | cut -d= -f2 || true)
+  [ -n "$p" ] && http_port=$p
+  echo "WavWiz server is starting. Open http://${ip:-<this-pi>}:${http_port}/ from a phone or PC on the same network."
   echo "First-time setup: within 15 minutes, or use the code from: sudo cat $DATA/claim.txt   (log: journalctl -u wavwiz-server)"
   [ -x "$DEST/wavwiz-firewall.sh" ] && echo "Firewall (ufw / firewalld): sudo $DEST/wavwiz-firewall.sh   (prints the commands; add --apply to run them)"
 else

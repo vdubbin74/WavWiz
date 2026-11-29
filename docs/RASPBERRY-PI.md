@@ -32,6 +32,10 @@ not supported.
 **32-bit Raspberry Pi OS is not supported** (`uname -m` says `armv7l`): .NET's 32-bit ARM build exists, but WavWiz ships only 64-bit
 builds. Re-flash with Raspberry Pi OS (64-bit) using Raspberry Pi Imager.
 
+**From a Windows PC, over SSH:** flashing the card, copying the `.deb` packages with `scp`, installing, and running a second test
+server on ports 48800–48805 (so it does not clash with a main WavWiz already on the network) is in
+[RASPBERRY-PI-HEADLESS.md](RASPBERRY-PI-HEADLESS.md).
+
 ## Option A: Docker (simplest to update)
 
 ```sh

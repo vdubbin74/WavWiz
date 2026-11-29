@@ -21,8 +21,16 @@ if [ "$1" = configure ]; then
   id wavwiz >/dev/null 2>&1 || useradd --system --home-dir /var/lib/wavwiz --shell /usr/sbin/nologin wavwiz
   getent group audio >/dev/null && usermod -aG audio wavwiz || true
   install -d -m 0750 -o wavwiz -g wavwiz /var/lib/wavwiz
-  if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl enable wavwiz-server >/dev/null 2>&1 || true; systemctl restart wavwiz-server || true; fi
-  echo "WavWiz server: open http://$(hostname -I 2>/dev/null | awk '{print $1}'):47800/ (first-time code: sudo cat /var/lib/wavwiz/claim.txt)"
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable wavwiz-server >/dev/null 2>&1 || true
+    systemctl restart wavwiz-server || true
+  fi
+  http_port=47800
+  ev=$(systemctl show -p Environment wavwiz-server --value 2>/dev/null || true)
+  p=$(printf '%s' "$ev" | grep -oE 'WAVWIZ_HTTP_PORT=[0-9]+' | tail -1 | cut -d= -f2 || true)
+  [ -n "$p" ] && http_port=$p
+  echo "WavWiz server: open http://$(hostname -I 2>/dev/null | awk '{print $1}'):${http_port}/ (first-time code: sudo cat /var/lib/wavwiz/claim.txt)"
   echo "Firewall: sudo /opt/wavwiz-server/wavwiz-firewall.sh   (prints the ufw / firewalld commands; --apply to run them)"
 fi
 P

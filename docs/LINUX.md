@@ -6,6 +6,8 @@ phone/browser, Cast or AirPlay speakers.
 **Supported:** **64-bit Intel/AMD** (`linux-x64` / `amd64`) on a Linux host such as a NAS or mini PC, and **64-bit ARM** (`linux-arm64`) for Raspberry Pi 3/4/5 (64-bit OS; Pi 4/5 recommended, a Pi 3 is low-end and FIR filters are not advised). GitHub Releases ship both tarballs, and the Docker Hub image is a multi-arch `linux/amd64` + `linux/arm64` manifest.
 
 **ARM64 / Raspberry Pi:** `build/publish-linux.sh linux-arm64` produces a self-contained tarball for 64-bit Raspberry Pi OS (Pi 3/4/5; Pi 4/5 recommended) with `install.sh` and the systemd unit. Smoke-tested under QEMU only and **not yet verified on real Pi hardware**. See [RASPBERRY-PI.md](RASPBERRY-PI.md).
+For flashing a Pi, copying the `.deb` packages from Windows PowerShell, and running a second test server on 488xx ports, see
+[RASPBERRY-PI-HEADLESS.md](RASPBERRY-PI-HEADLESS.md).
 
 ## Build
 
