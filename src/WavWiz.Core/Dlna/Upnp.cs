@@ -87,13 +87,70 @@ public static class Upnp
 
     /// <summary>Sends M-SEARCH from <paramref name="local"/> and collects the renderers that answer within <paramref name="wait"/>.
     /// <paramref name="target"/> defaults to the SSDP group; a unicast M-SEARCH is allowed by UDA 1.1 (the tests use one).</summary>
+    /// <summary>0.8.0: a unicast IPv4 address that can send SSDP (not loopback, not 0.0.0.0, not APIPA). Pure.</summary>
+    public static bool EligibleSsdpBind(IPAddress ip)
+    {
+        if (ip.AddressFamily != AddressFamily.InterNetwork) return false;
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.Broadcast) || ip.Equals(IPAddress.None)) return false;
+        var b = ip.GetAddressBytes();
+        return b[0] != 169 || b[1] != 254;
+    }
+
+    /// <summary>0.8.0: IPv4 addresses of interfaces that are up (loopback skipped). Used when the server is bound to 0.0.0.0.</summary>
+    public static IReadOnlyList<IPAddress> ListIpv4Interfaces()
+    {
+        var list = new List<IPAddress>();
+        try
+        {
+            foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                if (n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                foreach (var u in n.GetIPProperties().UnicastAddresses)
+                    if (EligibleSsdpBind(u.Address)) list.Add(u.Address);
+            }
+        }
+        catch { }
+        return list.Distinct().ToList();
+    }
+
+    /// <summary>0.8.0: which addresses to bind for an SSDP M-SEARCH. A specific bind uses that one NIC. 0.0.0.0 / :: searches every
+    /// eligible IPv4 interface (so a packet is not sent only out Tailscale when that adapter has the better metric).
+    /// <paramref name="available"/> is for tests; null reads the live interfaces. Pure given <paramref name="available"/>.</summary>
+    public static IReadOnlyList<IPAddress> SearchBindAddresses(IPAddress local, IEnumerable<IPAddress>? available = null)
+    {
+        var bind = local.IsIPv4MappedToIPv6 ? local.MapToIPv4() : local;
+        if (!bind.Equals(IPAddress.Any) && !bind.Equals(IPAddress.IPv6Any)) return new[] { bind };
+        var found = (available ?? ListIpv4Interfaces()).Where(EligibleSsdpBind).Distinct().ToList();
+        return found.Count > 0 ? found : new[] { IPAddress.Any };
+    }
+
+    /// <summary>SSDP M-SEARCH for MediaRenderer devices. When <paramref name="local"/> is 0.0.0.0, each eligible NIC is searched
+    /// (MulticastInterface set so the query leaves that NIC). <paramref name="target"/> (tests) stays on the given bind only.</summary>
     public static async Task<List<DlnaDevice>> SearchAsync(IPAddress local, TimeSpan wait, HttpClient http, Action<string>? log = null, CancellationToken ct = default, IPEndPoint? target = null)
+    {
+        var binds = target != null ? new[] { local } : SearchBindAddresses(local);
+        var locations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tasks = binds.Select(b => SearchOnAsync(b, wait, locations, log, ct, target)).ToArray();
+        await Task.WhenAll(tasks);
+        var found = new List<DlnaDevice>();
+        foreach (var loc in locations)
+        {
+            try { var d = ParseDescription(await FetchDescriptionAsync(http, loc, ct), loc); if (d != null && !found.Any(x => x.Udn == d.Udn)) found.Add(d); }
+            catch (Exception e) { log?.Invoke($"dlna: {loc}: {e.Message}"); }
+        }
+        return found;
+    }
+
+    static async Task SearchOnAsync(IPAddress local, TimeSpan wait, HashSet<string> locations, Action<string>? log, CancellationToken ct, IPEndPoint? target)
     {
         using var u = new UdpClient(new IPEndPoint(local, 0));
         try { u.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 2); } catch { }
+        // 0.8.0: a bind to a specific NIC must also set MulticastInterface, or Windows may still send the group datagram out another adapter.
+        if (!local.Equals(IPAddress.Any) && local.AddressFamily == AddressFamily.InterNetwork)
+        { try { u.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, local.GetAddressBytes()); } catch (Exception e) { log?.Invoke("dlna: MulticastInterface " + local + ": " + e.Message); } }
         var req = Encoding.ASCII.GetBytes(MSearch());
-        for (int i = 0; i < 2; i++) { try { await u.SendAsync(req, target ?? SsdpGroup, ct); } catch (Exception e) { log?.Invoke("dlna: M-SEARCH failed: " + e.Message); } }
-        var locations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 2; i++) { try { await u.SendAsync(req, target ?? SsdpGroup, ct); } catch (Exception e) { log?.Invoke("dlna: M-SEARCH on " + local + " failed: " + e.Message); } }
         using var until = CancellationTokenSource.CreateLinkedTokenSource(ct); until.CancelAfter(wait);
         try
         {
@@ -102,18 +159,11 @@ public static class Upnp
                 var r = await u.ReceiveAsync(until.Token);
                 var h = ParseSsdp(Encoding.UTF8.GetString(r.Buffer));
                 if (h == null || !h.TryGetValue("LOCATION", out var loc)) continue;
-                if (LocationMatches(loc, r.RemoteEndPoint.Address)) locations.Add(loc);   // 0.8.0 (review): only from the address that answered
+                if (LocationMatches(loc, r.RemoteEndPoint.Address)) { lock (locations) locations.Add(loc); }   // 0.8.0 (review): only from the address that answered
                 else log?.Invoke($"dlna: ignored LOCATION {loc} from {r.RemoteEndPoint.Address} (not that device)");
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-        var found = new List<DlnaDevice>();
-        foreach (var loc in locations)
-        {
-            try { var d = ParseDescription(await FetchDescriptionAsync(http, loc, ct), loc); if (d != null && !found.Any(x => x.Udn == d.Udn)) found.Add(d); }
-            catch (Exception e) { log?.Invoke($"dlna: {loc}: {e.Message}"); }
-        }
-        return found;
     }
 
     /// <summary>Pure: a SOAP request body for one action (arguments in order).</summary>

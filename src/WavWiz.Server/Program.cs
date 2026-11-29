@@ -12,6 +12,8 @@ try
         if (args[i] == "--bind") Environment.SetEnvironmentVariable("WAVWIZ_BIND", args[i + 1]);
     }
     if (args.Contains("--version")) { Console.WriteLine(WavWizInfo.DisplayName); return 0; }
+    if (args.Length > 0 && args[0] is "add-share" or "https" or "help" or "--help" or "-h")
+        return WavWiz.Server.Host.LinuxCli.Run(args);
     var cfg = ServerConfig.Load();
     bool svc = OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService();     // F166: Linux/Docker runs in the foreground (systemd / container)
     await using var server = await WavWizServer.StartAsync(cfg, args, svc);

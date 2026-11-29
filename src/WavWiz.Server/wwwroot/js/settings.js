@@ -1,4 +1,5 @@
 import { wsel } from './wwselect.js';
+import { isWindowsServer, isLinuxServer } from './serveros.js';
 import { h, api, toast, dialog, ask } from './util.js';
 import { confirmNear } from './popover.js';   // 0.7.1 t2035u
 import { adminOnly, ADMIN_HINT } from './ui.js';
@@ -142,6 +143,7 @@ export async function openSettings(S, refresh, nav, section) {
             h('p', { class: 'small' }, 'No camera? Open ', h('a', { href: SECURE_SETUP_PATH, target: '_blank', rel: 'noopener' }, 'the set-up page'), ' on the phone by typing its address.'),
             h('p', { class: 'small', id: 'sec-phone-list' }, h('b', null, 'Phones with a secure connection: '), (st.tls.trustedDevices || []).length ? trustedLabel(st.tls.trustedDevices) : 'none yet.'),
             h('p', { class: 'small dim' }, 'Certificate fingerprint (SHA-256): ', h('span', { class: 'mono' }, st.tls.rootSha256 || '')))),   // 0.7.3 t2231u: only the hash may break anywhere
+        isLinuxServer(S.auth) ? h('p', { class: 'small dim' }, 'On this Linux or Pi server, HTTPS is turned on automatically. The certificate already includes the .local hostname of this machine. Run sudo wavwiz-server https for the secure address and the phone trust steps. A phone Home Screen icon stays Not secure until that phone trusts the WavWiz certificate.') : null,
         admin ? h('div', { class: 'row wrap' }, h('button', { class: 'btn', onclick: async () => { try { const r = await api('/tls/enable', { method: 'POST', body: {} }); toast('Certificate refreshed. ' + r.note); draw(); } catch (e) { toast(e.message, true); } } }, 'Refresh certificate (after an address change)')) : null)
         : h('div', null, h('p', { class: 'small' + (st.tls.state === 'error' ? ' amber' : '') }, st.tls.state === 'error' ? `Secure connection for phones couldn't be set up: ${st.tls.error}. Music works normally.` : 'Off. Music works. Phones need it only for the microphone.'),
           h('div', { class: 'row' }, adminOnly(S, h('button', { class: 'btn primary', onclick: async () => { try { const r = await api('/tls/enable', { method: 'POST', body: {} }); toast('Secure connection is set up. ' + r.note); draw(); } catch (e) { toast(e.message, true); } } }, 'Set up secure connection')), admin ? null : adminTag())),
@@ -182,9 +184,10 @@ export async function openSettings(S, refresh, nav, section) {
 
     // Library - 0.2.1 F8: the "Library view" card sits on top
     panes.library.push(libViewCard());
-    const pathIn = h('input', { type: 'text', placeholder: 'D:\\Music   or   \\\\NAS\\music', class: 'grow', 'aria-label': 'Music folder path' });
+    const win = isWindowsServer(S.auth);
+    const pathIn = h('input', { type: 'text', placeholder: win ? 'D:\\Music   or   \\\\NAS\\music' : '/mnt/music', class: 'grow', 'aria-label': 'Music folder path' });
     panes.library.push(h('div', { class: 'card', id: 'sec-library' }, h('h3', null, 'Music folders'),
-      h('p', { class: 'dim small' }, 'Folders are read from the server PC (a local drive or a network share the WavWiz service can read). Files are never modified.'),
+      h('p', { class: 'dim small' }, win ? 'Folders are read from the server PC (a local drive or a network share the WavWiz service can read). Files are never modified.' : 'Folders are read from this server (a local path, or a share you have already mounted). On Linux, run sudo wavwiz-server add-share to mount an SMB or NFS share, then add the printed folder path here. Files are never modified.'),
       roots.map(r => h('div', { class: 'row', style: 'margin:4px 0' }, h('div', { class: 'grow' }, h('span', { class: 'mono' }, r.path), h('div', { class: 'small ' + (r.lastError ? 'err' : 'dim') }, r.lastError ? r.lastError : `${r.tracks} tracks`)),
         adminOnly(S, h('button', { class: 'btn danger', onclick: async () => { if (!(await ask('Remove folder', `Stop using ${r.path}? The files are not touched.`, { ok: 'Remove', danger: true }))) return; try { await api(`/library/roots/${r.id}`, { method: 'DELETE' }); draw(); } catch (e) { toast(e.message, true); } } }, 'Remove')))),
       admin ? h('div', { class: 'row', style: 'margin-top:8px' }, pathIn,
@@ -192,7 +195,7 @@ export async function openSettings(S, refresh, nav, section) {
         h('button', { class: 'btn primary', onclick: async () => { try { await api('/library/roots', { method: 'POST', body: { path: pathIn.value } }); toast('Folder added. Scanning…'); draw(); } catch (e) { toast(e.message, true); } } }, 'Add')) : null,
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: async () => { try { await api('/library/rescan', { method: 'POST' }); toast('Scanning…'); } catch (e) { toast(e.message, true); } } }, 'Rescan now'),
         h('span', { class: 'dim small' }, st.library.scanning ? `Scanning${st.library.progress ? ` ${st.library.progress.done}/${st.library.progress.total}` : ''}…` : ''))));
-    panes.library.push(admin ? nasCard() : h('div', { class: 'card', id: 'sec-nas' }, h('h3', null, 'Network share logins (NAS) ', adminTag()), h('p', { class: 'dim small' }, 'Only an administrator can add share logins.')));
+    panes.library.push(admin ? (win ? nasCard() : linuxShareCard()) : h('div', { class: 'card', id: 'sec-nas' }, h('h3', null, win ? 'Network share logins (NAS) ' : 'Network shares ', adminTag()), h('p', { class: 'dim small' }, 'Only an administrator can add music folders or set up shares.')));
     panes.library.push(admin ? remoteCard() : h('div', { class: 'card', id: 'sec-remote-libs' }, h('h3', null, 'Remote libraries ', adminTag()), h('p', { class: 'dim small' }, 'Only an administrator can add remote libraries.')));   // F164
     panes.library.push(onlineArtCard(settings, admin));
     panes.playback.push(crossfadeCard(settings, admin), replayGainCard(settings), streamQualityCard(settings, admin));
@@ -411,7 +414,7 @@ function replayGainCard(settings) {
     h('div', { class: 'row wrap' }, sel));
 }
 
-/** 0.4.9 F77: the house stream's rate. Studio (24-bit / 48 kHz) by default; Studio Max (24-bit / 96 kHz) for music files. Players that can't take
+/** 0.4.9 F77: the house stream's rate. Studio (24-bit / 48 kHz) by default; Studio Max (24-bit / 96 kHz) for music files. Players that can’t take
  * 96 kHz (older players, web speakers, a 44.1/48 kHz output) get a 48 kHz copy and stay in sync. Applies from the next song, seek or play. */
 export function streamQualityCard(settings, admin) {
   const cur = String(settings['playback.streamRate'] ?? '48000') === '96000' ? '96000' : '48000';
@@ -452,6 +455,15 @@ function remoteCard() {
 }
 
 /** 0.1.3: logins for password-protected network shares. Stored encrypted (Windows DPAPI); the password is never shown again. */
+function linuxShareCard() {
+  return h('div', { class: 'card', id: 'sec-nas' },
+    h('h3', null, 'Network shares'),
+    h('p', { class: 'dim small' }, 'Linux and Raspberry Pi do not use the Windows "Network share logins" box (that stores a password with Windows encryption). Mount the share on this server, then add the mount path under Music folders above.'),
+    h('p', { class: 'dim small' }, 'In a terminal on the server, run:'),
+    h('pre', { class: 'mono small', style: 'white-space:pre-wrap' }, 'sudo wavwiz-server add-share'),
+    h('p', { class: 'dim small' }, 'That command asks for SMB (CIFS) or NFS, prompts for the password without echoing it, writes a root-only credentials file (chmod 600), adds a nofail fstab line (it will not add a duplicate), tests the mount, and prints the folder path to add here. Prefer a dedicated read-only account that can see only the Music folder. For a local Windows account, domain= should be the PC name. If a .local hostname does not resolve from the Pi, use the PC IP address instead (Windows PowerShell often cannot resolve .local). See docs/LINUX-SHARES.md for troubleshooting.'));
+}
+
 function nasCard() {
   const box = h('div', { class: 'card naslist', id: 'sec-nas' }), list = h('div');
   const share = h('input', { type: 'text', placeholder: '\\\\NAS\\Music', 'aria-label': 'Network share', style: 'min-width:180px' });

@@ -1,4 +1,5 @@
 import { h, api, toast, ask, linkSettings } from './util.js';
+import { isWindowsServer } from './serveros.js';
 import { vizStats, webgl2Ok, vizPrefs, vizName } from './viz.js';
 import { loadReact } from './vizcore.js';
 import { airplayDevCard } from './airplaydev.js';
@@ -71,16 +72,20 @@ export function networkCard(S, { title = 'Network', intro = null } = {}) {   // 
   }
   async function paint(fresh) {
     let d; try { d = await api('/network' + (fresh ? '?fresh=true' : '')); } catch (e) { out.replaceChildren(h('p', { class: 'small dim' }, 'Network check is not available: ' + e.message)); return; }
-    const prof = p => p === 'Unknown' ? h('span', { class: 'pill' }, 'type unknown') : h('span', { class: 'pill ' + (p === 'Public' ? 'bad' : 'ok') }, p);
+    const win = isWindowsServer(S.auth);
+    const prof = p => {
+      if (!win) return null;   // Linux has no Private/Public profile; the Kind column already says Ethernet / Wi-Fi
+      return p === 'Unknown' ? h('span', { class: 'pill' }, 'type unknown') : h('span', { class: 'pill ' + (p === 'Public' ? 'bad' : 'ok') }, p);
+    };
     out.replaceChildren(
       h('div', { class: 'netlisten' }, 'WavWiz listens on ', h('b', null, listenText(d.listen, d.bind)), d.listen?.addresses?.length && d.listen.addresses[0].address !== d.bind ? h('span', { class: 'small dim mono' }, ` (${d.bind})`) : null, d.status === 'ok' ? h('span', { class: 'okc' }, ' - looks good.') : null),
       d.problems.length ? h('ul', { class: 'warnc' }, d.problems.map(p => h('li', null, p))) : null,
       d.fixes.length ? h('div', { class: 'small' }, h('b', null, 'What to do: '), h('ul', null, d.fixes.map(p => h('li', null, p)))) : null,
-      h('div', { class: 'sec' }, "This PC's home-network addresses"),
+      h('div', { class: 'sec' }, win ? "This PC's home-network addresses" : "This machine's home-network addresses"),
       // 0.7.3 t2244u: one row per address; on the phone look it stacks (IP on one unbroken line, adapter + network type under it, a short Use on the right)
       d.adapters.length ? h('table', { class: 'tbl small nettbl' }, h('tbody', null, d.adapters.map(a => h('tr', null, h('td', { class: 'mono net-ip' }, a.address), h('td', { class: 'net-ad', title: `${a.kind}: ${a.name}` }, `${a.kind}: ${a.name}`), h('td', { class: 'net-pf' }, prof(a.profile)),
-        h('td', { class: 'net-act' }, a.isBind ? h('b', null, 'in use') : admin && d.canRebind && a.kind !== 'Virtual' ? h('button', { class: 'btn', 'data-use': a.address, 'aria-label': `Use ${a.address}`, onclick: () => use(a.address) }, 'Use', h('span', { class: 'use-ip' }, ` ${a.address}`)) : ''))))) : h('div', { class: 'small dim' }, 'No home-network address found. Is this PC connected to your router?'),
-      h('p', { class: 'small dim' }, 'WavWiz only opens its firewall ports on Private networks. If a network shows Public, Windows hides WavWiz from your phones and other PCs.'));
+        h('td', { class: 'net-act' }, a.isBind ? h('b', null, 'in use') : admin && d.canRebind && a.kind !== 'Virtual' ? h('button', { class: 'btn', 'data-use': a.address, 'aria-label': `Use ${a.address}`, onclick: () => use(a.address) }, 'Use', h('span', { class: 'use-ip' }, ` ${a.address}`)) : ''))))) : h('div', { class: 'small dim' }, win ? 'No home-network address found. Is this PC connected to your router?' : 'No home-network address found. Is this machine connected to your router?'),
+      h('p', { class: 'small dim' }, win ? 'WavWiz only opens its firewall ports on Private networks. If a network shows Public, Windows hides WavWiz from your phones and other PCs.' : 'If this machine has a firewall (ufw or firewalld), allow the home network through to WavWiz. On the server, run sudo /opt/wavwiz-server/wavwiz-firewall.sh to print the commands, or add --apply to run them.'));
   }
   paint(false); box.append(h('div', { class: 'row wrap' }, h('h3', { class: 'grow' }, title), h('button', { class: 'btn', 'data-act': 'redetect', onclick: () => paint(true) }, 'Re-detect')), intro ? h('p', { class: 'dim small' }, intro) : null, out);
   return box;

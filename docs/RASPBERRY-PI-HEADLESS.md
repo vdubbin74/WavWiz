@@ -154,7 +154,7 @@ window has closed, enter the claim code from `sudo cat /var/lib/wavwiz/claim.txt
 window). After a successful claim, that file is removed.
 
 Settings and the library database live in `/var/lib/wavwiz`. Music folders you add must be readable by the `wavwiz` user — see
-[RASPBERRY-PI.md](RASPBERRY-PI.md#first-run).
+[RASPBERRY-PI.md](RASPBERRY-PI.md#first-run). To mount music from a NAS or a Windows PC, run `sudo wavwiz-server add-share` (see [LINUX-SHARES.md](LINUX-SHARES.md)). For a phone Home Screen icon that is not marked Not secure, see [HTTPS below](#10-https-and-the-phone-home-screen).
 
 ## 7. Install the Player and pair it
 
@@ -206,8 +206,21 @@ sudo systemctl restart wavwiz-server
 The server returns to the default ports (47800 and the rest). Claim or open `http://WavWiz-Pi.local:47800/` after that. Pair the
 player again with `--server WavWiz-Pi.local:47800` (or omit the port), then restart `wavwiz-player` if it was already enabled.
 
+## 10. HTTPS and the phone Home Screen
+
+The server turns HTTPS on automatically. The certificate already includes this Pi's hostname and `hostname.local`. A phone Home Screen icon stays **Not secure** until that phone trusts the WavWiz certificate.
+
+```sh
+sudo wavwiz-server https
+```
+
+That prints the HTTP and HTTPS addresses, the names on the certificate, and the phone trust steps (or open Settings > Devices > Phone & HTTPS). On iPhone, install the profile in Safari, then turn trust on under Settings > General > About > Certificate Trust Settings, and reopen the HTTPS address.
+
+More detail: [LINUX.md](LINUX.md#https-and-the-phone-home-screen).
+
 ## See also
 
 - [Raspberry Pi](RASPBERRY-PI.md) — Docker or tarball install, local speakers, troubleshooting
 - [Linux server](LINUX.md) — systemd install without Docker (x64 or arm64)
 - [Linux / Pi Player](LINUX-PLAYER.md) — pairing, outputs, and the user vs system service
+- [Network shares](LINUX-SHARES.md) — `add-share`, SMB/NFS, domain=, and permission-denied troubleshooting

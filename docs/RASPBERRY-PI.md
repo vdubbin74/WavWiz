@@ -103,7 +103,7 @@ Open `http://<pi-address>:47800/` (for example `http://raspberrypi.local:47800/`
 minutes of starting, or use the claim code. Add your music folder under **Settings > Library** (for Docker: `/music`; for systemd: the
 real path, which must be readable by the `wavwiz` user, e.g. `sudo apt install acl && sudo setfacl -R -m u:wavwiz:rX /mnt/music`).
 
-Music on a NAS: mount the share on the Pi first (`/etc/fstab` with `cifs` or `nfs`), then point WavWiz at the mount point.
+Music on a NAS: run `sudo wavwiz-server add-share` (or mount the share yourself in `/etc/fstab` with `cifs` or `nfs`), then point WavWiz at the mount point. See [LINUX-SHARES.md](LINUX-SHARES.md). For a trusted phone Home Screen icon, see [LINUX.md](LINUX.md#https-and-the-phone-home-screen).
 
 ## AirPlay and Spotify Connect *to* the Pi (0.8.0)
 

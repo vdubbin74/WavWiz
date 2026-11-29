@@ -1,4 +1,5 @@
 import { keepControl, openRecentQueues } from './queuetools.js';
+import { rememberServerOs } from './serveros.js';
 let pKeep = null;
 import { viewForMode } from './viewmode.js';
 import './marquee.js';   // 0.4.8 F62: shared now-playing marquee (main app + phone)
@@ -31,7 +32,7 @@ import { installTitlebar, titlebarLogo } from './titlebar.js';   // 0.6.8-#16
 import { loadNpPrefs, npVars, applyNpColor, applyNpClasses } from './npstyle.js';
 import { createMenuBar, createPhoneDrawerNav, drawerOutsideClick } from './menu.js';
 import { setRipAllowed, ripAllowed } from './library.js';
-import { loadPanels, savePanels, normPanels, shown, chevron, railClick, expand, effective, chevronGlyph, chevronDir, chevronLabel, keyAction, listStep, isTight, devTabText, loadLayout as loadLayoutMode, centerWidthFor, centerPopupWidth, popupWidth } from './panels.js';
+import { loadPanels, savePanels, normPanels, shown, chevron, railClick, expand, effective, chevronGlyph, chevronDir, chevronLabel, keyAction, listStep, isTight, devTabText, loadLayout as loadLayoutMode, centerWidthFor, centerPopupWidth, popupWidth, isMedium } from './panels.js';
 import { installAutoJoin, deviceName, stopPhoneDevice, startPhoneAsDevice, defaultRoomName, unlockAudio } from './room.js';
 import { retireRemote } from './remotemode.js';
 import { installTvMode } from './tv.js';
@@ -93,7 +94,7 @@ const PAIR_PREFILL = (() => { try { const q = new URLSearchParams(location.searc
 const CAL = (() => { try { const q = new URLSearchParams(location.search), cal = q.get('cal') || '', pair = q.get('pair') || ''; return { cal: /^[A-Za-z0-9]{6}$/.test(cal) ? cal : null, pair: /^[0-9]{6}$/.test(pair) ? pair : null }; } catch { return { cal: null, pair: null }; } })();
 async function boot() {
   if (CAL.cal || window.__wwCalRedirect) { location.replace('/calmic.html?cal=' + (CAL.cal || '')); return; }   // 0.2.5: calibration links go to the mic-only page; never join here
-  try { S.auth = await api('/auth/state'); } catch (e) { return fatal(e.message); }
+  try { S.auth = await api('/auth/state'); rememberServerOs(S.auth); } catch (e) { return fatal(e.message); }
   setRipAllowed(S.auth);   // 0.4.8 F57: the CD ripper is a PC-only tool (never on the phone / remote clients)
   setArtCv(S.auth.artCv);   // 0.3.2 F10
   document.title = `WavWiz BETA ${S.auth.appVersion}`;
@@ -459,7 +460,13 @@ function setPanels(n, opened = null) { holdPage(); const wasLib = P6.exp === 'li
 /** Paint the layout for this width (auto-rail is applied here only, never saved). */
 function applyPanels(first = false) {
   if (!desk) return;
-  const mode = loadLayoutMode(), wantTight = isTight(window.innerWidth, pageZoom(), window.devicePixelRatio || 1, mode), roomy = wantTight && mode === 'roomy', tight = wantTight && !roomy && !P6.exp && P6.list !== 'expanded';   desk.classList.toggle('tight', tight); desk.classList.toggle('roomy', roomy); if (!tight) devOpen(false);   // 0.4.8 F58: Roomy uses Classic's (Full's) own Devices panel / collapsed bar - no .tight overrides; only Auto on a narrow window keeps the T1 tab   // 0.4.6 F31: Roomy (the user's choice) holds in the expanded Library / Queue / Devices views too; Auto keeps the T1 opt-out.   // an expanded Library / Devices view keeps its own layout if (!tight) devOpen(false);
+  const mode = loadLayoutMode(), z = pageZoom(), wantTight = isTight(window.innerWidth, z, window.devicePixelRatio || 1, mode);
+  // 0.8.0 HWMP-7 Option C: medium width uses its own Library-on-top layout; Auto there gets the roomy Devices rail, not the old tight slide-over.
+  const medium = isMedium(window.innerWidth, z);
+  const roomy = medium ? mode !== 'full' : (wantTight && mode === 'roomy');
+  const tight = medium ? false : (wantTight && !roomy && !P6.exp && P6.list !== 'expanded');
+  desk.classList.toggle('medium', medium);
+  desk.classList.toggle('tight', tight); desk.classList.toggle('roomy', roomy); if (!tight) devOpen(false);   // 0.4.8 F58: Roomy uses Classic's (Full's) own Devices panel / collapsed bar - no .tight overrides; only Auto on a narrow window keeps the T1 tab   // 0.4.6 F31: Roomy (the user's choice) holds in the expanded Library / Queue / Devices views too; Auto keeps the T1 opt-out.   // an expanded Library / Devices view keeps its own layout if (!tight) devOpen(false);
   // 0.4.5 T1: tight = the Library on its rail (until opened from it), Devices behind the right-edge tab; Sound / Queue / Now Playing take the width
   if (lastOpened === 'dev') roomyDev = P6.dev !== 'rail';
   const e = roomy ? (P6.exp ? { ...P6, auto: false } : { ...P6, lib: tightLib ? P6.lib : 'rail', dev: roomyDev ? P6.dev : 'rail', auto: false })   // F58: Roomy = Library on its rail, Devices folded to Full's collapsed bar (until opened from them)

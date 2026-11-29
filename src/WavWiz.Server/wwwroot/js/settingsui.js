@@ -2,6 +2,7 @@
 // names, Backup and restore, the Calibration sub-tab extras and the Jukebox tab.
 import { wsel } from './wwselect.js';
 import { h, api, toast, dialog, ask } from './util.js';
+import { isWindowsServer } from './serveros.js';
 import { adminOnly } from './ui.js';
 import { jbPreview } from './jukebox-preview.js';
 import { speakerPicker, applyJukeboxSpeakers, initialPick } from './jbspeakers.js';   // 0.4.9 F76
@@ -247,7 +248,7 @@ export function jukeboxPane(S, settings, { admin }) {
           const show = A(h('button', { type: 'button', class: 'btn sm', 'aria-pressed': 'false', 'aria-label': 'Show Wi-Fi password', onclick: ev => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; ev.currentTarget.textContent = on ? 'Hide' : 'Show'; ev.currentTarget.setAttribute('aria-pressed', String(on)); ev.currentTarget.setAttribute('aria-label', on ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'); } }, 'Show'));
           return h('div', { class: 'jbwifi-field' }, h('div', null, 'Wi-Fi password'), h('div', { class: 'small dim' }, 'Off by default. Used only to make a join QR on the big screen.'), h('div', { class: 'row' }, pw, show));
         })()),
-      h('div', { class: 'card', id: 'sec-jbpin' }, h('h3', null, 'Host PIN ', admin ? null : adminTag()), learn('Needed to leave the Jukebox screen.', 'Long-press the corner logo or press Ctrl+Shift+J, then type the PIN. For a fully locked PC also set up Windows Assigned Access (WavWiz can’t block Ctrl+Alt+Del or the Windows key).'),
+      h('div', { class: 'card', id: 'sec-jbpin' }, h('h3', null, 'Host PIN ', admin ? null : adminTag()), learn('Needed to leave the Jukebox screen.', 'Long-press the corner logo or press Ctrl+Shift+J, then type the PIN.' + (isWindowsServer() ? ' For a fully locked Windows PC also set up Windows Assigned Access (Windows only: WavWiz cannot block Ctrl+Alt+Del or the Windows key).' : '')),
         h('div', { class: 'row' }, pin, A(h('button', { class: 'btn', type: 'button', onclick: async ev => { if (!/^\d{4,8}$/.test(pin.value)) return toast('The PIN must be 4 to 8 digits.', true); await save({ pin: pin.value }, ev.currentTarget); pin.value = ''; pin.placeholder = '•••• (set)'; } }, 'Set PIN')))));
     paintPreview();
   }

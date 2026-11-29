@@ -61,6 +61,15 @@ export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT) => {
   const w = layoutWidth(innerW, z);
   return w < TIGHT_PX || (dpr >= HIDPI && w < TIGHT_HIDPI_PX);
 };
+/** 0.8.0 HWMP-7 Option C: a desktop window whose *layout* width (CSS px / Display size) is 901–1279.
+ *  Library sits in the top of the center (visualizer hidden), Queue + Now Playing at the bottom, Devices on the right.
+ *  Uses layout width so Display size zoom counts; a raw window width of 1400 at 125 % is still medium. Phone layout (≤900) is excluded. */
+export const MEDIUM_MIN = 901, MEDIUM_MAX = 1279;
+export const isMedium = (innerW, z = 1) => {
+  if (innerW <= 900) return false;
+  const w = layoutWidth(innerW, z);
+  return w >= MEDIUM_MIN && w <= MEDIUM_MAX;
+};
 /** Pure: the Devices tab text, "DEVICES · 4 ZONES". */
 export const devTabText = n => `DEVICES · ${n} ZONE${n === 1 ? '' : 'S'}`;
 export function effective(p, width, { opened = null } = {}) {

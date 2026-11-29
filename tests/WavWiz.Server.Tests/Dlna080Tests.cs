@@ -176,4 +176,30 @@ public class Dlna080Tests
         Assert.True(await outs.DisconnectAsync(d.Key)); Assert.False(outs.IsConnected(d.Key)); Assert.Null(outs.SinkFor(o.Token));
         Assert.Equal("STOPPED", f.State);
     }
+[Fact]
+    public void EligibleSsdpBind_skips_loopback_any_and_APIPA_keeps_LAN_and_Tailscale()
+    {
+        Assert.False(Upnp.EligibleSsdpBind(IPAddress.Loopback));
+        Assert.False(Upnp.EligibleSsdpBind(IPAddress.Any));
+        Assert.False(Upnp.EligibleSsdpBind(IPAddress.Parse("169.254.10.1")));
+        Assert.False(Upnp.EligibleSsdpBind(IPAddress.IPv6Any));
+        Assert.True(Upnp.EligibleSsdpBind(IPAddress.Parse("192.168.1.50")));
+        Assert.True(Upnp.EligibleSsdpBind(IPAddress.Parse("100.100.12.34")));   // Tailscale is eligible; it is searched as one of many NICs
+        Assert.True(Upnp.EligibleSsdpBind(IPAddress.Parse("10.0.0.8")));
+    }
+
+    [Fact]
+    public void SearchBindAddresses_Any_uses_every_eligible_IPv4_and_a_specific_bind_stays_on_that_NIC()
+    {
+        var lan = IPAddress.Parse("192.168.1.50");
+        var ts = IPAddress.Parse("100.100.12.34");
+        var apipa = IPAddress.Parse("169.254.1.1");
+        var available = new[] { lan, ts, IPAddress.Loopback, apipa, IPAddress.Any };
+        var fromAny = Upnp.SearchBindAddresses(IPAddress.Any, available);
+        Assert.Equal(new[] { lan, ts }, fromAny);
+        var fromMap = Upnp.SearchBindAddresses(IPAddress.Parse("::ffff:0.0.0.0"), available);
+        Assert.Equal(new[] { lan, ts }, fromMap);
+        Assert.Equal(new[] { lan }, Upnp.SearchBindAddresses(lan, available));
+        Assert.Equal(new[] { IPAddress.Any }, Upnp.SearchBindAddresses(IPAddress.Any, Array.Empty<IPAddress>()));
+    }
 }

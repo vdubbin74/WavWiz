@@ -1,4 +1,5 @@
 import { h, api, toast } from './util.js';
+import { isWindowsServer } from './serveros.js';
 import { setChev } from './icons.js';
 
 /** 0.6.8-#14b: AirPlay setup as an inline collapsible zone-style card at the bottom of Zones · Speakers (below Unassigned).
@@ -387,7 +388,7 @@ function buildCard(S, ctl) {
   else if (view.kind === 'none') empty = h('div', { class: 'small apsetup-empty apsetup-none', role: 'status' }, h('b', null, view.title),
     h('ul', { class: 'small dim' },
       h('li', null, 'Check the speaker is switched on and on the same network as this PC (VPN off).'),
-      h('li', null, 'Windows Firewall can block the speakers’ answers. Settings › Network › AirPlay speakers has the firewall rules.')),
+      h('li', null, isWindowsServer() ? 'Windows Firewall can block the speakers’ answers. Settings › Network › AirPlay speakers has the firewall rules.' : 'A firewall on the server can block the speakers’ answers. On Linux, run sudo /opt/wavwiz-server/wavwiz-firewall.sh --apply.')),
     again());
   const bodyAgain = !rows.length && (view.kind === 'err' || view.kind === 'none');   // 0.6.9 #30: the body has its own Search again
   const listEl = h('div', { class: 'apsetup-list zsp42', role: 'list', 'aria-label': 'AirPlay speakers', 'aria-busy': searching ? 'true' : null },

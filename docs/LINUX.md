@@ -38,7 +38,7 @@ Run by hand: `WAVWIZ_DATA=~/wavwiz-data WAVWIZ_BIND=0.0.0.0 WAVWIZ_ALLOW_ALL_INT
 
 ## First run, ports, music
 
-Same as Docker, see [DOCKER.md](DOCKER.md): 15-minute LAN claim window or the code in `<data>/claim.txt`; ports 47800/47443/47801 TCP, 47802/47803/5353 UDP (open them in ufw/firewalld for your LAN); music = any readable folder (mount NAS shares at the OS level).
+Same as Docker, see [DOCKER.md](DOCKER.md): 15-minute LAN claim window or the code in `<data>/claim.txt`; ports 47800/47443/47801 TCP, 47802/47803/5353 UDP (open them in ufw/firewalld for your LAN); music = any readable folder (mount NAS shares at the OS level; `sudo wavwiz-server add-share`, see [LINUX-SHARES.md](LINUX-SHARES.md)). For a trusted phone Home Screen icon, see [HTTPS and the phone Home Screen](#https-and-the-phone-home-screen).
 
 Saved passwords (remote libraries) use AES with `<data>/secret.key` (0600), weaker than Windows DPAPI.
 
@@ -51,7 +51,27 @@ normal speaker controls. `WAVWIZ_LOCAL_AUDIO=auto|on|off` (or `"localAudio"` in 
 choose "System default output" or run headless. Help > Diagnostics > "This machine's speakers (ALSA)" shows what was found. Not yet verified on real
 hardware (tested with ALSA's null and file devices).
 
+## Network shares (SMB and NFS)
+
+Linux does not use the Windows **Network share logins** box. Mount the share on the server, then add the mount path in Settings > Library.
+Run `sudo wavwiz-server add-share` (SMB or NFS, hidden password prompt, root-only credentials, a `_netdev,nofail` fstab line that is never duplicated).
+Use a dedicated read-only account, share only the Music folder, and set `domain=` to the PC name for a local Windows account. If a `.local` name does not resolve, use the IP address. Full steps and troubleshooting: [LINUX-SHARES.md](LINUX-SHARES.md).
+
+## HTTPS and the phone Home Screen
+
+The Linux and Pi server turns HTTPS on automatically the first time it starts (it is not loopback-only). WavWiz makes a small local certificate authority and a server certificate that already includes `localhost`, `wavwiz.local`, this machine's hostname, and `hostname.local`.
+
+A phone Home Screen icon stays **Not secure** until that phone trusts the WavWiz certificate. On the server, print the addresses and the trust steps:
+
+```sh
+sudo wavwiz-server https
+```
+
+Then, on the phone (Safari on iPhone), open the set-up page from Settings > Devices > Phone & HTTPS (or the `/phone` URL the command prints), install the certificate, and — on iPhone — also turn trust on under Settings > General > About > Certificate Trust Settings. After that, open the HTTPS address; the Home Screen app should show a lock, not Not secure.
+
+Music and ordinary controls keep working over HTTP. The secure connection is required for the phone microphone (calibration, Announce, Check with phone) and for a trusted Home Screen icon.
+
 ## Limitations
 
-CD ripping hidden, AirPlay 2 / Sonos output Windows-only, no Windows share logins. 0.8.0: the tarball and `.deb` include the AirPlay 1 receiver and
+CD ripping is hidden. AirPlay 2 / Sonos speaker output is Windows-only (AirPlay 1 works). Network share passwords are not stored in the Windows login box; use [add-share](LINUX-SHARES.md) instead. 0.8.0: the tarball and `.deb` include the AirPlay 1 receiver and
 Spotify Connect, a USB mic on the server can calibrate, and a Linux PC or Pi can be a speaker with the [WavWiz Player](LINUX-PLAYER.md).

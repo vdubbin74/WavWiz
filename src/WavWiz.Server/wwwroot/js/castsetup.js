@@ -1,4 +1,5 @@
 import { h, api, toast } from './util.js';
+import { isWindowsServer } from './serveros.js';
 import { setChev } from './icons.js';
 
 /** 0.7.0 F169: Google Cast setup card - same inline zone-style card as the AirPlay one, placed directly BELOW it at the bottom of
@@ -346,7 +347,7 @@ function buildCard(S, ctl) {
   else if (view.kind === 'none') empty = h('div', { class: 'small apsetup-empty apsetup-none', role: 'status' }, h('b', null, view.title),
     h('ul', { class: 'small dim' },
       h('li', null, 'Check the device is switched on and on the same network as this PC (VPN off). A Cast group needs its speakers on too.'),
-      h('li', null, 'Windows Firewall or the router can block the devices’ answers. Not listed? Add it by its IP address below.')),
+      h('li', null, isWindowsServer() ? 'Windows Firewall or the router can block the devices’ answers. Not listed? Add it by its IP address below.' : 'A firewall on the server, or the router, can block the devices’ answers. Not listed? Add it by its IP address below.')),
     again());
   const bodyAgain = !n && (view.kind === 'err' || view.kind === 'none');   // the body has its own Search again
   const listEl = h('div', { class: 'apsetup-list zsp42', role: 'list', 'aria-label': 'Cast speakers', 'aria-busy': searching ? 'true' : null },

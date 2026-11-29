@@ -1,5 +1,6 @@
 // 0.7.1: one Add speaker sheet (WavWiz, Browser, AirPlay, Cast; 0.8.0 DLNA) instead of the AirPlay / Cast cards in the Devices list.
 import { h, api, toast, dialog } from './util.js';
+import { isWindowsServer } from './serveros.js';
 import { movePlan, applyMovePlan, createZone } from './tree42.js';
 import { apRow, apBadge, apStatus, apProblem, apScanView, TV_STEPS, SCAN_MS, apSheetAttach, apSheetDetach } from './airplaysetup.js';
 import { csRow, csBadge, csStatus, csScanView, csByIpBody, SYNC_NOTE, CS_SCAN_MS, csSheetAttach, csSheetDetach } from './castsetup.js';
@@ -352,10 +353,10 @@ function foundEmpty(kind, view, againInBody) {
   if (view.kind === 'none') {
     const tips = kind === 'airplay'
       ? [h('li', null, 'Check the speaker is switched on and on the same network as this PC (VPN off).'),
-        h('li', null, 'Windows Firewall can block the speakers’ answers. Settings › Network › AirPlay speakers has the firewall rules.')]
+        h('li', null, isWindowsServer() ? 'Windows Firewall can block the speakers’ answers. Settings › Network › AirPlay speakers has the firewall rules.' : 'A firewall on the server can block the speakers’ answers. On Linux, run sudo /opt/wavwiz-server/wavwiz-firewall.sh --apply.')]
       : kind === 'dlna' ? DL_TIPS.map(t => h('li', null, t))
       : [h('li', null, 'Check the device is switched on and on the same network as this PC (VPN off). A Cast group needs its speakers on too.'),
-        h('li', null, 'Windows Firewall or the router can block the devices’ answers. Not listed? Add it by its IP address below.')];
+        h('li', null, isWindowsServer() ? 'Windows Firewall or the router can block the devices’ answers. Not listed? Add it by its IP address below.' : 'A firewall on the server, or the router, can block the devices’ answers. Not listed? Add it by its IP address below.')];
     return h('div', { class: 'small apsetup-empty apsetup-none', role: 'status' }, h('b', null, view.title), h('ul', { class: 'small dim' }, ...tips), againInBody ? again() : null);
   }
   return null;

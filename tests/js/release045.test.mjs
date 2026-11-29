@@ -124,5 +124,5 @@ test('T1/T1b tight layout: < 1600 CSS px, or dpr >= 1.75 and < 2000 CSS px; Layo
   assert.equal(P.DEFAULT_LAYOUT, 'full'); assert.equal(P.normLayout(null), 'full'); assert.equal(P.loadLayout({ getItem: () => null }), 'full');
   for (const [w, z, d] of [[1280, 1, 1], [1536, 1, 1], [1920, 1, 2], [1920, 1.25, 1], [2560, 1, 1]]) assert.equal(P.isTight(w, z, d), false);
   assert.equal(P.devTabText(4), 'DEVICES · 4 ZONES'); assert.equal(P.devTabText(1), 'DEVICES · 1 ZONE');
-  assert.match(src('main'), /isTight\(window\.innerWidth, pageZoom\(\), window\.devicePixelRatio \|\| 1, mode\)/); assert.match(src('main'), /dppx/); assert.match(src('appearance'), /'Layout'/);
+  assert.match(src('main'), /wantTight = isTight\(window\.innerWidth, z, window\.devicePixelRatio \|\| 1, mode\)/); assert.match(src('main'), /isMedium\(window\.innerWidth, z\)/); assert.match(src('main'), /dppx/); assert.match(src('appearance'), /'Layout'/);
 });
