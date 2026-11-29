@@ -62,6 +62,9 @@ test('Settings and Network copy swap Windows-only text on Linux', () => {
   assert.match(air, /AirPlay 2 speaker output is Windows only/);
   const pin = rd('js/settingsui.js');
   assert.match(pin, /isWindowsServer\(\) \? ' For a fully locked Windows PC/);
+  // Remote libraries: do not mention Windows DPAPI when the server is Linux
+  assert.match(settings, /isWindowsServer\(S\.auth\) \? 'The password is encrypted by Windows for the WavWiz service on this PC and is never shown again\.'/);
+  assert.match(settings, /The password is stored encrypted on this server and is never shown again\./);
 });
 
 test('phone checklist fix is gated on html.handset / html.phonelook, not width alone', () => {

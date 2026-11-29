@@ -76,19 +76,40 @@ public static class LinuxShareSetup
     public static Plan SmbPlan(string source, string user, string password, string? domain, string? mountName, bool readOnly = true, string uid = "wavwiz", string gid = "wavwiz")
     {
         var src = NormalizeSmbSource(source) ?? throw new ArgumentException("Use a share like //pcboxv2/Music or \\\\PCBOXV2\\Music.");
+        RequireSafeShareInput(src, "share path");
         var name = string.IsNullOrWhiteSpace(mountName) ? MountName(src) : MountName(mountName);
         var cred = Path.Combine(CredDir, name + ".cred");
+        var userName = user.Trim();
+        RequireSafeShareInput(userName, "user name");
         var dom = string.IsNullOrWhiteSpace(domain) ? DefaultDomain(src) : domain.Trim();
+        RequireSafeShareInput(dom, "domain");
         var opts = $"credentials={cred},uid={uid},gid={gid},{(readOnly ? "ro" : "rw")},iocharset=utf8,{DefaultOpts}";
-        return new("smb", src, Path.Combine(MountRoot, name), "cifs", opts, cred, CredentialsBody(user, password, dom));
+        return new("smb", src, Path.Combine(MountRoot, name), "cifs", opts, cred, CredentialsBody(userName, password, dom));
     }
 
     public static Plan NfsPlan(string source, string? mountName, bool readOnly = true)
     {
         var src = NormalizeNfsSource(source) ?? throw new ArgumentException("Use an NFS path like 192.168.1.10:/export/music.");
+        RequireSafeShareInput(src, "share path");
         var name = MountName(string.IsNullOrWhiteSpace(mountName) ? src : mountName);
         var opts = (readOnly ? "ro," : "rw,") + DefaultOpts;
         return new("nfs", src, Path.Combine(MountRoot, name), "nfs", opts, null, null);
+    }
+
+
+    /// <summary>True when a share path, user name, or domain contains a space, #, or a control character (unsafe in fstab and credentials files).</summary>
+    public static bool HasUnsafeShareInput(string? s)
+    {
+        if (s is null) return true;
+        foreach (var c in s)
+            if (c == '#' || char.IsControl(c) || char.IsWhiteSpace(c)) return true;
+        return false;
+    }
+
+    static void RequireSafeShareInput(string s, string field)
+    {
+        if (s.Length == 0 || HasUnsafeShareInput(s))
+            throw new ArgumentException("The " + field + " cannot contain spaces, #, or control characters.");
     }
 
     /// <summary>One fstab line. Pure.</summary>
@@ -211,12 +232,16 @@ public static class LinuxShareSetup
 /// <summary>OS / file / mount operations for <see cref="LinuxShareSetup"/> (real or fake in tests).</summary>
 public sealed class LinuxShareIo
 {
+    public const string FstabBackupSuffix = ".wavwiz-bak";
+    public static readonly UnixFileMode ModeSecretUnix = UnixFileMode.UserRead | UnixFileMode.UserWrite;            // 0600
+    public static readonly UnixFileMode ModeSecretDirUnix = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute; // 0700
+
     public bool IsLinux { get; init; } = OperatingSystem.IsLinux();
     public bool IsRoot { get; init; } = OperatingSystem.IsLinux() && GetEuid() == 0;
     public Func<string, string?> ReadText { get; init; } = p => File.Exists(p) ? File.ReadAllText(p) : null;
-    public Action<string, string> WriteText { get; init; } = File.WriteAllText;
-    public Action<string, int> CreateDirectory { get; init; } = (p, mode) => { Directory.CreateDirectory(p); if (OperatingSystem.IsLinux()) chmod(p, (uint)mode); };
-    public Action<string, string> WriteSecret { get; init; } = (p, body) => { File.WriteAllText(p, body); if (OperatingSystem.IsLinux()) chmod(p, (uint)LinuxShareSetup.ModeSecret); };
+    public Action<string, string> WriteText { get; init; } = (p, body) => ReplaceFileAtomically(p, body);
+    public Action<string, int> CreateDirectory { get; init; } = CreateDirectoryWithMode;
+    public Action<string, string> WriteSecret { get; init; } = WriteSecretFile;
     public Func<string, string?> Mount { get; init; } = mountPoint =>
     {
         try
@@ -230,6 +255,115 @@ public sealed class LinuxShareIo
         catch (Exception e) { return e.Message; }
     };
     public Func<TextReader, TextWriter, string> ReadPassword { get; init; } = ReadPasswordConsole;
+
+    /// <summary>Create or tighten a directory to <paramref name="mode"/> at creation when possible, then verify. Fails loudly if the mode cannot be set.</summary>
+    public static void CreateDirectoryWithMode(string path, int mode)
+    {
+        var unix = (UnixFileMode)mode;
+        if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(path); return; }
+        if (Directory.Exists(path)) File.SetUnixFileMode(path, unix);
+        else Directory.CreateDirectory(path, unix);
+        RequireUnixMode(path, unix);
+    }
+
+    /// <summary>Write a credentials file. New files are created 0600 (umask is not applied). An existing wider file is tightened before the secret is written. Fails loudly if 0600 cannot be set.</summary>
+    public static void WriteSecretFile(string path, string body)
+    {
+        if (OperatingSystem.IsWindows()) { File.WriteAllText(path, body); return; }
+        if (File.Exists(path))
+        {
+            File.SetUnixFileMode(path, ModeSecretUnix);
+            RequireUnixMode(path, ModeSecretUnix);
+        }
+        var opts = new FileStreamOptions
+        {
+            Mode = File.Exists(path) ? FileMode.Truncate : FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            Options = FileOptions.WriteThrough
+        };
+        if (!File.Exists(path)) opts.UnixCreateMode = ModeSecretUnix;
+        using (var fs = new FileStream(path, opts))
+        using (var sw = new StreamWriter(fs, new UTF8Encoding(false)))
+        {
+            sw.Write(body);
+            sw.Flush();
+            fs.Flush(true);
+        }
+        RequireUnixMode(path, ModeSecretUnix);
+    }
+
+    /// <summary>Atomically replace a text file (for /etc/fstab): temp on the same filesystem, fsync, preserve mode and owner, then File.Move(overwrite). Keeps path + ".wavwiz-bak" when the original exists.</summary>
+    public static void ReplaceFileAtomically(string path, string body, bool keepBackup = true)
+    {
+        var full = Path.GetFullPath(path);
+        var dir = Path.GetDirectoryName(full) ?? ".";
+        Directory.CreateDirectory(dir);
+        var tmp = Path.Combine(dir, "." + Path.GetFileName(full) + ".wavwiz-tmp-" + Guid.NewGuid().ToString("N"));
+        var existed = File.Exists(full);
+        UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead; // 0644
+        uint? uid = null, gid = null;
+        if (existed)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                mode = File.GetUnixFileMode(full);
+                if (TryGetOwner(full) is { } o) { uid = o.Uid; gid = o.Gid; }
+            }
+            if (keepBackup) File.Copy(full, full + FstabBackupSuffix, overwrite: true);
+        }
+        try
+        {
+            var opts = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.WriteThrough
+            };
+            if (!OperatingSystem.IsWindows()) opts.UnixCreateMode = mode;
+            using (var fs = new FileStream(tmp, opts))
+            using (var sw = new StreamWriter(fs, new UTF8Encoding(false)))
+            {
+                sw.Write(body);
+                sw.Flush();
+                fs.Flush(true);
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(tmp, mode);
+                RequireUnixMode(tmp, mode);
+                if (uid is uint u && gid is uint g && chown(tmp, u, g) != 0)
+                    throw new IOException("Could not preserve the owner of " + full + " (errno " + Marshal.GetLastPInvokeError() + ").");
+            }
+            File.Move(tmp, full, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>Fail loudly when a path's Unix mode is not exactly <paramref name="expected"/>.</summary>
+    public static void RequireUnixMode(string path, UnixFileMode expected)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var actual = File.GetUnixFileMode(path);
+        if (actual != expected)
+            throw new IOException("Could not set mode " + ToOctal(expected) + " on " + path + " (got " + ToOctal(actual) + ").");
+    }
+
+    public static string ToOctal(UnixFileMode mode) => Convert.ToString((int)mode, 8).PadLeft(4, '0');
+
+    public static (uint Uid, uint Gid)? TryGetOwner(string path)
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        var buf = new StatBuf();
+        if (lstat(path, out buf) != 0) return null;
+        return (buf.st_uid, buf.st_gid);
+    }
+
 
     static string ReadPasswordConsole(TextReader input, TextWriter output)
     {
@@ -259,7 +393,20 @@ public sealed class LinuxShareIo
     }
 
     [DllImport("libc", SetLastError = true)] static extern uint geteuid();
-    [DllImport("libc", SetLastError = true)] static extern int chmod(string path, uint mode);
+    [DllImport("libc", SetLastError = true)] static extern int chown(string path, uint owner, uint group);
+    [DllImport("libc", SetLastError = true)] static extern int lstat(string path, out StatBuf buf);
+
+    [StructLayout(LayoutKind.Sequential, Size = 256)]
+    struct StatBuf
+    {
+        public ulong st_dev;
+        public ulong st_ino;
+        public ulong st_nlink;
+        public uint st_mode;
+        public uint st_uid;
+        public uint st_gid;
+    }
+
     public static uint GetEuid()
     {
         try { if (OperatingSystem.IsLinux()) return geteuid(); } catch { }

@@ -90,4 +90,114 @@ public class LinuxShare080Tests
         Assert.Equal("pcboxv2-music", LinuxShareSetup.MountName(@"\\PCBOXV2\Music"));
         Assert.Equal("music", LinuxShareSetup.MountName("///"));
     }
+
+    [Fact]
+    public void Share_source_user_and_domain_reject_whitespace_hash_and_control_chars()
+    {
+        Assert.False(LinuxShareSetup.HasUnsafeShareInput("//nas/Music"));
+        Assert.False(LinuxShareSetup.HasUnsafeShareInput("music-ro"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("//nas/My Music"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("//nas/Music#x"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("u ser"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("NA#S"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("a\tb"));
+        Assert.True(LinuxShareSetup.HasUnsafeShareInput("a\x01b"));
+
+        var ex = Assert.Throws<ArgumentException>(() => LinuxShareSetup.SmbPlan("//nas/My Music", "u", "p", "NAS", "music"));
+        Assert.Contains("share path", ex.Message);
+        Assert.Throws<ArgumentException>(() => LinuxShareSetup.SmbPlan("//nas/Music#x", "u", "p", "NAS", "music"));
+        Assert.Throws<ArgumentException>(() => LinuxShareSetup.SmbPlan("//nas/Music", "u ser", "p", "NAS", "music"));
+        Assert.Throws<ArgumentException>(() => LinuxShareSetup.SmbPlan("//nas/Music", "u", "p", "NA#S", "music"));
+        Assert.Throws<ArgumentException>(() => LinuxShareSetup.SmbPlan("//nas/Mus\u0001ic", "u", "p", "NAS", "music"));
+        Assert.Throws<ArgumentException>(() => LinuxShareSetup.NfsPlan("192.168.1.10:/export/my music", null));
+        // valid inputs still plan
+        var p = LinuxShareSetup.SmbPlan("//nas/Music", "music-ro", "secret", "NAS", "music");
+        Assert.Equal("//nas/Music", p.Source);
+    }
+
+    static string TempDir()
+    {
+        var d = Path.Combine(Path.GetTempPath(), "ww-share080-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    [Fact]
+    public void WriteSecret_creates_0600_and_tightens_a_wider_existing_file_before_writing()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = TempDir();
+        var path = Path.Combine(d, "music.cred");
+        LinuxShareIo.WriteSecretFile(path, "username=u\npassword=old\n");
+        Assert.Equal(LinuxShareIo.ModeSecretUnix, File.GetUnixFileMode(path));
+        Assert.Equal("username=u\npassword=old\n", File.ReadAllText(path));
+
+        var wider = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        File.SetUnixFileMode(path, wider);
+        Assert.Equal(wider, File.GetUnixFileMode(path));
+        LinuxShareIo.WriteSecretFile(path, "username=u\npassword=new\n");
+        Assert.Equal(LinuxShareIo.ModeSecretUnix, File.GetUnixFileMode(path));
+        Assert.Equal("username=u\npassword=new\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void CreateDirectory_sets_0700_at_creation_and_tightens_a_wider_existing_dir()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = Path.Combine(TempDir(), "cifs");
+        LinuxShareIo.CreateDirectoryWithMode(d, LinuxShareSetup.ModeSecretDir);
+        Assert.Equal(LinuxShareIo.ModeSecretDirUnix, File.GetUnixFileMode(d));
+
+        var wider = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                  | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                  | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        File.SetUnixFileMode(d, wider);
+        LinuxShareIo.CreateDirectoryWithMode(d, LinuxShareSetup.ModeSecretDir);
+        Assert.Equal(LinuxShareIo.ModeSecretDirUnix, File.GetUnixFileMode(d));
+    }
+
+    [Fact]
+    public void RequireUnixMode_fails_loudly_when_the_mode_cannot_be_set()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(TempDir(), "wide.cred");
+        File.WriteAllText(path, "x");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        var ex = Assert.Throws<IOException>(() => LinuxShareIo.RequireUnixMode(path, LinuxShareIo.ModeSecretUnix));
+        Assert.Contains("0600", ex.Message);
+        Assert.Contains("0644", ex.Message);
+    }
+
+    [Fact]
+    public void ReplaceFileAtomically_preserves_mode_and_owner_keeps_a_backup_and_leaves_no_temp()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = TempDir();
+        var path = Path.Combine(d, "fstab");
+        File.WriteAllText(path, "# old\n");
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead; // 0640
+        File.SetUnixFileMode(path, mode);
+        var owner = LinuxShareIo.TryGetOwner(path);
+        Assert.NotNull(owner);
+
+        LinuxShareIo.ReplaceFileAtomically(path, "new line\n");
+        Assert.Equal("new line\n", File.ReadAllText(path));
+        Assert.Equal("# old\n", File.ReadAllText(path + LinuxShareIo.FstabBackupSuffix));
+        Assert.Equal(mode, File.GetUnixFileMode(path));
+        Assert.Equal(owner, LinuxShareIo.TryGetOwner(path));
+        Assert.Empty(Directory.GetFiles(d, "*.wavwiz-tmp-*"));
+        Assert.Empty(Directory.GetFiles(d, ".*.wavwiz-tmp-*"));
+    }
+
+    [Fact]
+    public void Default_WriteText_uses_atomic_replace()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var d = TempDir();
+        var path = Path.Combine(d, "fstab");
+        File.WriteAllText(path, "old\n");
+        new LinuxShareIo().WriteText(path, "appended\n");
+        Assert.Equal("appended\n", File.ReadAllText(path));
+        Assert.True(File.Exists(path + LinuxShareIo.FstabBackupSuffix));
+    }
 }

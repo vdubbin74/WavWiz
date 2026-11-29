@@ -20,6 +20,7 @@ It has been tested against simulated renderers only: **not yet verified with rea
 - **Format:** some renderers can't play a live WAV (UPnP error 714 or 716). They report "It couldn't play WavWiz's stream".
 - **Network:** SSDP is multicast, so the renderer must be on the same subnet as the server. In Docker, use host networking (as for Cast and AirPlay).
   The renderer fetches the stream from the server's HTTP port (47800), so that port must be allowed by the firewall.
+- **IPv4 only:** SSDP search is IPv4 (`239.255.255.250`). A renderer that is IPv6-only is not discovered.
 
 ## API (admin)
 

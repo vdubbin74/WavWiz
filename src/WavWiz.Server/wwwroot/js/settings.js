@@ -431,7 +431,7 @@ export function streamQualityCard(settings, admin) {
     h('p', { class: 'small dim sq77-foot' }, 'Speakers that can’t play 96 kHz (web speakers, older players, or an output set to 44.1/48 kHz) get 48 kHz and stay in sync with the rest. Radio, AirPlay and Spotify always stream at 48 kHz.'));
 }
 
-/** F164: Subsonic / OpenSubsonic servers (Navidrome, Airsonic, Gonic…). WavWiz is the client; the password is stored like NAS logins (Windows DPAPI). */
+/** F164: Subsonic / OpenSubsonic servers (Navidrome, Airsonic, Gonic…). WavWiz is the client; the password is stored encrypted (Windows DPAPI on Windows, a server key file on Linux). */
 function remoteCard() {
   const box = h('div', { class: 'card naslist', id: 'sec-remote-libs' }), list = h('div');
   const url = h('input', { type: 'text', placeholder: 'http://192.168.1.20:4533', 'aria-label': 'Server address', style: 'min-width:200px' });
@@ -448,7 +448,7 @@ function remoteCard() {
         h('button', { class: 'btn danger', onclick: async () => { try { await api('/remote/servers/remove', { method: 'POST', body: { id: x.id } }); load(); } catch (e) { toast(e.message, true); } } }, 'Remove')))) : [h('p', { class: 'small dim' }, 'No remote libraries.')]));
   }
   box.append(h('h3', null, 'Remote libraries'),
-    h('p', { class: 'dim small' }, 'Play music from a Subsonic / OpenSubsonic server such as Navidrome. WavWiz connects as a client (it is not a Subsonic server); songs stream from the server and show under Library > Remote. Your local folders are never changed. The password is encrypted by Windows for the WavWiz service on this PC and is never shown again.'),
+    h('p', { class: 'dim small' }, 'Play music from a Subsonic / OpenSubsonic server such as Navidrome. WavWiz connects as a client (it is not a Subsonic server); songs stream from the server and show under Library > Remote. Your local folders are never changed. ' + (isWindowsServer(S.auth) ? 'The password is encrypted by Windows for the WavWiz service on this PC and is never shown again.' : 'The password is stored encrypted on this server and is never shown again.')),
     list, h('div', { class: 'row wrap nl-add', style: 'margin-top:8px;gap:6px' }, url, user, pw, label,
       h('button', { class: 'btn primary', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; try { const r = await api('/remote/servers', { method: 'POST', body: { url: url.value, user: user.value, password: pw.value, label: label.value } }); pw.value = ''; toast(r.message); load(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } } }, 'Connect & save')));
   load(); return box;

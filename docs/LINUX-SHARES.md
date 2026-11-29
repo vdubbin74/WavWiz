@@ -16,7 +16,7 @@ On the Linux or Pi server, as root:
 sudo wavwiz-server add-share
 ```
 
-The command asks whether the share is **SMB (CIFS)** or **NFS**, prompts for the path and (for SMB) the user name and password **without echoing the password**, writes a root-only credentials file (`chmod 600` under `/etc/wavwiz/cifs/`), adds one line to `/etc/fstab` (it will **not** add a duplicate of the same source or mount point), tests the mount, and prints the folder path to add in **Settings > Library > Music folders**.
+The command asks whether the share is **SMB (CIFS)** or **NFS**, prompts for the path and (for SMB) the user name and password **without echoing the password**, writes a root-only credentials file (created `0600` under `/etc/wavwiz/cifs/`), replaces `/etc/fstab` atomically (keeps `/etc/fstab.wavwiz-bak`; it will **not** add a duplicate of the same source or mount point), tests the mount, and prints the folder path to add in **Settings > Library > Music folders**.
 
 The fstab line uses `_netdev,nofail` so the server still boots if the NAS is off, and it sets the `uid`/`gid` of the `wavwiz` service user. The default is **read-only** (`ro`).
 

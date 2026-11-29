@@ -13,6 +13,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 AirPlay 2 receiving and CD ripping on Linux are not in this release. Items marked *not yet verified on hardware* were built and tested
 on PCs, in containers and with simulated devices only.
 
+General fixes.
+
+Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+
 ### Added
 - **WavWiz Player for Linux and Raspberry Pi** (Pi 3/4/5, 64-bit OS; a Pi 3 is low-end). A Linux PC or a Pi can be a synced speaker
   without running a server: pair it, then it plays through ALSA (jack, HDMI, USB DAC) with volume, delay, calibration, EQ and sync from the
@@ -42,6 +46,12 @@ on PCs, in containers and with simulated devices only.
 - **Jukebox guest Wi-Fi.** Settings > Jukebox has an optional "Wi-Fi name to show guests" (empty by default). When set, the big screen
   shows "Join Wi-Fi: <name>" above the song QR. An optional Wi-Fi password (hidden by default) adds a standard Wi-Fi join QR on the big
   screen only; guest phones never receive the password.
+- **Linux network shares.** On a Linux or Raspberry Pi server, `sudo wavwiz-server add-share` mounts an SMB (CIFS) or NFS share for the
+  wavwiz user: a hidden password prompt, a root-only credentials file (created 0600), a `_netdev,nofail` fstab line that is never
+  duplicated (replaced atomically, with a `/etc/fstab.wavwiz-bak` copy), a test mount, and the folder path to add in Settings > Library.
+  See [docs/LINUX-SHARES.md](docs/LINUX-SHARES.md).
+- **Linux phone HTTPS helper.** `sudo wavwiz-server https` prints the secure address and the steps to trust the WavWiz certificate so a
+  phone Home Screen icon is not left "Not secure".
 
 ### Changed
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
@@ -68,13 +78,26 @@ on PCs, in containers and with simulated devices only.
   left side of the bottom Now Playing banner at nearly full height, with a small even inset (6px from the left, top and
   bottom) and its own rounded corners, and the title, artist and on-zone line stay in one text column to the right with
   ellipsis. The desktop mini player is unchanged.
+- **Medium-width main layout.** Between 901 and 1279 layout pixels (Display size zoom counts), the Library sits at the top of the
+  center, the visualizer is hidden, Queue and Now Playing stay at the bottom, and Devices is an open column (Full) or a rail
+  (Roomy). Auto at this width uses the rail, not the old tight slide-over.
+- **Linux Settings and Network.** The Windows Network share logins box, Private/Public network types, and "type unknown" tags are
+  hidden or replaced with Linux wording (`sudo wavwiz-server add-share`, ufw / `wavwiz-firewall.sh`). Windows-only features
+  (AirPlay 2, Assigned Access, and similar) are hidden or labeled Windows only.
+- **Phone Now Playing.** The elapsed and remaining times sit below the seek bar, and the "All set up" checklist sits under the
+  track bar on a real phone (`html.handset` / `html.phonelook`, not width alone) so Hide stays tappable.
 
 ### Fixed
 - **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*
+- **DLNA discovery:** when the server is bound to 0.0.0.0, SSDP M-SEARCH is sent on every eligible IPv4 network interface, not
+  only out the one with the best metric (for example Tailscale). Discovery is IPv4 only (see Known issues).
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
 - DLNA: a speaker's description is fetched only from the address that answered the discovery, and its size is capped.
+- `add-share` creates the credentials directory 0700 and the credentials file 0600 at creation (the mode is checked afterwards,
+  and a wider existing file is tightened before the password is written). `/etc/fstab` is replaced atomically (a temp file on the
+  same filesystem, fsync, keep mode and owner, then replace).
 
 ## [0.7.3] - in progress (beta)
 
