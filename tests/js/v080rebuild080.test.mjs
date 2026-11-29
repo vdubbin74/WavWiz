@@ -95,9 +95,14 @@ test('Option C medium layout is removed; medium widths use the narrow phonelook 
   const css = rd('app.css');
   assert.doesNotMatch(css, /\.desk\.medium\{/);
   assert.doesNotMatch(css, /HWMP-7 Option C/);
-  // Settings title is not clipped: search wraps to its own row at the narrow breakpoint
+  // Settings phone-sheet / F100 follow the 1279 phonelook breakpoint, but the F16 two-column
+  // card grid is desktop-only (≥1280). Leaving it at 901px packed two setrows into a narrow
+  // phonelook dialog and Library View overlapped. Phone row style (label | control) is unchanged.
   assert.match(css, /@media \(max-width:1279px\)\{\s*dialog\.settings-dlg\{overflow-x:hidden\}/);
   assert.match(css, /dialog\.settings-dlg>header\{flex-wrap:wrap;row-gap:6px\}/);
+  assert.match(css, /@media \(max-width:1279px\)\{\s*dialog\.settings-dlg\{width:calc\(100vw/);
+  assert.match(css, /@media \(min-width:1280px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.doesNotMatch(css, /@media \(min-width:901px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2/);
   const main = rd('js/main.js');
   assert.doesNotMatch(main, /isMedium\(/);
   assert.doesNotMatch(main, /desk\.classList\.toggle\('medium'/);

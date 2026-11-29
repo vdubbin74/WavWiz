@@ -1849,8 +1849,10 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
 .setsearch-w{flex:none;display:flex;align-items:center;gap:8px;width:330px}
 .setsearch-w .setsearch{width:220px;flex:none}
 .setsearch-w .setsearch-n{display:inline-block;width:100px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* F16: Settings two-column card layout (every main tab except Appearance) */
-@media (min-width:901px){
+/* F16: Settings two-column card layout (every main tab except Appearance).
+   0.8.0: desktop only (≥1280). At phonelook widths the phone Settings sheet is used; leaving this
+   at 901px packed two setrows into a narrow card and they overlapped (Library View). ---- */
+@media (min-width:1280px){
   .settings-sec.on:not([data-g=appearance]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
   .settings-sec:not([data-g=appearance])>:not(.card),.settings-sec:not([data-g=appearance])>.card.wide{grid-column:1/-1}
   .settings-sec:not([data-g=appearance]) .devsubsec:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
@@ -1876,8 +1878,9 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
 .pgrid-np .npthumb{position:relative;inset:auto;width:100%}
 .pgrid-np>[role=radio][aria-checked=true]{border-color:color-mix(in srgb,var(--accent) 70%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
 
-/* 0.3.2 F16 (pass 2): the card columns stack independently (2 px rows, cards span their height - see settings.js masonry()), one dim line per card */
-@media (min-width:901px){
+/* 0.3.2 F16 (pass 2): the card columns stack independently (2 px rows, cards span their height - see settings.js masonry()), one dim line per card.
+   0.8.0: desktop only (≥1280), same as the F16 two-column card grid. ---- */
+@media (min-width:1280px){
   .settings-sec.on:not([data-g=appearance]),.settings-sec:not([data-g=appearance]) .devsubsec:not([hidden]){grid-auto-rows:2px;row-gap:0;column-gap:12px;align-items:start}
   .settings-sec:not([data-g=appearance])>*,.settings-sec:not([data-g=appearance]) .devsubsec>*{margin-bottom:12px!important}
   .settings-sec:not([data-g=appearance])>:not(.card){margin-bottom:12px}
@@ -1886,7 +1889,7 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
   .settings-sec:not([data-g=appearance]) .card.naslist .row.wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .settings-sec:not([data-g=appearance]) .card.naslist .row.wrap>*{width:auto;min-width:0;margin:0}
 }
-@media (min-width:901px){
+@media (min-width:1280px){
   .settings-sec:not([data-g=appearance])>*,.settings-sec:not([data-g=appearance]) .devsubsec>*{margin-bottom:10px!important}
   .settings-dlg .settings-scroll{padding-bottom:2px}
   .settings-sec:not([data-g=appearance]) .card .setrow select{max-width:140px;min-width:0}
@@ -2077,7 +2080,9 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
   .e1 .srow .sline>.stags{justify-content:flex-end}
 }
 /* ---- 0.3.4 (test pass): phones - Settings fills the screen width (it was 32 px narrower and pinned left, pushing the close × off-screen) and the
-   header search shrinks to fit so the title and × always show ---- */
+   header search shrinks to fit so the title and × always show.
+   0.8.0: this sheet applies at the 1279 phonelook breakpoint; the F16 two-column card grid is desktop-only (min-width 1280px)
+   so rows stay the 10f833b phone layout (label | control) and do not overlap. ---- */
 @media (max-width:1279px){
   dialog.settings-dlg{width:calc(100vw / var(--z,1))!important;max-width:calc(100vw / var(--z,1))!important;box-sizing:border-box}
   dialog.settings-dlg>header .setsearch-w{flex:1 1 auto;width:auto;min-width:0}
@@ -3897,7 +3902,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 .np-ctlpanel .ns-art .npa-box.pn-art-disc.playing .pn-cover,.npa-box.pn-art-disc.playing .pn-cover{animation:pnspin calc(6s / (0.2 + var(--fx-motion,.5))) linear infinite}
 @media (prefers-reduced-motion:reduce){ .npa-box.pn-art-disc.playing .pn-cover,.npa-box.pn-art-cassette.playing .pc-hub{animation:none} }
 
-/* ---- 0.5.0 F100: phone Settings - no sideways scroll, title never eaten by search, left labels visible ---- */
+/* ---- 0.5.0 F100: phone Settings - no sideways scroll, title never eaten by search, left labels visible.
+   0.8.0: same 1279 phonelook breakpoint as the Settings sheet; F16 two-column cards stay desktop-only. ---- */
 @media (max-width:1279px){
   dialog.settings-dlg{overflow-x:hidden}
   dialog.settings-dlg>header{flex-wrap:wrap;row-gap:6px}
@@ -4294,7 +4300,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 
 /* F142: phone Settings — flatten top edge. Full-bleed sheet was still drawing the 3px accent
    border-top and a translucent backdrop, so the Now Playing cover bloom (blur 60px) showed as a
-   soft haze under the status bar / safe-area. Solid panel + opaque backdrop; keep safe-t padding. */
+   soft haze under the status bar / safe-area. Solid panel + opaque backdrop; keep safe-t padding.
+   0.8.0: same 1279 phonelook breakpoint as the Settings sheet. ---- */
 @media (max-width:1279px){
   dialog.settings-dlg{border-top:0;background:var(--panel);box-shadow:none}
   dialog.settings-dlg::backdrop{background:var(--bg)}

@@ -54,7 +54,7 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   phone Home Screen icon is not left "Not secure".
 
 ### Changed
-- **Medium windows.** Widths that had the 0.8.0 Option C half-screen desktop layout (901–1279 CSS px, including Display size zoom) now use the existing narrow phonelook layout (the same as a ≤900 window): Now Playing / Library / Devices tabs, phone-style Now Playing, Settings search on its own row so the title is not clipped. Phone-only features stay gated on a real phone (`html.handset`), not on window width.
+- **Medium windows.** Widths that had the 0.8.0 Option C half-screen desktop layout (901–1279 CSS px, including Display size zoom) now use the existing narrow phonelook layout (the same as a ≤900 window): Now Playing / Library / Devices tabs, phone-style Now Playing, Settings as a phone-width sheet with the same label-and-control rows as a ≤900 window. Phone-only features stay gated on a real phone (`html.handset`), not on window width.
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
   path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then
   reinstall.
@@ -94,6 +94,10 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   only out the one with the best metric (for example Tailscale). Discovery is IPv4 only (see Known issues).
 - **Settings:** for an administrator the Settings dialog no longer stays on “Loading settings…”. The Remote libraries card
   no longer refers to a name that is out of scope.
+- **Settings on a narrow or medium window:** raising the phone Settings sheet to the 1279 phonelook breakpoint left the
+  desktop two-column card grid (from 901 CSS px) inside a narrow dialog, so Library View controls overlapped. The
+  two-column card grid is desktop-only (1280 CSS px and up). At phonelook widths Settings keeps the 10f833b phone
+  row layout (label beside the control, descriptions wrap).
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
