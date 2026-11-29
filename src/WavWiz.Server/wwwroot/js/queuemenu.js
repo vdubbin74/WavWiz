@@ -3,6 +3,7 @@ import { h, api, toast, getApiZone } from './util.js';
 import { openSongSheet } from './songsheet.js';
 import { pickPlaylist, longPress, canControl } from './ui.js';
 import { isFav, toggleFav } from './fav.js';
+import { PHONE_LOOK_MQ } from './phonelook.js';
 export const QUEUE_LOCK_HINT = 'The queue is locked - click the padlock to unlock it.';
 /** Pure: the menu rows for queue item `i` of `n` (cur = playing index or -1). Remove and both Moves are disabled while locked. */
 export const FAV_REMOTE_HINT = 'Favorites are for library songs';
@@ -39,7 +40,7 @@ export function openQueueMenu(S, ctl, i, { locked = () => false, x = lastPt.x, y
   // F250-P5 opt-in: the current song may not be a queue occurrence. The
   // normal desktop popup/runner stays the default; P6 is explicit phone opt-in.
   const q = song ? song.item : S.queue?.[i]; if (!q) return null;
-  phone = phone && matchMedia('(max-width:900px)').matches;
+  phone = phone && matchMedia(PHONE_LOOK_MQ).matches;
   if (phone) {
     const guard = valid, route = getApiZone(), stream = S._streamRoute, identity = JSON.stringify([q, S.queue]);
     // Matching accepted stream read-origin required before index actions (same fence as npsongmenu).

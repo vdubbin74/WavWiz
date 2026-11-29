@@ -32,7 +32,7 @@ test('0.2.3 U2: minimized Playlist shows "Up next: Title · Artist" centered on 
   assert.match(n, /drawNext\(nxt\);/);
   assert.match(n, /'Nothing queued after this'/);
   assert.match(l, /const setNextBlock = el => \{ head\.insertBefore\(el, meta\); \}/);
-  assert.match(m, /const on = !window\.matchMedia\('\(max-width:900px\)'\)\.matches;/);   /* 0.7.0 item 5c: 0.5.0 F88 shows Up next with the Queue collapsed, open or full-screen */
+  assert.match(m, /const on = wide\(\);/);   /* 0.7.0 item 5c: 0.5.0 F88 shows Up next with the Queue collapsed, open or full-screen */
   assert.match(m, /const L = listt\.leftEdge\(\) \+ 16, Rr = listt\.rightEdge\(\) - 16, gap = Rr - L, c = col\.left \+ col\.width \/ 2;/);   /* 0.4.8 F50: placed in the free gap of the Queue header */
   assert.match(m, /listt\.setCollapsed\?\.\(st\); syncMini\(\); placeNext\(\);/);   // 0.3.2 F13: state = collapsed / open / expanded
   assert.match(css, /\.desk(?:\.listcollapsed)? \.plnext:not\(\[hidden\]\)\{display:flex;[^}]*transform:translateX\(-50%\)/);   /* 0.7.0 item 5c: F88 - in every Queue state now */

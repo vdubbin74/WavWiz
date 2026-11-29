@@ -3,6 +3,7 @@
 import { openQueueMenu } from './queuemenu.js';
 import { current, zoneIdFor } from './zones40.js';
 import { loadLayout } from './plcols.js';
+import { PHONE_LOOK_MQ } from './phonelook.js';
 const zoneKey = () => JSON.stringify([current()?.key, current()?.playbackId]);
 const ref = q => q && JSON.stringify([q.id, q.kind, q.refId, q.location]);
 export function currentSongContext(S) {
@@ -20,6 +21,6 @@ export function openNowSongMenu(S, ctl, anchor) {
   const ctx = currentSongContext(S); if (!ctx) return null;
   const r = anchor.getBoundingClientRect();
   const menu = openQueueMenu(S, { ...ctl, queueEdit: S._phoneQueueEdit }, ctx.i, { song: ctx, phone: true, from: anchor, valid: () => ctx.valid() && S.view === 'now' &&
-    matchMedia('(max-width:900px)').matches, locked: () => !!loadLayout(true).locked, x: r.left, y: r.bottom });
+    matchMedia(PHONE_LOOK_MQ).matches, locked: () => !!loadLayout(true).locked, x: r.left, y: r.bottom });
   return menu && { ...menu, valid: ctx.valid };
 }

@@ -13,6 +13,7 @@ import { flag } from './flags.js';
 import { spectrumTap } from './viz.js';
 import * as Z from './zones40.js';
 import { directBanner, DIRECT_NOTE } from './directnote.js';   // 0.7.3
+import { PHONE_LOOK_MQ } from './phonelook.js';
 
 // A late preview/revert from a closed sheet must precede a reopened editor's
 // writes, even for A -> B -> A. Never look up a mutable target inside a timer.
@@ -243,7 +244,7 @@ export function phoneSound(S, host, { refreshAll = async () => {}, onOpenSpeaker
 }
 
 export function openPhoneSound(S, { from = document.activeElement, refreshAll, mount = el => document.body.append(el), onClose = () => {} } = {}) {
-  if (!matchMedia('(max-width:900px)').matches || S.view !== 'now') return null;
+  if (!matchMedia(PHONE_LOOK_MQ).matches || S.view !== 'now') return null;
   let closed = false;
   const locks = [document.documentElement, document.body, document.getElementById('desk')].filter(Boolean).map(el => ({ el, overflow: el.style.overflow, top: el.scrollTop }));
   const x = h('button', { type: 'button', class: 'iconbtn eqsheet-x ww-close', 'aria-label': 'Close Sound', onclick: () => close() }, '✕');
@@ -259,7 +260,7 @@ export function openPhoneSound(S, { from = document.activeElement, refreshAll, m
     if (from?.isConnected && from.getClientRects().length && !from.closest('[inert]')) from.focus({ preventScroll: true });
     onClose();
   };
-  const check = () => { if ([...document.querySelectorAll('dialog[open],.pd42-sheet')].some(d => d !== el && !el.contains(d)) || !el.isConnected || !matchMedia('(max-width:900px)').matches || S.view !== 'now' || (from && !from.isConnected)) close(); };
+  const check = () => { if ([...document.querySelectorAll('dialog[open],.pd42-sheet')].some(d => d !== el && !el.contains(d)) || !el.isConnected || !matchMedia(PHONE_LOOK_MQ).matches || S.view !== 'now' || (from && !from.isConnected)) close(); };
   const viewport = () => { const v = window.visualViewport; el.style.setProperty('--sound-vh', (v?.height || innerHeight) + 'px'); el.style.setProperty('--sound-vtop', (v?.offsetTop || 0) + 'px'); };
   const key = e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (el.querySelector('.ctxmenu')) closeCtx(); else close(); }

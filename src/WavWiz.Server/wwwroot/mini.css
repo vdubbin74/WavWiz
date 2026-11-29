@@ -286,7 +286,7 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
   outline:2px solid var(--accent);
   outline-offset:2px;
 }
-@media (max-width:900px),(pointer:coarse){
+@media (max-width:1279px),(pointer:coarse){
   /* In-page / embedded mini only — never the standalone Player window (body.minibody). */
   .mp.embedded .mp-x,
   body:not(.minibody) .mp .mp-x{
@@ -327,7 +327,7 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
    - Root cause of the wrap: app.css's Album-art rules (Tape / Sleeve: flex-basis:calc(100% - N)) out-specified the 0.6.8 flex:1 1 0, so with
      Sleeve the song block was too wide to share the row (art alone, text under it, window 169 px tall). Those rules are gone; this rule is
      also specific enough to win over any :has() art variant.
-   - The x went 44x44 because app.css's F254 phone target (@media max-width:900px) matches the ~420 px Player window; the standalone window is
+   - The x went 44x44 because app.css's F254 phone target (@media max-width:1279px) matches the ~420 px Player window; the standalone window is
      a desktop title bar, so it keeps the header icon size. */
 :is(body.minibody,.minicol) .mp:not(.slim):not(.embedded):has(.mp-artbox) .mp-txt{flex:1 1 0;width:auto;min-width:0}
 :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded){--mp-hib:22px;--mp-hii:14px;--mp-hdp:calc(3 * var(--mp-hib) + 2 * 2px + 8px)}
@@ -353,7 +353,7 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
 /* slim (no title bar): the same three buttons, centered on the right */
 :is(body.minibody,.minicol) .mp.mp-sttitle.slim:not(.embedded){padding-right:calc(3 * var(--mp-hib) + 2 * 2px + 8px)}
 :is(body.minibody,.minicol) .mp.mp-sttitle.slim:not(.embedded) .mp-side{top:50%;translate:0 -50%}
-@media (max-width:900px),(pointer:coarse){
+@media (max-width:1279px),(pointer:coarse){
   :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) .mp-side .mp-b.mp-x{width:var(--mp-hib);height:var(--mp-hib);min-width:0;min-height:0}
 }
 /* ---- 0.6.9 #9: the expanded-Library player IS the standalone mini player (.mp-replica, not .embedded, so every standalone rule above applies,

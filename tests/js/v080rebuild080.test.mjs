@@ -10,21 +10,28 @@ const www = process.env.WWW_DIR || new URL('../../src/WavWiz.Server/wwwroot', im
 const js = process.env.JS_DIR || join(www, 'js');
 const rd = (p, root = www) => readFileSync(join(root, p), 'utf8');
 
-const { layoutWidth, isMedium, MEDIUM_MIN, MEDIUM_MAX } = await import(join(js, 'panels.js'));
+const { layoutWidth, isTight } = await import(join(js, 'panels.js'));
 const { serverOs, isWindowsServer, isLinuxServer, rememberServerOs } = await import(join(js, 'serveros.js'));
+const { PHONE_LOOK_MQ, NARROW_MAX, isNarrowLayout, phoneLook } = await import(join(js, 'phonelook.js'));
 
-test('isMedium is 901–1279 layout px and ignores a phone-width window even when zoomed out', () => {
-  assert.equal(MEDIUM_MIN, 901);
-  assert.equal(MEDIUM_MAX, 1279);
-  assert.equal(isMedium(900), false);
-  assert.equal(isMedium(901), true);
-  assert.equal(isMedium(1000), true);
-  assert.equal(isMedium(1150), true);
-  assert.equal(isMedium(1279), true);
-  assert.equal(isMedium(1280), false);
+test('isNarrowLayout covers ≤1279 (and Display size zoom); Option C is gone', () => {
+  assert.equal(NARROW_MAX, 1279);
+  assert.equal(PHONE_LOOK_MQ, '(max-width:1279px)');
+  assert.equal(isNarrowLayout(900), true);
+  assert.equal(isNarrowLayout(901), true);
+  assert.equal(isNarrowLayout(1000), true);
+  assert.equal(isNarrowLayout(1150), true);
+  assert.equal(isNarrowLayout(1279), true);
+  assert.equal(isNarrowLayout(1280), false);
   assert.equal(layoutWidth(1400, 1.25), 1120);
-  assert.equal(isMedium(1400, 1.25), true);   // Display size zoom counts
-  assert.equal(isMedium(800, 0.5), false);    // raw inner width <= 900 stays the phone layout
+  assert.equal(isNarrowLayout(1400, 1.25), true);   // Display size zoom counts (was Option C medium)
+  assert.equal(isNarrowLayout(800, 0.5), true);     // raw inner width ≤900 stays the phone layout even if zoomed out
+  assert.equal(phoneLook(false, true), true);
+  assert.equal(phoneLook(false, false), false);
+  assert.equal(isTight(1000, 1, 1, 'auto'), false);
+  assert.equal(isTight(1150, 1, 1, 'auto'), false);
+  assert.equal(isTight(1279, 1, 1, 'auto'), false);
+  assert.equal(isTight(1400, 1.25, 1, 'auto'), false);
 });
 
 test('serverOs defaults to windows, and rememberServerOs fills document.dataset', () => {
@@ -84,18 +91,20 @@ test('phone checklist fix is gated on html.handset / html.phonelook, not width a
   assert.doesNotMatch(fix.slice(0, 800), /@media\(max-width/);
 });
 
-test('Option C medium layout is in production CSS and applied from main.js', () => {
+test('Option C medium layout is removed; medium widths use the narrow phonelook layout', () => {
   const css = rd('app.css');
-  assert.match(css, /\.desk\.medium\{/);
-  assert.match(css, /\.desk\.medium\.roomy,\s*\.desk\.medium\.tight\{ --rightw:30px; \}/);
-  assert.match(css, /\.desk\.medium \.nowcol\.np12\{ display:contents !important; \}/);
-  assert.match(css, /\.desk\.medium \.libpanel\{/);
-  assert.match(css, /grid-area:1\/1\/2\/2 !important/);
-  assert.match(css, /grid-area:2\/1\/3\/2 !important/);
-  assert.match(css, /display:contents !important/);
+  assert.doesNotMatch(css, /\.desk\.medium\{/);
+  assert.doesNotMatch(css, /HWMP-7 Option C/);
+  // Settings title is not clipped: search wraps to its own row at the narrow breakpoint
+  assert.match(css, /@media \(max-width:1279px\)\{\s*dialog\.settings-dlg\{overflow-x:hidden\}/);
+  assert.match(css, /dialog\.settings-dlg>header\{flex-wrap:wrap;row-gap:6px\}/);
   const main = rd('js/main.js');
-  assert.match(main, /desk\.classList\.toggle\('medium', medium\)/);
-  assert.match(main, /isMedium\(window\.innerWidth, z\)/);
+  assert.doesNotMatch(main, /isMedium\(/);
+  assert.doesNotMatch(main, /desk\.classList\.toggle\('medium'/);
+  assert.match(main, /isNarrowLayout\(window\.innerWidth/);
+  assert.match(main, /matchMedia\(PHONE_LOOK_MQ\)\.addEventListener\('change'/);
+  // Phone-only feature gating is unchanged (not width alone)
+  assert.match(main, /classList\.toggle\('handset', isRealPhone\(\)\)/);
 });
 
 test('phone seek times sit below the bar on html.handset / html.phonelook, not width alone', () => {

@@ -32,7 +32,7 @@ import { installTitlebar, titlebarLogo } from './titlebar.js';   // 0.6.8-#16
 import { loadNpPrefs, npVars, applyNpColor, applyNpClasses } from './npstyle.js';
 import { createMenuBar, createPhoneDrawerNav, drawerOutsideClick } from './menu.js';
 import { setRipAllowed, ripAllowed } from './library.js';
-import { loadPanels, savePanels, normPanels, shown, chevron, railClick, expand, effective, chevronGlyph, chevronDir, chevronLabel, keyAction, listStep, isTight, devTabText, loadLayout as loadLayoutMode, centerWidthFor, centerPopupWidth, popupWidth, isMedium } from './panels.js';
+import { loadPanels, savePanels, normPanels, shown, chevron, railClick, expand, effective, chevronGlyph, chevronDir, chevronLabel, keyAction, listStep, isTight, devTabText, loadLayout as loadLayoutMode, centerWidthFor, centerPopupWidth, popupWidth } from './panels.js';
 import { installAutoJoin, deviceName, stopPhoneDevice, startPhoneAsDevice, defaultRoomName, unlockAudio } from './room.js';
 import { retireRemote } from './remotemode.js';
 import { installTvMode } from './tv.js';
@@ -69,7 +69,7 @@ import { queuePaintSkip } from './qpaint.js';   // 0.7.3 fix073d
 import { installMedia } from './media.js';
 import { showPendingUndo } from './backupflow.js';
 import { liveSong } from './livemeta.js';   // 0.7.0 radio now-playing
-import { installPhoneLook } from './phonelook.js';   // 0.7.3 t2225u
+import { installPhoneLook, isNarrowLayout, PHONE_LOOK_MQ } from './phonelook.js';   // 0.7.3 t2225u / 0.8.0 narrow through 1279
 import { finishSignIn, lostSignInMessage, signInMarked, withoutMark } from './signin.js';   // 0.7.3 t2248u: no sign-in reload loop on iPhone
 import { startPairRequests, playerApprovalScreen, serverPcSignIn } from './pairreq.js';   // 0.6.9 #15, 0.7.1 t2072
 
@@ -85,7 +85,7 @@ const VERSION_LABEL = () => `BETA ${S.auth?.appVersion ?? ''}`.trim();
  *  (S.auth.appVersion, Directory.Build.props). It is refreshed from the WebSocket hello on every (re)connect, so a page that outlived a server
  *  upgrade / restart never keeps showing the old number in some views. */
 export function paintVersion(root = document) { const v = S.auth?.appVersion ?? ''; for (const e of root.querySelectorAll('[data-wwv]')) e.textContent = e.dataset.wwv.replace('{v}', v).trim(); if (/^WavWiz BETA/.test(document.title)) document.title = `WavWiz BETA ${v}`; }
-const wide = () => !matchMedia('(max-width:900px)').matches;
+const wide = () => !isNarrowLayout(window.innerWidth, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1);
 
 // ---------------------------------------------------------------- boot
 // 0.2.2 T9 / 0.2.5: a phone arriving with ?cal=CODE (the PC's calibration QR code) is sent to the mic-only page /calmic.html (see calredirect.js)
@@ -333,7 +333,7 @@ async function startMain() {
   };
   // 0.6.8e: at most one layout pass per frame while the window is dragged (applyPanels only toggles classes; it no longer redraws the Library / Devices)
   let resizeRaf = 0; window.addEventListener('resize', () => { if (resizeRaf) return; resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; applyMode(); applyPanels(); }); });
-  try { matchMedia('(max-width:900px)').addEventListener('change', () => { applyMode(); applyPanels(); }); } catch { /* old engines */ }
+  try { matchMedia(PHONE_LOOK_MQ).addEventListener('change', () => { applyMode(); applyPanels(); }); } catch { /* old engines */ }
   applyMode();
   window.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') toggleDrawer(false);
@@ -461,11 +461,7 @@ function setPanels(n, opened = null) { holdPage(); const wasLib = P6.exp === 'li
 function applyPanels(first = false) {
   if (!desk) return;
   const mode = loadLayoutMode(), z = pageZoom(), wantTight = isTight(window.innerWidth, z, window.devicePixelRatio || 1, mode);
-  // 0.8.0 HWMP-7 Option C: medium width uses its own Library-on-top layout; Auto there gets the roomy Devices rail, not the old tight slide-over.
-  const medium = isMedium(window.innerWidth, z);
-  const roomy = medium ? mode !== 'full' : (wantTight && mode === 'roomy');
-  const tight = medium ? false : (wantTight && !roomy && !P6.exp && P6.list !== 'expanded');
-  desk.classList.toggle('medium', medium);
+  const roomy = wantTight && mode === 'roomy', tight = wantTight && !roomy && !P6.exp && P6.list !== 'expanded';
   desk.classList.toggle('tight', tight); desk.classList.toggle('roomy', roomy); if (!tight) devOpen(false);   // 0.4.8 F58: Roomy uses Classic's (Full's) own Devices panel / collapsed bar - no .tight overrides; only Auto on a narrow window keeps the T1 tab   // 0.4.6 F31: Roomy (the user's choice) holds in the expanded Library / Queue / Devices views too; Auto keeps the T1 opt-out.   // an expanded Library / Devices view keeps its own layout if (!tight) devOpen(false);
   // 0.4.5 T1: tight = the Library on its rail (until opened from it), Devices behind the right-edge tab; Sound / Queue / Now Playing take the width
   if (lastOpened === 'dev') roomyDev = P6.dev !== 'rail';
@@ -501,9 +497,9 @@ function wireNextBlock() {
   const place = () => {
     raf = 0;
     desk.classList.toggle('npcollapsed', nowc.ctlPanel.classList.contains('collapsed'));
-    const wide = desk.classList.contains('listexpanded') && !desk.classList.contains('libexpanded') && !desk.classList.contains('devexpanded');
-    const on = !window.matchMedia('(max-width:900px)').matches;   // 0.5.0 F88: shown with the Queue collapsed / open / full-screen; F137b: also in the narrow column beside the expanded Library (Copy is now an icon) - the gap check below still hides it when the header is too tight; phone (<=900px) keeps its own Up next
-    nb.hidden = !on; nb.classList.toggle('wide', wide); listt.el.classList.toggle('nbshown', false);
+    const fullQ = desk.classList.contains('listexpanded') && !desk.classList.contains('libexpanded') && !desk.classList.contains('devexpanded');
+    const on = wide();   // 0.5.0 F88: shown with the Queue collapsed / open / full-screen; F137b: also in the narrow column beside the expanded Library (Copy is now an icon) - the gap check below still hides it when the header is too tight; narrow phonelook keeps its own Up next
+    nb.hidden = !on; nb.classList.toggle('wide', fullQ); listt.el.classList.toggle('nbshown', false);
     if (!on || !desk.isConnected) return;
     const two = desk.classList.contains('libexpanded') && !desk.classList.contains('listcollapsed');   // F137b: narrow Queue beside the expanded Library has no free gap in its title row - Up next gets its own slim line under it
     listt.head.classList.toggle('nb2', two);
@@ -516,7 +512,7 @@ function wireNextBlock() {
     const L = listt.leftEdge() + 16, Rr = listt.rightEdge() - 16, gap = Rr - L, c = col.left + col.width / 2;
     nb.classList.toggle('tight', gap < 300); const zf = pageZoom(); nb.style.maxWidth = Math.max(0, Math.round(gap / zf)) + 'px';   // rects are zoomed, styles are not (Display size)
     const w = Math.min((nb.scrollWidth * pageZoom()) || gap, gap), x = !desk.classList.contains('libexpanded') ? L + w / 2 : Math.min(Math.max(c, L + w / 2), Rr - w / 2);   // wide Queue: starts right after the title
-    nb.style.left = Math.round((x - hd.left) / zf) + 'px'; nb.hidden = gap < (wide ? 160 : 110) * zf; listt.el.classList.toggle('nbshown', !nb.hidden);   // too tight: hidden, the row pill shows instead
+    nb.style.left = Math.round((x - hd.left) / zf) + 'px'; nb.hidden = gap < (fullQ ? 160 : 110) * zf; listt.el.classList.toggle('nbshown', !nb.hidden);   // too tight: hidden, the row pill shows instead
   };
   const later = () => { if (!raf) raf = requestAnimationFrame(place); };
   placeNext = () => { later(); setTimeout(later, 360); };
@@ -737,13 +733,13 @@ async function refreshNow() { try { const responseZone = globalThis.__wavwizZone
     // Phone Queue edits outlive DOM engines. Reads started before/during a write
     // cannot re-enable stale indices, even if their HTTP response arrives late.
     // Capture every request's generation: a wide-started read may return on phone.
-    const edit = S._phoneQueueEdit, read = edit?.readToken(), startedPhone = matchMedia('(max-width:900px)').matches;
+    const edit = S._phoneQueueEdit, read = edit?.readToken(), startedPhone = !wide();
     const r = await api('/stream');
     // F250-P5 amendment: provenance follows the resolved API request target,
     // not the visual zone. Route identity also rejects A → B → A races, while
     // linked selections sharing one stream need no playing tick/new evidence.
     // Wide desktop retains its existing ingest behavior.
-    const phone = matchMedia('(max-width:900px)').matches, phoneRead = startedPhone || phone;
+    const phone = !wide(), phoneRead = startedPhone || phone;
     if (phone && responseRoute !== S._streamRoute) return;
     if (phoneRead && edit && !edit.canRead(read)) return;
     S._nowZoneKey = responseZone; S._nowRoute = responseRoute; S.now = pcNow(r.now, S.auth); S.queue = pcQueue(r.queue.items, S.auth);   /* 0.7.3: input labels name their PC (This PC on that PC) */ if (phoneRead) edit?.didRead(read);

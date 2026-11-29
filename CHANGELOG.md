@@ -54,6 +54,7 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   phone Home Screen icon is not left "Not secure".
 
 ### Changed
+- **Medium windows.** Widths that had the 0.8.0 Option C half-screen desktop layout (901–1279 CSS px, including Display size zoom) now use the existing narrow phonelook layout (the same as a ≤900 window): Now Playing / Library / Devices tabs, phone-style Now Playing, Settings search on its own row so the title is not clipped. Phone-only features stay gated on a real phone (`html.handset`), not on window width.
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
   path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then
   reinstall.

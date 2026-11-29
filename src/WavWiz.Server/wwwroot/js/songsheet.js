@@ -2,10 +2,11 @@
 // capabilities and identity/routing checks; global popup/gesture defaults stay put.
 import { h } from './util.js';
 import { npCover } from './art.js';
+import { PHONE_LOOK_MQ } from './phonelook.js';
 let active = null;
 export function openSongSheet({ item, label = 'Song actions', menuClass = '', items, run, valid = () => true, from = document.activeElement }) {
   active?.close();
-  if (!matchMedia('(max-width:900px)').matches || !valid()) return null;
+  if (!matchMedia(PHONE_LOOK_MQ).matches || !valid()) return null;
   let closed = false, picker = null, picking = false;
   const opener = from, locks = [document.documentElement, document.body, document.getElementById('desk')].filter(Boolean)
     .map(el => ({ el, overflow: el.style.overflow, top: el.scrollTop }));
@@ -18,7 +19,7 @@ export function openSongSheet({ item, label = 'Song actions', menuClass = '', it
     // Route/view invalidation must not steal destination focus (Library→Now retains opener DOM).
     if (reason !== 'invalid' && opener?.isConnected && !opener.closest('[inert]')) opener.focus?.({ preventScroll: true });
   };
-  const check = () => { if (!el.isConnected || !matchMedia('(max-width:900px)').matches || !valid()) close('invalid'); };
+  const check = () => { if (!el.isConnected || !matchMedia(PHONE_LOOK_MQ).matches || !valid()) close('invalid'); };
   const choose = async id => {
     if (closed || !valid()) { close(); return; }
     // Rebuild at action time: permission, Queue lock/pending and Favorites can

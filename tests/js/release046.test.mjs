@@ -28,10 +28,9 @@ test('F30 wiring: pointer engine, saved in the shared device order, tree redraws
 test('F31: Roomy holds in the expanded views (Auto keeps the T1 opt-out); F32 no column mini player in tight; F33 strip label top-aligned', () => {
   const m = src('main'), c = css();
   assert.match(m, /wantTight = isTight\(window\.innerWidth, z, window\.devicePixelRatio \|\| 1, mode\)/);
-  // 0.8.0 HWMP-7: medium Option C uses its own .desk.medium layout; Auto there gets the roomy Devices rail, not the old tight slide-over. Outside medium, Roomy/Full/Auto keep the F58 rule (Auto still opts out in the expanded views).
-  assert.match(m, /const roomy = medium \? mode !== 'full' : \(wantTight && mode === 'roomy'\)/);
-  assert.match(m, /const tight = medium \? false : \(wantTight && !roomy && !P6\.exp && P6\.list !== 'expanded'\)/);
-  assert.match(m, /desk\.classList\.toggle\('medium', medium\)/);
+  // 0.8.0: Option C is gone; Roomy/Full/Auto keep the F58 rule (Auto still opts out in the expanded views). Narrow phonelook (≤1279) is not tight.
+  assert.match(m, /const roomy = wantTight && mode === 'roomy', tight = wantTight && !roomy && !P6\.exp && P6\.list !== 'expanded'/);
+  assert.doesNotMatch(m, /desk\.classList\.toggle\('medium'/);
   assert.match(m, /desk\.classList\.toggle\('tight', tight\)/);
   assert.match(m, /const need = wide\(\) && desk\.classList\.contains\('libexpanded'\)/);
   assert.match(c, /\.desk\.tight\.libexpanded \.npbar\{display:none!important\}/); assert.match(c, /\.desk\.tight\.libexpanded:not\(\.libdev\) \.minicol\{display:block!important;grid-area:2\/2\/3\/3!important/); assert.match(c, /\.desk\.tight\.listexpanded:not\(\.libexpanded\):not\(\.devexpanded\) \.npbar\{display:flex!important/);

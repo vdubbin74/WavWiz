@@ -68,5 +68,5 @@ test('0.6.8-#5 phone-only restrictions use the device (isRealPhone), not the vie
 test('0.6.8-#5 compact PC: one scroller', () => {
   const s = css();
   assert.match(s, /\.phone-queue\{position:relative\}/);
-  assert.match(s, /@media \(max-width:900px\) and \(pointer:fine\)\{ html,body\{overflow:hidden\} \}/);
+  assert.match(s, /@media \(max-width:1279px\) and \(pointer:fine\)\{ html,body\{overflow:hidden\} \}/);
 });

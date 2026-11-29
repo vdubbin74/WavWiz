@@ -56,7 +56,7 @@ test('wide Queue: Up next after the zone picker, track count immediately left of
   assert.doesNotMatch(list, /for \(const e of \[meta, sortChip\]\)/);
   // placeNext sizes and hides from that gap; on a wide (not libexpanded) desk, Up next starts at L.
   assert.match(main, /const L = listt\.leftEdge\(\) \+ 16, Rr = listt\.rightEdge\(\) - 16, gap = Rr - L/);
-  assert.match(main, /nb\.style\.left = Math\.round\(\(x - hd\.left\) \/ zf\) \+ 'px'; nb\.hidden = gap < \(wide \? 160 : 110\) \* zf/);
+  assert.match(main, /nb\.style\.left = Math\.round\(\(x - hd\.left\) \/ zf\) \+ 'px'; nb\.hidden = gap < \(fullQ \? 160 : 110\) \* zf/);
   assert.match(main, /x = !desk\.classList\.contains\('libexpanded'\) \? L \+ w \/ 2/);
   // Wide-only: the auto-margin starts at the track count so it sits immediately
   // left of the tools, even when Up next is hidden. Not a phone or libexpanded rule.

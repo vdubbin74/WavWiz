@@ -29,7 +29,7 @@ assert.match(cp, /eq\.destroy\(\)/); assert.match(cp, /el\.remove\(\)/); assert.
 // F109: close sheet before phone speaker settings
 const o = src.slice(src.indexOf("addEventListener('wavwiz:openspk'"));
 assert.ok(o.indexOf('closePhoneEqSheet()') > 0 && o.indexOf('closePhoneEqSheet()') < o.indexOf("go('devices')"));
-assert.match(css, /@media \(max-width:900px\)\{\s*\.eqsheet\.npeqsheet\{position:fixed;inset:0/);
+assert.match(css, /@media \(max-width:1279px\)\{\s*\.eqsheet\.npeqsheet\{position:fixed;inset:0/);
 assert.ok(!/\.nowcol > \.np-vizpanel\{display:block/.test(css), 'np-vizpanel stays hidden');
 assert.match(cl, /Phone: Sound \/ EQ opens a full-screen EQ sheet/);   // 0.7.0 item 5c: the 0.5.0 CHANGELOG polish (ca007a7) reworded the bullet
 console.log('f128 ok');

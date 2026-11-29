@@ -49,7 +49,7 @@ test('devices.js: --devstdw is only measured on the docked panel and refreshed w
   const d = src('devices.js');
   const c = d.slice(d.indexOf('const cacheStd = () =>'), d.indexOf('const setSize ='));
   assert.match(c, /classList\.contains\('tight'\)/);
-  assert.match(c, /window\.innerWidth <= 900/);
+  assert.match(c, /window\.innerWidth <= 1279/);
   assert.match(c, /root\.style\.setProperty\('--devstdw', root\._stdw \+ 'px'\)/);
 });
 
