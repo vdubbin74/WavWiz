@@ -91,6 +91,8 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - **iPhone lock screen:** the progress bar no longer jumps back to 0 during a song. *Not yet verified on a real iPhone.*
 - **DLNA discovery:** when the server is bound to 0.0.0.0, SSDP M-SEARCH is sent on every eligible IPv4 network interface, not
   only out the one with the best metric (for example Tailscale). Discovery is IPv4 only (see Known issues).
+- **Settings:** for an administrator the Settings dialog no longer stays on “Loading settings…”. The Remote libraries card
+  no longer refers to a name that is out of scope.
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
