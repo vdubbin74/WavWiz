@@ -66,8 +66,9 @@ test('Settings and Network copy swap Windows-only text on Linux', () => {
 
 test('phone checklist fix is gated on html.handset / html.phonelook, not width alone', () => {
   const css = rd('app.css');
-  assert.match(css, /html\.handset #p-now,\s*html\.phonelook #p-now\{ overflow:auto !important; \}/s);
-  assert.match(css, /html\.handset #p-now>\.np-phone-full,\s*html\.phonelook #p-now>\.np-phone-full\{ height:auto !important;/s);
+  assert.match(css, /html\.handset #app>\.desk\[data-view=now\]>#p-now,\s*html\.phonelook #app>\.desk\[data-view=now\]>#p-now\{/s);
+  assert.match(css, /overflow:auto !important;/);
+  assert.match(css, /html\.handset #p-now>\.np-phone-full,\s*html\.phonelook #p-now>\.np-phone-full\{[^}]*height:auto !important;[^}]*min-height:min-content/s);
   assert.match(css, /html\.handset #p-now>\.checklist,\s*html\.phonelook #p-now>\.checklist\{/s);
   assert.match(css, /z-index:3/);
   assert.match(css, /pointer-events:auto/);
@@ -89,4 +90,17 @@ test('Option C medium layout is in production CSS and applied from main.js', () 
   const main = rd('js/main.js');
   assert.match(main, /desk\.classList\.toggle\('medium', medium\)/);
   assert.match(main, /isMedium\(window\.innerWidth, z\)/);
+});
+
+test('phone seek times sit below the bar on html.handset / html.phonelook, not width alone', () => {
+  const css = rd('app.css');
+  assert.match(css, /html\.handset #p-now \.np-phone-progress,\s*html\.phonelook #p-now \.np-phone-progress\{/);
+  assert.match(css, /html\.handset #p-now \.np-phone-times,\s*html\.phonelook #p-now \.np-phone-times\{/);
+  const start = css.indexOf('/* 0.8.0: elapsed / remaining sit in their own row');
+  assert.ok(start >= 0, 'times-fix comment missing');
+  const block = css.slice(start, start + 900);
+  assert.match(block, /flex-direction:\s*column/);
+  assert.match(block, /gap:\s*8px/);
+  assert.match(block, /position:\s*static/);
+  assert.doesNotMatch(block.slice(0, 900), /@media\(max-width/);
 });
