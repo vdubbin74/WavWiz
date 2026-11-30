@@ -84,7 +84,14 @@ export const chosenOutput = z => z.outputs.find(o => o.active) || z.outputs.find
 /** Show the output line only when there is a choice (more than one output) or a problem (chosen output gone). */
 export const showOutputLine = z => !!z.outputUnavailable || z.outputs.filter(o => o.connected || o.active).length > 1;
 const dms = o => (o && !o.notCalibrated ? `${Math.round(o.latencyMs)} ms` : 'not set');
-const stateText = z => !z.enabled ? 'Off' : !z.connected ? 'Offline' : ({ ok: 'Playing', idle: 'Not playing', buffering: 'Buffering', dropped: 'Dropped', reconnecting: 'Reconnecting', offline: 'Offline' }[z.room?.state] || 'Online');
+/** 0.8.0: connected | standby | offline. Pure. Uses externalState when present, else z.connected. */
+export function externalStateOf(z) {
+  if (z && z.externalState === 'standby') return 'standby';
+  if (z && (z.externalState === 'connected' || z.connected)) return 'connected';
+  return 'offline';
+}
+export const STANDBY_TIP = 'Reachable, not accepting audio yet';
+const stateText = z => !z.enabled ? 'Off' : externalStateOf(z) === 'standby' ? 'Standby' : !z.connected ? 'Offline' : ({ ok: 'Playing', idle: 'Not playing', buffering: 'Buffering', dropped: 'Dropped', reconnecting: 'Reconnecting', offline: 'Offline' }[z.room?.state] || 'Online');
 // ---- 0.2.5 device cards (approved render v2): tags, one status line, mute on the right, one Settings chevron ----
 /** A phone playing as a speaker (a browser zone named after a phone). */
 export const isPhoneZone = z => !!z?.isWeb && /iPhone|iPad|Android|phone|tablet/i.test(z.name || '');
@@ -100,7 +107,8 @@ export function outputTag(z) {
 }
 export function cardTags(z) {
   const t = [], o = chosenOutput(z), ot = outputTag(z);
-  if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
+  if (externalStateOf(z) === 'standby') t.push({ k: 'standby', text: 'STANDBY', title: STANDBY_TIP });
+  else if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
   if (z.reference) t.push({ k: 'ref', text: 'REF', title: 'Reference speaker - other delays are measured against this one' });
   if (z.muted) t.push({ k: 'muted', text: 'MUTED', title: 'Muted - press the round button to unmute' });
   if (z.connected && !z.reference && o && o.notCalibrated) t.push({ k: 'nodelay', text: 'NO DELAY', title: 'The delay is not set yet: Settings › Delay › Calibrate' });
@@ -142,7 +150,7 @@ export function fmtSeen(iso, now = new Date()) {
 /** The one status line: playing state · output · delay. Offline: "Last seen 6:40 PM · output · delay". No "Muted", no "Delay not set" (tags say that). */
 export function statusLine(z, me = false) {
   const o = chosenOutput(z);
-  const st = !z.connected ? (z.lastSeen ? `Last seen ${fmtSeen(z.lastSeen)}` : 'Offline') : !z.enabled ? 'Off' : ({ ok: 'Playing', idle: 'Not playing', buffering: 'Buffering', dropped: 'Dropped', reconnecting: 'Reconnecting', offline: 'Offline' }[z.room?.state] || 'Online');
+  const st = !z.enabled ? 'Off' : externalStateOf(z) === 'standby' ? 'Standby' : !z.connected ? (z.lastSeen ? `Last seen ${fmtSeen(z.lastSeen)}` : 'Offline') : ({ ok: 'Playing', idle: 'Not playing', buffering: 'Buffering', dropped: 'Dropped', reconnecting: 'Reconnecting', offline: 'Offline' }[z.room?.state] || 'Online');
   const out = z.outputUnavailable ? 'Output unavailable' : z.isWeb ? (me ? 'this browser' : isPhoneZone(z) ? (z.link === 'wifi' ? 'Wi-Fi' : 'phone') : 'browser') : o ? outputLabel(o) : null;
   const d = o && !o.notCalibrated ? `${Math.round(o.latencyMs)} ms` : null;
   return [st, out, d].filter(Boolean).join(' · ');
@@ -161,7 +169,7 @@ export function measuredNote(o, now = new Date()) {
 export const deviceIconName = z => z.isWeb ? (isPhoneZone(z) ? 'phone' : 'globe') : 'monitor';
 function tagEls(z) { return cardTags(z).map(t => h('span', { class: 'dtag ' + t.k, title: t.title }, t.text)); }
 
-const dotClass = z => !z.connected ? 'off' : ({ ok: 'ok', idle: 'ok', buffering: 'warn', dropped: 'bad', reconnecting: 'bad' }[z.room?.state] || 'ok');
+export const dotClass = z => externalStateOf(z) === 'standby' ? 'standby' : !z.connected ? 'off' : ({ ok: 'ok', idle: 'ok', buffering: 'warn', dropped: 'bad', reconnecting: 'bad' }[z.room?.state] || 'ok');
 export const unassigned = (zones, groups) => { const inG = new Set(groups.flatMap(g => g.deviceIds)); return zones.filter(z => !inG.has(z.id)); };
 /** The master slider shows the loudest speaker that is on (the server scales every on-speaker by the same factor from it). */
 export const masterLevel = zones => { const on = (zones || []).filter(z => z.enabled); return on.length ? Math.max(...on.map(z => z.volume)) : 0; };
@@ -313,7 +321,7 @@ function zoneCard(S, ctl, g, { edit = null } = {}) {
   const mute = h('button', { type: 'button', class: 'mutebtn zmute' + (muted ? ' on' : ''), 'aria-pressed': String(muted), 'aria-label': (muted ? 'Unmute zone ' : 'Mute zone ') + g.name, title: muted ? 'Unmute this zone' : 'Mute every speaker in this zone',
     onclick: () => { const m = !zoneMuted(S.zones, g); for (const z of ms) z.muted = m; ctl.act(`/groups/${g.id}/mute`, { muted: m }); } }, icon(muted ? 'mute' : 'volume'));
   mute.dataset.icon = muted ? 'mute' : 'volume'; ro(mute, can, 'Your access is view-only.');
-  const zdot = h('span', { class: 'dot zdot ' + (ms.some(z => z.connected) ? 'ok' : 'off'), title: `${ms.filter(z => z.connected).length} of ${ms.length} online` });   // 0.3.2 F17: same dot as a device card, so the zone name lines up with device names
+  const zdot = h('span', { class: 'dot zdot ' + (ms.some(z => z.connected) ? 'ok' : ms.some(z => externalStateOf(z) === 'standby') ? 'standby' : 'off'), title: `${ms.filter(z => z.connected).length} of ${ms.length} online` });   // 0.3.2 F17: same dot as a device card, so the zone name lines up with device names
   const head = h('div', { class: 'zc-top' }, zdot,
     ro(h('button', { class: 'zname ell', title: 'Play in this zone only', onclick: () => ctl.act(`/groups/${g.id}/activate`) }, g.name), can, 'Your access is view-only.'),
     h('span', { class: 'grow' }), edit ? ro(h('button', { class: 'zbtn zedit', 'aria-label': `Edit zone ${g.name}`, title: 'Edit zone', onclick: () => edit(g.id) }, '✎'), isAdmin(S)) : null);
@@ -1494,7 +1502,8 @@ export function cardTags3(z) {
   const t = [], o = chosenOutput(z), cap = capOf(z), ot = outputTag(z);
   if (ot) t.push(ot);
   if (!z.enabled) t.push({ k: 'off', text: 'OFF', title: 'Switched off' });
-  if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
+  if (externalStateOf(z) === 'standby') t.push({ k: 'standby', text: 'STANDBY', title: STANDBY_TIP });
+  else if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
   if (z.reference) t.push({ k: 'ref', text: 'REF', title: 'Reference speaker - other delays are measured against this one' });
   if (z.muted) t.push({ k: 'muted', text: 'MUTED', title: 'Muted - press the mute button to unmute' });
   if (z.connected && !z.reference && o && o.notCalibrated) t.push({ k: 'nodelay', text: 'NO DELAY', title: 'The delay is not set yet: Settings › Delay › Calibrate' });
@@ -1706,7 +1715,7 @@ export function jukeboxCard(S, ctl) {   // exported for the 0.7.1 tests
   const jb = S.jb; if (!jb) return null; const admin = isAdmin(S), can = canControl(S), ids = new Set(jb.deviceIds || []), picks = new Set((jb.running === false ? jb.defaultSpeakers : jb.deviceIds) || []);   // 0.4.9 F76 fix: idle = default speakers
   if (!jb.own && !admin) return null;
   const ms = (S.zones || []).filter(z => ids.has(z.id)), on = ms.some(z => z.enabled), muted = ms.length > 0 && ms.every(z => z.muted), sel = Z.current()?.kind === 'jukebox';
-  const dot = h('span', { class: 'dot ' + (ms.some(z => z.connected) ? 'ok' : 'off'), title: `${ms.filter(z => z.connected).length} of ${ms.length} online` });
+  const dot = h('span', { class: 'dot ' + (ms.some(z => z.connected) ? 'ok' : ms.some(z => externalStateOf(z) === 'standby') ? 'standby' : 'off'), title: `${ms.filter(z => z.connected).length} of ${ms.length} online` });
   const name = ro(h('button', { type: 'button', class: 'dname zname ell', title: 'Control the Jukebox zone', onclick: ev => { ev.stopPropagation(); Z.select(Z.JUKEBOX_KEY); } }, 'Jukebox'), can, 'Your access is view-only.');
   // 0.6.9 #19 (t1846-t1849): OFF / ON is the saved Jukebox-zone setting (it used to flip the zone's speakers, and with none it did nothing).
   // 0.7.1 t2036u / t2040u: it, Songs per guest and Vote to skip SAVE ON EACH CHANGE (they used to be staged behind a Save button that was easy

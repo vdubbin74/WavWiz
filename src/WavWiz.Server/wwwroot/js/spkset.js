@@ -31,6 +31,20 @@ const readZoneControlEpoch = zid => zoneControlEpoch.get(zid) || 0;
 const setZoneSessionVol = (zid, v) => { zoneSessionVol.set(zid, v); };
 const readZoneSessionVol = zid => zoneSessionVol.get(zid);
 
+/** 0.8.0: Onkyo / Pioneer / Integra only (z.eiscpWake is boolean). Hidden when null/undefined. Pure enough for tests. */
+export function eiscpWakeRow(z, { can = true, patch } = {}) {
+  if (z?.eiscpWake == null) return null;
+  const inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Wake receiver when playing', disabled: !can, onchange: ev => {
+    z.eiscpWake = ev.target.checked;
+    const go = patch || ((body) => api(`/zones/${z.id}`, { method: 'PATCH', body }));
+    Promise.resolve(go({ eiscpWake: ev.target.checked })).then(() => toast(ev.target.checked ? 'Will wake the receiver when you press Play' : 'Won’t wake the receiver automatically')).catch(e => toast(e.message, true));
+  } });
+  inp.checked = !!z.eiscpWake; if (z.eiscpWake) inp.setAttribute('checked', ''); else inp.removeAttribute('checked');
+  return h('label', { class: 'eqsw spk-wake', 'data-act': 'eiscp-wake' },
+    h('span', { class: 'switch' }, inp, h('span', { 'aria-hidden': 'true' })),
+    h('span', null, h('b', null, 'Wake receiver when playing')));
+}
+
 export function speakerSettings(S, ctl, z0, parts = {}) {
   let z = { ...z0 }; bumpZoneControlEpoch(z.id); setZoneSessionVol(z.id, z.volume); const admin = isAdmin(S), can = canControl(S), tune = canTune(S, z);
   const mayTune = () => canTune(S, z);   // DIG-amend2 R4: revalidate ownership at DSP dispatch / after awaits
@@ -240,7 +254,8 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   let tagSig = null, titleSig = null;
   const paintTags = () => { const els = parts.tags ? parts.tags(z) : [], sg = els.map(e => e.outerHTML).join(''); if (sg === tagSig) return; tagSig = sg; tagRow.replaceChildren(...els); };
   const status = h('span', { class: 'spk-status' }), title = h('h3', { class: 'spk-title' });
-  const paintTitle = () => { const sg = z.name + '|' + !!z.connected; if (sg === titleSig) return; titleSig = sg; title.replaceChildren(`SPEAKER SETTINGS · ${z.name.toUpperCase()} `, h('span', { class: 'spk-state' + (z.connected ? ' ok' : '') }, '● ' + (z.connected ? 'online' : 'offline'))); };
+  const extOf = zz => zz.externalState === 'standby' ? 'standby' : (zz.connected || zz.externalState === 'connected') ? 'connected' : 'offline';
+  const paintTitle = () => { const st = extOf(z), sg = z.name + '|' + st; if (sg === titleSig) return; titleSig = sg; title.replaceChildren(`SPEAKER SETTINGS · ${z.name.toUpperCase()} `, h('span', { class: 'spk-state' + (st === 'connected' ? ' ok' : st === 'standby' ? ' standby' : ''), title: st === 'standby' ? 'Reachable, not accepting audio yet' : undefined }, '● ' + (st === 'connected' ? 'online' : st === 'standby' ? 'standby' : 'offline'))); };
   paintTitle(); paintTags();
   const liveTag = h('span', { class: 'small dim spk-preview', hidden: true }, 'Previewing');
   paintDirty = () => { liveTag.hidden = !anyDirty(); cancel.disabled = !anyDirty(); cancel.classList.toggle('dim', cancel.disabled); };
@@ -306,7 +321,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const done = h('button', { type: 'button', class: 'btn sm primary spk-done', 'data-act': 'spk-done', onclick: () => commitAndClose() }, 'Done');
   const btns = h('div', { class: 'row spk-btns' },
     parts.calibrate ? parts.calibrate(z) : null, parts.calhelp ? parts.calhelp(z) : null,   // 0.4.5 F29: '? How calibration works'
-    ro(h('button', { type: 'button', class: 'btn', onclick: async () => { try { await api(`/zones/${z.id}/test-sound`, { method: 'POST' }); toast('Playing a chime in ' + z.name); } catch (e) { toast(e.message, true); } } }, 'Test sound'), can && z.connected, can ? 'This device is offline.' : 'Your access is view-only.'),
+    ro(h('button', { type: 'button', class: 'btn', onclick: async () => { try { await api(`/zones/${z.id}/test-sound`, { method: 'POST' }); toast('Playing a chime in ' + z.name); } catch (e) { toast(e.message, true); } } }, 'Test sound'), can && (z.connected || z.externalState === 'standby'), can ? (z.externalState === 'standby' ? 'Reachable, not accepting audio yet' : 'This device is offline.') : 'Your access is view-only.'),
     parts.more ? parts.more(z) : null);
   // 0.4.3 #8: "Calibration: Done · Quick · Oct 18 · +42 ms" / "Calibration: Not calibrated" for the active output
   const calLine = h('div', { class: 'small spk-cal', 'data-cal': '1' }, 'Calibration: …');
@@ -365,7 +380,8 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     volNote.textContent = bp ? (cur()?.bitPerfectVolume === 'fixed' ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
   }
   const right = h('div', { class: 'spk-right' }, directNote, eqHead, presetRow, eqHost, extraSw, h('div', { class: 'dlbl' }, 'OUTPUT DEVICE'), outHost?.el || h('p', { class: 'small dim' }, 'No output yet.'), calLine, btns, parts.extra ? parts.extra(z) : null);
-  root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, liveTag, h('span', { class: 'grow' }), cancel, done), tagRow, zoneHost, profRow, refHost,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
+  const wakeRow = eiscpWakeRow(z, { can });
+  root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, liveTag, h('span', { class: 'grow' }), cancel, done), tagRow, zoneHost, profRow, refHost, wakeRow,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
      h('div', { class: 'spk-body' }, directCard, bpCard, left, right));
   vol.append(volNote);
   vol._input?.addEventListener('input', () => queueMicrotask(paintDirect)); capRow._input?.addEventListener('change', () => queueMicrotask(paintDirect));   // 0.7.3: the volume chip follows the sliders

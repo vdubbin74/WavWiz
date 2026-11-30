@@ -20,6 +20,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
         public int Volume = 50, DelayMs; public string State = "connected"; public string? Error; public bool Subscribed; public int Reloads;
         public DateTimeOffset Since = DateTimeOffset.UtcNow; public CancellationTokenSource Watch = new();
         public string? Transport; public DateTimeOffset? LastEnsure;
+        public readonly SemaphoreSlim Control = new(1, 1);
     }
     readonly ConductorRegistry _reg; readonly Action<string>? _log; readonly HttpClient _control;
     readonly Dictionary<string, Out> _outs = new(); readonly SemaphoreSlim _gate = new(1, 1);
@@ -58,7 +59,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
             lock (_outs) _outs[d.Key] = o;   // registered before Play: the renderer may fetch the URL at once
             try
             {
-                await StartStreamAsync(o, ct);
+                await WithControlAsync(o, ct, () => StartStreamAsync(o, ct));
                 try { await r.SetVolumeAsync(volume, ct); } catch (Exception e) { o.Error = "volume: " + e.Message; }
             }
             catch (Exception e)
@@ -85,17 +86,11 @@ public sealed class DlnaOutputs : IAsyncDisposable
         while (!o.Watch.IsCancellationRequested)
         {
             try { await Task.Delay(WatchMs, o.Watch.Token); } catch { return; }
+            string st;
             try
             {
-                var st = await o.Renderer.StateAsync(o.Watch.Token); fails = 0;
+                st = await o.Renderer.StateAsync(o.Watch.Token); fails = 0;
                 NoteTransport(o, st);
-                if (NeedsRestart(st))
-                {
-                    if (++o.Reloads > 20) { o.State = "error"; o.Error = "the speaker keeps stopping the stream"; continue; }
-                    _log?.Invoke($"dlna {o.Key}: renderer is {st}, starting the stream again");
-                    await StartStreamAsync(o, o.Watch.Token);
-                }
-                o.State = "connected";
             }
             catch (OperationCanceledException) { return; }
             catch (Exception e)
@@ -106,11 +101,38 @@ public sealed class DlnaOutputs : IAsyncDisposable
                 o.State = "offline"; o.Error = e.Message; _log?.Invoke($"dlna {o.Key}: dropped ({e.Message})");
                 await DisconnectAsync(o.Key, stop: false); Dropped?.Invoke(o.Key, e.Message); return;
             }
+
+            try
+            {
+                int readers = o.Sink.Readers;
+                if (string.Equals(st, "PAUSED_PLAYBACK", StringComparison.Ordinal) && readers > 0)
+                {
+                    _log?.Invoke($"dlna {o.Key}: transport PAUSED_PLAYBACK with an active reader, sending Play only");
+                    await WithControlAsync(o, o.Watch.Token, () => o.Renderer.PlayAsync(o.Watch.Token));
+                }
+                else if (NeedsRestart(st, readers))
+                {
+                    if (++o.Reloads > 20) { o.State = "error"; o.Error = "the speaker keeps stopping the stream"; continue; }
+                    _log?.Invoke($"dlna {o.Key}: renderer is {st}, starting the stream again");
+                    await WithControlAsync(o, o.Watch.Token, () => StartStreamAsync(o, o.Watch.Token));
+                }
+                o.State = "connected";
+            }
+            catch (OperationCanceledException) when (o.Watch.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                _log?.Invoke($"dlna {o.Key}: Play failed ({e.Message}), leaving the speaker connected");
+                o.State = "connected";
+            }
         }
     }
 
-    /// <summary>Pure: transport states that mean the renderer let go of the live stream (it never ends by itself).</summary>
-    public static bool NeedsRestart(string state) => state is "STOPPED" or "NO_MEDIA_PRESENT" or "PAUSED_PLAYBACK";
+    /// <summary>Pure: transport states that mean the renderer let go of the live stream (it never ends by itself).
+    /// PAUSED_PLAYBACK only counts when no HTTP reader is attached — an open GET means send Play only, not Stop + SetAVTransportURI.</summary>
+    /// <summary>Restart only when the transport is idle AND no HTTP reader is pulling. A STOPPED/NO_MEDIA_PRESENT
+    /// Onkyo that is already GETing the live stream (Play 705, or SOAP still in flight) must not be Stop+Play'd again.</summary>
+    public static bool NeedsRestart(string state, int readers = 0) =>
+        readers <= 0 && (state is "STOPPED" or "NO_MEDIA_PRESENT" or "PAUSED_PLAYBACK");
 
     /// <summary>Pure: a SOAP / HTTP wait that ran out (not a UPnP play fault).</summary>
     public static bool IsTimeout(Exception e)
@@ -127,6 +149,22 @@ public sealed class DlnaOutputs : IAsyncDisposable
     /// <summary>Pure: keep the speaker when SOAP timed out or was canceled, but the renderer is already fetching the live stream.</summary>
     public static bool KeepDespiteError(Exception e, int readers, CancellationToken ct = default) =>
         readers > 0 && !ct.IsCancellationRequested && (IsTimeout(e) || e is OperationCanceledException);
+    /// <summary>Pure: UPnP AVTransport 705 Transport is locked (Onkyo often returns this on Play after a successful SetAVTransportURI).</summary>
+    public static bool IsTransportLocked(Exception e)
+    {
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            var m = x.Message ?? "";
+            if (m.Contains("705", StringComparison.Ordinal) && m.Contains("locked", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+    async Task WithControlAsync(Out o, CancellationToken ct, Func<Task> action)
+    {
+        await o.Control.WaitAsync(ct);
+        try { await action(); }
+        finally { o.Control.Release(); }
+    }
 
     static async Task WaitForReadersAsync(CastSink sink, CancellationToken ct)
     {
@@ -155,11 +193,20 @@ public sealed class DlnaOutputs : IAsyncDisposable
             try { st = await o.Renderer.StateAsync(ct); NoteTransport(o, st); } catch (Exception e) { _log?.Invoke($"dlna {o.Key}: GetTransportInfo {e.Message}"); }
             if (o.Sink.Readers > 0 && st == "PLAYING")
             { _log?.Invoke($"dlna {o.Key}: already PLAYING with an active reader, not sending Play"); return true; }
+            if (o.Sink.Readers > 0 && st == "PAUSED_PLAYBACK")
+            {
+                if (debounce && EnsurePlayingDebounce > TimeSpan.Zero && o.LastEnsure is DateTimeOffset lastPaused && DateTimeOffset.UtcNow - lastPaused < EnsurePlayingDebounce)
+                { _log?.Invoke($"dlna {o.Key}: Play debounced"); return true; }
+                o.LastEnsure = DateTimeOffset.UtcNow;
+                _log?.Invoke($"dlna {o.Key}: transport PAUSED_PLAYBACK with an active reader, sending Play only");
+                await WithControlAsync(o, ct, () => o.Renderer.PlayAsync(ct));
+                return true;
+            }
         }
         if (debounce && EnsurePlayingDebounce > TimeSpan.Zero && o.LastEnsure is DateTimeOffset last && DateTimeOffset.UtcNow - last < EnsurePlayingDebounce)
         { _log?.Invoke($"dlna {o.Key}: Play debounced"); return true; }
         o.LastEnsure = DateTimeOffset.UtcNow;
-        await StartStreamAsync(o, ct, waitForSoap: true);
+        await WithControlAsync(o, ct, () => StartStreamAsync(o, ct, waitForSoap: true));
         return true;
     }
 
@@ -178,8 +225,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
             // User Play / Resume / Test: actually send Stop + SetAVTransportURI + Play even if a GET is already open
             // (HDMI-CEC can leave the input elsewhere while the HTTP reader is still attached).
             try { await o.Renderer.PlayUrlAsync(o.Url, "WavWiz", ct); }
-            catch (Exception e) when (KeepDespiteError(e, o.Sink.Readers, ct))
-            { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); }
+            catch (Exception e) { await HandlePlayErrorAsync(o, e, ct); }
             return;
         }
         var play = o.Renderer.PlayUrlAsync(o.Url, "WavWiz", ct);
@@ -191,8 +237,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
         if (play.IsCompleted)
         {
             try { await play; }
-            catch (Exception e) when (KeepDespiteError(e, o.Sink.Readers, ct))
-            { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); }
+            catch (Exception e) { await HandlePlayErrorAsync(o, e, ct); }
         }
         else
         {
@@ -201,12 +246,34 @@ public sealed class DlnaOutputs : IAsyncDisposable
             {
                 if (!t.IsFaulted || t.Exception == null) return;
                 var e = t.Exception.GetBaseException();
-                if (KeepDespiteError(e, o.Sink.Readers, ct))
+                if (KeepDespiteError(e, o.Sink.Readers, ct) || (IsTransportLocked(e) && o.Sink.Readers > 0))
                     _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream");
+                else if (IsTransportLocked(e))
+                    _log?.Invoke($"dlna {o.Key}: {e.Message} after the stream was requested");
                 else if (!ct.IsCancellationRequested)
                     _log?.Invoke($"dlna {o.Key}: SOAP after the stream started: {e.Message}");
             }, TaskScheduler.Default);
         }
+    }
+
+    /// <summary>Timeouts with a live reader, or 705 Transport is locked after SetAVTransportURI, are not a hard Play failure if the renderer is already fetching (or starts fetching within PlayTimeout).</summary>
+    async Task HandlePlayErrorAsync(Out o, Exception e, CancellationToken ct)
+    {
+        if (KeepDespiteError(e, o.Sink.Readers, ct))
+        { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); return; }
+        if (!IsTransportLocked(e) || ct.IsCancellationRequested) throw e;
+        if (o.Sink.Readers > 0)
+        { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); return; }
+        _log?.Invoke($"dlna {o.Key}: {e.Message}, waiting to see if the stream starts");
+        try
+        {
+            using var w = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (PlayTimeout > TimeSpan.Zero) w.CancelAfter(PlayTimeout);
+            await WaitForReadersAsync(o.Sink, w.Token);
+        }
+        catch { }
+        if (o.Sink.Readers == 0) throw e;
+        _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream");
     }
 
     public async Task<bool> DisconnectAsync(string key, bool stop = true)
@@ -247,8 +314,15 @@ public sealed class DlnaOutputs : IAsyncDisposable
     public async Task<bool> TestToneAsync(string key)
     {
         var o = Get(key); if (o == null) return false;
-        try { await EnsurePlayingAsync(key, force: true, debounce: false); } catch (Exception e) { _log?.Invoke($"dlna {key}: Test sound Play {e.Message}"); }
-        o = Get(key); if (o == null) return false;
+        // After a successful add/Connect the renderer is often already pulling; a second Stop+SetAVTransportURI+Play
+        // tears the GET down (Onkyo stays STOPPED for many seconds) and the first Test chime is silent.
+        if (o.Sink.Readers > 0)
+            _log?.Invoke($"dlna {key}: Test sound, already pulling the stream (not re-sending Play)");
+        else
+        {
+            try { await EnsurePlayingAsync(key, force: true, debounce: false); } catch (Exception e) { _log?.Invoke($"dlna {key}: Test sound Play {e.Message}"); }
+            o = Get(key); if (o == null) return false;
+        }
         bool was = o.Subscribed; if (was) _reg.Unsubscribe(o.Sink.Id);
         long lead = (o.Sink.LatencyMs + o.Sink.DelayMs + o.Sink.PrerollMs + 400) * 1000L;
         foreach (var m in AirPlay.AirPlaySetup.Chime(_reg.Clock.NowUs + lead, 0xD1A00000u | (uint)Random.Shared.Next(0xFFFF))) o.Sink.Send(m);

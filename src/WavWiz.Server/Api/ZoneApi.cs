@@ -1,5 +1,6 @@
 using System.Text.Json;
 using WavWiz.Measure;
+using WavWiz.Server.Dlna;
 namespace WavWiz.Server.Api;
 
 public static class ZoneApi
@@ -14,6 +15,11 @@ public static class ZoneApi
             var b = await c.Request.Body();
             if (b.Str("name") != null && !IsAdmin(c)) return Ext.Bad(AdminOnly("rename a device"), 403);      // item 28: rename = admin; volume/mute/on-off = everyone with Control
             var err = s.Zones.Patch(id, b.Str("name"), b.Num("volume"), b.Bool("muted"), b.Bool("enabled"));
+            if (err == null && b.Bool("eiscpWake") is bool wake)
+            {
+                var z0 = s.Zones.Zone(id);
+                if (z0 != null && DlnaSpeakers.KeyOf(z0.PlayerId) is string k) DlnaSpeakers.SetWake(s, k, wake);
+            }
             return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress).FirstOrDefault(z => z.Id == id));
         }).Req(Role.Control);
 

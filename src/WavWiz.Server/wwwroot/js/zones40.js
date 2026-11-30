@@ -49,7 +49,7 @@ export const radioBlocked = (c, jb) => !!(jb?.running && c && (c.kind === 'jukeb
 export const emptyNote = c => !c?.empty ? '' : c.kind === 'jukebox' ? 'No speakers in the Jukebox zone - it plays in the main zone until it has some' : 'No speakers in this zone';
 /** 0.6.9 #21c (t1856): pure - the zone status dot ('ok' green / 'off' grey): green ONLY when an active (online) speaker is in the zone. A zone with
  *  no speakers stays grey even while its stream plays (the text says "Playing · no speakers" instead). `now` is unused, kept for callers. */
-export const zoneDot = (ms, now) => (ms || []).some(z => z.connected) ? 'ok' : 'off';
+export const zoneDot = (ms, now) => (ms || []).some(z => z.connected) ? 'ok' : (ms || []).some(z => z.externalState === 'standby') ? 'standby' : 'off';
 /** Pure: the zone name in a zone list: "Upstairs · no speakers" for an empty zone ("· playing" while its stream plays). */
 // 0.7.3 t2245u: the zone's REAL state (· playing / · paused), not "is the selected zone" (the old " (playing)" marked whichever zone was picked)
 export const choiceLabel = (c, cur) => c.name + (c.empty ? ' · no speakers' : '') + (c.now?.state === 'playing' ? ' · playing' : c.now?.state === 'paused' ? ' · paused' : '');

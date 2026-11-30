@@ -67,6 +67,7 @@ public static class DlnaApi
             try
             {
                 if (d == null) throw new InvalidOperationException("DLNA speaker not found; search again");
+                await DlnaSpeakers.MaybeWakeAsync(s, r.Key, s.Log, default);
                 var o = await Outs(s).ConnectAsync(d, 0, 50, default, subscribe: false);
                 await Outs(s).TestToneAsync(r.Key);
                 return Results.Json(new { ok = true, kind = o.Kind, name = o.Name });
@@ -77,7 +78,7 @@ public static class DlnaApi
         {
             var d = Find(s, r.Key); var name = d?.Name ?? r.Key;
             DlnaOutputs.Out o;
-            try { if (d == null) throw new InvalidOperationException("DLNA speaker not found; search again"); o = await Outs(s).ConnectAsync(d, 0, 50, default, subscribe: false); }
+            try { if (d == null) throw new InvalidOperationException("DLNA speaker not found; search again"); await DlnaSpeakers.MaybeWakeAsync(s, r.Key, s.Log, default); o = await Outs(s).ConnectAsync(d, 0, 50, default, subscribe: false); }
             catch (Exception e) { return Fail(e, name, s); }
             DlnaSpeakers.Register(s, o, d.Location);
             var zid = s.Zones.Zones().FirstOrDefault(z => z.PlayerId == o.Sink.Id)?.Id;
@@ -92,6 +93,7 @@ public static class DlnaApi
                 }
             }
             await DlnaSpeakers.Push(s, o.Sink.Id);
+            DlnaSpeakers.SyncAssignment(s, s.Log);
             return Results.Json(new { ok = true, id = o.Sink.Id, kind = o.Kind, zoneId = zid, groupId = gid, warning = err });
         }).Req(Role.Admin);
         g.MapPost("/dlna/setup/cancel", async (SetupReq r) =>

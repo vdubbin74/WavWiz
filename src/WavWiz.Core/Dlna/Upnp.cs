@@ -32,9 +32,110 @@ public static class Upnp
     {
         var lines = text.Replace("\r", "").Split('\n');
         if (lines.Length == 0 || !lines[0].StartsWith("HTTP/1.1 200", StringComparison.OrdinalIgnoreCase)) return null;
+        return ParseSsdpHeaders(lines);
+    }
+
+    /// <summary>Pure: headers of an SSDP NOTIFY ("NOTIFY * HTTP/1.1" + header lines), keys upper-cased. Null when it is not a NOTIFY.</summary>
+    public static Dictionary<string, string>? ParseSsdpNotify(string text)
+    {
+        var lines = text.Replace("\r", "").Split('\n');
+        if (lines.Length == 0 || !lines[0].StartsWith("NOTIFY", StringComparison.OrdinalIgnoreCase)) return null;
+        return ParseSsdpHeaders(lines);
+    }
+    static Dictionary<string, string> ParseSsdpHeaders(string[] lines)
+    {
         var h = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var l in lines.Skip(1)) { var i = l.IndexOf(':'); if (i > 0) h[l[..i].Trim().ToUpperInvariant()] = l[(i + 1)..].Trim(); }
         return h;
+    }
+
+    /// <summary>Pure: NTS value (ssdp:alive / ssdp:byebye), or null.</summary>
+    public static string? NotifyNts(IReadOnlyDictionary<string, string> h) =>
+        h.TryGetValue("NTS", out var nts) && nts.Length > 0 ? nts.Trim().Trim('"') : null;
+
+    /// <summary>Pure: the device key (UDN without "uuid:") from a USN or UDN header, or null.</summary>
+    public static string? KeyFromUsn(string? usn)
+    {
+        if (string.IsNullOrWhiteSpace(usn)) return null;
+        var s = usn.Trim();
+        if (s.StartsWith("uuid:", StringComparison.OrdinalIgnoreCase)) s = s[5..];
+        var i = s.IndexOf("::", StringComparison.Ordinal);
+        if (i >= 0) s = s[..i];
+        s = s.Trim();
+        return s.Length > 0 ? s : null;
+    }
+
+    /// <summary>Pure: host (IP or name, no brackets) from a LOCATION URL, or null.</summary>
+    public static string? LocationHost(string? location)
+    {
+        if (string.IsNullOrWhiteSpace(location) || !Uri.TryCreate(location, UriKind.Absolute, out var u)) return null;
+        var host = u.Host.Trim().Trim('[', ']');
+        return host.Length > 0 ? host : null;
+    }
+
+    /// <summary>Pure: this NOTIFY matches a saved speaker by UDN in USN/UDN, or by LOCATION host.</summary>
+    public static bool NotifyMatchesSaved(IReadOnlyDictionary<string, string> headers, string savedKey, string savedLocation)
+    {
+        if (headers.TryGetValue("USN", out var usn) && string.Equals(KeyFromUsn(usn), savedKey, StringComparison.OrdinalIgnoreCase)) return true;
+        if (headers.TryGetValue("UDN", out var udn))
+        {
+            var k = KeyFromUsn(udn) ?? udn.Trim();
+            if (string.Equals(k, savedKey, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        var nh = LocationHost(headers.TryGetValue("LOCATION", out var loc) ? loc : null);
+        var sh = LocationHost(savedLocation);
+        return nh != null && sh != null && string.Equals(nh, sh, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>UDP socket for SSDP NOTIFY. Reuses port 1900 (ExclusiveAddressUse = false) so this coexists with the Windows SSDP
+    /// Discovery service (ssdpsrv) and with other UPnP stacks on Linux / the Pi. There is no existing WavWiz SSDP listener to share:
+    /// server discovery, AirPlay and Cast browse are mDNS on 5353, and DLNA search is a short-lived M-SEARCH from an ephemeral port.</summary>
+    public static UdpClient OpenNotifySocket(IPAddress local, int port = 1900, bool joinGroup = true, Action<string>? log = null)
+    {
+        var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        s.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        try { s.ExclusiveAddressUse = false; } catch { }
+        var bind = local.IsIPv4MappedToIPv6 ? local.MapToIPv4() : local;
+        if (bind.Equals(IPAddress.IPv6Any)) bind = IPAddress.Any;
+        s.Bind(new IPEndPoint(bind, port));
+        if (joinGroup)
+        {
+            foreach (var ip in SearchBindAddresses(bind))
+            {
+                var iface = ip.Equals(IPAddress.Any) ? IPAddress.Any : ip;
+                try { s.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(SsdpGroup.Address, iface)); }
+                catch (Exception e) { log?.Invoke("dlna: SSDP join " + ip + ": " + e.Message); }
+            }
+        }
+        return new UdpClient { Client = s };
+    }
+
+    /// <summary>Listens for SSDP NOTIFY datagrams and invokes <paramref name="onNotify"/> for each parsed packet. Bind failures are logged
+    /// (the 60 s reconnect remains the fallback). <paramref name="port"/> and <paramref name="joinGroup"/> are for tests (loopback, no multicast).</summary>
+    public static async Task ListenNotifyAsync(IPAddress local, Action<Dictionary<string, string>, IPEndPoint> onNotify, CancellationToken ct,
+        Action<string>? log = null, int port = 1900, bool joinGroup = true, Action<int>? onBound = null)
+    {
+        UdpClient u;
+        try { u = OpenNotifySocket(local, port, joinGroup, log); }
+        catch (Exception e) { log?.Invoke("dlna: SSDP NOTIFY listen failed (" + e.Message + "); periodic reconnect still runs"); onBound?.Invoke(-1); return; }
+        using (u)
+        {
+            onBound?.Invoke(((IPEndPoint)u.Client.LocalEndPoint!).Port);
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    UdpReceiveResult r;
+                    try { r = await u.ReceiveAsync(ct); }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception e) { log?.Invoke("dlna: SSDP receive: " + e.Message); continue; }
+                    Dictionary<string, string>? h = null;
+                    try { h = ParseSsdpNotify(Encoding.UTF8.GetString(r.Buffer)); } catch { }
+                    if (h != null) { try { onNotify(h, r.RemoteEndPoint); } catch (Exception e) { log?.Invoke("dlna: SSDP notify: " + e.Message); } }
+                }
+            }
+            finally { try { u.Close(); } catch { } }
+        }
     }
 
     /// <summary>0.8.0 (review): a device description is at most this big (a real one is a few KB); larger answers are refused.</summary>
@@ -232,6 +333,12 @@ public sealed class DlnaRenderer
         try { using var t = Link(ct, StopTimeout); await StopAsync(t.Token); } catch { /* not playing: fine */ }
         using var p = Link(ct, PlayTimeout);
         await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "SetAVTransportURI", new[] { Inst, ("CurrentURI", url), ("CurrentURIMetaData", Upnp.Didl(url, title)) }, p.Token);
+        await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Play", new[] { Inst, ("Speed", "1") }, p.Token);
+    }
+    /// <summary>Play only (no Stop, no SetAVTransportURI). Used when the renderer is PAUSED_PLAYBACK but still pulling the stream.</summary>
+    public async Task PlayAsync(CancellationToken ct = default)
+    {
+        using var p = Link(ct, PlayTimeout);
         await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Play", new[] { Inst, ("Speed", "1") }, p.Token);
     }
     public Task StopAsync(CancellationToken ct = default) => Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Stop", new[] { Inst }, ct);

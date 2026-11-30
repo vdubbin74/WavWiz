@@ -14,7 +14,9 @@ public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connect
     string Badge, string BadgeText, double? SyncErrorMs, double? BufferMs, int? Underruns, int? HardResyncs, double? RatioPpm, string? Link, string? RemoteIp, string? Health, List<OutputDto> Outputs, RoomState? Room = null, bool IsWeb = false, List<long>? GroupIds = null,
     bool Mine = false, bool Reference = false, bool OutputUnavailable = false, string? ChosenDeviceId = null, long? OwnerTokenId = null, string? LastSeen = null, double? VolCap = null, bool VolLocked = false,
     long? TimedBy = null,   // 0.7.1: the speaker this one is calibrated against (its zone's reference, else the internal house reference; null = none)
-    double HouseOffsetMs = 0);   // 0.7.1: its zone's "vs house" offset, added at playback (the Outputs' LatencyMs stay the saved delays)
+    double HouseOffsetMs = 0,   // 0.7.1: its zone's "vs house" offset, added at playback (the Outputs' LatencyMs stay the saved delays)
+    string? ExternalState = null,   // 0.8.0: DLNA connected | standby | offline (null for a regular player)
+    bool? EiscpWake = null);   // 0.8.0: Onkyo/Pioneer/Integra — show "Wake receiver when playing"; null = hidden
 public sealed record ZoneGroupDto(long Id, string Name, List<long> DeviceIds, int Members, int Online, int Enabled, bool Active, double Volume = 0, bool Muted = false,
     long? ReferenceId = null, string? RefNote = null,   // 0.6.8-#15: the zone's reference speaker + a quiet "Reference changed, re-check timing" note
     long? RecommendedId = null, string? RecommendedReason = null, bool RecommendedWarn = false, RefFlagDto? RefFlag = null,   // 0.7.1: recommendation + flag
@@ -65,6 +67,12 @@ public sealed class ZoneManager
     /// ExternalTestSound starts the speaker-settings Test sound chime on a connected external sink (DLNA / Cast / AirPlay) and returns whether it started.</summary>
     public Func<string, bool>? ExternalOnline; public Action<string>? ExternalPatched; public Action<string>? ExternalRemoved;
     public Func<string, bool>? ExternalTestSound;
+    /// <summary>0.8.0: for a DLNA (or other external) speaker, "connected" | "standby" | "offline". Null for a regular player session.</summary>
+    public Func<string, string?>? ExternalState;
+    /// <summary>0.8.0: null = hide the eISCP wake toggle; true/false = show it (Onkyo / Pioneer / Integra only).</summary>
+    public Func<string, bool?>? ExternalWake;
+    /// <summary>0.8.0: a speaker moved into or out of a zone, or a zone was deleted.</summary>
+    public Action? ExternalLayoutChanged;
     /// <summary>0.4.0 Stage 2: maps zones to playback groups (set by the host after construction).</summary>
     public ZoneLinks? Links;
     private Action<string>? _log;
@@ -577,7 +585,9 @@ public sealed class ZoneManager
             }
             var act = outs.FirstOrDefault(o => o.Active);
             string badge, text;
-            if (ext) { badge = "synced"; text = z.PlayerId.StartsWith("cast:", StringComparison.Ordinal) ? "CAST" : "AIRPLAY"; }   // 0.7.0 F169
+            var extState = ExternalState?.Invoke(z.PlayerId);
+            if (ext) { badge = "synced"; text = z.PlayerId.StartsWith("cast:", StringComparison.Ordinal) ? "CAST" : z.PlayerId.StartsWith("dlna:", StringComparison.Ordinal) ? "DLNA" : "AIRPLAY"; }   // 0.7.0 F169 / 0.8.0 DLNA
+            else if (extState == "standby") { badge = "standby"; text = "STANDBY"; }
             else if (s == null) { badge = "offline"; text = "OFFLINE"; }
             else if (act == null) { badge = "nooutput"; text = "NO OUTPUT"; }
             else if (act.NotCalibrated) { badge = "uncalibrated"; text = "NOT CALIBRATED"; }
@@ -590,7 +600,7 @@ public sealed class ZoneManager
             res.Add(new ZoneDto(z.Id, z.Name, z.PlayerId, s != null || ext, z.Enabled, z.Volume, z.Muted, act?.DeviceId ?? z.ActiveDevice, act?.EndpointId, badge, text,
                 (s?.IsWeb ?? false) ? null : st?.SyncErrorMs, st?.BufferMs, st?.Underruns, st?.HardResyncs, st?.RatioPpm, s?.LinkType, s?.Remote.ToString(), s == null ? null : Health(s), outs, Rooms.State(z.PlayerId, s != null, st, StreamPlayingFor(z.PlayerId), StreamAgeMsFor(z.PlayerId)), s?.IsWeb ?? z.PlayerId.StartsWith("web-"), memberships[z.Id].OrderBy(x => x).ToList(),
                 IsMine(z.PlayerId, s?.OwnerTokenId ?? owner, s, who, remote), IsRef(z.Id), unavailable, z.ActiveDevice, null, seen.GetValueOrDefault(z.PlayerId), VolCapOf(z.Id).Cap, VolCapOf(z.Id).Locked,
-                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id)));
+                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId)));
         }
         return res;
     }
@@ -728,7 +738,9 @@ public sealed class ZoneManager
         {
             // DLNA / Cast / AirPlay speakers are not player sessions: Devices shows them online via ExternalOnline,
             // but the test chime has to go to the live sink, not a CalCmd on a PC player.
-            if (ExternalOnline?.Invoke(z.PlayerId) == true && ExternalTestSound != null)
+            var extOn = ExternalOnline?.Invoke(z.PlayerId) == true;
+            var extSt = ExternalState?.Invoke(z.PlayerId);
+            if ((extOn || extSt is "standby" or "connected") && ExternalTestSound != null)
             {
                 if (!z.Enabled) return $"{z.Name} is switched off - switch it on first.";
                 if (!ExternalTestSound(z.PlayerId)) return $"{z.Name} is not connected right now.";
@@ -743,6 +755,13 @@ public sealed class ZoneManager
     }
 
     public string? ZonePlayer(long zoneId) => ZoneRow(zoneId)?.PlayerId;
+    /// <summary>0.8.0: the speaker has a zone_group_member row (it is in a playback zone, not Unassigned).</summary>
+    public bool PlayerIsAssigned(string playerId)
+    {
+        var z = ZoneRow(playerId); return z != null && GroupOfSpeaker(z.Id) != null;
+    }
+    public bool SpeakerIsAssigned(long zoneId) => GroupOfSpeaker(zoneId) != null;
+
     public string? ZoneActiveDevice(long zoneId) { var s = ZonePlayer(zoneId) is string p ? _host.Get(p) : null; return s == null ? null : ActiveDeviceKey(s); }
 
     // ---------------- zones = optional groups of devices (0.0.3) ----------------
@@ -839,7 +858,7 @@ public sealed class ZoneManager
         var err = CheckName(ref name); if (err != null) return (0, err);
         if (Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM zone_group WHERE name=$n COLLATE NOCASE", ("$n", name))) > 0) return (0, "there is already a zone with that name");
         var id = _db.Insert("INSERT INTO zone_group(name,sort,created_at) VALUES($n,(SELECT COALESCE(MAX(sort),0)+1 FROM zone_group),$t)", ("$n", name), ("$t", DateTimeOffset.UtcNow.ToString("O")));
-        SetMembers(id, devices); Links?.Apply(); _ev.Publish("zones"); return (id, null);   // 0.6.8 zone fix: its speakers leave Unassigned (silent) and play in it
+        SetMembers(id, devices); Links?.Apply(); ExternalLayoutChanged?.Invoke(); _ev.Publish("zones"); return (id, null);   // 0.6.8 zone fix: its speakers leave Unassigned (silent) and play in it
     }
 
     private void SetMembers(long group, IEnumerable<long>? devices)
@@ -922,7 +941,7 @@ public sealed class ZoneManager
             if (Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM zone_group WHERE name=$n COLLATE NOCASE AND id<>$i", ("$n", name), ("$i", id))) > 0) return "there is already a zone with that name";
             _db.Exec("UPDATE zone_group SET name=$n WHERE id=$i", ("$n", name), ("$i", id));
         }
-        SetMembers(id, devices); Links?.Apply(); _ev.Publish("zones"); return null;
+        SetMembers(id, devices); Links?.Apply(); ExternalLayoutChanged?.Invoke(); _ev.Publish("zones"); return null;
     }
 
     /// <summary>Removes a zone (the group and its membership list). The devices stay; they move to Unassigned and go silent.
@@ -933,7 +952,7 @@ public sealed class ZoneManager
     {
         var g = Groups().FirstOrDefault(x => x.Id == id); if (g == null) return "zone not found";
         var pid = Links?.PlaybackId(id) ?? Conductor.DefaultGroupId;
-        _db.Exec("DELETE FROM zone_group_member WHERE group_id=$g", ("$g", id)); _db.Exec("DELETE FROM zone_group WHERE id=$g", ("$g", id)); Links?.Forget(id);
+        _db.Exec("DELETE FROM zone_group_member WHERE group_id=$g", ("$g", id)); _db.Exec("DELETE FROM zone_group WHERE id=$g", ("$g", id)); Links?.Forget(id); ExternalLayoutChanged?.Invoke();
         { var ho = HouseOffsets(); if (ho.Remove(id)) SaveHouseOffsets(ho); RepushDelays(); }   // 0.7.1: its speakers lose the zone's offset
         bool houseUsed = Links?.ZoneList().Any(z => Links.PlaybackId(z.Id) == Conductor.DefaultGroupId) ?? false;
         if (pid == Conductor.DefaultGroupId && !houseUsed) _reg.Default.Clear();

@@ -105,6 +105,13 @@ public class Dlna080Tests
         Assert.StartsWith("http-get:*:audio/wav:", didl.Descendants().First(e => e.Name.LocalName == "res").Attribute("protocolInfo")!.Value);
         Assert.Equal("UPnP error 714 Illegal MIME-type", Upnp.Fault("<s:Envelope xmlns:s=\"x\"><s:Body><s:Fault><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>714</errorCode><errorDescription>Illegal MIME-type</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"));
         Assert.True(DlnaOutputs.NeedsRestart("STOPPED")); Assert.True(DlnaOutputs.NeedsRestart("NO_MEDIA_PRESENT")); Assert.True(DlnaOutputs.NeedsRestart("PAUSED_PLAYBACK")); Assert.False(DlnaOutputs.NeedsRestart("TRANSITIONING")); Assert.False(DlnaOutputs.NeedsRestart("PLAYING"));
+        Assert.True(DlnaOutputs.NeedsRestart("PAUSED_PLAYBACK", 0)); Assert.False(DlnaOutputs.NeedsRestart("PAUSED_PLAYBACK", 1));
+        Assert.False(DlnaOutputs.NeedsRestart("STOPPED", 1)); Assert.False(DlnaOutputs.NeedsRestart("NO_MEDIA_PRESENT", 1));
+        Assert.Equal(4000, DlnaSpeakers.ReconnectDelayMs(0, 4000));
+        Assert.Equal(30_000, DlnaSpeakers.ReconnectDelayMs(1)); Assert.Equal(30_000, DlnaSpeakers.ReconnectDelayMs(39));
+        Assert.Equal(60_000, DlnaSpeakers.ReconnectDelayMs(40)); Assert.Equal(60_000, DlnaSpeakers.ReconnectDelayMs(100));
+        Assert.True(DlnaOutputs.IsTransportLocked(new InvalidOperationException("Play failed: UPnP error 705 Transport is locked")));
+        Assert.False(DlnaOutputs.IsTransportLocked(new InvalidOperationException("Play failed: UPnP error 714 Illegal MIME-type")));
         Assert.Equal("transport", DlnaApi.Classify("SetAVTransportURI failed: UPnP error 714 Illegal MIME-type", "K").Code);
         Assert.Equal("discovery", DlnaApi.Classify("Connection refused", "K").Code);
         var slow = DlnaApi.Classify("The request was canceled due to the configured HttpClient.Timeout of 8 seconds elapsing.", "TX-NR626");
@@ -134,7 +141,8 @@ public class Dlna080Tests
     {
         readonly HttpListener _l = new(); readonly UdpClient _u = new(new IPEndPoint(IPAddress.Loopback, 0)); readonly CancellationTokenSource _cts = new();
         public readonly List<string> Actions = new(); public string State = "PLAYING"; public string? LastUri; public int Port;
-        public bool HangSetUri, FetchStreamOnSetUri;
+        public bool HangSetUri, FetchStreamOnSetUri, FailPlay, FailGetTransport;
+        public int SlowSoapMs, FetchDelayMs;
         HttpClient? _fetch;
         public IPEndPoint Ssdp => (IPEndPoint)_u.Client.LocalEndPoint!;
         public FakeRenderer()
@@ -164,6 +172,14 @@ public class Dlna080Tests
                     lock (Actions) Actions.Add(act);
                     if (act == "SetAVTransportURI") { LastUri = System.Xml.Linq.XDocument.Parse(req).Descendants().First(e => e.Name.LocalName == "CurrentURI").Value; State = "PLAYING"; if (FetchStreamOnSetUri && LastUri != null) StartFetch(LastUri); }
                     if (act == "Stop") State = "STOPPED";
+                    if (FailGetTransport && act == "GetTransportInfo") { c.Response.StatusCode = 500; c.Response.Close(); continue; }
+                    if (FailPlay && act == "Play")
+                    {
+                        c.Response.StatusCode = 500; c.Response.ContentType = "text/xml";
+                        var fault = "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>705</errorCode><errorDescription>Transport is locked</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>";
+                        var fb = Encoding.UTF8.GetBytes(fault); await c.Response.OutputStream.WriteAsync(fb); c.Response.Close(); continue;
+                    }
+                    if (SlowSoapMs > 0 && act is "Stop" or "SetAVTransportURI" or "Play") { try { await Task.Delay(SlowSoapMs, _cts.Token); } catch { return; } }
                     if (HangSetUri && act is "SetAVTransportURI" or "Play") { try { await Task.Delay(Timeout.Infinite, _cts.Token); } catch { return; } }
                     var outArgs = act == "GetTransportInfo" ? $"<CurrentTransportState>{State}</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>" : "";
                     body = $"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:{act}Response xmlns:u=\"x\">{outArgs}</u:{act}Response></s:Body></s:Envelope>";
@@ -175,7 +191,11 @@ public class Dlna080Tests
         void StartFetch(string uri)
         {
             _fetch ??= new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            _ = _fetch.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, _cts.Token);
+            _ = Task.Run(async () =>
+            {
+                if (FetchDelayMs > 0) await Task.Delay(FetchDelayMs, _cts.Token);
+                await _fetch.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, _cts.Token);
+            });
         }
         public void Dispose() { _cts.Cancel(); _fetch?.Dispose(); _u.Dispose(); try { _l.Stop(); } catch { } }
     }
@@ -392,5 +412,446 @@ public class Dlna080Tests
         c0.Pause();
         c0.Resume();
         Assert.Equal(2, n);
+    }
+
+
+    (TempDir tmp, ConductorRegistry reg) NewReg()
+    {
+        var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var c0 = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        var reg = new ConductorRegistry(c0, id => new Conductor(db, ev, TestMedia.Ffmpeg, c0.Clock, id) { LeadMs = 300 }, db, ev);
+        return (tmp, reg);
+    }
+
+    [Fact]
+    public async Task Watchdog_PAUSED_PLAYBACK_with_a_reader_sends_Play_only()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+            { BindAddress = () => "127.0.0.1", WatchMs = 80, EnsurePlayingDebounce = TimeSpan.Zero };
+            var o = await outs.ConnectAsync(d, 0, 50);
+            int stops = f.Count("Stop"), uris = f.Count("SetAVTransportURI"), plays = f.Count("Play");
+            var reader = o.Sink.Attach();
+            try
+            {
+                f.State = "PAUSED_PLAYBACK";
+                for (int i = 0; i < 50 && f.Count("Play") <= plays; i++) await Task.Delay(50);
+                Assert.True(f.Count("Play") > plays);
+                Assert.Equal(uris, f.Count("SetAVTransportURI"));
+                Assert.Equal(stops, f.Count("Stop"));
+                lock (logs) Assert.Contains(logs, x => x.Contains("sending Play only", StringComparison.Ordinal));
+                Assert.True(outs.IsConnected(d.Key));
+            }
+            finally { o.Sink.Detach(reader); }
+            await outs.DisconnectAsync(d.Key);
+        }
+    }
+
+    [Fact]
+    public async Task Watchdog_PAUSED_PLAYBACK_without_a_reader_restarts_the_stream()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+            { BindAddress = () => "127.0.0.1", WatchMs = 80 };
+            var o = await outs.ConnectAsync(d, 0, 50);
+            int uris = f.Count("SetAVTransportURI");
+            f.State = "PAUSED_PLAYBACK";
+            for (int i = 0; i < 50 && f.Count("SetAVTransportURI") <= uris; i++) await Task.Delay(50);
+            Assert.True(f.Count("SetAVTransportURI") > uris);
+            Assert.True(o.Reloads >= 1);
+            lock (logs) Assert.Contains(logs, x => x.Contains("renderer is PAUSED_PLAYBACK, starting the stream again", StringComparison.Ordinal));
+            Assert.True(outs.IsConnected(d.Key));
+            await outs.DisconnectAsync(d.Key);
+        }
+    }
+
+    [Fact]
+    public async Task Watchdog_Play_failures_do_not_drop_the_speaker_only_GetTransportInfo_failures_do()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+            { BindAddress = () => "127.0.0.1", WatchMs = 80, PlayTimeout = TimeSpan.FromMilliseconds(400), StopTimeout = TimeSpan.FromMilliseconds(50) };
+            var o = await outs.ConnectAsync(d, 0, 50);
+            f.FailPlay = true;
+            f.State = "STOPPED";
+            for (int i = 0; i < 40 && !logs.Exists(x => x.Contains("leaving the speaker connected", StringComparison.Ordinal)); i++) await Task.Delay(50);
+            lock (logs) Assert.Contains(logs, x => x.Contains("leaving the speaker connected", StringComparison.Ordinal));
+            Assert.True(outs.IsConnected(d.Key));
+            lock (logs) Assert.DoesNotContain(logs, x => x.Contains("dropped (", StringComparison.Ordinal));
+
+            f.FailPlay = false;
+            f.FailGetTransport = true;
+            for (int i = 0; i < 80 && outs.IsConnected(d.Key); i++) await Task.Delay(50);
+            Assert.False(outs.IsConnected(d.Key));
+            lock (logs) Assert.Contains(logs, x => x.Contains("dropped (", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task EnsurePlaying_and_watchdog_do_not_overlap_Stop_Play_on_the_same_renderer()
+    {
+        using var f = new FakeRenderer { SlowSoapMs = 150 };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http)
+            { BindAddress = () => "127.0.0.1", WatchMs = 60_000, EnsurePlayingDebounce = TimeSpan.Zero, StopTimeout = TimeSpan.FromSeconds(3), PlayTimeout = TimeSpan.FromSeconds(5) };
+            await outs.ConnectAsync(d, 0, 50);
+            var t1 = outs.EnsurePlayingAsync(d.Key, force: true, debounce: false);
+            var t2 = outs.EnsurePlayingAsync(d.Key, force: true, debounce: false);
+            await Task.WhenAll(t1, t2);
+            string[] acts; lock (f.Actions) acts = f.Actions.ToArray();
+            var seq = acts.Where(a => a is "Stop" or "SetAVTransportURI" or "Play").ToList();
+            Assert.True(seq.Count >= 9, string.Join(",", seq)); // connect + two forced plays
+            for (int i = 0; i + 2 < seq.Count; i += 3)
+            {
+                Assert.Equal("Stop", seq[i]);
+                Assert.Equal("SetAVTransportURI", seq[i + 1]);
+                Assert.Equal("Play", seq[i + 2]);
+            }
+            await outs.DisconnectAsync(d.Key);
+        }
+    }
+
+    [Fact]
+    public async Task Connect_succeeds_when_Play_returns_705_but_the_renderer_is_already_pulling_the_stream()
+    {
+        using var f = new FakeRenderer { FailPlay = true, FetchStreamOnSetUri = true, FetchDelayMs = 250 };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+            { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromSeconds(4), StopTimeout = TimeSpan.FromMilliseconds(200), WatchMs = 60_000 };
+            using var stub = new StreamStub(outs);
+            outs.HttpPort = () => stub.Port;
+            var o = await outs.ConnectAsync(d, 0, 50, default, subscribe: false);
+            Assert.True(outs.IsConnected(d.Key));
+            Assert.True(o.Sink.Readers >= 1);
+            lock (logs)
+            {
+                Assert.Contains(logs, x => x.Contains("705", StringComparison.Ordinal) && x.Contains("waiting to see if the stream starts", StringComparison.Ordinal));
+                Assert.Contains(logs, x => x.Contains("already pulling the stream", StringComparison.OrdinalIgnoreCase));
+            }
+            await outs.DisconnectAsync(d.Key);
+        }
+    }
+
+
+    // ---------------- 0.8.0 eISCP, SSDP notify, standby / unassigned, first Test after add ----------------
+
+    static byte[] EiscpExpect(string cmd)
+    {
+        var data = Encoding.ASCII.GetBytes("!1" + cmd + "\r");
+        var pkt = new byte[16 + data.Length];
+        Encoding.ASCII.GetBytes("ISCP").CopyTo(pkt, 0);
+        pkt[7] = 16;  // header size 0x00000010
+        pkt[11] = (byte)data.Length;
+        pkt[12] = 1;
+        data.CopyTo(pkt, 16);
+        return pkt;
+    }
+
+    [Fact]
+    public void Eiscp_packet_is_the_official_ISCP_header_plus_bang_1_command_CR()
+    {
+        var pwr = Eiscp.Packet("PWR01");
+        Assert.Equal(EiscpExpect("PWR01"), pwr);
+        Assert.Equal(24, pwr.Length);
+        Assert.Equal(new byte[] { 0, 0, 0, 16 }, pwr[4..8]);
+        Assert.Equal(new byte[] { 0, 0, 0, 8 }, pwr[8..12]);
+        Assert.Equal("!1PWR01\r", Encoding.ASCII.GetString(pwr[16..]));
+        var sli = Eiscp.Packet("SLI2B");
+        Assert.Equal(EiscpExpect("SLI2B"), sli);
+        Assert.Equal("!1SLI2B\r", Encoding.ASCII.GetString(sli[16..]));
+        Assert.Equal(60128, Eiscp.Port);
+        Assert.Throws<InvalidOperationException>(() => Eiscp.Packet("PWR00"));
+    }
+
+    [Fact]
+    public void Eiscp_IsFamily_matches_Onkyo_Pioneer_Integra_and_TX_NR_names()
+    {
+        Assert.True(Eiscp.IsFamily("Onkyo", model: "TX-NR626"));
+        Assert.True(Eiscp.IsFamily("Pioneer"));
+        Assert.True(Eiscp.IsFamily("Integra"));
+        Assert.True(Eiscp.IsFamily(null, name: "TX-NR626"));
+        Assert.True(Eiscp.IsFamily(null, kind: "DLNA (ONKYO)"));
+        Assert.False(Eiscp.IsFamily("LG", model: "43QNED70", name: "Living TV"));
+        Assert.False(Eiscp.IsFamily(null, name: "Kitchen speaker"));
+    }
+
+    sealed class CaptureStream : Stream
+    {
+        public readonly List<byte> Bytes = new();
+        public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true;
+        public override long Length => Bytes.Count; public override long Position { get; set; }
+        public override void Flush() { }
+        public override int Read(byte[] b, int o, int n) => throw new NotSupportedException();
+        public override long Seek(long o, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long v) => throw new NotSupportedException();
+        public override void Write(byte[] b, int o, int n) => Bytes.AddRange(b.AsSpan(o, n).ToArray());
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> b, CancellationToken ct = default) { Bytes.AddRange(b.ToArray()); return ValueTask.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task Eiscp_SendWake_writes_PWR01_then_SLI2B_and_never_PWR00()
+    {
+        var cap = new CaptureStream();
+        var prevOpen = Eiscp.Open; var prevGap = Eiscp.Gap;
+        Eiscp.Open = (_, _, _) => Task.FromResult<Stream>(cap);
+        Eiscp.Gap = TimeSpan.Zero;
+        try
+        {
+            await Eiscp.SendWakeAsync("192.168.1.144");
+            var got = cap.Bytes.ToArray();
+            var pwr = Eiscp.Packet("PWR01"); var sli = Eiscp.Packet("SLI2B");
+            Assert.Equal(pwr.Concat(sli).ToArray(), got);
+            Assert.DoesNotContain("PWR00", Encoding.ASCII.GetString(got));
+        }
+        finally { Eiscp.Open = prevOpen; Eiscp.Gap = prevGap; }
+    }
+
+    [Fact]
+    public void ParseSsdpNotify_matches_saved_by_USN_or_LOCATION_host_and_ParseSsdp_still_ignores_NOTIFY()
+    {
+        Assert.Null(Upnp.ParseSsdp("NOTIFY * HTTP/1.1\r\nNTS: ssdp:alive\r\n\r\n"));
+        var h = Upnp.ParseSsdpNotify("NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNTS: ssdp:alive\r\nUSN: uuid:54b0ed74-baed-74b9-2ae4-7409bab9b30a::urn:schemas-upnp-org:device:MediaRenderer:1\r\nLOCATION: http://192.168.1.144:8080/desc.xml\r\n\r\n")!;
+        Assert.Equal("ssdp:alive", Upnp.NotifyNts(h));
+        Assert.Equal("54b0ed74-baed-74b9-2ae4-7409bab9b30a", Upnp.KeyFromUsn(h["USN"]));
+        Assert.True(Upnp.NotifyMatchesSaved(h, "54b0ed74-baed-74b9-2ae4-7409bab9b30a", "http://192.168.1.144:8080/old.xml"));
+        var byHost = Upnp.ParseSsdpNotify("NOTIFY * HTTP/1.1\r\nNTS: ssdp:alive\r\nLOCATION: http://192.168.1.144:8080/desc.xml\r\n\r\n")!;
+        Assert.True(Upnp.NotifyMatchesSaved(byHost, "other-key", "http://192.168.1.144:1234/d.xml"));
+        Assert.False(Upnp.NotifyMatchesSaved(byHost, "other-key", "http://192.168.1.99/d.xml"));
+        var bye = Upnp.ParseSsdpNotify("NOTIFY * HTTP/1.1\r\nNTS: ssdp:byebye\r\nUSN: uuid:54b0ed74-baed-74b9-2ae4-7409bab9b30a\r\n\r\n")!;
+        Assert.Equal("ssdp:byebye", Upnp.NotifyNts(bye));
+    }
+
+    [Fact]
+    public void ShouldHandleAlive_debounces_repeated_bursts()
+    {
+        var last = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+        var t0 = DateTimeOffset.Parse("2026-11-30T16:00:00Z");
+        Assert.True(DlnaSpeakers.ShouldHandleAlive("k", t0, last, TimeSpan.FromSeconds(3)));
+        Assert.False(DlnaSpeakers.ShouldHandleAlive("k", t0.AddSeconds(2), last, TimeSpan.FromSeconds(3)));
+        Assert.True(DlnaSpeakers.ShouldHandleAlive("k", t0.AddSeconds(3), last, TimeSpan.FromSeconds(3)));
+    }
+
+    Services Bare(Db db, EventHub ev) => new()
+    {
+        Cfg = new ServerConfig { BindAddress = "127.0.0.1", HttpPort = 0, AudioPort = 0, ClockPort = 0 },
+        Db = db, Events = ev,
+        Auth = null!, Library = null!, Conductor = null!, Registry = null!,
+        Audio = null!, Clock = null!, Zones = null!, Dsp = null!, Cal = null!, Ca = null!, Art = null!,
+        Stop = new CancellationTokenSource()
+    };
+
+    void SaveSpeaker(Services s, string key, string location, string name)
+    {
+        s.Db.SetSetting(DlnaSpeakers.Key, System.Text.Json.JsonSerializer.Serialize(new[] { new DlnaSpeakers.Saved(key, location, name) }));
+    }
+
+    [Fact]
+    public void Unassigned_SSDP_alive_sets_standby_and_does_not_reconnect_byebye_sets_offline()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        const string key = "54b0ed74-baed-74b9-2ae4-7409bab9b30a";
+        SaveSpeaker(s, key, "http://192.168.1.144:8080/desc.xml", "TX-NR626");
+        var prev = DlnaSpeakers.AssignedCheck;
+        DlnaSpeakers.AssignedCheck = (_, _) => false;
+        try
+        {
+            var logs = new List<string>();
+            var alive = Upnp.ParseSsdpNotify("NOTIFY * HTTP/1.1\r\nNTS: ssdp:alive\r\nUSN: uuid:" + key + "\r\n\r\n")!;
+            DlnaSpeakers.OnNotify(s, m => logs.Add(m), alive);
+            Assert.Equal("standby", DlnaSpeakers.StateOf(s, key));
+            Assert.Contains(logs, x => x.Contains("presence only", StringComparison.Ordinal));
+            Assert.DoesNotContain(logs, x => x.Contains("reconnecting", StringComparison.Ordinal));
+
+            logs.Clear();
+            var bye = Upnp.ParseSsdpNotify("NOTIFY * HTTP/1.1\r\nNTS: ssdp:byebye\r\nUSN: uuid:" + key + "\r\n\r\n")!;
+            DlnaSpeakers.OnNotify(s, m => logs.Add(m), bye);
+            Assert.Equal("offline", DlnaSpeakers.StateOf(s, key));
+            Assert.Contains(logs, x => x.Contains("byebye", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { DlnaSpeakers.AssignedCheck = prev; }
+    }
+
+    [Fact]
+    public async Task Unassigned_speakers_are_not_reconnected_or_woken()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        const string key = "abc-unassigned";
+        SaveSpeaker(s, key, "http://127.0.0.1:9/desc.xml", "TX-NR626");
+        var prevA = DlnaSpeakers.AssignedCheck; var prevOpen = Eiscp.Open;
+        var opened = 0;
+        Eiscp.Open = (_, _, _) => { opened++; return Task.FromResult<Stream>(new MemoryStream()); };
+        DlnaSpeakers.AssignedCheck = (_, _) => false;
+        var logs = new List<string>();
+        try
+        {
+            Assert.True(DlnaSpeakers.IsParked(s, key));
+            Assert.False(await DlnaSpeakers.TryReconnectAsync(s, m => logs.Add(m), key, default));
+            await DlnaSpeakers.MaybeWakeAsync(s, key, m => logs.Add(m), default);
+            Assert.Equal(0, opened);
+            Assert.DoesNotContain(logs, x => x.Contains("eISCP", StringComparison.OrdinalIgnoreCase) || x.Contains("reconnected", StringComparison.Ordinal));
+        }
+        finally { DlnaSpeakers.AssignedCheck = prevA; Eiscp.Open = prevOpen; }
+    }
+
+    [Fact]
+    public async Task Assigned_Onkyo_MaybeWake_sends_PWR01_then_SLI2B_and_debounces()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        const string key = "onkyo-1";
+        SaveSpeaker(s, key, "http://192.168.1.144:8080/desc.xml", "TX-NR626");
+        var cap = new CaptureStream();
+        var prevA = DlnaSpeakers.AssignedCheck; var prevOpen = Eiscp.Open; var prevGap = Eiscp.Gap; var prevDeb = DlnaSpeakers.WakeDebounce;
+        Eiscp.Open = (host, port, _) => { Assert.Equal("192.168.1.144", host); Assert.Equal(Eiscp.Port, port); return Task.FromResult<Stream>(cap); };
+        Eiscp.Gap = TimeSpan.Zero;
+        DlnaSpeakers.WakeDebounce = TimeSpan.FromSeconds(30);
+        DlnaSpeakers.AssignedCheck = (_, _) => true;
+        var logs = new List<string>();
+        try
+        {
+            await DlnaSpeakers.MaybeWakeAsync(s, key, m => logs.Add(m), default);
+            var first = cap.Bytes.ToArray();
+            Assert.Equal(Eiscp.Packet("PWR01").Concat(Eiscp.Packet("SLI2B")).ToArray(), first);
+            Assert.Contains(logs, x => x.Contains("eISCP wake PWR01 + SLI2B", StringComparison.Ordinal));
+            cap.Bytes.Clear();
+            await DlnaSpeakers.MaybeWakeAsync(s, key, m => logs.Add(m), default);
+            Assert.Empty(cap.Bytes);   // debounced
+        }
+        finally { DlnaSpeakers.AssignedCheck = prevA; Eiscp.Open = prevOpen; Eiscp.Gap = prevGap; DlnaSpeakers.WakeDebounce = prevDeb; }
+    }
+
+    [Fact]
+    public async Task ProbeReach_sets_standby_when_the_description_answers_and_offline_when_it_does_not()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        var loc = $"http://127.0.0.1:{f.Port}/desc.xml";
+        const string key = "probe-key";
+        var sv = new DlnaSpeakers.Saved(key, loc, "TX-NR626");
+        SaveSpeaker(s, key, loc, "TX-NR626");
+        var prev = DlnaSpeakers.AssignedCheck;
+        DlnaSpeakers.AssignedCheck = (_, _) => false;
+        try
+        {
+            await DlnaSpeakers.ProbeReachAsync(s, _ => { }, sv, default);
+            Assert.Equal("standby", DlnaSpeakers.StateOf(s, key));
+            var dead = new DlnaSpeakers.Saved(key, "http://127.0.0.1:1/desc.xml", "TX-NR626");
+            await DlnaSpeakers.ProbeReachAsync(s, _ => { }, dead, default);
+            Assert.Equal("offline", DlnaSpeakers.StateOf(s, key));
+        }
+        finally { DlnaSpeakers.AssignedCheck = prev; }
+    }
+
+    [Fact]
+    public void PlayerIsAssigned_is_false_when_Unassigned_and_true_in_a_zone()
+    {
+        using var t = new TempDir(); var db = new Db(t.File("u.db")); db.Migrate();
+        var ev = new EventHub(); var dsp = new DspService(db);
+        var cfg = new ServerConfig { DataDir = t.Path, BindAddress = "127.0.0.1", HttpPort = 0, AudioPort = 0, ClockPort = 0 };
+        var clock = new StopwatchClock();
+        var host = new AudioHost(cfg, new AuthService(db), clock, new ClockHost(cfg, clock));
+        var cond = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        var zones = new ZoneManager(db, host, cond, ev, dsp);
+        db.Exec("INSERT INTO zone(name,player_id,sort,volume) VALUES('TX-NR626','dlna:k1',1,50)");
+        var id = Convert.ToInt64(db.Scalar("SELECT id FROM zone WHERE player_id=$p", ("$p", "dlna:k1")));
+        Assert.False(zones.PlayerIsAssigned("dlna:k1"));
+        var (gid, err) = zones.CreateGroup("Basement", new[] { id });
+        Assert.Null(err);
+        Assert.True(zones.PlayerIsAssigned("dlna:k1"));
+        Assert.Null(zones.DeleteGroup(gid));
+        Assert.False(zones.PlayerIsAssigned("dlna:k1"));
+    }
+
+    [Fact]
+    public async Task TestTone_after_add_does_not_Stop_Play_when_the_renderer_is_already_pulling()
+    {
+        // Mirrors the 10:55 AM CT re-add on PCBOXV2: Connect succeeded (reader attached, SOAP still in flight),
+        // then Test sound immediately sent Stop+SetAVTransportURI+Play, which tore the GET down and the first
+        // chime was silent. The first Test after add must just play the chime when a reader is already attached.
+        using var f = new FakeRenderer { FailPlay = true, FetchStreamOnSetUri = true, FetchDelayMs = 250 };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+            { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromSeconds(4), StopTimeout = TimeSpan.FromMilliseconds(200), WatchMs = 60_000 };
+            using var stub = new StreamStub(outs);
+            outs.HttpPort = () => stub.Port;
+            var o = await outs.ConnectAsync(d, 0, 50, default, subscribe: false);
+            Assert.True(outs.IsConnected(d.Key));
+            Assert.True(o.Sink.Readers >= 1);
+            int stops = f.Count("Stop"), uris = f.Count("SetAVTransportURI"), plays = f.Count("Play");
+            Assert.True(await outs.TestToneAsync(d.Key));
+            Assert.Equal(stops, f.Count("Stop"));
+            Assert.Equal(uris, f.Count("SetAVTransportURI"));
+            Assert.Equal(plays, f.Count("Play"));
+            lock (logs) Assert.Contains(logs, x => x.Contains("already pulling the stream (not re-sending Play)", StringComparison.Ordinal));
+            await outs.DisconnectAsync(d.Key);
+        }
+    }
+
+    [Fact]
+    public void Zones_expose_externalState_and_eiscpWake()
+    {
+        using var t = new TempDir(); var db = new Db(t.File("u.db")); db.Migrate();
+        var ev = new EventHub(); var dsp = new DspService(db);
+        var cfg = new ServerConfig { DataDir = t.Path, BindAddress = "127.0.0.1", HttpPort = 0, AudioPort = 0, ClockPort = 0 };
+        var clock = new StopwatchClock();
+        var host = new AudioHost(cfg, new AuthService(db), clock, new ClockHost(cfg, clock));
+        var cond = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        var zones = new ZoneManager(db, host, cond, ev, dsp);
+        db.Exec("INSERT INTO zone(name,player_id,sort,volume) VALUES('TX-NR626','dlna:k1',1,50)");
+        zones.ExternalState = pid => pid == "dlna:k1" ? "standby" : null;
+        zones.ExternalWake = pid => pid == "dlna:k1" ? true : null;
+        var z = Assert.Single(zones.Zones());
+        Assert.Equal("standby", z.ExternalState);
+        Assert.Equal("STANDBY", z.BadgeText);
+        Assert.True(z.EiscpWake);
+        Assert.False(z.Connected);
     }
 }
