@@ -157,7 +157,7 @@ export class PhoneRoom {
   /** 0.8.0 batch 6: the output's own delay plus the FIR's (its main peak): the speaker starts that much earlier. */
   outDelay() { return outputDelaySec(this.ctx) + (this.eq?.delaySec || 0); }
   applyEq() { if (!this.eq) return; const plan = eqPlan(this.dsp, this.zone.volume), key = JSON.stringify(plan); if (key === this._eqKey) return; this._eqKey = key; this.eq.set(plan); }
-  applyGain() { if (this.gain) this.gain.gain.value = this.zone.enabled && !this.zone.muted ? volumeToGain(this.zone.volume) : 0; }
+  applyGain() { if (this._announceDucked) return; if (this.gain) this.gain.gain.value = this.zone.enabled && !this.zone.muted ? volumeToGain(this.zone.volume) : 0; }
 
   onAudio(a) {
     if (!this.pair || this.est.offsetUs == null || !this.zone.enabled || this.ctx.state !== 'running') return;      // not unlocked yet / re-measuring (F44): the next tap starts the sound
@@ -285,6 +285,15 @@ export function thisDeviceToggle(refreshAll) {
 let sharedDevice = null, unlockOverlay = null, ctx0 = null, starting = null, gestureInstalled = false, silentEl = null;
 
 export function getPhoneDevice() { return sharedDevice; }
+/** 0.8.0 t2558u: the live context if the phone is already a speaker, without creating one (Announce reuses it). */
+export function peekSharedCtx() { return ctx0 && ctx0.state !== 'closed' ? ctx0 : null; }
+/** 0.8.0 t2558u: the phone's Web Audio gain and the silent lock-screen <audio>, so Announce can mute them before getUserMedia. */
+export function localPlaybackTargets() {
+  const t = [];
+  if (sharedDevice?.gain) t.push({ gain: sharedDevice.gain, ctx: sharedDevice.ctx, room: sharedDevice });
+  if (silentEl) t.push({ element: silentEl });
+  return t;
+}
 export function sharedCtx() {
   if (ctx0 && ctx0.state !== 'closed') return ctx0;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('This browser has no Web Audio.');
