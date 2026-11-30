@@ -1,4 +1,4 @@
-// 0.8.0 rebuild list: medium layout gate, server OS helpers, Linux share / network wording, phone checklist CSS.
+// 0.8.0 rebuild list: phonelook ≤900 / desktop at 901+, server OS helpers, Linux share / network wording, phone checklist CSS.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,24 +14,50 @@ const { layoutWidth, isTight } = await import(join(js, 'panels.js'));
 const { serverOs, isWindowsServer, isLinuxServer, rememberServerOs } = await import(join(js, 'serveros.js'));
 const { PHONE_LOOK_MQ, NARROW_MAX, isNarrowLayout, phoneLook } = await import(join(js, 'phonelook.js'));
 
-test('isNarrowLayout covers ≤1279 (and Display size zoom); Option C is gone', () => {
-  assert.equal(NARROW_MAX, 1279);
-  assert.equal(PHONE_LOOK_MQ, '(max-width:1279px)');
+test('isNarrowLayout is only ≤900 CSS px; 901–1279 and 1920 stay desktop (Option C stays gone)', () => {
+  assert.equal(NARROW_MAX, 900);
+  assert.equal(PHONE_LOOK_MQ, '(max-width:900px)');
+  assert.equal(isNarrowLayout(390), true);
   assert.equal(isNarrowLayout(900), true);
-  assert.equal(isNarrowLayout(901), true);
-  assert.equal(isNarrowLayout(1000), true);
-  assert.equal(isNarrowLayout(1150), true);
-  assert.equal(isNarrowLayout(1279), true);
+  assert.equal(isNarrowLayout(901), false);
+  assert.equal(isNarrowLayout(960), false);
+  assert.equal(isNarrowLayout(1000), false);
+  assert.equal(isNarrowLayout(1150), false);
+  assert.equal(isNarrowLayout(1279), false);
   assert.equal(isNarrowLayout(1280), false);
+  assert.equal(isNarrowLayout(1920), false);
   assert.equal(layoutWidth(1400, 1.25), 1120);
-  assert.equal(isNarrowLayout(1400, 1.25), true);   // Display size zoom counts (was Option C medium)
-  assert.equal(isNarrowLayout(800, 0.5), true);     // raw inner width ≤900 stays the phone layout even if zoomed out
+  // Display size zoom and devicePixelRatio must not shrink the CSS viewport for phonelook.
+  // A 4K TV at 200 % is already 1920 CSS px (DPR 2); 1920/2 = 960 would wrongly look narrow.
+  assert.equal(isNarrowLayout(1400, 1.25), false);
+  assert.equal(isNarrowLayout(1920, 1, 2), false);
+  assert.equal(isNarrowLayout(1920, 1.25, 2), false);
+  assert.equal(isNarrowLayout(1920, 1, 1.5), false);
+  assert.equal(isNarrowLayout(1920, 1, 1.25), false);
+  assert.equal(isNarrowLayout(1920, 2, 2), false);   // even if a caller passes DPR as zoom
+  assert.equal(isNarrowLayout(800, 0.5), true);     // raw inner width ≤900 stays the phone layout
   assert.equal(phoneLook(false, true), true);
   assert.equal(phoneLook(false, false), false);
-  assert.equal(isTight(1000, 1, 1, 'auto'), false);
-  assert.equal(isTight(1150, 1, 1, 'auto'), false);
-  assert.equal(isTight(1279, 1, 1, 'auto'), false);
-  assert.equal(isTight(1400, 1.25, 1, 'auto'), false);
+  assert.equal(phoneLook(true, false), true);
+});
+
+test('Roomy works at 901–1279 and at 1920 CSS px / DPR 2 (and 1.5 / 1.25)', () => {
+  for (const dpr of [1, 1.25, 1.5, 2]) {
+    for (const z of [1, 1.25]) {
+      assert.equal(isTight(960, z, dpr, 'roomy'), true, `roomy 960 z=${z} dpr=${dpr}`);
+      assert.equal(isTight(1000, z, dpr, 'roomy'), true, `roomy 1000 z=${z} dpr=${dpr}`);
+      assert.equal(isTight(1150, z, dpr, 'roomy'), true, `roomy 1150 z=${z} dpr=${dpr}`);
+      assert.equal(isTight(1280, z, dpr, 'roomy'), true, `roomy 1280 z=${z} dpr=${dpr}`);
+      assert.equal(isTight(1920, z, dpr, 'roomy'), true, `roomy 1920 z=${z} dpr=${dpr}`);
+      assert.equal(isTight(900, z, dpr, 'roomy'), false, `roomy off in phonelook z=${z} dpr=${dpr}`);
+      assert.equal(isTight(1920, z, dpr, 'full'), false, `full 1920 z=${z} dpr=${dpr}`);
+    }
+  }
+  // Auto: a 4K TV at 200 % (1920 CSS px, DPR 2) is still the T1b tight band (< 2000 at high DPI), not phonelook
+  assert.equal(isTight(1920, 1, 2, 'auto'), true);
+  assert.equal(isTight(1920, 1, 1, 'auto'), false);   // a plain 1920 monitor at 100 % stays Full
+  assert.equal(isTight(1000, 1, 1, 'auto'), true);    // desktop Auto below 1600 is tight/Roomy-like
+  assert.equal(isTight(1400, 1.25, 1, 'auto'), true); // layout width 1120
 });
 
 test('serverOs defaults to windows, and rememberServerOs fills document.dataset', () => {
@@ -91,16 +117,15 @@ test('phone checklist fix is gated on html.handset / html.phonelook, not width a
   assert.doesNotMatch(fix.slice(0, 800), /@media\(max-width/);
 });
 
-test('Option C medium layout is removed; medium widths use the narrow phonelook layout', () => {
+test('Option C stays gone; 901–1279 is full desktop; Settings sheet is ≤900 and F16 stays ≥1280', () => {
   const css = rd('app.css');
   assert.doesNotMatch(css, /\.desk\.medium\{/);
   assert.doesNotMatch(css, /HWMP-7 Option C/);
-  // Settings phone-sheet / F100 follow the 1279 phonelook breakpoint, but the F16 two-column
-  // card grid is desktop-only (≥1280). Leaving it at 901px packed two setrows into a narrow
-  // phonelook dialog and Library View overlapped. Phone row style (label | control) is unchanged.
-  assert.match(css, /@media \(max-width:1279px\)\{\s*dialog\.settings-dlg\{overflow-x:hidden\}/);
+  // Phone Settings sheet / F100 follow the 900 phonelook breakpoint; the F16 two-column
+  // card grid is desktop-only (≥1280). 901–1279 uses desktop Settings chrome in one column.
+  assert.match(css, /@media \(max-width:900px\)\{\s*dialog\.settings-dlg\{overflow-x:hidden\}/);
   assert.match(css, /dialog\.settings-dlg>header\{flex-wrap:wrap;row-gap:6px\}/);
-  assert.match(css, /@media \(max-width:1279px\)\{\s*dialog\.settings-dlg\{width:calc\(100vw/);
+  assert.match(css, /@media \(max-width:900px\)\{\s*dialog\.settings-dlg\{width:calc\(100vw/);
   assert.match(css, /@media \(min-width:1280px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.doesNotMatch(css, /@media \(min-width:901px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2/);
   const main = rd('js/main.js');
@@ -110,6 +135,14 @@ test('Option C medium layout is removed; medium widths use the narrow phonelook 
   assert.match(main, /matchMedia\(PHONE_LOOK_MQ\)\.addEventListener\('change'/);
   // Phone-only feature gating is unchanged (not width alone)
   assert.match(main, /classList\.toggle\('handset', isRealPhone\(\)\)/);
+});
+
+test('Windows player host does not stack WebView2 ZoomFactor on top of Windows DPI', () => {
+  const forms = readFileSync(new URL('../../src/WavWiz.Player/Forms.cs', import.meta.url), 'utf8');
+  assert.match(forms, /cw\.Settings\.IsZoomControlEnabled = false/);
+  assert.match(forms, /cw\.Settings\.IsPinchZoomEnabled = false/);
+  // both the main window and the mini player lock page zoom
+  assert.ok([...forms.matchAll(/IsZoomControlEnabled = false/g)].length >= 2);
 });
 
 test('phone seek times sit below the bar on html.handset / html.phonelook, not width alone', () => {

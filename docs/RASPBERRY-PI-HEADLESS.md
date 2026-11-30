@@ -4,8 +4,8 @@ A walkthrough for flashing **Raspberry Pi OS (64-bit)**, copying the WavWiz `.de
 server, and (if you already have a main WavWiz on the network) running a **second test server** on ports 48800–48805. Then you claim
 it in the browser and, if you want, install the [WavWiz Player](LINUX-PLAYER.md) on the same Pi and pair it.
 
-This is the same 0.8.0 arm64 server and player described in [RASPBERRY-PI.md](RASPBERRY-PI.md) and [LINUX.md](LINUX.md). Those builds
-have been smoke-tested under QEMU; they are **not yet verified on real Pi hardware**. Please report what you find.
+This is the same 0.8.0 arm64 server and player described in [RASPBERRY-PI.md](RASPBERRY-PI.md) and [LINUX.md](LINUX.md).
+**Tested on a Raspberry Pi 4 (4 GB).**
 
 You need a Raspberry Pi 3, 4 or 5 (4 or 5 recommended for a server), an Ethernet connection if you can (Wi-Fi works, but adds jitter
 for in-sync playback), and the arm64 packages:

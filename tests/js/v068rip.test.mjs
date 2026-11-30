@@ -108,5 +108,5 @@ test('Recent jobs stay in their own area and never overlay Drive or Tracks', asy
   assert.match(css, /container-name:rip/);
   assert.match(css, /@container rip \(max-width:700px\)/);
   // Narrow window still stacks; jobs stay in flow (not a pinned overlay).
-  assert.match(css, /@media \(max-width:1279px\)\{[^}]*\.rip-layout\{grid-template-columns:1fr;flex:none/);
+  assert.match(css, /@media \(max-width:900px\)\{[^}]*\.rip-layout\{grid-template-columns:1fr;flex:none/);
 });

@@ -1,11 +1,9 @@
 # WavWiz server on Raspberry Pi (0.8.0)
 
-> **Status: not yet verified on real Raspberry Pi hardware.** The arm64 builds (Docker image `vdubbin74/wavwiz-server`, multi-arch with
-> amd64, and `wavwiz-server-<version>-linux-arm64.tar.gz` on GitHub Releases) have been built and smoke-tested only under QEMU arm64
-> emulation on an x86-64 build machine (Docker image, plus the bare tarball in Debian 13 and Debian 12 arm64 containers). Microsoft does not
-> support running .NET under QEMU, so performance and timing on a real Pi are still unknown.
-> **New in 0.8.0 and also not yet verified on a Pi:** the [WavWiz Player](LINUX-PLAYER.md) for Linux / Pi, the AirPlay 1 and Spotify Connect
-> receivers, and USB microphones (as audio inputs and calibration mics). Please report what you find.
+> **Tested on a Raspberry Pi 4 (4 GB).** The arm64 builds (Docker image `vdubbin74/wavwiz-server`, multi-arch with
+> amd64, and `wavwiz-server-<version>-linux-arm64.tar.gz` on GitHub Releases) run on 64-bit Raspberry Pi OS. A Pi 4 or
+> Pi 5 is recommended for the server. 0.8.0 also includes the [WavWiz Player](LINUX-PLAYER.md) for Linux / Pi, and the
+> AirPlay 1 and Spotify Connect receivers.
 
 A Raspberry Pi makes a quiet, low-power, always-on **WavWiz server**: the web UI, library, zones, scenes, schedules, alarms, Jukebox and
 Remote, with playback to the Pi's **own headphone jack, HDMI or USB DAC** (new in 0.7.0), **Google Cast** speakers (new in 0.7.0),
@@ -13,7 +11,7 @@ Remote, with playback to the Pi's **own headphone jack, HDMI or USB DAC** (new i
 It is the same headless server as the [Docker](DOCKER.md) and [Linux](LINUX.md) builds, compiled for 64-bit ARM (`linux/arm64`).
 
 **Just a speaker?** From 0.8.0 a Pi can run only the [WavWiz Player](LINUX-PLAYER.md) and play from a server elsewhere in the house
-(not yet verified on a real Pi).
+(tested on a Raspberry Pi 4 (4 GB)).
 
 ## What you need
 
@@ -21,7 +19,7 @@ It is the same headless server as the [Docker](DOCKER.md) and [Linux](LINUX.md) 
 fine as a speaker (WavWiz Player) or a small server, but FIR filters (Sound / EQ > Advanced) are not advised on it. The Zero 2 W may work but is
 not supported.
 
-| | Recommended | Minimum (expected; unverified) |
+| | Recommended | Minimum (Pi 3 expected) |
 |---|---|---|
 | Board | Raspberry Pi 5 (best) or Pi 4 Model B | Pi 3 Model B / B+ (low-end; no FIR) |
 | RAM | 4 GB or more | 1 GB |
@@ -111,7 +109,7 @@ The 0.8.0 Linux tarball, `.deb` and Docker image include the same receivers as W
 speakers on iPhone / Mac) and **Spotify Connect** (Premium). AirPlay 2 *receiving* is not included yet. Behind a strict firewall allow the home
 network to the Pi (the receivers pick their own ports; `wavwiz-firewall.sh` prints the commands).
 
-> Built and tested on x86-64 and under QEMU arm64; **not yet verified on a real Pi**.
+> Tested on a Raspberry Pi 4 (4 GB), and on x86-64.
 
 ## Speakers on a Pi
 
@@ -144,14 +142,14 @@ shows up within a few seconds.
 - **Pi 4/5 HDMI audio** needs a display or HDMI receiver connected at boot; the Pi 5 has no headphone jack (use HDMI or a USB DAC).
 - Help > Diagnostics > **This machine's speakers (ALSA)** shows what was found, or why it is off.
 
-> Built and tested with ALSA's null and file devices on x86-64 and under QEMU arm64; **not yet verified on a real Pi jack, HDMI or USB DAC**.
+> Tested on a Raspberry Pi 4 (4 GB), and with ALSA's null and file devices on x86-64.
 
 ## mDNS and Avahi
 
 Raspberry Pi OS runs `avahi-daemon` (that is what makes `raspberrypi.local` work). WavWiz shares UDP 5353 with it: both open the port
 with address/port reuse, WavWiz joins the mDNS group and asks with normal multicast queries, so Avahi keeps working and you do not need to
-stop it. With Docker this needs `network_mode: host` (bridge networking cannot see mDNS on your LAN). Tested under QEMU with an
-Avahi-style socket held by a different user; not yet tested with a real `avahi-daemon` on a Pi.
+stop it. With Docker this needs `network_mode: host` (bridge networking cannot see mDNS on your LAN). Tested on a Raspberry Pi 4 (4 GB) with the real `avahi-daemon`, and under QEMU with an
+Avahi-style socket held by a different user.
 
 ## Not available on Linux (Pi included)
 
@@ -159,7 +157,7 @@ Avahi-style socket held by a different user; not yet tested with a real `avahi-d
 |---|---|---|
 | CD ripper | Needs the Windows `wavwiz-cdda.exe` helper and Windows drive access; the Linux server shows an empty drive list | Rip on a Windows WavWiz PC |
 | Saved Windows-share logins | Windows-only API | Mount the share in Linux |
-| Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA; not yet verified on a real Pi); or calibrate with a phone or a WavWiz Player's mic |
+| Server microphone for calibration | Headless | 0.8.0: a USB mic on the Pi is offered as a calibration mic (ALSA); or calibrate with a phone or a WavWiz Player's mic |
 
 ## Troubleshooting
 

@@ -40,7 +40,7 @@ export const chevronDir = (p, k) => (chevronGlyph(p, k) === '‹' ? 'l' : 'r');
 export function chevronLabel(p, k) { const name = k === 'lib' ? 'Library' : 'Devices', s = shown(p, k); return s === 'rail' ? `Open the ${name} panel` : `Fold the ${name} panel to a rail`; }
 /** Layout for this width: the saved state, but (temporarily, not saved) the other side folds to a rail when Now Playing would drop under 420 px,
  *  and an expanded panel falls back to normal for this load when the window is phone-sized. */
-/** 0.4.5 T1: the adaptive tight-space layout (no setting). On when the page is a desktop layout (> 1279 px) but its layout width - the window's CSS
+/** 0.4.5 T1: the adaptive tight-space layout (no setting). On when the page is a desktop layout (> 900 px) but its layout width - the window's CSS
  *  width divided by the Display size zoom - is under 1600 px. Why 1600: the Player window opens at a 1280 x 820 CSS design size, and a 4K TV at
  *  250 % Windows scaling is only 1536 CSS px wide even maximized, so the user's TV lands well below; a 4K TV at 200 % (1920 x 1080 CSS) and every
  *  1920+ monitor stay above it and keep the normal three-column layout. Display size counts: Large 125 % on 1920 = 1536 -> tight; 67 % on 1280 = 1910 -> normal. */
@@ -56,8 +56,10 @@ export const normLayout = v => (LAYOUTS.some(([id]) => id === v) ? v : DEFAULT_L
 export function loadLayout(store = globalThis.localStorage) { try { return normLayout(store?.getItem(LAYOUT_KEY)); } catch { return DEFAULT_LAYOUT; } }
 export function saveLayout(v, store = globalThis.localStorage) { const n = normLayout(v); try { store?.setItem(LAYOUT_KEY, n); } catch { /* private mode */ } try { globalThis.dispatchEvent?.(new CustomEvent('wavwiz:layout', { detail: n })); } catch { /* node */ } return n; }
 export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT) => {
-  // 0.8.0: the narrow phonelook layout (≤1279 CSS px, or layout width after Display size zoom) is not tight/Roomy.
-  if (innerW <= 900 || layoutWidth(innerW, z) <= 1279) return false;
+  // Phonelook only at ≤900 CSS px (the CSS viewport; Windows / WebView2 DPR is already in innerWidth).
+  // A 4K TV at 200 % is 1920 CSS px — Roomy and Full must still work. Never divide by dpr here
+  // (1920/2 = 960 would disable Roomy and, previously, trip a 1279 phonelook gate).
+  if (!(innerW > 900)) return false;   // phone layout
   if (mode === 'roomy') return true; if (mode === 'full') return false;
   const w = layoutWidth(innerW, z);
   return w < TIGHT_PX || (dpr >= HIDPI && w < TIGHT_HIDPI_PX);
@@ -66,9 +68,9 @@ export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT) => {
 export const devTabText = n => `DEVICES · ${n} ZONE${n === 1 ? '' : 'S'}`;
 export function effective(p, width, { opened = null } = {}) {
   const e = { ...p };
-  if (width <= 1279) return { ...e, exp: null, auto: false };
+  if (width <= 900) return { ...e, exp: null, auto: false };
   // 0.6.8d: no auto-fold. Resizing never folds or opens a side panel (it made the Library vanish mid-drag); Library and Devices stay as the
-  // user set them and only the middle column (minmax(0,1fr)) shrinks, down to the narrow phonelook layout at 1279 px. `opened` is kept for callers.
+  // user set them and only the middle column (minmax(0,1fr)) shrinks, down to the phone layout at 900 px. `opened` is kept for callers.
   void opened;
   return { ...e, auto: false };
 }

@@ -1085,7 +1085,7 @@ export function devicesPanel(S, ctl) {
   // 0.6.9 #23 (t1867/t1871): never measure once the desk is already EXPANDED (or the panel is) - Auto layout's slide-over (.tight) never caches a
   // width, so the first speaker pick from it reached setSize's F220 C sync measure after applyPanels had added .devexpanded, measured the expanded
   // body (~whole window) and pinned it as the Speakers track (--devstdw): the zones / speakers column took the window and the settings column got 0 px.
-  const cacheStd = () => { const d = root.closest?.('.desk'); if (size !== 'standard' || !body.isConnected || d?.classList.contains('roomy') || d?.classList.contains('devhold') || d?.classList.contains('tight') || d?.classList.contains('devexpanded') || d?.classList.contains('devfull') || root.classList.contains('expanded') || (HASWIN && window.innerWidth <= 1279)) return;
+  const cacheStd = () => { const d = root.closest?.('.desk'); if (size !== 'standard' || !body.isConnected || d?.classList.contains('roomy') || d?.classList.contains('devhold') || d?.classList.contains('tight') || d?.classList.contains('devexpanded') || d?.classList.contains('devfull') || root.classList.contains('expanded') || (HASWIN && window.innerWidth <= 900)) return;
     const w = body.offsetWidth; if (w < 200) return;
     root._stdw = Math.round(w); root._stdwGood = root._stdw; root.style.setProperty('--devstdw', root._stdw + 'px'); };   // F221 C: sticky last-good
   const setSize = (s, highlight = null) => {
@@ -1335,12 +1335,12 @@ export function devicesView(S, ctl) {
     const sp = sheetSp();
     if (sp) { try { sp._discardSession?.(); } catch { /* */ } try { sp._teardownLive?.(); } catch { /* */ } try { sp._destroy?.(); } catch { /* */ } }
     spk = null; zsel = null; wasSel = false; opener = null; lastTrigger = null;
-    pinMxBar(root, true); if (isMixerOpen() && window.innerWidth <= 1279) setMixer(false);   // 0.7.2: leaving the phone Devices page ends the Volume Mixer
+    pinMxBar(root, true); if (isMixerOpen() && window.innerWidth <= 900) setMixer(false);   // 0.7.2: leaving the phone Devices page ends the Volume Mixer
     try { sessionStorage.removeItem('wavwiz.spk.phone'); } catch { /* private mode */ }
     if (history.state?.pd42) { const { pd42, ...rest } = history.state; try { history.replaceState(rest, ''); } catch { /* sandboxed */ } }
     unlock();
   }
-  const activePhone = () => root.isConnected && window.innerWidth <= 1279 && (S.view == null || S.view === 'devices');
+  const activePhone = () => root.isConnected && window.innerWidth <= 900 && (S.view == null || S.view === 'devices');
   window.addEventListener('resize', () => { if (!activePhone()) hide(); });
   const scroller = el => { for (let e = el.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e; } return document.scrollingElement; };
   function draw() { const back = keepScroll(root, 'page'); try { draw0(); } finally { back(); } }   // 0.4.9 F82

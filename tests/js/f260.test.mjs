@@ -16,7 +16,7 @@ test('F260: header has a .ww-close close button wired to exitCal', () => {
 test('F260: close style mirrors F254 (3px square, ink X, accent focus ring, 44x44 coarse)', () => {
   assert.match(css, /header \.ww-close\{[^}]*border-radius:3px[^}]*color:var\(--ink\)/);
   assert.match(css, /header \.ww-close:focus-visible\{outline:2px solid var\(--accent\);outline-offset:2px\}/);
-  assert.match(css, /\(max-width:1279px\),\(pointer:coarse\)\{header \.ww-close\{width:44px;height:44px\}\}/);
+  assert.match(css, /\(max-width:900px\),\(pointer:coarse\)\{header \.ww-close\{width:44px;height:44px\}\}/);
 });
 test('F260: Stop becomes Stop & exit; start, error and nothing-to-measure cards get Back to player', () => {
   assert.match(cm, /onclick: \(\) => exitCal\(\) \}, 'Stop & exit'\)/);

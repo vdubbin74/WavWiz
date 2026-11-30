@@ -17,7 +17,7 @@ test('every phone header size rule is for the phone look (0.7.3 t2225u: phone + 
   const rules = [...block.matchAll(/^\s*([^@\/{}\n][^{]*)\{/gm)].map(m => m[1].trim());
   assert.ok(rules.length >= 7, rules.join(' | '));
   for (const r of rules) { assert.match(r, /^html\.phonelook \.topbar:not\(\.wtitlebar\)/, r); }
-  for (const q of block.match(/@media[^{]*/g)) assert.match(q, /^@media \(max-width:(1279|900|400|380)px\)\s*$/, q);
+  for (const q of block.match(/@media[^{]*/g)) assert.match(q, /^@media \(max-width:(900|400|380)px\)\s*$/, q);
 });
 
 test('the logo is only scaled: emblem height + wordmark size, same classes; full size everywhere else', () => {

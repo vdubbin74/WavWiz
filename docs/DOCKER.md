@@ -4,7 +4,7 @@ Headless WavWiz **server** (not the Windows Player) for a home server, NAS, mini
 Audio plays on WavWiz Players (Windows PCs), phones/browsers, Cast and AirPlay 1 speakers, and (0.7.0) the host's own sound card when you
 pass `/dev/snd` through, see [Local speakers](#local-speakers-070).
 
-**Published image:** `docker.io/vdubbin74/wavwiz-server` (tags `0.8.0`, `latest`) is a **multi-arch** image (`linux/amd64` and `linux/arm64`). Docker picks the right platform automatically. The amd64 image runs on x86-64 Linux hosts (including many NAS boxes and mini PCs). The arm64 image is for Raspberry Pi 4/5 on 64-bit Raspberry Pi OS; it has been built and smoke-tested under QEMU emulation only and is **not yet verified on real Pi hardware**. See [RASPBERRY-PI.md](RASPBERRY-PI.md).
+**Published image:** `docker.io/vdubbin74/wavwiz-server` (tags `0.8.0`, `latest`) is a **multi-arch** image (`linux/amd64` and `linux/arm64`). Docker picks the right platform automatically. The amd64 image runs on x86-64 Linux hosts (including many NAS boxes and mini PCs). The arm64 image is for Raspberry Pi 4/5 on 64-bit Raspberry Pi OS; **tested on a Raspberry Pi 4 (4 GB).** See [RASPBERRY-PI.md](RASPBERRY-PI.md).
 
 ## Limits vs the Windows app
 
@@ -132,7 +132,7 @@ The 0.7.0 image can play through the host's own headphone jack, HDMI or USB DAC 
 `docker run ... --device /dev/snd --group-add 29 ...` does the same. The host then appears in Devices as a speaker named after the
 container's hostname (set `hostname:` in compose for a nicer name), with ANALOG / HDMI / USB outputs. Without `/dev/snd` nothing changes
 (Diagnostics > "This machine's speakers (ALSA)" says why). `WAVWIZ_LOCAL_AUDIO=off` turns it off. Docker Desktop on Windows/macOS has no `/dev/snd`.
-Not yet verified on real hardware.
+Tested on a Raspberry Pi 4 (4 GB).
 
 ## Host vs bridge networking
 
@@ -252,7 +252,7 @@ Summary of [Limits vs the Windows app](#limits-vs-the-windows-app): CD ripping, 
 
 ## Building the image (local / experimental)
 
-The Dockerfile cross-builds `linux/amd64` and `linux/arm64` (the .NET build runs on the build machine's own CPU; only the runtime layer's `apt-get` runs under QEMU for arm64). The runtime base is `mcr.microsoft.com/dotnet/aspnet:10.0` (Ubuntu 24.04 "noble"; Microsoft publishes amd64, arm64 and arm/v7 manifests, WavWiz uses amd64 + arm64). Hub publishes both platforms as one multi-arch manifest (`0.7.2` and `latest`). arm64/Pi is **not yet hardware-verified** (see [RASPBERRY-PI.md](RASPBERRY-PI.md)). To build locally:
+The Dockerfile cross-builds `linux/amd64` and `linux/arm64` (the .NET build runs on the build machine's own CPU; only the runtime layer's `apt-get` runs under QEMU for arm64). The runtime base is `mcr.microsoft.com/dotnet/aspnet:10.0` (Ubuntu 24.04 "noble"; Microsoft publishes amd64, arm64 and arm/v7 manifests, WavWiz uses amd64 + arm64). Hub publishes both platforms as one multi-arch manifest (`0.7.2` and `latest`). arm64/Pi has been **tested on a Raspberry Pi 4 (4 GB)** (see [RASPBERRY-PI.md](RASPBERRY-PI.md)). To build locally:
 
 ```sh
 docker build -t wavwiz-server:dev .

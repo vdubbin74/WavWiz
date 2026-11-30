@@ -22,7 +22,7 @@ test('standalone title bar: x stays header size (no 44 px phone target), one ico
   const blk = m.slice(m.indexOf('0.6.8b: the standalone mini really keeps art'));
   assert.ok(blk.length > 100);
   assert.match(blk, /\.mp-side \.mp-b\.mp-x\)\{\s*box-sizing:border-box;width:var\(--mp-hib\);height:var\(--mp-hib\)/);
-  assert.match(blk, /@media \(max-width:1279px\),\(pointer:coarse\)\{\s*:is\(body\.minibody,\.minicol\) \.mp\.mp-sttitle:not\(\.embedded\) \.mp-side \.mp-b\.mp-x\{width:var\(--mp-hib\);height:var\(--mp-hib\)/);
+  assert.match(blk, /@media \(max-width:900px\),\(pointer:coarse\)\{\s*:is\(body\.minibody,\.minicol\) \.mp\.mp-sttitle:not\(\.embedded\) \.mp-side \.mp-b\.mp-x\{width:var\(--mp-hib\);height:var\(--mp-hib\)/);
   assert.match(blk, /border:1px solid transparent;border-radius:3px;background:transparent;color:var\(--dim\)/);
   assert.match(blk, /\)\.on\{color:var\(--accent-text,var\(--accent\)\);border-color:var\(--accent\)/);
   assert.match(blk, /\.mp-scside\{left:6px;right:calc\(var\(--mp-hdp\) - 13px \+ var\(--mp-hib\) \+ 4px\);width:auto;max-width:none/);

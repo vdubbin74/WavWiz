@@ -21,9 +21,9 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - **WavWiz Player for Linux and Raspberry Pi** (Pi 3/4/5, 64-bit OS; a Pi 3 is low-end). A Linux PC or a Pi can be a synced speaker
   without running a server: pair it, then it plays through ALSA (jack, HDMI, USB DAC) with volume, delay, calibration, EQ and sync from the
   server. Media keys work on a Linux desktop (MPRIS). Packages: `.deb` and tarball for amd64 and arm64, with systemd units and
-  `install-player.sh`. See [docs/LINUX-PLAYER.md](docs/LINUX-PLAYER.md). *Not yet verified on hardware.*
+  `install-player.sh`. See [docs/LINUX-PLAYER.md](docs/LINUX-PLAYER.md). *Tested on a Raspberry Pi 4 (4 GB).*
 - **AirPlay 1 and Spotify Connect receivers on Linux** (tarball, `.deb` and Docker, Pi included), like on Windows. The AirPlay sender can
-  use UDP 319/320 on Linux. *Not yet verified on hardware.*
+  use UDP 319/320 on Linux. *Tested on a Raspberry Pi 4 (4 GB).*
 - **DLNA / UPnP speakers.** Receivers, smart TVs and network speakers that accept DLNA show up in a DLNA tab under Add speaker. Add one to a
   zone like any speaker. See [docs/DLNA.md](docs/DLNA.md). *Not yet verified with real DLNA devices.*
 - **Bit-perfect per speaker.** Speaker settings has a Bit-perfect card: a WavWiz Player plays the file's own samples at its own rate
@@ -55,7 +55,7 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ### Changed
 - **DLNA Test on slow receivers and TVs.** Some renderers (Onkyo receivers, some LG webOS TVs) show WavWiz and start playing the stream but take longer than a few seconds to confirm, or never finish the SOAP reply. Test no longer reports "Couldn't reach it" in that case; if the speaker is already pulling the stream, Test succeeds. If confirmation still times out with no stream, the card says "It took too long to confirm".
-- **Medium windows.** Widths that had the 0.8.0 Option C half-screen desktop layout (901–1279 CSS px, including Display size zoom) now use the existing narrow phonelook layout (the same as a ≤900 window): Now Playing / Library / Devices tabs, phone-style Now Playing, Settings as a phone-width sheet with the same label-and-control rows as a ≤900 window. Phone-only features stay gated on a real phone (`html.handset`), not on window width.
+- **Desktop layout at 901–1279 CSS px.** The Option C half-screen desktop stays removed, but those widths use the full desktop layout again, not phonelook. Phonelook (bottom tabs, single column, phone Settings sheet) is only for windows ≤900 CSS px, or a real phone (`html.handset`). A 4K TV at 200 % Windows scaling is 1920 CSS px (devicePixelRatio 2) and stays desktop; Appearance > Layout > Roomy still applies. The layout uses the CSS viewport and does not divide it by the screen's pixel ratio (1920/2 = 960 would have looked like a phone and disabled Roomy). The Settings two-column card grid stays at 1280 CSS px and up.
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
   path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then
   reinstall.
@@ -80,9 +80,6 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   left side of the bottom Now Playing banner at nearly full height, with a small even inset (6px from the left, top and
   bottom) and its own rounded corners, and the title, artist and on-zone line stay in one text column to the right with
   ellipsis. The desktop mini player is unchanged.
-- **Medium-width main layout.** Between 901 and 1279 layout pixels (Display size zoom counts), the Library sits at the top of the
-  center, the visualizer is hidden, Queue and Now Playing stay at the bottom, and Devices is an open column (Full) or a rail
-  (Roomy). Auto at this width uses the rail, not the old tight slide-over.
 - **Linux Settings and Network.** The Windows Network share logins box, Private/Public network types, and "type unknown" tags are
   hidden or replaced with Linux wording (`sudo wavwiz-server add-share`, ufw / `wavwiz-firewall.sh`). Windows-only features
   (AirPlay 2, Assigned Access, and similar) are hidden or labeled Windows only.
@@ -95,10 +92,10 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   only out the one with the best metric (for example Tailscale). Discovery is IPv4 only (see Known issues).
 - **Settings:** for an administrator the Settings dialog no longer stays on “Loading settings…”. The Remote libraries card
   no longer refers to a name that is out of scope.
-- **Settings on a narrow or medium window:** raising the phone Settings sheet to the 1279 phonelook breakpoint left the
-  desktop two-column card grid (from 901 CSS px) inside a narrow dialog, so Library View controls overlapped. The
-  two-column card grid is desktop-only (1280 CSS px and up). At phonelook widths Settings keeps the 10f833b phone
-  row layout (label beside the control, descriptions wrap).
+- **Settings on a narrow or medium window:** the phone Settings sheet applies at ≤900 CSS px. The two-column card grid
+  is desktop-only (1280 CSS px and up). Between 901 and 1279, Settings uses the desktop chrome in one column so the
+  two do not overlap. At phonelook widths Settings keeps the 10f833b phone row layout (label beside the control,
+  descriptions wrap).
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.
@@ -175,9 +172,9 @@ General fixes (Devices/zones, AirPlay, radio, Cast, Linux and Raspberry Pi serve
 
 ### Added
 - Google Cast speakers: Nest speakers, Chromecast Audio and Cast TVs or soundbars on your network appear in a new Cast speakers card directly below AirPlay speakers in Devices. Find, play a test chime, and add one to a zone; it then works like any speaker (volume, mute, on/off, delay, Forget, move between zones), is remembered, and reconnects after a restart or a drop. The device plays a live stream from the WavWiz server over your home network; sync with other speakers is close but approximate, fine-tuned with the speaker's delay. Not yet verified on real Cast hardware.
-- Raspberry Pi (64-bit ARM): the server builds for `linux/arm64` — a multi-arch Docker image (amd64 + arm64) and a self-contained `linux-arm64` tarball with an `install.sh` that sets up ffmpeg, a `wavwiz` user and the systemd service. For Raspberry Pi 4 and 5 on 64-bit Raspberry Pi OS (trixie; bookworm legacy). Cast and AirPlay speaker output are included (the same code as on x86-64). Smoke-tested under QEMU emulation only; not yet verified on real Pi hardware. The multi-arch Docker image (`0.7.0`, `latest`) and the linux-x64 / linux-arm64 tarballs are published. See docs/RASPBERRY-PI.md.
+- Raspberry Pi (64-bit ARM): the server builds for `linux/arm64` — a multi-arch Docker image (amd64 + arm64) and a self-contained `linux-arm64` tarball with an `install.sh` that sets up ffmpeg, a `wavwiz` user and the systemd service. For Raspberry Pi 4 and 5 on 64-bit Raspberry Pi OS (trixie; bookworm legacy). Cast and AirPlay speaker output are included (the same code as on x86-64). At the time this was smoke-tested under QEMU emulation only; in 0.8.0 it was tested on a Raspberry Pi 4 (4 GB). The multi-arch Docker image (`0.7.0`, `latest`) and the linux-x64 / linux-arm64 tarballs are published. See docs/RASPBERRY-PI.md.
 
-- Linux and Raspberry Pi local audio output: the server plays through the machine's own headphone jack, HDMI or USB DAC (ALSA). The machine appears in Devices as a speaker with ANALOG / HDMI / USB outputs, a USB DAC plugged in later appears within seconds, and volume, mute, per-output delay, EQ, calibration and sync work like any speaker. On by default when the machine has a sound card (`WAVWIZ_LOCAL_AUDIO=off` turns it off). Docker needs `--device /dev/snd --group-add <audio gid>`; `install.sh` installs libasound and adds the `wavwiz` user to the audio group, and the systemd unit sets `SupplementaryGroups=audio`. Tested with ALSA's null and file devices on x86-64 and under QEMU arm64; not yet verified on a real Pi jack, HDMI or USB DAC.
+- Linux and Raspberry Pi local audio output: the server plays through the machine's own headphone jack, HDMI or USB DAC (ALSA). The machine appears in Devices as a speaker with ANALOG / HDMI / USB outputs, a USB DAC plugged in later appears within seconds, and volume, mute, per-output delay, EQ, calibration and sync work like any speaker. On by default when the machine has a sound card (`WAVWIZ_LOCAL_AUDIO=off` turns it off). Docker needs `--device /dev/snd --group-add <audio gid>`; `install.sh` installs libasound and adds the `wavwiz` user to the audio group, and the systemd unit sets `SupplementaryGroups=audio`. Tested with ALSA's null and file devices on x86-64 and under QEMU arm64 at the time; in 0.8.0 this was tested on a Raspberry Pi 4 (4 GB).
 - Radio now-playing everywhere: the song a station names (ICY StreamTitle, and now also the titles in HLS `.m3u8` playlists) shows in the mini player, the queue (the playing station's row), Devices (each zone's now-playing line and tiles), the zone menu, the phone's Now playing card and bottom bar, and the phone lock screen / media keys (song, artist, station). Google Cast speakers keep a fixed title: the Cast receiver can only change it by reloading the stream, which would cut the audio at every song change.
 
 - Windows server, least privilege: new installs keep running the WavWiz Server service as Local Service (CD ripping works through the service's own CD-drive grant). An upgrade never changes the account by itself; if your existing service runs as LocalSystem, Setup now offers an unticked "Switch WavWiz Server to Local Service" option on a "Service account" page (silent installs: `/LIMITEDSERVICE=1`). After switching, re-enter saved network-share logins, remote-library passwords and the remote-access certificate password, because Local Service cannot read secrets LocalSystem saved. A user account or NetworkService is never touched. Help > Diagnostics adds "Service account folder access", naming any music folder the service cannot read (or the CD rip folder it cannot write) with the exact icacls command to fix it. Not yet verified on a Windows PC.

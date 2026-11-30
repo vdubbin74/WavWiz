@@ -32,7 +32,7 @@ test('CSS: button look, 44px, pressed/open glow, focus ring; header emblem hidde
   assert.match(r, /\.iconbtn\.hamburger\.logomenu\{width:44px;height:44px;min-width:44px;min-height:44px;[^}]*background:[^}]*border:1px solid/);
   assert.match(r, /\.hamburger\.logomenu:active,\.hamburger\.logomenu\[aria-expanded=true\]\{[^}]*box-shadow:0 0 0 3px/);
   assert.match(r, /\.hamburger\.logomenu:focus-visible\{outline:2px solid/);
-  assert.match(r, /@media \(max-width:1279px\)\{ \.topbar:has\(> \.hamburger\.logomenu\) \.logo \.brand-emblem\{display:none\} \}/);
+  assert.match(r, /@media \(max-width:900px\)\{ \.topbar:has\(> \.hamburger\.logomenu\) \.logo \.brand-emblem\{display:none\} \}/);
   assert.doesNotMatch(r, /html\.handset[^{]*logomenu/, 'phone and narrow PC share it (no handset-only rule)');
   assert.match(css, /^\.hamburger\{display:none\}/m, 'wide PC still has no menu button');
 });

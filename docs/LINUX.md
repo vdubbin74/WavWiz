@@ -5,7 +5,7 @@ phone/browser, Cast or AirPlay speakers.
 
 **Supported:** **64-bit Intel/AMD** (`linux-x64` / `amd64`) on a Linux host such as a NAS or mini PC, and **64-bit ARM** (`linux-arm64`) for Raspberry Pi 3/4/5 (64-bit OS; Pi 4/5 recommended, a Pi 3 is low-end and FIR filters are not advised). GitHub Releases ship both tarballs, and the Docker Hub image is a multi-arch `linux/amd64` + `linux/arm64` manifest.
 
-**ARM64 / Raspberry Pi:** `build/publish-linux.sh linux-arm64` produces a self-contained tarball for 64-bit Raspberry Pi OS (Pi 3/4/5; Pi 4/5 recommended) with `install.sh` and the systemd unit. Smoke-tested under QEMU only and **not yet verified on real Pi hardware**. See [RASPBERRY-PI.md](RASPBERRY-PI.md).
+**ARM64 / Raspberry Pi:** `build/publish-linux.sh linux-arm64` produces a self-contained tarball for 64-bit Raspberry Pi OS (Pi 3/4/5; Pi 4/5 recommended) with `install.sh` and the systemd unit. **Tested on a Raspberry Pi 4 (4 GB).** See [RASPBERRY-PI.md](RASPBERRY-PI.md).
 For flashing a Pi, copying the `.deb` packages from Windows PowerShell, and running a second test server on 488xx ports, see
 [RASPBERRY-PI-HEADLESS.md](RASPBERRY-PI-HEADLESS.md).
 
@@ -14,7 +14,7 @@ For flashing a Pi, copying the `.deb` packages from Windows PowerShell, and runn
 ```sh
 build/publish-linux.sh linux-x64   # supported target (self-contained; no .NET needed on the host)
 build/publish-linux.sh             # both linux-x64 and linux-arm64
-build/publish-linux.sh linux-arm64 # Raspberry Pi 3/4/5 (64-bit OS) tarball only — not hardware-verified yet
+build/publish-linux.sh linux-arm64 # Raspberry Pi 3/4/5 (64-bit OS) tarball only — tested on a Raspberry Pi 4 (4 GB)
 ```
 Output: `out/linux/wavwiz-server-<version>-<rid>.tar.gz` (+ `.sha256`). The tarball contains `install.sh` and `wavwiz-server.service`. Official GitHub releases ship the Windows installer and the `linux-x64` and `linux-arm64` tarballs; this script rebuilds the tarballs from source.
 
@@ -48,8 +48,8 @@ With a sound card the server adds itself as a speaker named after the machine, w
 (`plughw:CARD=<id>,DEV=<n>`, tagged ANALOG / HDMI / USB / TOSLINK) plus "System default output". Volume, mute, delay, EQ and sync are the
 normal speaker controls. `WAVWIZ_LOCAL_AUDIO=auto|on|off` (or `"localAudio"` in `server.json`), `WAVWIZ_ALSA_DEVICES="softvol;dmixed"` (or
 `"alsaDevices": [...]`) for PCMs from `/etc/asound.conf`. On a desktop with PipeWire/PulseAudio the user session may hold the card:
-choose "System default output" or run headless. Help > Diagnostics > "This machine's speakers (ALSA)" shows what was found. Not yet verified on real
-hardware (tested with ALSA's null and file devices).
+choose "System default output" or run headless. Help > Diagnostics > "This machine's speakers (ALSA)" shows what was found. Tested on a Raspberry Pi 4 (4 GB),
+and with ALSA's null and file devices.
 
 ## Network shares (SMB and NFS)
 

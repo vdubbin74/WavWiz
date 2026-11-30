@@ -13,7 +13,7 @@ export const ACTIONS = [['play', 'Play something'], ['scene', 'Apply a scene'], 
 export const LABELS = { play: 'Play something', play_radio: 'Play radio', scene: 'Apply a scene', volumes: 'Set volumes', stop: 'Stop playback', all_off: 'All off' };
 export const SLEEP = [['off', 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], ['song', 'End of song'], ['album', 'End of album'], ['custom', 'Custom…']];
 const SEG_KEY = 'wavwiz.ss.seg';
-const phone = () => typeof window !== 'undefined' && window.innerWidth <= 1279;
+const phone = () => typeof window !== 'undefined' && window.innerWidth <= 900;
 
 /** "7:00 AM" or "07:00" depending on the locale (12/24 h follows the locale). */
 export function fmtHm(hm, locale) {

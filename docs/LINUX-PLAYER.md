@@ -66,7 +66,6 @@ only by its owner (0600).
 The Player needs no open ports: it connects out to the server. If `find` finds nothing behind a strict firewall, pair with `--server`.
 For the server, `sudo /opt/wavwiz-server/wavwiz-firewall.sh` prints the ufw / firewalld commands for the home network (`--apply` runs them).
 
-## Not verified on real hardware yet
+## Hardware
 
-Built and tested on a PC without a sound card (ALSA "file" device, real `/proc/asound` samples). Real jacks, HDMI, USB DACs, capture devices and
-PipeWire's monitor source still need a check on real machines.
+**Tested on a Raspberry Pi 4 (4 GB).** Also exercised on a PC without a sound card (ALSA "file" device, real `/proc/asound` samples).

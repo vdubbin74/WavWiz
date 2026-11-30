@@ -296,6 +296,10 @@ public sealed class WebUiForm : Form
             cw.Settings.UserAgent = cw.Settings.UserAgent + " WavWizPlayer/" + WavWizInfo.Version + (_chrome ? " " + TitleBar.UaToken : "");      // the server never redirects this app to https (0.0.1 bug)
             cw.Settings.IsNonClientRegionSupportEnabled = _chrome;   // 0.6.8-#16: app-region: drag on the page's title bar = a real caption (WebView2 1.0.2420+)
             cw.Settings.IsStatusBarEnabled = false;
+            // 0.8.0: Windows / PerMonitorV2 already sizes the page in CSS px (a 4K TV at 200 % is 1920 CSS px).
+            // Ctrl+wheel or a persisted WebView2 ZoomFactor would shrink innerWidth (1920÷2 = 960) and used to
+            // flip a maximized window into phonelook and disable Roomy. Display size is html --z, not this zoom.
+            cw.Settings.IsZoomControlEnabled = false; cw.Settings.IsPinchZoomEnabled = false;
             cw.NewWindowRequested += (_, e) => { e.Handled = true; if (!UiUrl.IsInternal(_url, e.Uri)) OpenInBrowser(e.Uri); };
             cw.NavigationStarting += (_, e) =>
             {
@@ -305,7 +309,7 @@ public sealed class WebUiForm : Form
             cw.NavigationCompleted += (_, e) =>
             {
                 if (e.IsSuccess && !UiUrl.IsAppPage(_url, cw.Source)) { BeginInvoke(() => { try { cw.Navigate(_url); } catch { } }); return; }   // 0.7.2 t2166u: never stranded off the app
-                if (e.IsSuccess) { if (!_waiting) { _loadedOnce = true; _retries = 0; _waitTry = 0; _watch.Stop(); } _waiting = false; return; }
+                if (e.IsSuccess) { BeginInvoke(ApplyZoom); if (!_waiting) { _loadedOnce = true; _retries = 0; _waitTry = 0; _watch.Stop(); } _waiting = false; return; }   // re-assert Auto zoom after a navigate (the profile must not restore a 200 % page zoom)
                 if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;           // our own cancel / a reload
                 _watch.Stop();
                 if (!_loadedOnce && ServerWait.ShouldWait(e.WebErrorStatus.ToString())) { WaitForServer(); return; }   // 0.6.9 #14: not up yet (reboot) - wait and retry

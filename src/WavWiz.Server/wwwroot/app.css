@@ -98,7 +98,7 @@ a{color:var(--accent2-text,var(--accent2))}
 .tabbar{display:none}
 .mini{display:none}
 
-@media (max-width:1279px){
+@media (max-width:900px){
   .navwide{display:none}
   .desk{display:block;padding:8px;overflow:auto;-webkit-overflow-scrolling:touch}
   .view,.nowcol{border-radius:3px;min-height:0;overflow:visible}
@@ -325,7 +325,7 @@ dialog.page>.body{padding:12px 16px}
   dialog input[type=checkbox],dialog input[type=radio]{width:22px;height:22px}
   dialog label.row{min-height:44px}
 }
-@media (max-width:1279px){ .hamburger{display:inline-flex;align-items:center;justify-content:center} .menubar{display:none!important} }
+@media (max-width:900px){ .hamburger{display:inline-flex;align-items:center;justify-content:center} .menubar{display:none!important} }
 @media (max-height:800px) and (min-width:901px){ .stage{height:clamp(120px,calc(22vh / var(--z,1)),300px)} .desk{--listh:clamp(110px,calc(24vh / var(--z,1)),360px)} }
 @media (max-height:520px) and (min-width:901px){ .stage{height:clamp(90px,calc(26vh / var(--z,1)),200px)} }
 
@@ -378,7 +378,7 @@ html{zoom:var(--z,1)}
 /* ---- 0.0.6: phone lock width, themed zone buttons, NP layout, particle viz, phone accordion ---- */
 html,body{#app{max-width:calc(100vw / var(--z,1))}}
 html{overflow-x:hidden;touch-action:manipulation;-ms-touch-action:manipulation}
-@media (max-width:1279px){
+@media (max-width:900px){
   html,body,#app{width:100%;max-width:calc(100vw / var(--z,1));overflow-x:hidden;overscroll-behavior-x:none}
   .topbar{padding-left:8px;padding-right:8px;gap:6px}
   .drawer nav button,.drawer .macc>button{min-height:48px;font-size:17px;padding:14px 14px}
@@ -430,7 +430,7 @@ html{overflow-x:hidden;touch-action:manipulation;-ms-touch-action:manipulation}
 .devchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .devchip .di{opacity:.85}
 .ctlrow .volrow{flex:0 1 220px}
-@media (max-width:1279px){
+@media (max-width:900px){
   .stage{aspect-ratio:16/9;max-height:calc(36vh / var(--z,1));height:auto}
   .np-meta .npart{display:block}
   .npart{display:block}
@@ -490,7 +490,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 input[type=range]:disabled{opacity:.45}
 .prog .fill{box-shadow:0 0 8px var(--accent)} .prog .knob{box-shadow:0 0 10px var(--accent);border:2px solid var(--bg)}
 /* phone Now Playing (items 11/14): art + titles + progress, compact transport, then Up next + device chips, then volume; no empty gap */
-@media (max-width:1279px){
+@media (max-width:900px){
   .nowcol{display:flex;flex-direction:column;gap:12px}
   .nowcol .ctlrow{display:contents}
   .nowcol .stage{order:1;aspect-ratio:16/10;max-height:calc(40vh / var(--z,1));max-height:calc(40dvh / var(--z,1));width:100%}
@@ -554,7 +554,7 @@ input[type=range]:disabled{opacity:.45}
 .latslider::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
 .latslider::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
 .latslider:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (pointer:coarse),(max-width:1279px){
+@media (pointer:coarse),(max-width:900px){
   .latslider{height:48px}
   .latslider::-webkit-slider-thumb{width:32px;height:32px;margin-top:-13px}
   .latslider::-moz-range-thumb{width:30px;height:30px}
@@ -627,7 +627,7 @@ input[type=range]:disabled{opacity:.45}
 @media (max-height:800px) and (min-width:901px){ .nowcol.np8 .np-stage{min-height:160px} .nowcol.np8 .np-meta .npart .cover{width:90px;height:90px} }
 @media (max-width:1250px) and (min-width:901px){ .np-row{gap:14px} .nowcol.np8 .np-transport .transport.pod{padding:8px 16px;gap:12px} .nowcol.np8 .np-meta .titles .t1{font-size:22px} }
 @media (max-width:1050px) and (min-width:901px){ .np-row{grid-template-columns:minmax(0,1fr)} .np-vdiv{display:none} .np-transport{justify-content:center} }
-@media (max-width:1279px){
+@media (max-width:900px){
   .nowcol.np8{padding:12px;gap:12px}
   .nowcol.np8 .np-stage{flex:none;aspect-ratio:auto;height:calc(30vh / var(--z,1) + 58px);height:calc(30dvh / var(--z,1) + 58px);min-height:210px;max-height:none}
   .np-row{grid-template-columns:minmax(0,1fr);gap:12px}
@@ -718,7 +718,7 @@ input[type=range]:disabled{opacity:.45}
 .nowcol.np12 .np-meta .npart .cover{width:72px;height:72px}
 .nowcol.np12 .np-meta .titles .t1{font-size:20px}
 .nowcol.np12 .np-stage > .np-seek{display:none}
-@media (max-width:1279px){
+@media (max-width:900px){
   /* phone: panel headers stay visible (arrow + source chip); meta row sits between the two panels */
   .nowcol.np12 .np-vizpanel > .pane-h,.nowcol.np12 .np-ctlpanel > .pane-h{display:flex}
   .nowcol.np12 > .np-vizpanel{order:1;flex:none} .nowcol.np12 > .np-row{order:2} .nowcol.np12 > .np-ctlpanel{order:3}
@@ -929,7 +929,7 @@ html.tv *{transition:none!important;animation:none!important}
 .pn-btn-ring .np-tablexport .tbtn{border-radius:50%!important;background:transparent!important;border:2px solid color-mix(in srgb,var(--ink) 35%,transparent)!important}
 .pn-btn-ring .np-tablexport .tbtn.play{border-color:var(--accent)!important;background:var(--accent)!important}
 /* phones: stacked variant of each style (art + titles, then seek, then controls) */
-@media (max-width:1279px){
+@media (max-width:900px){
   .nowcol.np12 > .np-row{display:none!important}
   .np-ctlpanel .np-tablemain{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;min-height:0}
   .np-ctlpanel .pn-art{width:76px;height:76px}
@@ -1237,7 +1237,7 @@ dialog.eqdialog .eqsave-short{display:none}
   dialog.eqdialog .eqsave-full{display:none}
   dialog.eqdialog .eqsave-short{display:inline}
 }
-@media (max-width:1279px),(pointer:coarse){
+@media (max-width:900px),(pointer:coarse){
   dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{height:44px;min-height:44px;border-radius:3px}
   dialog.eqdialog > header .eqlockbox{padding:0 10px;margin-right:0}
   dialog.eqdialog > header .ww-close{width:44px;min-width:44px;padding:0}
@@ -1459,7 +1459,7 @@ dialog.eqdialog .eqsave-short{display:none}
 @container npctl (max-width:600px){ .np-strip .tbtn,.np-strip .np-heartslot > *{width:26px;height:26px} .np-strip .tbtn.play{width:32px;height:32px}
   .ns-x .np-heartslot,.ns-x .tog,.ns-elv{display:none} .ns-art{width:34px;height:34px} }
 @container npctl (max-width:440px){ .ns-vol .eqbtn{display:none} }
-@media (max-width:1279px){ .ns-vol > .ic,.ns-vol input[type=range],.ns-vol .volpct{display:none} }
+@media (max-width:900px){ .ns-vol > .ic,.ns-vol input[type=range],.ns-vol .volpct{display:none} }
 /* ===== 0.2.3 U2: minimized Playlist title bar = "UP NEXT  [art] Title · Artist", centered on the Now Playing column ===== */
 .listpanel > .pane-h{position:relative}
 .plnext{display:none}
@@ -1759,14 +1759,14 @@ body.jb-kiosk #app{visibility:hidden}
 .dsm-body>div{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:calc(3px * var(--mz));display:flex;flex-direction:column;gap:calc(3px * var(--mz));overflow:hidden}
 .dsm-body i{display:block;height:calc(4px * var(--mz));background:var(--line);border-radius:2px}
 .dsm-art{height:calc(26px * var(--mz));background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:2px}
-@media (max-width:1279px){ .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important} }
+@media (max-width:900px){ .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important} }
 /* ===== 0.3.1 B2: the center-panel EQ scales to the stage (iPhone portrait / landscape): no fixed sizes, no scroll bars ===== */
 .np-eqhost{overflow:hidden;padding:8px 10px 10px;box-sizing:border-box}
 .np-eqview{min-width:0;min-height:0}
 .np-eqview>.eqarea{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
 .np-eqview .eqa-plot{flex:1 1 auto;height:auto!important;min-height:0}
 .np-eqview .eqchips{flex:none;flex-wrap:wrap;overflow:hidden}
-@media (max-width:1279px),(max-height:520px){
+@media (max-width:900px),(max-height:520px){
   .np-eqview{gap:4px} .np-eqview .eqarea{padding:4px 6px 6px} .np-eqview .eqa-h .small{display:none}
   .np-eqview .eqa-plot{padding:18px 0 18px 28px} .np-eqview .eqarea[data-eqstyle=curve] .eqa-plot{padding:8px 0 16px 28px}
   .np-eqview .eqa-scale{width:26px;top:18px;bottom:18px} .np-eqview .eqa-scale span{font-size:9px}
@@ -1850,8 +1850,9 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
 .setsearch-w .setsearch{width:220px;flex:none}
 .setsearch-w .setsearch-n{display:inline-block;width:100px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* F16: Settings two-column card layout (every main tab except Appearance).
-   0.8.0: desktop only (≥1280). At phonelook widths the phone Settings sheet is used; leaving this
-   at 901px packed two setrows into a narrow card and they overlapped (Library View). ---- */
+   0.8.0: desktop only (≥1280). The phone Settings sheet applies at ≤900 CSS px; leaving this
+   grid at 901px packed two setrows into a narrow card and they overlapped (Library View).
+   901–1279 uses the desktop Settings chrome in one column, so the two do not overlap. ---- */
 @media (min-width:1280px){
   .settings-sec.on:not([data-g=appearance]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
   .settings-sec:not([data-g=appearance])>:not(.card),.settings-sec:not([data-g=appearance])>.card.wide{grid-column:1/-1}
@@ -2081,9 +2082,9 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 }
 /* ---- 0.3.4 (test pass): phones - Settings fills the screen width (it was 32 px narrower and pinned left, pushing the close × off-screen) and the
    header search shrinks to fit so the title and × always show.
-   0.8.0: this sheet applies at the 1279 phonelook breakpoint; the F16 two-column card grid is desktop-only (min-width 1280px)
+   0.8.0: this sheet applies at the 900 phonelook breakpoint; the F16 two-column card grid is desktop-only (min-width 1280px)
    so rows stay the 10f833b phone layout (label | control) and do not overlap. ---- */
-@media (max-width:1279px){
+@media (max-width:900px){
   dialog.settings-dlg{width:calc(100vw / var(--z,1))!important;max-width:calc(100vw / var(--z,1))!important;box-sizing:border-box}
   dialog.settings-dlg>header .setsearch-w{flex:1 1 auto;width:auto;min-width:0}
   dialog.settings-dlg>header .setsearch-w .setsearch{flex:1 1 auto;width:auto;min-width:0}
@@ -2799,7 +2800,7 @@ body.devdragging,body.devdragging *{cursor:grabbing!important;user-select:none}
 .dragging{opacity:.92;position:relative;z-index:30;box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 0 2px var(--accent);pointer-events:none}
 .dropbefore{box-shadow:0 -4px 0 0 var(--accent)}.dropafter{box-shadow:0 4px 0 0 var(--accent)}
 .np-ctlpanel.collapsed .zs-panel{display:none}
-@media (max-width:1279px){
+@media (max-width:900px){
   .np-ctlpanel>.pane-h{flex-wrap:wrap;height:auto}
   .np-ctlpanel.collapsed>.pane-h{height:auto;min-height:54px}
   .np-ctlpanel .zs-panel{order:-1;flex:1 0 100%;max-width:none;margin:0 0 6px}
@@ -2853,7 +2854,7 @@ body.devdragging,body.devdragging *{cursor:grabbing!important;user-select:none}
 .dvol-master>.zs-master{flex:none;max-width:46%;margin-right:4px}
 .dvol-master>.zs-master .zs-name{max-width:110px}
 :is(.devbody,.tcol42)>.dmaster .zs-master .zs-lbl,:is(.devbody,.tcol42)>.dmaster .zs-master .zs-name{display:none}:is(.devbody,.tcol42)>.dmaster .zs-master .zs-ico{display:inline-flex}
-@media (max-width:1279px){.dvol-master>.zs-master .zs-lbl,.dvol-master>.zs-master .zs-name{display:none}.dvol-master>.zs-master .zs-ico{display:inline-flex}}
+@media (max-width:900px){.dvol-master>.zs-master .zs-lbl,.dvol-master>.zs-master .zs-name{display:none}.dvol-master>.zs-master .zs-ico{display:inline-flex}}
 
 /* 0.4.1 E: Add to Home Screen picture guide */
 .a2hs-card .a2hs-steps{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
@@ -2947,7 +2948,7 @@ body.devdragging,body.devdragging *{cursor:grabbing!important;user-select:none}
 /* 0.4.2 phone: small EQ labels (125 / 250 / 500 Hz) stay centered under their band whatever their width */
 .eqb-hz{left:50%;right:auto;width:max-content;max-width:none;transform:translateX(-50%);white-space:nowrap;text-align:center}
 .calthorough{align-items:flex-start;gap:8px;flex-wrap:wrap}
-@media (max-width:1279px){ .eqb-hz{font-size:9px;letter-spacing:-.2px} }
+@media (max-width:900px){ .eqb-hz{font-size:9px;letter-spacing:-.2px} }
 .spk-zsel{width:auto;max-width:260px}.spk-zname{font-weight:700}
 .zp42-recv{display:block}.zp42-recv .zrecv{width:100%}
 .dgrip42{width:24px;flex:0 0 24px;align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;border-radius:3px}.dgrip42:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}.dgrip42:active{cursor:grabbing}
@@ -3726,7 +3727,7 @@ html.hold74,html.hold74 body{overflow-y:clip!important}
 /* desktop: Return to Jukebox no longer grows the bar (the generic .btn height made it 7 px taller than with the Jukebox off) */
 .topbar #jbreturn.jbreturn76{min-height:0;height:30px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;flex:none}
 .topbar #jbchip.jbchip{flex:none;white-space:nowrap}
-@media (max-width:1279px){
+@media (max-width:900px){
   .topbar #jbchip.jbchip,.topbar #jbreturn.jbreturn76{flex:none;width:30px;min-width:30px;height:30px;padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
   .topbar #jbchip .jbc-t,.topbar #jbreturn .jbr-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .topbar #jbreturn .jbr-ic{font-size:0} .topbar #jbreturn .jbr-ic::after{content:'↩';font-size:17px;font-weight:700}   /* Return reads as 'back to', not a second ♫ */
@@ -3903,8 +3904,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 @media (prefers-reduced-motion:reduce){ .npa-box.pn-art-disc.playing .pn-cover,.npa-box.pn-art-cassette.playing .pc-hub{animation:none} }
 
 /* ---- 0.5.0 F100: phone Settings - no sideways scroll, title never eaten by search, left labels visible.
-   0.8.0: same 1279 phonelook breakpoint as the Settings sheet; F16 two-column cards stay desktop-only. ---- */
-@media (max-width:1279px){
+   0.8.0: same 900 phonelook breakpoint as the Settings sheet; F16 two-column cards stay desktop-only. ---- */
+@media (max-width:900px){
   dialog.settings-dlg{overflow-x:hidden}
   dialog.settings-dlg>header{flex-wrap:wrap;row-gap:6px}
   dialog.settings-dlg>header .grow{flex:1 1 auto;min-width:0;white-space:nowrap}
@@ -4160,7 +4161,7 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 :root[data-scheme=light] input,:root[data-scheme=light] select,:root[data-scheme=light] textarea{color:var(--ink)}
 
 /* 0.5.0 F128: phone Sound / EQ sheet (showEq on !wide(), narrow phonelook) reuses the F56 .eqsheet chrome */
-@media (max-width:1279px){
+@media (max-width:900px){
   .eqsheet.npeqsheet{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--bg,var(--panel));color:var(--text)}
   .npeqsheet .eqsheet-h{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line,rgba(127,127,127,.25));flex:0 0 auto}
   .npeqsheet .eqsheet-h b{flex:1 1 auto;font-size:1.05em}
@@ -4301,8 +4302,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 /* F142: phone Settings — flatten top edge. Full-bleed sheet was still drawing the 3px accent
    border-top and a translucent backdrop, so the Now Playing cover bloom (blur 60px) showed as a
    soft haze under the status bar / safe-area. Solid panel + opaque backdrop; keep safe-t padding.
-   0.8.0: same 1279 phonelook breakpoint as the Settings sheet. ---- */
-@media (max-width:1279px){
+   0.8.0: same 900 phonelook breakpoint as the Settings sheet. ---- */
+@media (max-width:900px){
   dialog.settings-dlg{border-top:0;background:var(--panel);box-shadow:none}
   dialog.settings-dlg::backdrop{background:var(--bg)}
   dialog.settings-dlg>header{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
@@ -4549,7 +4550,7 @@ dialog>footer{border-top:0}
 
 /* F250-P1: existing full-page phone chrome only. In-flow siblings preserve
    room.js banner docking and F246 body-owned modal stacking; no fixed footer. */
-@media (max-width:1279px){
+@media (max-width:900px){
   #app{height:calc(100vh / var(--z,1));height:calc(100dvh / var(--z,1))}
   #app>.topbar,#app>.tabbar,#app>.mini{flex:none}
   #app>.desk{min-height:0;overscroll-behavior-y:contain}
@@ -4576,7 +4577,7 @@ dialog>footer{border-top:0}
 /* F250-P2: opt-in full-page Library only, through the existing phone boundary.
    P1 already reserves the in-flow mini/nav; remove the old 96px footer reserve.
    Source-specific Radio/Playlists controls are the existing adapters, not skins. */
-@media (max-width:1279px){
+@media (max-width:900px){
   .view .lib.phone-library{min-width:0;padding-bottom:12px}
   .view .phone-library .libpage-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0 0 10px}
   .view .phone-library .libpage-heading h1{font-size:1.65rem;line-height:1.2;margin:0;letter-spacing:-.02em}
@@ -4629,7 +4630,7 @@ dialog>footer{border-top:0}
 }
 
 /* F250-P3: full-page compact Queue only. Desktop table/drag styles unchanged. */
-@media(max-width:1279px){
+@media(max-width:900px){
   .view .phone-queue{min-width:0;max-width:100%;padding:6px 0 12px}
   .phone-queue .qpage-heading{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
   .phone-queue .qtitle-line,.phone-queue .qcount-line{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
@@ -4705,7 +4706,7 @@ dialog>footer{border-top:0}
    remote banner so Queue/Sound sit just above it. Long titles clamp to 2 lines. Extras
    open may scroll. Narrow desktop Player shares this layout and is unaffected beyond fit. */
 .np-phone-full,.np-phone-full[hidden]{display:none}
-@media(max-width:1279px){
+@media(max-width:900px){
   #app>.desk[data-view=now]~:is(.mini,.tabbar){display:none}
   #app>.desk[data-view=now]{overflow:hidden!important;display:flex!important;flex-direction:column;min-height:0;padding:0!important}
   #app>.desk[data-view=now]:has(.np-phone-extras[open]){overflow-y:auto!important;overflow-x:hidden!important}
@@ -4758,7 +4759,7 @@ dialog>footer{border-top:0}
   .np-phone-extras>summary{min-height:40px;padding:6px 4px;cursor:pointer}
   .np-phone-extras>.row{padding:8px 0}
 }
-@media(max-width:1279px) and (max-height:700px){
+@media(max-width:900px) and (max-height:700px){
   #p-now>.np-phone-full{gap:6px;--np-phone-art:min(100%,88vw / var(--z,1))}
   .np-phone-titles h1{font-size:1.15rem}
   .np-phone-artist{font-size:.9rem;margin-top:2px}
@@ -4768,7 +4769,7 @@ dialog>footer{border-top:0}
 }
 /* F250-P6: explicit phone song modal only. Native top layer owns inertness;
    no global .sheet/.pldrop/ctxmenu/desktop popup changes. */
-@media (max-width:1279px){
+@media (max-width:900px){
   dialog.songsheet{position:fixed;inset:auto 0 0;margin:0 auto;padding:0;width:min(560px,calc(100vw / var(--z,1)));max-width:calc(100vw / var(--z,1));height:auto;max-height:calc((100vh / var(--z,1) - max(16px,var(--safe-t))) / var(--z,1));max-height:calc((100dvh / var(--z,1) - max(16px,var(--safe-t))) / var(--z,1));border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;background:var(--panel);color:var(--ink);overflow:hidden;box-sizing:border-box;box-shadow:0 -10px 40px color-mix(in srgb,var(--bg) 45%,transparent)}
   dialog.songsheet[open]{display:flex;flex-direction:column}
   dialog.songsheet::backdrop{background:color-mix(in srgb,var(--bg) 65%,transparent)}
@@ -4790,7 +4791,7 @@ dialog>footer{border-top:0}
 }
 
 /* F250-P7: owned phone Sound modal, not F246 speaker or desktop editor CSS. */
-@media (max-width:1279px){
+@media (max-width:900px){
   dialog.eqsheet.npeqsheet{inset:auto;top:calc((var(--sound-vtop,0px) + max(8px,env(safe-area-inset-top))) / var(--z,1));left:calc(max(8px,env(safe-area-inset-left)) / var(--z,1));right:calc(max(8px,env(safe-area-inset-right)) / var(--z,1));bottom:auto;margin:0 auto;width:auto;max-width:650px;height:calc((var(--sound-vh,100dvh / var(--z,1)) - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom))) / var(--z,1));max-height:none;padding:0;overflow:visible;border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--ink);box-shadow:0 12px 60px color-mix(in srgb,var(--bg) 65%,transparent);box-sizing:border-box}
   html.eqsheet-lock:has(dialog.npeqsheet[open]) #app>#desk{overflow:hidden!important}
   dialog.npeqsheet:not([open]){display:none}
@@ -4861,7 +4862,7 @@ button.btn.sm.ghost[aria-label="Dismiss"]{
 dialog.npeqsheet .eqsheet-x{border-radius:3px} /* F254 was 50% */
 .songsheet-close{border-radius:3px}
 .vizfull .x{border-radius:3px;color:#fff} /* fullscreen stays light on black */
-@media (max-width:1279px),(pointer:coarse){
+@media (max-width:900px),(pointer:coarse){
   .ww-close,
   dialog.npeqsheet .eqsheet-x,
   .songsheet-close,
@@ -5053,12 +5054,12 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 /* Remove ✕ (F254 .ww-close): same footprint as the ★ next to it on a tile; phones get the 44 px target from F254 */
 .radiotab2 .tile .btn.sm.ww-close{min-width:30px;padding:3px 8px}
 /* Touch: 44 px targets (the tile ★ matches the F254 44 px ✕ next to it) */
-@media (max-width:1279px),(pointer:coarse){
+@media (max-width:900px),(pointer:coarse){
   .radiotab2 .radsearch .wwdd.radpick,.radiotab2 .radsearch>.btn,.radiotab2 .btn.quiet{min-height:44px}
   .radiotab2 .radtile-acts .btn.sm{min-width:44px;min-height:44px}
 }
 /* Phone / compact PC window: name on its own line, pickers share the next line */
-@media (max-width:1279px){
+@media (max-width:900px){
   .radiotab2 .radsearch input[type=search]{flex-basis:100%}
   .radiotab2 .radsearch .wwdd.radpick{flex:1 1 140px;max-width:none}
 }
@@ -5092,7 +5093,7 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 .drawer nav.desk-menus .mpanel button:hover .mpin{opacity:1;color:var(--ink)}
 .drawer nav.desk-menus .mpin.on,.drawer nav.desk-menus .mpanel button:hover .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}
 .drawer nav.desk-menus .mpin .ic svg{width:14px;height:14px}
-@media (max-width:1279px){
+@media (max-width:900px){
   .drawer nav.desk-menus button,.drawer nav.desk-menus .mtop,.drawer nav.desk-menus .mpanel button{min-height:32px;font-size:13px;padding:7px 12px}
   .drawer nav.desk-menus .mpanel button{padding:7px 14px}
 }
@@ -5132,7 +5133,7 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 /* One scroller: #desk scrolls, the page never does. The phone queue's visually-hidden live region (absolute) is contained so it
    cannot stretch the document and add a second (page) scrollbar. Mouse PCs only (pointer:fine) - phones keep their page behavior. */
 .phone-queue{position:relative}
-@media (max-width:1279px) and (pointer:fine){ html,body{overflow:hidden} }
+@media (max-width:900px) and (pointer:fine){ html,body{overflow:hidden} }
 
 /* ===== 0.6.8-#6: Jukebox ===== */
 /* c: Jukebox zone card - rows stacked full width (no tall empty cell beside the speaker list), shorter list, hint text wraps */
@@ -5156,7 +5157,7 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
 .jbtv-chip .jbtv-l,.jbtv-chip .jbtv-ic{white-space:nowrap;flex:none}
 .jbtv-chip .jbtv-u{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text,var(--accent));font-weight:500}
 .jbtv-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:1279px){ .jbtv-chip .jbtv-u{display:none} .jbtv-chip{height:32px} }
+@media (max-width:900px){ .jbtv-chip .jbtv-u{display:none} .jbtv-chip{height:32px} }
 .jbtv-info{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;max-width:460px}
 .jbtv-big{font-size:18px;padding:8px 12px;border:1px solid var(--line);border-radius:3px;word-break:break-all;user-select:all}
 .jbtv-qr{width:180px;height:180px;background:white;padding:8px;border-radius:3px}
@@ -5194,7 +5195,7 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
 .mp.embedded .mp-txt{cursor:auto}
 
 /* ===== 0.6.8-#11: phone ===== */
-@media (max-width:1279px){
+@media (max-width:900px){
   /* a: More playback controls = Sleep as a moon icon (countdown beside it while it runs) */
   .np-phone-full .np-phone-xrow{gap:8px;align-items:center}
   .np-phone-full .npsleep-ic{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius,3px);background:var(--panel2);color:var(--ink)}
@@ -5211,7 +5212,7 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
      layers painted later in the DOM); the safe-area strip is a solid panel */
   .topbar{position:relative;z-index:6}
 }
-@media (max-width:1279px) and (display-mode:standalone){
+@media (max-width:900px) and (display-mode:standalone){
   body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--safe-t);background:var(--panel);z-index:2147483000;pointer-events:none}
 }
 
@@ -5310,7 +5311,7 @@ html.wtb.wtb-inactive .topbar.wtitlebar .wtb-logo { opacity: .72; }
 .wtb-close:active { background: #a52617; }
 html.wtb.wtb-inactive .wtb-btn:not(:hover) { color: color-mix(in srgb, var(--text, #e8ecf2) 55%, transparent); }
 /* Narrow desktop Player (hamburger layout): keep caption inset; collapse Connected to the dot (tooltip keeps the text); shrink ADMIN — html.wtb only, never phones */
-@media (max-width:1279px){
+@media (max-width:900px){
   html.wtb .topbar.wtitlebar{padding-right:0;padding-left:8px;gap:6px;overflow:hidden}
   html.wtb .topbar.wtitlebar .conn{gap:0;flex:none}
   html.wtb .topbar.wtitlebar .conn #conntxt{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -5407,7 +5408,7 @@ html.wtb.wtb-inactive .wtb-btn:not(:hover) { color: color-mix(in srgb, var(--tex
 }
 /* Stacked (narrow PC window or phone): natural page height, one scroller on .libscroll, no inner track scroller.
    Start rip / Retry stick to the bottom of the pane. Jobs stay in document flow (not a pinned footer). */
-@media (max-width:1279px){
+@media (max-width:900px){
   .rip-layout{grid-template-columns:1fr;flex:none;min-height:0;overflow:visible;height:auto}
   .rip-trackcard{height:auto}
   .rip-tracks{flex:none;min-height:0;overflow:visible;max-height:none}
@@ -5807,7 +5808,7 @@ html.wtb.wtb-maxed .wtb-ctl{align-self:stretch;height:auto}
 /* 0.7.0 (t1892): the phone header fits at 360-390 px with the Jukebox on or off. The Parallel Flow emblem + WavWiz wordmark are the same logo
    (shape, theme colors, font), only scaled down; the gaps around it are tightened a little. 0.7.3 t2225u: html.phonelook (a phone or a narrow PC window, phonelook.js);
    the PC title bar keeps its sizes. */
-@media (max-width:1279px){
+@media (max-width:900px){
   html.phonelook .topbar:not(.wtitlebar){gap:var(--hdr-gap,8px)}
   html.phonelook .topbar:not(.wtitlebar) .logo{gap:var(--logo-gap,6px)}
   html.phonelook .topbar:not(.wtitlebar) .logo .brand-emblem{height:var(--logo-em,24px);margin:0 -1px 0 -3px}
@@ -6340,7 +6341,7 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
 /* 0.7.1 t2050u: the phone's full-screen Now Playing keeps the bottom tab bar (F250-P5 hid it). 0.7.3 t2225u: html.phonelook - a narrow
    PC window looks the same (it has the same tab bar). The tab bar owns the bottom safe-area inset; the REMOTE / mic strip docks above it in flow,
    and Now Playing's grid shrinks the art (minmax(0,1fr) row) so volume, Queue / Sound and More playback controls stay above both. */
-@media(max-width:1279px){
+@media(max-width:900px){
   html.phonelook #app>.desk[data-view=now]~.tabbar{display:flex}
   html.phonelook #app>.desk[data-view=now]~.tabbar>button.on{background:none;font-weight:600}
   html.phonelook #app>.desk[data-view=now]~.tabbar>button.on::before{opacity:.55}
@@ -6348,7 +6349,7 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
 /* 0.7.1 t2051u: phone Now Playing - the tab bar already has Queue, so the Queue / Sound pair is hidden and Sound sits in More playback
    controls next to Sleep. 0.7.3 t2225u: html.phonelook - a narrow PC window too (its tab bar now shows on Now Playing). */
 .np-phone-xsound{display:none}
-@media(max-width:1279px){
+@media(max-width:900px){
   html.phonelook .np-phone-full .np-phone-actions{display:none}
   html.phonelook .np-phone-full .np-phone-xsound{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
   html.phonelook .np-phone-full .np-phone-xsound .ic svg{width:18px;height:18px}
@@ -6377,12 +6378,12 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
 }
 :is(.lib.compact[data-tiles=large], .libpanel .lib[data-tiles=large]:not(.expanded)) :is(.tilegrid, .tilegrid.tg-radio, .radiotab2 .tilegrid){grid-template-columns:repeat(3,minmax(0,1fr))}
 :is(.lib.compact[data-tiles=medium], .libpanel .lib[data-tiles=medium]:not(.expanded)) :is(.tilegrid, .tilegrid.tg-radio, .radiotab2 .tilegrid){grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px}
-@media (max-width:1279px){
+@media (max-width:900px){
   .view .lib[data-tiles=large] .tilegrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .view .lib[data-tiles=medium] .tilegrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px}
 }
 /* smaller tiles get a smaller play button and text so the art stays visible (phone / narrow page and the side panel) */
-@media (max-width:1279px){
+@media (max-width:900px){
   .view .lib[data-tiles=medium] .tile .tileplay{width:34px;height:34px;right:6px;bottom:6px;font-size:12px}
   .view .lib[data-tiles=medium] .tile .t1{font-size:.88rem}
   .view .lib[data-tiles=medium] .tile .t2{font-size:.72rem}
@@ -6401,7 +6402,7 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
   box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent),0 0 16px color-mix(in srgb,var(--accent) 40%,transparent)}
 .hamburger.logomenu:active .hb-emblem{transform:scale(.92)}
 .hamburger.logomenu:focus-visible{outline:2px solid var(--accent2-text,var(--accent2));outline-offset:2px}
-@media (max-width:1279px){ .topbar:has(> .hamburger.logomenu) .logo .brand-emblem{display:none} }
+@media (max-width:900px){ .topbar:has(> .hamburger.logomenu) .logo .brand-emblem{display:none} }
 @media (prefers-reduced-motion:reduce){ .hamburger.logomenu,.hamburger.logomenu .hb-emblem{transition:none} .hamburger.logomenu:active .hb-emblem{transform:none} }
 /* 0.7.1 t2069u: the menu bar shows focus cues only while it is used from the keyboard (menu.js sets .menubar.kbd) - no outline stuck on
    File after a mouse-opened menu closes (Esc / Alt used to turn that leftover focus into a :focus-visible box). Keyboard use keeps a clear cue. */

@@ -35,7 +35,7 @@ test('chip + Return: icon and label spans (label for screen readers / tooltip)',
 test('CSS: desktop Return capped to 30 px (bar height unchanged); phone = 30 px icon squares, visually hidden labels, dot-only Connected', () => {
   assert.match(css, /\.topbar #jbreturn\.jbreturn76\{min-height:0;height:30px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;flex:none\}/);
   const at = css.indexOf('/* desktop: Return to Jukebox no longer grows the bar'), ph = css.slice(at, css.indexOf('\n}\n', at) + 3);
-  assert.match(ph, /@media \(max-width:1279px\)\{\s*\.topbar #jbchip\.jbchip,\.topbar #jbreturn\.jbreturn76\{flex:none;width:30px;min-width:30px;height:30px;padding:0;margin:0;/);
+  assert.match(ph, /@media \(max-width:900px\)\{\s*\.topbar #jbchip\.jbchip,\.topbar #jbreturn\.jbreturn76\{flex:none;width:30px;min-width:30px;height:30px;padding:0;margin:0;/);
   assert.match(ph, /\.topbar #jbchip \.jbc-t,\.topbar #jbreturn \.jbr-t\{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\)/);
   assert.match(ph, /\.topbar:has\(#jbchip\) \.conn #conntxt\{position:absolute;width:1px;height:1px;overflow:hidden;/);
   assert.match(ph, /\.topbar #jbreturn \.jbr-ic::after\{content:'↩'/);

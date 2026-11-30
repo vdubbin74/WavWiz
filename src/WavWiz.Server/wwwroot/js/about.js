@@ -7,8 +7,8 @@ export const WHATS_NEW_VERSION = '0.8.0';
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
   // 0.8.0
-  ['Linux and Raspberry Pi speakers', 'WavWiz Player now runs on Linux and on a Raspberry Pi (Pi 3/4/5, 64-bit OS). Pair it and that PC or Pi becomes a synced speaker through its jack, HDMI or a USB DAC, with volume, delay, calibration and EQ from the server. Not yet verified on real hardware.'],
-  ['AirPlay and Spotify on Linux', 'A Linux or Raspberry Pi server can now receive AirPlay (AirPlay 1) and Spotify Connect, like a Windows server. Not yet verified on real hardware.'],
+  ['Linux and Raspberry Pi speakers', 'WavWiz Player now runs on Linux and on a Raspberry Pi (Pi 3/4/5, 64-bit OS). Pair it and that PC or Pi becomes a synced speaker through its jack, HDMI or a USB DAC, with volume, delay, calibration and EQ from the server. Tested on a Raspberry Pi 4 (4 GB).'],
+  ['AirPlay and Spotify on Linux', 'A Linux or Raspberry Pi server can now receive AirPlay (AirPlay 1) and Spotify Connect, like a Windows server. Tested on a Raspberry Pi 4 (4 GB).'],
   ['DLNA speakers', 'Receivers, smart TVs and network speakers that accept DLNA show up in a DLNA tab under Add speaker. Add one to a zone like any other speaker. Not yet verified with real DLNA devices.'],
   ['Bit-perfect per speaker', 'Speaker settings has a Bit-perfect card: a WavWiz Player plays the file\'s own samples at its own rate (up to 192 kHz) straight to the DAC. Volume moves to the DAC or stays at 100 %, and the EQ is grayed out while it is on. Not yet verified on real DACs.'],
   ['Inputs from any PC', 'Aux in, S/PDIF in, USB audio interfaces, microphones and a PC\'s own sound now work from any PC running WavWiz Player (Windows, Linux or Raspberry Pi), not only the server PC.'],

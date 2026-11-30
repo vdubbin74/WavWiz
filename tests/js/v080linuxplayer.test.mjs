@@ -62,9 +62,9 @@ test('0.8.0 make-deb.sh builds a player .deb with the units, the commands and th
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test('0.8.0 docs: LINUX-PLAYER.md covers pairing for both service kinds and says what is not verified', () => {
+test('0.8.0 docs: LINUX-PLAYER.md covers pairing for both service kinds and notes the Pi 4 test', () => {
   const m = R('docs/LINUX-PLAYER.md');
   assert.match(m, /wavwiz-player pair 123456/); assert.match(m, /sudo wavwiz-player-system pair 123456/);
-  assert.match(m, /systemctl --user enable --now wavwiz-player/); assert.match(m, /Not verified on real hardware yet/);
+  assert.match(m, /systemctl --user enable --now wavwiz-player/); assert.match(m, /Tested on a Raspberry Pi 4 \(4 GB\)/); assert.doesNotMatch(m, /Not verified on real hardware yet/);
   assert.match(R('docs/RASPBERRY-PI.md'), /LINUX-PLAYER\.md/);
 });
