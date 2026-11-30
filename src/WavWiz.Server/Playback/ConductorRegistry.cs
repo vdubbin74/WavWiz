@@ -29,6 +29,14 @@ public sealed class ConductorRegistry : IDisposable
     private readonly HashSet<string> _enabled = new();                                  // players that are currently switched on (subscribed somewhere)
     private readonly HashSet<string> _silent = new();                                   // 0.6.8 zone fix: players in no zone - they listen to nothing (in memory; ZoneLinks.Apply rebuilds it at start)
     private Timer? _saveTimer;
+    Action<Conductor>? _onUserStarted;
+    /// <summary>Called when the user starts or resumes playback on any group (PlayItems / Resume). Applied to conductors created later too.</summary>
+    public Action<Conductor>? UserStartedPlaying
+    {
+        get => _onUserStarted;
+        set { _onUserStarted = value; List<Conductor> live; lock (_l) live = _live.Values.ToList(); foreach (var c in live) Hook(c); }
+    }
+    void Hook(Conductor c) => c.UserStartedPlaying = () => _onUserStarted?.Invoke(c);
 
     /// <summary>Production: <paramref name="make"/> builds a Conductor for a group id (must reuse the default clock).</summary>
     public ConductorRegistry(Conductor defaultGroup, Func<string, Conductor> make, Db? db = null, EventHub? events = null)
@@ -57,7 +65,7 @@ public sealed class ConductorRegistry : IDisposable
     private Conductor Materialize(string id)
     {
         if (_live.TryGetValue(id, out var c)) return c;
-        c = _make(id); _live[id] = c; if (_db != null) c.RestoreLast(); return c;
+        c = _make(id); _live[id] = c; Hook(c); if (_db != null) c.RestoreLast(); return c;
     }
     /// <summary>0.6.8 zone fix: the group id of a device in no zone. It names no Conductor: the device plays nothing.</summary>
     public const string SilentGroupId = "none";

@@ -19,6 +19,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
         public required string Key, Name, Address, Kind, Token, Url; public required CastSink Sink; public required DlnaRenderer Renderer;
         public int Volume = 50, DelayMs; public string State = "connected"; public string? Error; public bool Subscribed; public int Reloads;
         public DateTimeOffset Since = DateTimeOffset.UtcNow; public CancellationTokenSource Watch = new();
+        public string? Transport; public DateTimeOffset? LastEnsure;
     }
     readonly ConductorRegistry _reg; readonly Action<string>? _log; readonly HttpClient _control;
     readonly Dictionary<string, Out> _outs = new(); readonly SemaphoreSlim _gate = new(1, 1);
@@ -33,6 +34,8 @@ public sealed class DlnaOutputs : IAsyncDisposable
     /// <summary>Estimated renderer buffer, ms. Unknown per model (Cast default); tuned per speaker by ear calibration.</summary>
     public int LatencyMs { get; set; } = 2000;
     public int WatchMs { get; set; } = 10_000;
+    /// <summary>Minimum gap between automatic or user-triggered SetAVTransportURI + Play, so skipping tracks does not hammer the receiver.</summary>
+    public TimeSpan EnsurePlayingDebounce { get; set; } = TimeSpan.FromSeconds(5);
     public Action<string, string>? Dropped;
 
     public static string PlayerId(string key) => "dlna:" + key;
@@ -85,6 +88,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
             try
             {
                 var st = await o.Renderer.StateAsync(o.Watch.Token); fails = 0;
+                NoteTransport(o, st);
                 if (NeedsRestart(st))
                 {
                     if (++o.Reloads > 20) { o.State = "error"; o.Error = "the speaker keeps stopping the stream"; continue; }
@@ -106,7 +110,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
     }
 
     /// <summary>Pure: transport states that mean the renderer let go of the live stream (it never ends by itself).</summary>
-    public static bool NeedsRestart(string state) => state is "STOPPED" or "NO_MEDIA_PRESENT";
+    public static bool NeedsRestart(string state) => state is "STOPPED" or "NO_MEDIA_PRESENT" or "PAUSED_PLAYBACK";
 
     /// <summary>Pure: a SOAP / HTTP wait that ran out (not a UPnP play fault).</summary>
     public static bool IsTimeout(Exception e)
@@ -131,8 +135,53 @@ public sealed class DlnaOutputs : IAsyncDisposable
 
     /// <summary>Point the renderer at the live stream. Succeeds when SOAP returns, or sooner if the renderer is already pulling the stream
     /// (Onkyo / some LG TVs hang on SetAVTransportURI or Play after they have started the GET).</summary>
-    async Task StartStreamAsync(Out o, CancellationToken ct)
+    void NoteTransport(Out o, string st)
     {
+        if (string.Equals(o.Transport, st, StringComparison.Ordinal)) return;
+        var was = string.IsNullOrEmpty(o.Transport) ? "unknown" : o.Transport;
+        _log?.Invoke($"dlna {o.Key}: transport {was} -> {st}");
+        o.Transport = st;
+    }
+
+    /// <summary>Point the renderer at the live stream again. <paramref name="force"/> is a user Play / Resume / Test sound: send even if the
+    /// transport already says PLAYING (HDMI-CEC can leave the receiver on another input). Rapid calls are debounced unless
+    /// <paramref name="debounce"/> is false (Test sound).</summary>
+    public async Task<bool> EnsurePlayingAsync(string key, bool force = false, bool debounce = true, CancellationToken ct = default)
+    {
+        var o = Get(key); if (o == null) return false;
+        if (!force)
+        {
+            string st = o.Transport ?? "";
+            try { st = await o.Renderer.StateAsync(ct); NoteTransport(o, st); } catch (Exception e) { _log?.Invoke($"dlna {o.Key}: GetTransportInfo {e.Message}"); }
+            if (o.Sink.Readers > 0 && st == "PLAYING")
+            { _log?.Invoke($"dlna {o.Key}: already PLAYING with an active reader, not sending Play"); return true; }
+        }
+        if (debounce && EnsurePlayingDebounce > TimeSpan.Zero && o.LastEnsure is DateTimeOffset last && DateTimeOffset.UtcNow - last < EnsurePlayingDebounce)
+        { _log?.Invoke($"dlna {o.Key}: Play debounced"); return true; }
+        o.LastEnsure = DateTimeOffset.UtcNow;
+        await StartStreamAsync(o, ct, waitForSoap: true);
+        return true;
+    }
+
+    /// <summary>User started or resumed the group this renderer is subscribed to.</summary>
+    public Task EnsurePlayingForGroupAsync(string groupId, bool force = true, bool debounce = true, CancellationToken ct = default)
+    {
+        List<Out> list; lock (_outs) list = _outs.Values.Where(o => o.Subscribed && _reg.GroupOf(o.Sink.Id) == groupId).ToList();
+        return Task.WhenAll(list.Select(o => EnsurePlayingAsync(o.Key, force, debounce, ct)));
+    }
+
+    async Task StartStreamAsync(Out o, CancellationToken ct, bool waitForSoap = false)
+    {
+        _log?.Invoke($"dlna {o.Key}: sending SetAVTransportURI + Play {o.Url}");
+        if (waitForSoap)
+        {
+            // User Play / Resume / Test: actually send Stop + SetAVTransportURI + Play even if a GET is already open
+            // (HDMI-CEC can leave the input elsewhere while the HTTP reader is still attached).
+            try { await o.Renderer.PlayUrlAsync(o.Url, "WavWiz", ct); }
+            catch (Exception e) when (KeepDespiteError(e, o.Sink.Readers, ct))
+            { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); }
+            return;
+        }
         var play = o.Renderer.PlayUrlAsync(o.Url, "WavWiz", ct);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var pulled = WaitForReadersAsync(o.Sink, wait.Token);
@@ -198,6 +247,8 @@ public sealed class DlnaOutputs : IAsyncDisposable
     public async Task<bool> TestToneAsync(string key)
     {
         var o = Get(key); if (o == null) return false;
+        try { await EnsurePlayingAsync(key, force: true, debounce: false); } catch (Exception e) { _log?.Invoke($"dlna {key}: Test sound Play {e.Message}"); }
+        o = Get(key); if (o == null) return false;
         bool was = o.Subscribed; if (was) _reg.Unsubscribe(o.Sink.Id);
         long lead = (o.Sink.LatencyMs + o.Sink.DelayMs + o.Sink.PrerollMs + 400) * 1000L;
         foreach (var m in AirPlay.AirPlaySetup.Chime(_reg.Clock.NowUs + lead, 0xD1A00000u | (uint)Random.Shared.Next(0xFFFF))) o.Sink.Send(m);

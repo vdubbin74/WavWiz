@@ -21,7 +21,7 @@ public static class DlnaSpeakers
     public static void Attach(Services s, Action<string>? log)
     {
         var z = s.Zones;
-        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved;
+        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound;
         z.ExternalOnline = pid => KeyOf(pid) is string k ? s.DlnaOut?.IsConnected(k) == true : online?.Invoke(pid) == true;
         z.ExternalPatched = pid => { if (KeyOf(pid) != null) _ = Push(s, pid); else patched?.Invoke(pid); };
         z.ExternalRemoved = pid =>
@@ -31,6 +31,17 @@ public static class DlnaSpeakers
             s.Db.Exec("DELETE FROM output_device WHERE id=$d", ("$d", pid));
             if (s.DlnaOut != null) _ = s.DlnaOut.DisconnectAsync(k);
         };
+        z.ExternalTestSound = pid =>
+        {
+            if (KeyOf(pid) is string k)
+            {
+                if (s.DlnaOut?.IsConnected(k) != true) return false;
+                _ = s.DlnaOut.TestToneAsync(k);
+                return true;
+            }
+            return test?.Invoke(pid) == true;
+        };
+        s.Registry.UserStartedPlaying = c => { if (s.DlnaOut is { } outs) _ = outs.EnsurePlayingForGroupAsync(c.GroupId, force: true); };
         if (Load(s).Count > 0) Reconnect(s, log, Load(s).Select(x => x.Key).ToList(), firstDelayMs: 4000);
     }
 

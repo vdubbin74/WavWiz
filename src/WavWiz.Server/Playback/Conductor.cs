@@ -117,6 +117,8 @@ public sealed class Conductor : IDisposable
     /// <summary>0.4.0: the playback group this Conductor belongs to ("default" = the house group, today's behavior). Events it publishes carry it as zoneId.</summary>
     public string GroupId { get; }
     public const string DefaultGroupId = "default";
+    /// <summary>Fired after the user starts or resumes playback (PlayItems / Resume), not on Next / Prev or natural track changes.</summary>
+    public Action? UserStartedPlaying;
     /// <summary>The setting that holds this group's last queue. The default group keeps the 0.3.7 key, so an existing blob is its saved queue (no copy needed, and a downgrade still finds it).</summary>
     public string LastQueueSettingKey => GroupId == DefaultGroupId ? LastQueueKey : LastQueueKey + "." + GroupId;
     private void Pub(string type) => _events.Publish(type, new { zoneId = GroupId });
@@ -307,11 +309,14 @@ public sealed class Conductor : IDisposable
     public void PlayItems(IEnumerable<QueueItem> items, int index = 0, long startMs = 0)
     {
         var given = items.ToList(); items = NoLiveHere(given); if (given.Count > 0 && !items.Any()) return;   // 0.6.9 #27: only radio for the Jukebox - leave its queue alone
+        bool started;
         lock (_l)
         {
             _queue.Clear(); _queue.AddRange(items.Select(WithId)); ResetShuffleState();   // 0.4.2: shuffle never reorders the list; it only picks what plays next
             StartAt(index, startMs);
+            started = _state == PlayState.Playing;
         }
+        if (started) UserStartedPlaying?.Invoke();
     }
 
     // F200: Next / Previous / Jump / Seek are user-driven and ALWAYS hard-cut: StartAt disposes the old QueueSource
@@ -348,12 +353,15 @@ public sealed class Conductor : IDisposable
 
     public void Resume()
     {
+        bool started = false;
         lock (_l)
         {
             if (_state == PlayState.Playing) return;
             if (_queue.Count == 0) return;
             StartAt(_index, _pausedMs);
+            started = _state == PlayState.Playing;
         }
+        if (started) UserStartedPlaying?.Invoke();
     }
 
     public void Stop()

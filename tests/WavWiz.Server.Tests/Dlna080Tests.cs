@@ -4,9 +4,13 @@ using System.Text;
 using WavWiz.Core.Dlna;
 using WavWiz.Server.Api;
 using WavWiz.Server.Dlna;
+using WavWiz.Server.Dsp;
 using WavWiz.Server.Media;
+using WavWiz.Server.Net;
 using WavWiz.Core.Cast;
+using WavWiz.Core.Clock;
 using WavWiz.Server.Playback;
+using WavWiz.Server.Zones;
 namespace WavWiz.Server.Tests;
 
 /// <summary>0.8.0: DLNA / UPnP renderer output - SSDP + description parsing, SOAP, and a connect / watchdog / disconnect run against a fake renderer.</summary>
@@ -100,7 +104,7 @@ public class Dlna080Tests
         Assert.Equal("http://h/a.wav?x=1&y=2", didl.Descendants().First(e => e.Name.LocalName == "res").Value);
         Assert.StartsWith("http-get:*:audio/wav:", didl.Descendants().First(e => e.Name.LocalName == "res").Attribute("protocolInfo")!.Value);
         Assert.Equal("UPnP error 714 Illegal MIME-type", Upnp.Fault("<s:Envelope xmlns:s=\"x\"><s:Body><s:Fault><detail><UPnPError xmlns=\"urn:schemas-upnp-org:control-1-0\"><errorCode>714</errorCode><errorDescription>Illegal MIME-type</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"));
-        Assert.True(DlnaOutputs.NeedsRestart("STOPPED")); Assert.True(DlnaOutputs.NeedsRestart("NO_MEDIA_PRESENT")); Assert.False(DlnaOutputs.NeedsRestart("TRANSITIONING"));
+        Assert.True(DlnaOutputs.NeedsRestart("STOPPED")); Assert.True(DlnaOutputs.NeedsRestart("NO_MEDIA_PRESENT")); Assert.True(DlnaOutputs.NeedsRestart("PAUSED_PLAYBACK")); Assert.False(DlnaOutputs.NeedsRestart("TRANSITIONING")); Assert.False(DlnaOutputs.NeedsRestart("PLAYING"));
         Assert.Equal("transport", DlnaApi.Classify("SetAVTransportURI failed: UPnP error 714 Illegal MIME-type", "K").Code);
         Assert.Equal("discovery", DlnaApi.Classify("Connection refused", "K").Code);
         var slow = DlnaApi.Classify("The request was canceled due to the configured HttpClient.Timeout of 8 seconds elapsing.", "TX-NR626");
@@ -309,5 +313,84 @@ public class Dlna080Tests
         Assert.Equal(new[] { lan, ts }, fromMap);
         Assert.Equal(new[] { lan }, Upnp.SearchBindAddresses(lan, available));
         Assert.Equal(new[] { IPAddress.Any }, Upnp.SearchBindAddresses(IPAddress.Any, Array.Empty<IPAddress>()));
+    }
+    [Fact]
+    public void TestSound_on_a_connected_DLNA_zone_uses_the_external_sink_not_a_player_session()
+    {
+        using var t = new TempDir(); var db = new Db(t.File("u.db")); db.Migrate();
+        var ev = new EventHub(); var dsp = new DspService(db);
+        var cfg = new ServerConfig { DataDir = t.Path, BindAddress = "127.0.0.1", HttpPort = 0, AudioPort = 0, ClockPort = 0 };
+        var clock = new StopwatchClock();
+        var host = new AudioHost(cfg, new AuthService(db), clock, new ClockHost(cfg, clock));
+        var cond = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        var zones = new ZoneManager(db, host, cond, ev, dsp);
+        db.Exec("INSERT INTO zone(name,player_id,sort,volume) VALUES('TX-NR626','dlna:54b0ed74-baed-74b9-2ae4-7409bab9b30a',1,50)");
+        var id = Convert.ToInt64(db.Scalar("SELECT id FROM zone WHERE player_id=$p", ("$p", "dlna:54b0ed74-baed-74b9-2ae4-7409bab9b30a")));
+
+        Assert.Equal("TX-NR626 is not connected right now.", zones.TestSound(id));
+
+        string? tested = null;
+        zones.ExternalOnline = pid => pid.StartsWith("dlna:", StringComparison.Ordinal);
+        zones.ExternalTestSound = pid => { tested = pid; return true; };
+        Assert.Null(zones.TestSound(id));
+        Assert.Equal("dlna:54b0ed74-baed-74b9-2ae4-7409bab9b30a", tested);
+
+        zones.Patch(id, null, null, null, false);
+        Assert.Equal("TX-NR626 is switched off - switch it on first.", zones.TestSound(id));
+    }
+
+    [Fact]
+    public async Task EnsurePlaying_skips_when_already_PLAYING_with_a_reader_unless_forced_and_debounces_rapid_calls()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var c0 = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        using var reg = new ConductorRegistry(c0, id => new Conductor(db, ev, TestMedia.Ffmpeg, c0.Clock, id) { LeadMs = 300 }, db, ev);
+        await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); })
+        { BindAddress = () => "127.0.0.1", WatchMs = 60_000, EnsurePlayingDebounce = TimeSpan.FromSeconds(30) };
+        var o = await outs.ConnectAsync(d, 0, 50);
+        Assert.Contains(logs, x => x.Contains("sending SetAVTransportURI + Play", StringComparison.Ordinal));
+        int plays = f.Count("Play");
+        var reader = o.Sink.Attach();
+        try
+        {
+            f.State = "PLAYING";
+            Assert.True(await outs.EnsurePlayingAsync(d.Key, force: false));
+            Assert.Equal(plays, f.Count("Play"));
+            lock (logs) Assert.Contains(logs, x => x.Contains("already PLAYING with an active reader", StringComparison.Ordinal));
+
+            Assert.True(await outs.EnsurePlayingAsync(d.Key, force: true));
+            Assert.True(f.Count("Play") > plays);
+            int afterForce = f.Count("Play");
+            Assert.True(await outs.EnsurePlayingAsync(d.Key, force: true));
+            Assert.Equal(afterForce, f.Count("Play"));
+            lock (logs) Assert.Contains(logs, x => x.Contains("Play debounced", StringComparison.Ordinal));
+        }
+        finally { o.Sink.Detach(reader); }
+        lock (logs) Assert.Contains(logs, x => x.Contains("http reader detached", StringComparison.Ordinal));
+        await outs.DisconnectAsync(d.Key);
+    }
+
+    [Fact]
+    public void User_PlayItems_and_Resume_ask_DLNA_sinks_in_that_group_to_play_Next_does_not()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var c0 = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        using var reg = new ConductorRegistry(c0, id => new Conductor(db, ev, TestMedia.Ffmpeg, c0.Clock, id) { LeadMs = 300 }, db, ev);
+        int n = 0; string? gid = null;
+        reg.UserStartedPlaying = c => { n++; gid = c.GroupId; };
+        TestMedia.Tone(tmp.File("a.flac"), 6, 440, "A"); TestMedia.Tone(tmp.File("b.flac"), 6, 550, "B");
+        QueueItem Track(string file) => new(0, "track", tmp.File(file), file, "", "", 6000, null);
+        c0.PlayItems(new[] { Track("a.flac"), Track("b.flac") }, 0);
+        Assert.Equal(1, n); Assert.Equal(Conductor.DefaultGroupId, gid);
+        c0.Next();
+        Assert.Equal(1, n);
+        c0.Pause();
+        c0.Resume();
+        Assert.Equal(2, n);
     }
 }

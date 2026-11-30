@@ -91,7 +91,12 @@ public sealed class CastSink : IStreamSubscriber, IAsyncDisposable
         Log?.Invoke("http reader attached");
         return ch.Reader;
     }
-    public void Detach(ChannelReader<byte[]> r) { lock (_readers) _readers.RemoveAll(c => c.Reader == r); }
+    public void Detach(ChannelReader<byte[]> r)
+    {
+        bool gone;
+        lock (_readers) { int n = _readers.RemoveAll(c => c.Reader == r); gone = n > 0; }
+        if (gone) Log?.Invoke("http reader detached");
+    }
 
     /// <summary>Builds the PCM for output slot k due at wall time w (pure apart from the pending queue). Public for tests.</summary>
     public byte[] Slot(long w)

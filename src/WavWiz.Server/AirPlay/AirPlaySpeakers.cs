@@ -24,6 +24,12 @@ public static class AirPlaySpeakers
     {
         var z = s.Zones;
         z.ExternalOnline = pid => KeyOf(pid) is string k && s.AirPlayOut?.IsConnected(k) == true;
+        z.ExternalTestSound = pid =>
+        {
+            if (KeyOf(pid) is not string k || s.AirPlayOut?.IsConnected(k) != true) return false;
+            _ = s.AirPlayOut.TestToneAsync(k);
+            return true;
+        };
         z.ExternalPatched = pid => { if (KeyOf(pid) != null) _ = Push(s, pid); };
         z.ExternalRemoved = pid =>
         {

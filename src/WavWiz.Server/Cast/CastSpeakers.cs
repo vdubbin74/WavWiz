@@ -21,8 +21,18 @@ public static class CastSpeakers
     public static void Attach(Services s, Action<string>? log)
     {
         var z = s.Zones;
-        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved;
+        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound;
         z.ExternalOnline = pid => KeyOf(pid) is string k ? s.CastOut?.IsConnected(k) == true : online?.Invoke(pid) == true;
+        z.ExternalTestSound = pid =>
+        {
+            if (KeyOf(pid) is string k)
+            {
+                if (s.CastOut?.IsConnected(k) != true) return false;
+                _ = s.CastOut.TestToneAsync(k);
+                return true;
+            }
+            return test?.Invoke(pid) == true;
+        };
         z.ExternalPatched = pid => { if (KeyOf(pid) != null) _ = Push(s, pid); else patched?.Invoke(pid); };
         z.ExternalRemoved = pid =>
         {

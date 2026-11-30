@@ -61,8 +61,10 @@ public sealed class ZoneManager
     private readonly Dictionary<string, string> _lastHealth = new();
     public Action<string>? Log { get => _log; set { _log = value; Rooms.Log = value; } }
     public Action? AfterOutputsChanged;
-    /// <summary>F170: devices that are not player sessions (AirPlay outputs "airplay:&lt;key&gt;"). Online = live sink; Patched = zone volume/mute/on-off changed; Removed = Forget.</summary>
+    /// <summary>F170: devices that are not player sessions (AirPlay outputs "airplay:&lt;key&gt;"). Online = live sink; Patched = zone volume/mute/on-off changed; Removed = Forget.
+    /// ExternalTestSound starts the speaker-settings Test sound chime on a connected external sink (DLNA / Cast / AirPlay) and returns whether it started.</summary>
     public Func<string, bool>? ExternalOnline; public Action<string>? ExternalPatched; public Action<string>? ExternalRemoved;
+    public Func<string, bool>? ExternalTestSound;
     /// <summary>0.4.0 Stage 2: maps zones to playback groups (set by the host after construction).</summary>
     public ZoneLinks? Links;
     private Action<string>? _log;
@@ -721,7 +723,19 @@ public sealed class ZoneManager
     public string? TestSound(long zoneId)
     {
         var z = ZoneRow(zoneId); if (z == null) return "zone not found";
-        var s = _host.Get(z.PlayerId); if (s == null) return $"{z.Name} is not connected right now.";
+        var s = _host.Get(z.PlayerId);
+        if (s == null)
+        {
+            // DLNA / Cast / AirPlay speakers are not player sessions: Devices shows them online via ExternalOnline,
+            // but the test chime has to go to the live sink, not a CalCmd on a PC player.
+            if (ExternalOnline?.Invoke(z.PlayerId) == true && ExternalTestSound != null)
+            {
+                if (!z.Enabled) return $"{z.Name} is switched off - switch it on first.";
+                if (!ExternalTestSound(z.PlayerId)) return $"{z.Name} is not connected right now.";
+                Rooms.Note(z.PlayerId, "test sound requested"); return null;
+            }
+            return $"{z.Name} is not connected right now.";
+        }
         if (!z.Enabled) return $"{z.Name} is switched off - switch it on first.";
         if (s.Outputs.FirstOrDefault(o => o.Active) == null) return $"{z.Name} has no speaker selected - choose an output for it first.";
         s.SendJson(MsgType.CalCmd, new CalCmd("test-tone", "test", _reg.Clock.NowUs + 800_000, -18, z.Name));
