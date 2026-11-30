@@ -208,7 +208,7 @@ function outputLine(z) {
   const o = chosenOutput(z); return o ? h('div', { class: 'doutline small dim ell' }, (o.name || '').trim() || outputLabel(o)) : null;   // 0.5.0: the type is the tag now
 }
 // 0.4.9 F70: Expanded Devices - the master bar lines up with the setting bars of the middle column (Volume, Max volume, Delay, Balance, Bass, Treble):
-// the master slider's track gets the same left and right edges (the label / zone chip sit just left of it; All off / All on / Link all stay on the right),
+// the master slider's track gets the same left and right edges (the label / zone chip sit just left of it; All off / All on span the row below),
 // and (CSS) the speaker Volume bar has the same width as the bars below it. With nothing picked it uses the last measured place (else the column's inset).
 let f70ref = null;
 export function alignMaster(body) {
@@ -279,10 +279,9 @@ function masterRow(S, ctl) {
   const allOff = h('button', { type: 'button', class: 'btn sm mall alloff', 'data-act': 'alloff', title: 'Switch every speaker off', onclick: () => setAll(false) }, 'All off');
   const allOn = h('button', { type: 'button', class: 'btn sm mall allon', 'data-act': 'allon', title: 'Switch every speaker on', onclick: () => setAll(true) }, 'All on');
   ro(allOff, canControl(S), 'Your access is view-only.'); ro(allOn, canControl(S), 'Your access is view-only.');
-  // 0.4.0: Link all = every zone plays the music of the zone being controlled (nothing to do when they already do)
-  const linkAllBtn = (S.groups || []).length < 2 ? null : ro(h('button', { type: 'button', class: 'btn sm mall linkall', 'data-act': 'linkall', disabled: Z.allLinked(S.groups) ? '' : null, title: Z.allLinked(S.groups) ? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling', onclick: () => Z.linkAll(Z.selectedGroupId(), ctl.refreshAll) }, icon('link'), ' Link all'), canControl(S), 'Your access is view-only.');
+  // 0.8.0: Link all sits on the ZONES/SPEAKERS header (same column as Announce). The master mallrow is All off / All on only, 50/50, in every layout.
   return h('div', { class: 'dmaster' }, h('div', { class: 'dlbl' }, 'MASTER', h('span', { class: 'mvword' }, ' VOLUME')),
-    h('div', { class: 'dvol dvol-master' }, Z.zoneChip('zs-master'), sl, pct, masterMuteButton(S, ctl), mixerButton('mutebtn dmixbtn')), h('div', { class: 'mallrow' }, allOff, allOn, linkAllBtn));
+    h('div', { class: 'dvol dvol-master' }, Z.zoneChip('zs-master'), sl, pct, masterMuteButton(S, ctl), mixerButton('mutebtn dmixbtn')), h('div', { class: 'mallrow' }, allOff, allOn));
 }
 /** 0.2.1 F17: every device muted? (drives the master mute button) */
 export const allMuted = zones => (zones || []).length > 0 && zones.every(z => z.muted);

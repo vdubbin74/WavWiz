@@ -99,13 +99,19 @@ export function treeEl(S, ctl, kit, st) {
   // t1954u: the zone NAME opens settings (stopPropagation so it does not also select); the rest of the box / card selects the zone
   const zoneName = (id, label) => h('button', { type: 'button', class: 'dname zname ell', title: `${label} - open the zone settings`, onclick: ev => { ev.stopPropagation(); st.onZone(id); }, 'data-zname': id }, label);
   // t2033u: + puts a draft zone card at the top of the tree with its name focused (no centered pop-up)
-  const create = ev => { const hd = root.querySelector('.tree42-h'); inlineDraft(root, { before: hd ? hd.nextSibling : undefined, cls: 'zdraft42', label: 'New zone name', placeholder: 'Name the new zone, e.g. Downstairs', opener: ev?.currentTarget || null, save: async v => { await createZone(v, []); done(); } }); };
+  const draftBefore = () => root.querySelector('.tree42-add')?.nextSibling ?? root.querySelector('.tree42-h')?.nextSibling;
+  const create = ev => { inlineDraft(root, { before: draftBefore(), cls: 'zdraft42', label: 'New zone name', placeholder: 'Name the new zone, e.g. Downstairs', opener: ev?.currentTarget || null, save: async v => { await createZone(v, []); done(); } }); };
   // 0.4.3 #9: the counts are plain text inside the accent caps title, as in the render
-  const addZoneBtn = ro(h('button', { type: 'button', class: 'btn sm zadd-new', 'aria-label': 'New zone', title: 'New zone', onclick: create }, '+'), admin);
-  const addSpkBtn = ro(h('button', { type: 'button', class: 'btn sm zadd-spk', 'aria-label': 'Add speaker', title: 'Add speaker',
-    onclick: ev => { ev.stopPropagation(); import('./addspeaker.js').then(m => m.openAddSpeaker(S, ctl)).catch(e => toast(e.message, true)); } }, icon('volume')), admin);
-  root.append(h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }),
-    announceButton(S), addZoneBtn, addSpkBtn));
+  const addZoneBtn = ro(h('button', { type: 'button', class: 'btn sm mall zadd-new', 'aria-label': 'New zone', title: 'New zone', onclick: create },
+    h('span', { class: 'zadd-plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'zadd-lbl' }, 'New zone')), admin);
+  const addSpkBtn = ro(h('button', { type: 'button', class: 'btn sm mall zadd-spk', 'aria-label': 'Add speaker', title: 'Add speaker',
+    onclick: ev => { ev.stopPropagation(); import('./addspeaker.js').then(m => m.openAddSpeaker(S, ctl)).catch(e => toast(e.message, true)); } },
+    icon('volume'), h('span', { class: 'zadd-lbl' }, 'Add speaker')), admin);
+  // 0.8.0: counts + Link all (original tooltip, Z.linkAll, canControl gating) on the header right edge;
+  // + New zone, Add speaker and Announce share one equal-width mallrow (same edges/gap/height as All off / All on).
+  const linkAllBtn = (S.groups || []).length < 2 ? null : ro(h('button', { type: 'button', class: 'btn sm linkall tree42-linkall', 'data-act': 'linkall', disabled: Z.allLinked(S.groups) ? '' : null, title: Z.allLinked(S.groups) ? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling', 'aria-label': 'Link all zones', onclick: ev => { ev.stopPropagation(); Z.linkAll(Z.selectedGroupId(), ctl.refreshAll); } }, icon('link'), h('span', { class: 'tree42-linkall-lbl' }, 'Link all')), can, 'Your access is view-only.');
+  root.append(h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn),
+    h('div', { class: 'tree42-add mallrow' }, addZoneBtn, addSpkBtn, announceButton(S)));
 
   const move = async (z, toId) => {
     // F269: optimistic - the speaker lands in its new zone at once (S.groups updated locally, tree redrawn); the server answer then confirms, a failure re-reads.
@@ -428,7 +434,7 @@ export function treeEl(S, ctl, kit, st) {
     h('p', { class: 'small dim first42-p' }, admin ? 'Speakers stay silent until they are in a zone. Add a zone (like “Living room”), then add speakers to it.' : 'Speakers stay silent until they are in a zone. An administrator can add one.'),
     admin ? h('button', { type: 'button', class: 'btn sm primary first42-add', 'data-act': 'first-zone', onclick: create }, '+ Add zone') : null));
   // 0.7.1 t2078u: with no zone yet, "Add to zone" makes the first one with this speaker in it (was a disabled "Create a zone first")
-  const firstZoneWith = (z, btn) => { const hd = root.querySelector('.tree42-h'); inlineDraft(root, { before: hd ? hd.nextSibling : undefined, cls: 'zdraft42', label: 'New zone name', placeholder: 'Name the new zone, e.g. Living room', hint: `Enter to create with ${z.name}`, opener: btn || null, save: async v => { await createZone(v, [z.id]); toast(`${z.name} is in the new zone ${v}`); done(); } }); };
+  const firstZoneWith = (z, btn) => { inlineDraft(root, { before: draftBefore(), cls: 'zdraft42', label: 'New zone name', placeholder: 'Name the new zone, e.g. Living room', hint: `Enter to create with ${z.name}`, opener: btn || null, save: async v => { await createZone(v, [z.id]); toast(`${z.name} is in the new zone ${v}`); done(); } }); };
   const addMenu = (z, btn) => { const r = btn.getBoundingClientRect(); openCtx(r.left, r.bottom + 2, groups.length ? groups.map(g => ({ id: 'move:' + g.id, label: g.name, onclick: () => move(z, g.id) })) : [{ id: 'new', label: `+ New zone with ${z.name}`, onclick: () => firstZoneWith(z, btn) }], { label: `Add ${z.name} to a zone`, from: btn }); };
   const unBox = h('section', { class: 'un42' + (un.length ? '' : ' empty'), 'data-drop': 'none', 'aria-label': 'Unassigned speakers' },
     h('div', { class: 'un42-h' }, h('b', null, 'UNASSIGNED'), h('span', { class: 'un42-n' }, ` ${un.length} `), h('span', { class: 'small dim' }, groups.length ? 'Not in any zone, so silent' : 'Silent until added to a zone')),

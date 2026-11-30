@@ -117,6 +117,8 @@ function menuActions(S, ctl, desktop = false) {
     ],
     devices: [
       ['Devices & zones', devPanel, null, null, { pin: 'devices' }],
+      ['New zone', () => ctl.openNew('zone'), () => !admin(), null, { kbd: NEW_KEYS.zone }],
+      ['Add speaker', () => import('./addspeaker.js').then(m => m.openAddSpeaker(S, ctl)).catch(e => toast(e.message, true)), () => !admin()],
       ['Master volume', () => window.dispatchEvent(new CustomEvent('wavwiz:mixer')), null, null, { pin: 'mixer', kbd: keysFor('mixer') }],   // F149
       // 0.3.6 K18: hover submenus listing devices, zones and scenes (click jumps to it), each ending with New… (no Start buttons: File > Run is the one place to start)
       ['Speakers', devPanel, null, null, { sub: () => deviceListSpec(S, { ...ctl, canAdmin: admin }) }],

@@ -45,7 +45,7 @@ test('0.7.1: Cast setup lives in the Add speaker sheet, not a Devices card; CAST
   const t = rd('js/tree42.js');
   assert.doesNotMatch(t, /castSetupCard\(S, ctl\)/);
   assert.doesNotMatch(t, /cardList\.push\(\{ key: 'cast'/);
-  assert.match(t, /class: 'btn sm zadd-spk'/);
+  assert.match(t, /class: 'btn sm(?: mall)? zadd-spk'/);
   const src = rd('js/castsetup.js');
   assert.match(src, /export function openCastSetup/);
   assert.match(src, /openAddSpeaker\(S, ctl, 'cast'\)/);

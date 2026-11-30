@@ -51,7 +51,8 @@ function menuPick(target, id) {
 test('t2033u wiring: no one-line name pop-up is left (New zone, renames, Save as preset, New scene, narrow File > New zone)', () => {
   const t = src('tree42.js'), d = src('devices.js'), sp = src('spkset.js'), ss = src('scenesched.js'), m = src('main.js');
   assert.doesNotMatch(t, /promptName\('New zone'/, 'the tree + no longer opens the New zone window');
-  assert.match(t, /const create = ev => \{ const hd = root\.querySelector\('\.tree42-h'\); inlineDraft\(root,/);
+  assert.match(t, /const draftBefore = \(\) => root\.querySelector\('\.tree42-add'\)\?\.nextSibling \?\? root\.querySelector\('\.tree42-h'\)\?\.nextSibling;/);
+  assert.match(t, /const create = ev => \{ inlineDraft\(root, \{ before: draftBefore\(\),/);
   assert.match(t, /inlineName\(lab, \{ value: g\.name/); assert.match(t, /inlineName\(lab, \{ value: z\.name/);
   assert.match(t, /'data-zname': id/, 'zone names carry their id so Rename finds the label');
   assert.match(d, /onRename: \(z, btn\) => \{/); assert.match(d, /inlineName\(btn, \{ value: z\.name, label: `Speaker name \(was \$\{z\.name\}\)`, setText: false/);
@@ -69,7 +70,7 @@ test('t2033u: the tree + puts a draft zone card under the header with its name f
   const plus = tree().querySelector('.zadd-new'); plus.focus();
   plus.dispatchEvent(ev('click', { target: plus, currentTarget: plus }));
   const draft = tree().querySelector('.wwdraft'); assert.ok(draft, 'a draft card is in the tree');
-  assert.equal(draft.previousSibling ?? tree().childNodes[tree().childNodes.indexOf(draft) - 1], tree().querySelector('.tree42-h'), 'right under the header (the + button)');
+  assert.equal(draft.previousSibling ?? tree().childNodes[tree().childNodes.indexOf(draft) - 1], tree().querySelector('.tree42-add'), 'right under the Add speaker / New zone row');
   assert.equal(doc.querySelectorAll('dialog').length, 0, 'no centered window');
   const inp = draft.querySelector('input'); await wait(5); assert.equal(doc.activeElement, inp, 'the name field has focus');
   key(inp, 'Enter'); assert.ok(draft.isConnected, 'an empty name does not create anything'); assert.equal(sent('POST', /^\/groups$/).length, 0);

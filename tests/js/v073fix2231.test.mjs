@@ -69,9 +69,9 @@ test('5: Volume Mixer - the spacer only adds what the pinned bar does not alread
 });
 
 test('6: Devices toolbar and zone rows - one 32 px control height and 16 px icons on the phone look', () => {
-  assert.match(block, /html\.phonelook \.tree42-h :is\(\.annwrap \.annbtn,\.annwrap \.anntobtn,\.zadd-new,\.zadd-spk\)\{height:32px!important;min-height:32px!important/);
-  assert.match(block, /html\.phonelook \.tree42-h :is\(\.zadd-new,\.zadd-spk\)\{width:32px!important/);
-  assert.match(block, /html\.phonelook \.tree42-h :is\(\.annbtn,\.zadd-spk\) :is\(svg,\.ic,\.ic svg\)\{width:16px!important;height:16px!important\}/);
+  assert.match(block, /html\.phonelook \.tree42-h :is\(\.annwrap \.annbtn,\.annwrap \.anntobtn\)\{height:32px!important;min-height:32px!important/);
+  assert.match(block, /html\.phonelook \.tree42-add\.mallrow :is\(\.zadd-new,\.zadd-spk,\.annwrap\)\{height:32px!important;min-height:32px!important/);
+  assert.match(block, /html\.phonelook \.tree42-add :is\(\.annbtn,\.zadd-spk\) :is\(svg,\.ic,\.ic svg\)\{width:16px!important;height:16px!important\}/);
   assert.match(block, /html\.phonelook \.tree42 \.zc42-1 :is\(\.zlinkbtn\.zlinkic,\.onpill\)\{height:32px!important/);
   // look only: never on html.handset alone, never a width query
   assert.doesNotMatch(block, /@media/); assert.doesNotMatch(block, /html\.handset/);

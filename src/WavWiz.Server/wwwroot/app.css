@@ -2698,6 +2698,10 @@ html.handset .spk-bp-vol{align-self:stretch}html.handset .spk-bp-vol button{flex
 .devpanel.expanded .dexp-top .dmaster .dvol-master{/* grid+columns set with F16 above */;flex:0 1 640px;min-width:140px;gap:12px}
 .devpanel.expanded .dexp-top .dmaster .mallrow{flex:0 0 auto;margin:0 0 0 auto;gap:10px}
 .devpanel.expanded .dexp-top .dmaster .mallrow .mall{min-width:84px;white-space:nowrap;padding:2px 14px}
+/* 0.8.0: every context uses the phone Devices control layout — All off / All on 50/50 full width */
+.devpanel.expanded .dexp-top .dmaster{flex-wrap:wrap!important}
+.devpanel.expanded .dexp-top .dmaster .mallrow,.dexp-top .dmaster.f70 .mallrow{flex:1 1 100%;width:100%;margin:6px 0 0;gap:6px}
+.devpanel.expanded .dexp-top .dmaster .mallrow .mall{flex:1;min-width:0;padding:2px 8px;height:var(--fld-h-sm,28px);min-height:var(--fld-h-sm,28px);box-sizing:border-box}
 /* L51: Now playing in each zone */
 .znow{border:1px solid var(--line);border-radius:3px;background:var(--panel);margin:0 0 10px}
 .znow-h{border-left:3px solid var(--accent);background:var(--panel2);padding:0 10px;min-height:30px;display:flex;align-items:center;gap:8px}
@@ -2774,7 +2778,8 @@ html.handset .spk-bp-vol{align-self:stretch}html.handset .spk-bp-vol button{flex
 .zlinkbtn{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .zlinkbtn svg,.linkall svg{width:13px;height:13px}
 .mallrow .linkall{margin-left:auto}
-#p-zones .mallrow .linkall,.phonepage .mallrow .linkall{display:none}
+/* 0.8.0: Link all is on the counts header everywhere; the master row is All off / All on only */
+.dmaster .mallrow .linkall,#p-zones .mallrow .linkall,.phonepage .mallrow .linkall{display:none}
 .zlinkmenu .zm-head:first-child{font-weight:700;color:var(--ink)}
 /* Jukebox zone card + speaker picker */
 .jbpick .jblist{margin-top:6px;max-height:min(calc(220px / var(--z,1)), calc(40vh / var(--z,1)));overflow:auto;border:1px solid var(--line);border-radius:3px;background:var(--bg,var(--panel2));padding:4px}
@@ -3037,12 +3042,31 @@ body.devdragging,body.devdragging *{cursor:grabbing!important;user-select:none}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster>.dvol-master>:nth-child(4){grid-column:4}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster>.mallrow{grid-column:1/-1;grid-row:2;margin:0}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42-h{margin:10px 0 8px;padding:0;border:0;min-height:26px;height:auto}
-.devpanel .tree42-h :is(.zadd-new,.zadd-spk){width:26px;height:26px;min-height:26px;padding:0;border-color:var(--accent);color:var(--accent-text,var(--accent));font-size:16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+/* 0.8.0: New zone / Add speaker / Announce — three equal-width buttons, same gap/height/radius/padding as All off / All on */
+.tree42-add.mallrow{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:stretch;gap:6px;margin:0;min-width:0;width:100%;box-sizing:border-box}
+.tree42-add.mallrow :is(.zadd-new,.zadd-spk,.annwrap){min-width:0;width:auto;max-width:none}
+.tree42-add.mallrow :is(.zadd-new,.zadd-spk){height:var(--fld-h-sm,28px);min-height:var(--fld-h-sm,28px);padding:2px 8px;gap:6px;font-size:12px;font-weight:400;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;box-sizing:border-box}
+.tree42-add .zadd-plus{font-size:14px;font-weight:700;line-height:1}
+.tree42-add.mallrow .annwrap{display:flex;align-items:stretch;min-width:0;margin:0;width:auto;height:var(--fld-h-sm,28px);min-height:var(--fld-h-sm,28px)}
+.tree42-add.mallrow .annwrap .annbtn{flex:1 1 auto;min-width:0;height:100%;min-height:0;padding:2px 8px;border-radius:3px 0 0 3px;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;color:var(--accent-text,var(--accent))}
+.tree42-add.mallrow .annwrap .anntobtn{flex:none;height:100%;min-height:0;width:20px;padding:0;border-left:0;border-radius:0 3px 3px 0;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;color:var(--accent-text,var(--accent))}
+.tree42-add.mallrow .annwrap .annbtn .ic,.tree42-add.mallrow .annwrap .annbtn .ic svg{width:15px;height:15px}
+.tree42-add.mallrow .annwrap .anntobtn .ic,.tree42-add.mallrow .annwrap .anntobtn svg{width:12px;height:12px}
+/* compact Devices column: the action row and the counts header share the master mallrow's 2px inset, so left/right edges line up */
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42-add.mallrow{margin:0 2px;padding:0;width:auto}
+.tree42-h:has(.tree42-linkall){display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:center}
+.tree42-h:has(.tree42-linkall) .tree42-n{grid-column:1/3;min-width:0}
+.tree42-h:has(.tree42-linkall) .grow{display:none}
+.tree42-h .tree42-linkall{grid-column:3;justify-self:stretch;width:100%;max-width:none;flex:none;margin:0;height:var(--fld-h-sm,28px);min-height:var(--fld-h-sm,28px);padding:0 8px;gap:5px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;border-radius:3px;white-space:nowrap;box-sizing:border-box}
+.tree42-h .tree42-linkall .ic,.tree42-h .tree42-linkall .ic svg{width:13px;height:13px}
 .dtagrow.ztagrow.zc42-2:not(:empty){display:flex}   /* line 2 also holds "Queue from X" and Link / Split off, not only tags */
 .drop42{text-align:left}
 .qb42.solo .qb42-t .qb42-name{color:var(--text)}   /* render: a solo box title is plain text; the linked set's title and the live status words are accent */
 .qb42.idle .qb42-head{border-bottom:1px solid var(--line);margin:0 0 8px}
-:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.pane-h.dsec-h.tree42-h{margin:10px 0 8px!important;padding:0!important;border:0!important;width:auto;max-width:100%}
+/* 0.8.0: drop pane-h's horizontal padding/margin so the counts header grid is the same width as the action row (phone / #p-zones). Compact side panel keeps the 2px inset below. */
+.tree42>.pane-h.dsec-h.tree42-h{margin-left:0;margin-right:0;padding-left:0;padding-right:0;box-sizing:border-box}
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.pane-h.dsec-h.tree42-h{margin:10px 0 0!important;padding:0 2px!important;border:0!important;width:auto;max-width:100%;flex-wrap:nowrap}
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42-add{margin:0}
 .sp42-nt .sp42-n{min-width:2ch}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42-n{letter-spacing:.12em}
 .tree42-n .tree42-num{color:var(--dim)}
@@ -3414,9 +3438,8 @@ html.pd42-open .pd42-sheet{pointer-events:auto}
 .desk.listexpanded .plnext.wide .pln-lbl::after{content:':'}
 .desk.listexpanded .listpanel.nbshown .qnextpill{display:none}
 /* 0.4.8 F52: expanded Devices uses the side panel's + New zone button (size, accent border, bright plus, hover, focus) */
-.devpanel .tree42-h :is(.zadd-new,.zadd-spk):hover:not([disabled]){background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
-.devpanel .tree42-h :is(.zadd-new,.zadd-spk):focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-.devpanel .tree42-h .zadd-spk .ic svg{width:16px;height:16px;display:block}
+.tree42-add :is(.zadd-new,.zadd-spk):focus-visible,.tree42-add .annwrap .annbtn:focus-visible,.tree42-add .annwrap .anntobtn:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.tree42-add .zadd-spk .ic svg{width:14px;height:14px;display:block}
 /* 0.4.8 F52: no extra divider under the expanded column headers (ZONES · SPEAKERS, Scenes & Schedules, details) - as in the side panel */
 .devpanel .pane-h.dsec-h:is(.tree42-h,.ssc-h),.devpanel.expanded .pane-h.dsec-h{border-bottom:0!important}
 @media (max-width:1100px){ .listpanel .qzwrap .qediting{display:none} .listpanel .qzwrap{gap:4px;margin:0 4px} }
@@ -6518,6 +6541,7 @@ html.phonelook .inp-sw > .small{flex-basis:100%;padding-left:28px}
 .tree42-h .annwrap .anntobtn{min-height:26px;height:26px;width:20px;padding:0;border-left:0;border-radius:0 3px 3px 0;display:inline-flex;align-items:center;justify-content:center}
 .tree42-h .annwrap .anntobtn .ic,.tree42-h .annwrap .anntobtn svg{width:12px;height:12px}
 .tree42-h .annwrap .annbtn.ro{opacity:.55;cursor:not-allowed}
+/* 0.8.0: action-row Announce size/color is set with .tree42-add.mallrow above */
 .annbtn.talking{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .annbtn.busy{border-color:var(--accent2);color:var(--accent2)}
 .ann-live{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:999px;
@@ -6714,10 +6738,17 @@ html.phonelook .lsx .seg button{flex:1 1 0;padding:6px 8px;text-align:center}
 html.phonelook .lsx .lsx-warn,html.phonelook .lsx p{overflow-wrap:break-word}
 /* 6 Devices: the ZONES · SPEAKERS toolbar and each zone row use one control height (32 px, the phone tap size) and 16 px icons */
 html.phonelook .tree42-h{align-items:center}
-html.phonelook .tree42-h :is(.annwrap .annbtn,.annwrap .anntobtn,.zadd-new,.zadd-spk){height:32px!important;min-height:32px!important;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding-top:0!important;padding-bottom:0!important;vertical-align:middle}
-html.phonelook .tree42-h :is(.zadd-new,.zadd-spk){width:32px!important;min-width:32px!important;padding:0!important;font-size:16px}
-html.phonelook .tree42-h :is(.annbtn,.zadd-spk) :is(svg,.ic,.ic svg){width:16px!important;height:16px!important}
-html.phonelook .tree42-h .anntobtn :is(svg,.ic svg){width:12px!important;height:12px!important}
+html.phonelook .tree42-h :is(.annwrap .annbtn,.annwrap .anntobtn){height:32px!important;min-height:32px!important;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding-top:0!important;padding-bottom:0!important;vertical-align:middle}
+html.phonelook .tree42-add.mallrow{align-items:stretch}
+html.phonelook .tree42-add.mallrow :is(.zadd-new,.zadd-spk,.annwrap){height:32px!important;min-height:32px!important;box-sizing:border-box}
+html.phonelook .tree42-add.mallrow :is(.zadd-new,.zadd-spk){display:inline-flex;align-items:center;justify-content:center;padding:2px 8px!important;font-size:12px;gap:6px}
+html.phonelook .tree42-add.mallrow .annwrap .annbtn{height:32px;min-height:32px;padding:2px 8px}
+html.phonelook .tree42-add.mallrow .annwrap .anntobtn{height:32px;min-height:32px;width:26px}
+html.phonelook .tree42-h{flex-wrap:nowrap}
+html.phonelook .tree42-h .tree42-linkall{height:32px;min-height:32px;padding:0 10px}
+html.phonelook .dmaster .mallrow .mall{height:32px;min-height:32px;box-sizing:border-box}
+html.phonelook .tree42-h :is(.annbtn) :is(svg,.ic,.ic svg),html.phonelook .tree42-add :is(.annbtn,.zadd-spk) :is(svg,.ic,.ic svg){width:16px!important;height:16px!important}
+html.phonelook :is(.tree42-h,.tree42-add) .anntobtn :is(svg,.ic svg){width:12px!important;height:12px!important}
 html.phonelook .tree42 .zc42-1{align-items:center}
 html.phonelook .tree42 .zc42-1 :is(.zlinkbtn.zlinkic,.onpill){height:32px!important;min-height:32px;box-sizing:border-box}
 html.phonelook .tree42 .zc42-1 .zlinkbtn.zlinkic{width:32px!important;min-width:32px!important}

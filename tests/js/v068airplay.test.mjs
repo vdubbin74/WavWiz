@@ -63,7 +63,7 @@ test('0.7.1: AirPlay setup lives in the Add speaker sheet, not a Devices card; A
   assert.doesNotMatch(t, /AirPlay…/);
   assert.doesNotMatch(t, /airPlaySetupCard\(S, ctl\)/);
   assert.match(t, /cardList\.push\(\{ key: 'unassigned', keys: \['unassigned'\], el: unBox \}\);/);
-  assert.match(t, /class: 'btn sm zadd-spk'/);
+  assert.match(t, /class: 'btn sm(?: mall)? zadd-spk'/);
   const src = rd('js/airplaysetup.js');
   assert.match(src, /export function openAirPlaySetup/);
   assert.match(src, /openAddSpeaker\(S, ctl, 'airplay'\)/);

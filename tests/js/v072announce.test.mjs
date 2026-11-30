@@ -61,7 +61,9 @@ test('0.7.2 C: hold-to-talk contract - Control only, mic in the press, no socket
 
 test('0.7.2 C: wiring - Devices header button, announce events, Settings > Playback chime switch', () => {
   assert.match(tree, /import \{ announceButton \} from '\.\/announce\.js'/);
-  assert.match(tree, /announceButton\(S\), addZoneBtn, addSpkBtn/);
+  assert.match(tree, /h\('div', \{ class: 'tree42-add mallrow' \}, addZoneBtn, addSpkBtn, announceButton\(S\)\)/);
+  assert.match(tree, /h\('span', \{ class: 'zadd-lbl' \}, 'New zone'\)/);
+  assert.match(tree, /h\('span', \{ class: 'zadd-lbl' \}, 'Add speaker'\)/);
   assert.match(main, /m\.type === 'announce'\) window\.dispatchEvent\(new CustomEvent\('wavwiz:' \+ m\.type/);
   assert.match(ann, /addEventListener\('wavwiz:announce'/);
   assert.match(set, /import \{ announceSettingsRow \} from '\.\/announce\.js'/);

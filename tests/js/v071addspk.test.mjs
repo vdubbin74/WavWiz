@@ -48,9 +48,9 @@ const status = () => sheet()?.querySelector('.addspk-status')?.textContent || ''
 
 test('0.7.1 source: Devices list has no AirPlay/Cast cards; header is New zone then Add speaker', () => {
   const t = rd('js/tree42.js'), d = rd('js/devices.js'), o = rd('js/devorder.js'), css = rd('app.css');
-  assert.match(t, /class: 'btn sm zadd-new'/);
-  assert.match(t, /class: 'btn sm zadd-spk'/);
-  assert.ok(t.indexOf("class: 'btn sm zadd-new'") < t.indexOf("class: 'btn sm zadd-spk'"), 'New zone (+) is left of Add speaker');
+  assert.match(t, /class: 'btn sm(?: mall)? zadd-new'/);
+  assert.match(t, /class: 'btn sm(?: mall)? zadd-spk'/);
+  assert.ok(t.search(/class: 'btn sm(?: mall)? zadd-new'/) < t.search(/class: 'btn sm(?: mall)? zadd-spk'/), 'New zone (+) is left of Add speaker');
   assert.match(t, /'aria-label': 'Add speaker'/);
   assert.match(t, /icon\('volume'\)/);
   assert.match(t, /openAddSpeaker\(S, ctl\)/);
