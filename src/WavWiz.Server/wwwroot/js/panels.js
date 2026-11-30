@@ -1,4 +1,4 @@
-import { NARROW_MAX } from './phonelook.js';
+import { NARROW_MAX, isNarrowLayout } from './phonelook.js';
 // WavWiz 0.3.0 §6: Library / Devices panels - states rail · normal · expanded (only one expanded at a time), one storage key,
 // one restore rule, auto-rail when Now Playing would drop under 420 px (not saved). Pure: no DOM here.
 export const PANELS_KEY = 'wavwiz.panels';
@@ -56,11 +56,11 @@ export const DEFAULT_LAYOUT = 'full';   // 0.4.5 T1c: the 0.4.4 layout unless th
 export const normLayout = v => (LAYOUTS.some(([id]) => id === v) ? v : DEFAULT_LAYOUT);
 export function loadLayout(store = globalThis.localStorage) { try { return normLayout(store?.getItem(LAYOUT_KEY)); } catch { return DEFAULT_LAYOUT; } }
 export function saveLayout(v, store = globalThis.localStorage) { const n = normLayout(v); try { store?.setItem(LAYOUT_KEY, n); } catch { /* private mode */ } try { globalThis.dispatchEvent?.(new CustomEvent('wavwiz:layout', { detail: n })); } catch { /* node */ } return n; }
-export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT) => {
+export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT, screenW = 0, extra = null) => {
   // Phonelook at ≤1100 CSS px (the CSS viewport; Windows / WebView2 DPR is already in innerWidth).
   // A 4K TV at 200 % is 1920 CSS px — Roomy and Full must still work. Never divide by dpr here
   // (1920/2 = 960 would disable Roomy on a maximized TV). Half-snap at ~960 is phonelook, so Roomy is off there.
-  if (!(innerW > NARROW_MAX)) return false;   // phone layout
+  if (isNarrowLayout(innerW, z, dpr, screenW, extra)) return false;   // phone layout
   if (mode === 'roomy') return true; if (mode === 'full') return false;
   const w = layoutWidth(innerW, z);
   return w < TIGHT_PX || (dpr >= HIDPI && w < TIGHT_HIDPI_PX);

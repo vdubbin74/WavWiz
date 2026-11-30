@@ -50,7 +50,11 @@ test('phone-only restrictions and touch behavior stay on html.handset (a narrow 
   // no phone-look rule hides a desktop feature
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, ''), look = [...bare.matchAll(/([^{}]*html\.phonelook[^{}]*)\{([^}]*)\}/g)];
   assert.ok(look.length >= 30, String(look.length));
-  for (const [, sel, body] of look) if (/display:none/.test(body)) assert.match(sel.trim(), /\.annlbl|\.np-phone-actions|\.ann-live \.small|\.spk-head\.wwinl-host>:not\(\.wwinl\)|\.toktbl thead|\.nettbl \.use-ip/, 'only duplicates / labels are hidden (t2231u: rename-row buttons while the inline field is open, token header replaced by inline labels; t2244u: the IP repeated in a Use button): ' + sel.trim());
+  // 0.8.0 t2538u: the phone shell (side panels, menubar, desktop Now Playing) moved
+  // from @media (max-width:1100px) onto html.phonelook so a full-screen TV stays desktop.
+  // Those hides are look/chrome, not feature restrictions (pins / Home / menus stay on html.handset).
+  const hideOk = /\.annlbl|\.np-phone-actions|\.ann-live \.small|\.spk-head\.wwinl-host>:not\(\.wwinl\)|\.toktbl thead|\.nettbl \.use-ip|^html\.phonelook$|\.navwide|\.libpanel|\.devpanel|\.listpanel|\.statusbar|\.menubar|\.npart|#p-now|:is\(\.mini,\.tabbar\)|\.desk\[data-view=now\]|\.brand-emblem/;
+  for (const [, sel, body] of look) if (/display:none/.test(body)) assert.match(sel.trim(), hideOk, 'only look/chrome or duplicate labels are hidden (t2231u / t2244u / t2538u): ' + sel.trim());
   for (const [, sel] of look) assert.doesNotMatch(sel, /\.mpin|\.kbd|\.np-xpins|desk-menus|\.home/, sel.trim());
   // JS that decides what is available still asks for a real phone
   assert.match(src('menu.js'), /const htmlHandset = \(\) => [^\n]*classList\?\.contains\('handset'\)/);

@@ -85,7 +85,7 @@ const VERSION_LABEL = () => `BETA ${S.auth?.appVersion ?? ''}`.trim();
  *  (S.auth.appVersion, Directory.Build.props). It is refreshed from the WebSocket hello on every (re)connect, so a page that outlived a server
  *  upgrade / restart never keeps showing the old number in some views. */
 export function paintVersion(root = document) { const v = S.auth?.appVersion ?? ''; for (const e of root.querySelectorAll('[data-wwv]')) e.textContent = e.dataset.wwv.replace('{v}', v).trim(); if (/^WavWiz BETA/.test(document.title)) document.title = `WavWiz BETA ${v}`; }
-const wide = () => !isNarrowLayout(window.innerWidth, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1);
+const wide = () => !isNarrowLayout(window.innerWidth, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1, window.devicePixelRatio || 1, window.screen?.availWidth || 0, { outerW: window.outerWidth || 0, maximized: document.documentElement.classList.contains('wtb-maxed') });
 
 // ---------------------------------------------------------------- boot
 // 0.2.2 T9 / 0.2.5: a phone arriving with ?cal=CODE (the PC's calibration QR code) is sent to the mic-only page /calmic.html (see calredirect.js)
@@ -460,7 +460,7 @@ function setPanels(n, opened = null) { holdPage(); const wasLib = P6.exp === 'li
 /** Paint the layout for this width (auto-rail is applied here only, never saved). */
 function applyPanels(first = false) {
   if (!desk) return;
-  const mode = loadLayoutMode(), z = pageZoom(), wantTight = isTight(window.innerWidth, z, window.devicePixelRatio || 1, mode);
+  const mode = loadLayoutMode(), z = pageZoom(), wantTight = isTight(window.innerWidth, z, window.devicePixelRatio || 1, mode, window.screen?.availWidth || 0, { outerW: window.outerWidth || 0, maximized: document.documentElement.classList.contains('wtb-maxed') });
   const roomy = wantTight && mode === 'roomy', tight = wantTight && !roomy && !P6.exp && P6.list !== 'expanded';
   desk.classList.toggle('tight', tight); desk.classList.toggle('roomy', roomy); if (!tight) devOpen(false);   // 0.4.8 F58: Roomy uses Classic's (Full's) own Devices panel / collapsed bar - no .tight overrides; only Auto on a narrow window keeps the T1 tab   // 0.4.6 F31: Roomy (the user's choice) holds in the expanded Library / Queue / Devices views too; Auto keeps the T1 opt-out.   // an expanded Library / Devices view keeps its own layout if (!tight) devOpen(false);
   // 0.4.5 T1: tight = the Library on its rail (until opened from it), Devices behind the right-edge tab; Sound / Queue / Now Playing take the width

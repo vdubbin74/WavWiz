@@ -27,7 +27,7 @@ test('F30 wiring: pointer engine, saved in the shared device order, tree redraws
 });
 test('F31: Roomy holds in the expanded views (Auto keeps the T1 opt-out); F32 no column mini player in tight; F33 strip label top-aligned', () => {
   const m = src('main'), c = css();
-  assert.match(m, /wantTight = isTight\(window\.innerWidth, z, window\.devicePixelRatio \|\| 1, mode\)/);
+  assert.match(m, /wantTight = isTight\(window\.innerWidth, z, window\.devicePixelRatio \|\| 1, mode, window\.screen\?\.availWidth \|\| 0, \{ outerW: window\.outerWidth \|\| 0, maximized: document\.documentElement\.classList\.contains\('wtb-maxed'\) \}\)/);
   // 0.8.0: Option C is gone; Roomy/Full/Auto keep the F58 rule (Auto still opts out in the expanded views). Narrow phonelook (≤1100) is not tight.
   assert.match(m, /const roomy = wantTight && mode === 'roomy', tight = wantTight && !roomy && !P6\.exp && P6\.list !== 'expanded'/);
   assert.doesNotMatch(m, /desk\.classList\.toggle\('medium'/);

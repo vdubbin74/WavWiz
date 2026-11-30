@@ -32,7 +32,7 @@ assert.match(topbar[0], /padding-top:calc\(8px \+ var\(--safe-t\)\)/);
 assert.equal([...css.matchAll(/\.topbar\{[^}]*padding-top:calc\(8px \+ var\(--safe-t\)\)/g)].length, 1, 'topbar safe-t padding is declared once, not doubled');
 assert.match(css, /\.hamburger \.hb-bars\{/);
 assert.match(css, /\.iconbtn\.hamburger\{[^}]*align-items:center;[^}]*justify-content:center/);
-assert.match(css, /@media \(max-width:1100px\)\{ \.hamburger\{display:inline-flex;align-items:center;justify-content:center\}/);
+assert.match(css, /html\.phonelook \.hamburger\{display:inline-flex;align-items:center;justify-content:center\}/);
 assert.match(css, /\.topbar \.conn \.dot,#conn\.dot\{[^}]*visibility:visible/);
 assert.match(css, /\.topbar \.conn \.dot\.ok,#conn\.dot\.ok\{background:var\(--green\)\}/);
 assert.ok(!/\.topbar[^{]*\{[^}]*\.dot[^}]*display:\s*none/.test(css), 'no rule hides the header connection dot');

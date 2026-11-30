@@ -5,10 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../../src/WavWiz.Server/wwwroot/app.css', import.meta.url), 'utf8');
 
-/** The bodies of every @media (max-width:1100px) block (brace-matched). */
+/** Bodies of phone-layout blocks: @media (max-width:1100px) and html.phonelook (brace-matched).
+ *  0.8.0 t2557u: the Now Playing phone stack moved from the width query onto html.phonelook. */
 function phoneBlocks(src) {
-  const out = []; const re = /@media \(max-width:1100px\)\s*\{/g; let m;
-  while ((m = re.exec(src))) { let i = re.lastIndex, depth = 1; while (depth && i < src.length) { if (src[i] === '{') depth++; else if (src[i] === '}') depth--; i++; } out.push(src.slice(re.lastIndex, i - 1)); }
+  const out = [];
+  for (const re of [/@media \(max-width:1100px\)\s*\{/g, /html\.phonelook\{/g]) {
+    let m;
+    while ((m = re.exec(src))) { let i = re.lastIndex, depth = 1; while (depth && i < src.length) { if (src[i] === '{') depth++; else if (src[i] === '}') depth--; i++; } out.push(src.slice(re.lastIndex, i - 1)); }
+  }
   return out;
 }
 

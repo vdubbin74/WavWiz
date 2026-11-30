@@ -21,7 +21,7 @@ import { zoneLink, current as currentZone } from './zones40.js';   // 0.4.5 F27:
 import { loadEqLock, saveEqLock } from './eqstyle.js';
 import { guardMedia } from './phonepause.js';
 import { loadLooks, btnOpacity, overlayButtons, looksRows, getLook, setLook, resetLooks, stepPct, ovSvg } from './looks.js';
-import { PHONE_LOOK_MQ, PHONE_WIDE_MQ } from './phonelook.js';
+import { PHONE_WIDE_MQ } from './phonelook.js';
 
 /** Now Playing - 0.0.8 layout per the "waveform river" mockup:
  *  [bordered visualizer panel: look name top-left, progress bar along its bottom edge with elapsed (left) / look name (center) / remaining (right)]
@@ -268,8 +268,8 @@ export function createNow(S, ctl) {
   const phoneShuffle = proxy('Shuffle', shuffle, 'shuffle'), phonePrev = proxy('Previous', prev, 'prev'), phonePlay = proxy('Play', play, 'play'), phoneNext = proxy('Next', next, 'next'), phoneRepeat = proxy('Repeat off', repeat, 'repeat');
   wireRepeatOne(phoneRepeat, () => { if (canControl(S)) oneRepeat(); });
   const phoneZone = h('span', { class: 'np-phone-zone-name' });
-  const phoneMedia = matchMedia(PHONE_LOOK_MQ);
-  const phoneFull = h('section', { class: 'np-phone-full', hidden: !phoneMedia.matches, 'aria-label': 'Full Now Playing' },
+  const phoneLookOn = () => document.documentElement.classList.contains('phonelook');
+  const phoneFull = h('section', { class: 'np-phone-full', hidden: !phoneLookOn(), 'aria-label': 'Full Now Playing' },
     // 0.7.3 fix073d (t2266u): the "on <zone> ▾" pill sits on the title line, right after "Now Playing" (like the Queue's "QUEUE" + pill);
     // its old row goes to the album art
     h('header', { class: 'np-phone-head' }, phoneCollapse, h('div', { class: 'np-phone-htitle' }, h('b', {}, 'Now Playing'), h('div', { class: 'np-phone-zone' }, phoneZone, zoneLink('zl-fullphone'))), phoneMore),
@@ -282,10 +282,11 @@ export function createNow(S, ctl) {
       // buttons; no Home, and a Sleep / Master volume pin is not drawn again (the row already has them). Phones keep their 0.6.8 row.
       : h('div', { class: 'row np-phone-xrow np-xrow-pc' }, mkSleepIc(), mkSoundX(), mkMix(), shortcutsRow({ run: id => ctl.runShortcut?.(id), home: false, cls: 'np-phone-shortcuts np-xpins', exclude: ['sleep', 'mixer'], fit: 'siblings', btnW: 52 }).el))));   // 0.6.8-#11a/d: phones drop the extra mixer (Sound + the volume row cover it), Home and pins
   el.prepend(phoneFull);
-  phoneMedia.addEventListener('change', () => { phoneFull.hidden = !phoneMedia.matches; if (!phoneMedia.matches) closePhone(); });
+  const syncPhoneFull = () => { const on = phoneLookOn(); phoneFull.hidden = !on; if (!on) closePhone(); };
+  window.addEventListener('wavwiz:phonelook', syncPhoneFull);
   // 0.6.8-#4: zonesync fires on every zones refresh (poll / ws); close the song menu only when its song/zone context really changed
   window.addEventListener('wavwiz:zonesync', () => { if (songMenu && !songMenu.valid?.()) { songMenu.close(); songMenu = null; } phoneMore.disabled = !currentSongContext(S); const zc = currentZone(); phoneZone.textContent = zc?.name || 'No zone selected'; phoneZone.hidden = !!zc; });   // fix073d: the title-line pill and "No zone selected" never show together
-  window.addEventListener('resize', () => { if (!matchMedia(PHONE_LOOK_MQ).matches) closePhone(); });
+  window.addEventListener('resize', () => { if (!phoneLookOn()) closePhone(); });
   E.ovTitles = ovTitles;
 
   const miniArtB = npArtBox({ cls: 'npa-sm npa-phone' }), miniCover = h('div', { class: 'mini-art', onclick: ev => { ev.stopPropagation(); ctl.go('now'); } }, miniArtB.el), miniT = h('div', { class: 't1 ell' }, 'Nothing playing'), miniS = h('div', { class: 't2 ell' });
