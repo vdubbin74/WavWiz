@@ -43,29 +43,57 @@ export const buttonTitle = (busyBy, target, zoneName) => busyBy ? `${busyBy} is 
 const loadPref = () => { try { return localStorage.getItem(TO_KEY) === 'everywhere' ? 'everywhere' : 'zone'; } catch { return 'zone'; } };
 const savePref = v => { try { localStorage.setItem(TO_KEY, v); } catch { /* private mode */ } };
 
-// 0.8.0 t2558u: on iOS, setting audioSession to play-and-record / starting getUserMedia switches the
-// session from playback and can briefly play the phone's music at full volume (the Web Audio gain is
-// bypassed, or the silent <audio> keeper resets to volume 1). Mute local playback first, keep it
-// muted while talking, then ramp back. Never restore a media element to 1 (that is the iOS default).
+// 0.8.0 t2561u: duck must write the AudioParam (GainNode.gain), not the GainNode. The t2558u
+// helper set t.gain.value while localPlaybackTargets() passed the GainNode, so the phone's music
+// stayed up for the whole hold and only got quieter when the server ducked the zone stream
+// (-12 dB) once the announcement started. iOS Safari also ignores HTMLMediaElement.volume
+// (the silent keeper and any media-element path); use .muted. Re-assert after play-and-record
+// and getUserMedia, which can reset the graph or route around a stale param. Mute first, keep
+// it muted while talking, then ramp back. Never restore a media element to volume 1.
 export const RESTORE_RAMP_SEC = 0.2;
 export const SILENT_EL_VOL = 0.01;     // designed volume of room.js's lock-screen keeper element
 /** A saved <audio> volume: keep 0..just-under-1, never 1 (the session-switch reset). */
 export const mediaVolumeToSave = v => (Number.isFinite(v) && v >= 0 && v < 1) ? v : SILENT_EL_VOL;
+/** Accept a GainNode or its .gain AudioParam so duck always writes the param that is in the graph. */
+export function asAudioParam(g) {
+  if (!g) return null;
+  const inner = g.gain;
+  if (inner && typeof inner === 'object' && 'value' in inner) return inner;
+  return g;
+}
+/** Force local output to 0 without replacing a previously saved restore level. */
+export function holdLocal(targets, now = 0) {
+  for (const t of targets || []) {
+    if (t?.gain) {
+      const g = asAudioParam(t.gain);
+      try { g.cancelScheduledValues?.(now); } catch { /* old Web Audio */ }
+      try { if (typeof g.setValueAtTime === 'function') g.setValueAtTime(0, now); } catch { /* old Web Audio */ }
+      g.value = 0;
+      if (t.room) t.room._announceDucked = true;
+    }
+    if (t?.element) {
+      try { t.element.volume = 0; } catch { /* some browsers reject volume */ }
+      try { t.element.muted = true; } catch { /* ignore */ }   // iOS Safari ignores .volume
+    }
+  }
+}
 /** Mute local phone playback immediately. Returns the handles restoreLocal needs. */
 export function duckLocal(targets, now = 0) {
   const saved = [];
   for (const t of targets || []) {
     if (t?.gain) {
-      const g = t.gain, prev = Number.isFinite(g.value) ? g.value : 0;
-      try { g.cancelScheduledValues?.(now); } catch { /* old Web Audio */ }
-      g.value = 0;
+      const g = asAudioParam(t.gain), prev = Number.isFinite(g.value) ? g.value : 0;
       if (t.room) t.room._announceDucked = true;
+      try { g.cancelScheduledValues?.(now); } catch { /* old Web Audio */ }
+      try { if (typeof g.setValueAtTime === 'function') g.setValueAtTime(0, now); } catch { /* old Web Audio */ }
+      g.value = 0;
       saved.push({ kind: 'gain', gain: g, prev, ctx: t.ctx, room: t.room });
     }
     if (t?.element) {
-      const el = t.element, prev = mediaVolumeToSave(el.volume);
-      el.volume = 0;
-      saved.push({ kind: 'element', element: el, prev });
+      const el = t.element, prev = mediaVolumeToSave(el.volume), wasMuted = !!el.muted;
+      try { el.volume = 0; } catch { /* some browsers reject volume */ }
+      try { el.muted = true; } catch { /* ignore */ }   // iOS Safari ignores .volume
+      saved.push({ kind: 'element', element: el, prev, wasMuted });
     }
   }
   return saved;
@@ -84,7 +112,8 @@ export function restoreLocal(saved, { now = 0, rampSec = RESTORE_RAMP_SEC } = {}
         } else s.gain.value = target;
       } catch { s.gain.value = target; }
     } else if (s.kind === 'element' && s.element) {
-      s.element.volume = mediaVolumeToSave(s.prev);
+      try { s.element.volume = mediaVolumeToSave(s.prev); } catch { /* some browsers reject volume */ }
+      try { s.element.muted = !!s.wasMuted; } catch { /* ignore */ }
     }
   }
 }
@@ -127,9 +156,11 @@ function talker(btn) {
     const my = st;
     my.ducked = duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* not Safari */ }
+    holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);   // t2561u: session switch can reset the gain
     const mic = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     try { my.stream = await mic; } catch (e) { finish(); toast(e && e.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser, then hold Announce again.' : 'Could not open the microphone: ' + (e?.message || e), true); return; }
     if (st !== my) { my.stream.getTracks().forEach(t => t.stop()); restoreLocal(my.ducked, { now: peekSharedCtx()?.currentTime || 0 }); my.ducked = null; return; }
+    holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);   // t2561u: getUserMedia can remount the graph
     // Reuse the phone speaker's AudioContext when it exists: a second context on iOS can glitch the first one's volume. Never close the shared one.
     let ctx = peekSharedCtx();
     if (ctx) my.keepCtx = true;
