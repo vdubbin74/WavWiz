@@ -54,6 +54,7 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   phone Home Screen icon is not left "Not secure".
 
 ### Changed
+- **DLNA Test on slow receivers and TVs.** Some renderers (Onkyo receivers, some LG webOS TVs) show WavWiz and start playing the stream but take longer than a few seconds to confirm, or never finish the SOAP reply. Test no longer reports "Couldn't reach it" in that case; if the speaker is already pulling the stream, Test succeeds. If confirmation still times out with no stream, the card says "It took too long to confirm".
 - **Medium windows.** Widths that had the 0.8.0 Option C half-screen desktop layout (901–1279 CSS px, including Display size zoom) now use the existing narrow phonelook layout (the same as a ≤900 window): Now Playing / Library / Devices tabs, phone-style Now Playing, Settings as a phone-width sheet with the same label-and-control rows as a ≤900 window. Phone-only features stay gated on a real phone (`html.handset`), not on window width.
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
   path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then

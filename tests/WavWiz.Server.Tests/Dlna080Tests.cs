@@ -5,6 +5,7 @@ using WavWiz.Core.Dlna;
 using WavWiz.Server.Api;
 using WavWiz.Server.Dlna;
 using WavWiz.Server.Media;
+using WavWiz.Core.Cast;
 using WavWiz.Server.Playback;
 namespace WavWiz.Server.Tests;
 
@@ -102,6 +103,26 @@ public class Dlna080Tests
         Assert.True(DlnaOutputs.NeedsRestart("STOPPED")); Assert.True(DlnaOutputs.NeedsRestart("NO_MEDIA_PRESENT")); Assert.False(DlnaOutputs.NeedsRestart("TRANSITIONING"));
         Assert.Equal("transport", DlnaApi.Classify("SetAVTransportURI failed: UPnP error 714 Illegal MIME-type", "K").Code);
         Assert.Equal("discovery", DlnaApi.Classify("Connection refused", "K").Code);
+        var slow = DlnaApi.Classify("The request was canceled due to the configured HttpClient.Timeout of 8 seconds elapsing.", "TX-NR626");
+        Assert.Equal("transport", slow.Code);
+        Assert.Equal("It took too long to confirm", slow.Title);
+        Assert.DoesNotContain("Couldn't reach it", slow.Title, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Couldn't reach it", slow.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Retry", slow.Text);
+        Assert.Equal("transport", DlnaApi.Classify("A task was canceled.", "LG webOS TV UF6450").Code);
+        Assert.Equal("discovery", DlnaApi.Classify("No route to host", "K").Code);
+    }
+
+    [Fact]
+    public void KeepDespiteError_only_when_the_renderer_is_already_pulling_the_stream()
+    {
+        var timeout = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 25 seconds elapsing.", new TimeoutException());
+        Assert.True(DlnaOutputs.IsTimeout(timeout));
+        Assert.True(DlnaOutputs.KeepDespiteError(timeout, 1));
+        Assert.False(DlnaOutputs.KeepDespiteError(timeout, 0));
+        Assert.False(DlnaOutputs.KeepDespiteError(new InvalidOperationException("Play failed: UPnP error 714 Illegal MIME-type"), 1));
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        Assert.False(DlnaOutputs.KeepDespiteError(timeout, 1, cts.Token));
     }
 
     /// <summary>A UPnP renderer on loopback: answers a unicast M-SEARCH, serves its description, records SOAP actions, reports a transport state.</summary>
@@ -109,6 +130,8 @@ public class Dlna080Tests
     {
         readonly HttpListener _l = new(); readonly UdpClient _u = new(new IPEndPoint(IPAddress.Loopback, 0)); readonly CancellationTokenSource _cts = new();
         public readonly List<string> Actions = new(); public string State = "PLAYING"; public string? LastUri; public int Port;
+        public bool HangSetUri, FetchStreamOnSetUri;
+        HttpClient? _fetch;
         public IPEndPoint Ssdp => (IPEndPoint)_u.Client.LocalEndPoint!;
         public FakeRenderer()
         {
@@ -135,8 +158,9 @@ public class Dlna080Tests
                     var req = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
                     var act = (c.Request.Headers["SOAPACTION"] ?? "").Trim('"').Split('#').Last();
                     lock (Actions) Actions.Add(act);
-                    if (act == "SetAVTransportURI") { LastUri = System.Xml.Linq.XDocument.Parse(req).Descendants().First(e => e.Name.LocalName == "CurrentURI").Value; State = "PLAYING"; }
+                    if (act == "SetAVTransportURI") { LastUri = System.Xml.Linq.XDocument.Parse(req).Descendants().First(e => e.Name.LocalName == "CurrentURI").Value; State = "PLAYING"; if (FetchStreamOnSetUri && LastUri != null) StartFetch(LastUri); }
                     if (act == "Stop") State = "STOPPED";
+                    if (HangSetUri && act is "SetAVTransportURI" or "Play") { try { await Task.Delay(Timeout.Infinite, _cts.Token); } catch { return; } }
                     var outArgs = act == "GetTransportInfo" ? $"<CurrentTransportState>{State}</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>" : "";
                     body = $"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:{act}Response xmlns:u=\"x\">{outArgs}</u:{act}Response></s:Body></s:Envelope>";
                 }
@@ -144,7 +168,12 @@ public class Dlna080Tests
             }
         }
         public int Count(string a) { lock (Actions) return Actions.Count(x => x == a); }
-        public void Dispose() { _cts.Cancel(); _u.Dispose(); try { _l.Stop(); } catch { } }
+        void StartFetch(string uri)
+        {
+            _fetch ??= new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            _ = _fetch.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, _cts.Token);
+        }
+        public void Dispose() { _cts.Cancel(); _fetch?.Dispose(); _u.Dispose(); try { _l.Stop(); } catch { } }
     }
 
     [Fact]
@@ -176,6 +205,85 @@ public class Dlna080Tests
         Assert.True(await outs.DisconnectAsync(d.Key)); Assert.False(outs.IsConnected(d.Key)); Assert.Null(outs.SinkFor(o.Token));
         Assert.Equal("STOPPED", f.State);
     }
+    sealed class StreamStub : IDisposable
+    {
+        readonly HttpListener _l = new(); readonly DlnaOutputs _outs; readonly CancellationTokenSource _cts = new();
+        readonly List<(CastSink sink, System.Threading.Channels.ChannelReader<byte[]> r)> _held = new();
+        public int Port { get; }
+        public StreamStub(DlnaOutputs outs)
+        {
+            _outs = outs;
+            for (int i = 0; ; i++) { Port = 20000 + Random.Shared.Next(30000); try { _l.Prefixes.Clear(); _l.Prefixes.Add($"http://127.0.0.1:{Port}/"); _l.Start(); break; } catch when (i < 10) { } }
+            _ = Task.Run(Run);
+        }
+        async Task Run()
+        {
+            while (_l.IsListening && !_cts.IsCancellationRequested)
+            {
+                HttpListenerContext c; try { c = await _l.GetContextAsync(); } catch { return; }
+                var file = c.Request.Url!.AbsolutePath.Split('/').Last();
+                var token = file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file;
+                var sink = _outs.SinkFor(token);
+                if (sink == null) { c.Response.StatusCode = 404; c.Response.Close(); continue; }
+                var r = sink.Attach();
+                c.Response.ContentType = "audio/wav"; c.Response.SendChunked = true;
+                lock (_held) _held.Add((sink, r));
+                try
+                {
+                    await foreach (var b in r.ReadAllAsync(_cts.Token))
+                    { await c.Response.OutputStream.WriteAsync(b, _cts.Token); await c.Response.OutputStream.FlushAsync(_cts.Token); }
+                }
+                catch { }
+            }
+        }
+        public void Dispose()
+        {
+            _cts.Cancel();
+            lock (_held) foreach (var (sink, r) in _held) { try { sink.Detach(r); } catch { } }
+            try { _l.Stop(); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task Connect_succeeds_when_SOAP_hangs_but_the_renderer_is_already_pulling_the_stream()
+    {
+        using var f = new FakeRenderer { HangSetUri = true, FetchStreamOnSetUri = true };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var c0 = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        using var reg = new ConductorRegistry(c0, id => new Conductor(db, ev, TestMedia.Ffmpeg, c0.Clock, id) { LeadMs = 300 }, db, ev);
+        await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); }) { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromSeconds(5), StopTimeout = TimeSpan.FromMilliseconds(200), WatchMs = 60_000 };
+        using var stub = new StreamStub(outs);
+        outs.HttpPort = () => stub.Port;
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var o = await outs.ConnectAsync(d, 0, 50, cts.Token, subscribe: false);
+        Assert.True(outs.IsConnected(d.Key));
+        Assert.True(o.Sink.Readers >= 1);
+        lock (logs) Assert.Contains(logs, x => x.Contains("already pulling the stream", StringComparison.OrdinalIgnoreCase));
+        await outs.DisconnectAsync(d.Key);
+    }
+
+    [Fact]
+    public async Task Connect_fails_when_SOAP_times_out_and_the_renderer_never_fetches_the_stream()
+    {
+        using var f = new FakeRenderer { HangSetUri = true };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+        var d = Assert.Single(found);
+        var logs = new List<string>();
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var c0 = new Conductor(db, ev, TestMedia.Ffmpeg) { LeadMs = 300 };
+        using var reg = new ConductorRegistry(c0, id => new Conductor(db, ev, TestMedia.Ffmpeg, c0.Clock, id) { LeadMs = 300 }, db, ev);
+        await using var outs = new DlnaOutputs(reg, http, m => { lock (logs) logs.Add(m); }) { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromMilliseconds(300), StopTimeout = TimeSpan.FromMilliseconds(50), WatchMs = 60_000 };
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => outs.ConnectAsync(d, 0, 50, default, subscribe: false));
+        Assert.True(DlnaOutputs.IsTimeout(ex) || ex is OperationCanceledException);
+        Assert.False(outs.IsConnected(d.Key));
+        lock (logs) Assert.Contains(logs, x => x.Contains("failed", StringComparison.OrdinalIgnoreCase));
+    }
+
 [Fact]
     public void EligibleSsdpBind_skips_loopback_any_and_APIPA_keeps_LAN_and_Tailscale()
     {

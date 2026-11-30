@@ -18,6 +18,7 @@ It has been tested against simulated renderers only: **not yet verified with rea
 
 - **Sync:** a renderer does not report its buffer, so it starts with a 2 s estimate. Use ear calibration on the speaker card to line it up with the rest of the house.
 - **Format:** some renderers can't play a live WAV (UPnP error 714 or 716). They report "It couldn't play WavWiz's stream".
+- **Slow confirm:** some receivers and TVs (Onkyo, some LG webOS sets) show the title "WavWiz" and start fetching the live stream, but take many seconds to answer `SetAVTransportURI` or `Play`, or never finish that SOAP reply. Test succeeds once the renderer is pulling the stream. If SOAP times out with no stream, the card says "It took too long to confirm" (not "Couldn't reach it").
 - **Network:** SSDP is multicast, so the renderer must be on the same subnet as the server. In Docker, use host networking (as for Cast and AirPlay).
   The renderer fetches the stream from the server's HTTP port (47800), so that port must be allowed by the firewall.
 - **IPv4 only:** SSDP search is IPv4 (`239.255.255.250`). A renderer that is IPv6-only is not discovered.

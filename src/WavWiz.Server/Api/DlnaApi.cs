@@ -7,8 +7,11 @@ namespace WavWiz.Server.Api;
 public static class DlnaApi
 {
     public sealed record SetupReq(string Key, long? GroupId, string? NewZone);
-    /// <summary>One client for description fetches and SOAP calls (short timeouts: a renderer answers in well under a second).</summary>
+    /// <summary>Description fetches and SSDP follow-ups (short: a description is a small XML file).</summary>
     public static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4), AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(8) };
+    /// <summary>SOAP control for SetAVTransportURI / Play. Some receivers and TVs (Onkyo, LG webOS) take many seconds to confirm, or
+    /// never finish the SOAP reply even after they have started pulling the live stream.</summary>
+    public static readonly HttpClient ControlHttp = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4), AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(25) };
 
     /// <summary>Failed Test / Add -> words for the card (discovery / transport / other).</summary>
     public static CastApi.Problem Classify(string? message, string name)
@@ -17,13 +20,16 @@ public static class DlnaApi
         bool Has(string re) => System.Text.RegularExpressions.Regex.IsMatch(m, re, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (Has(@"UPnP error (7\d\d|714|715|716)|SetAVTransportURI failed|Play failed"))
             return new("transport", "It couldn't play WavWiz's stream", $"{name} answered but would not play the audio from this PC. Some DLNA speakers can't play a live WAV stream. Check that the PC firewall allows WavWiz on the private network (port {{http}}), then press Retry.", true);
-        if (Has(@"not found|search again|refused|timed? ?out|timeout|unreachable|no route|network is|connection (reset|closed)|actively|host"))
+        if (Has(@"timed? ?out|timeout|canceled due to the configured HttpClient|task was canceled|operation was canceled"))
+            return new("transport", "It took too long to confirm", $"{name} was reached but did not confirm playback in time. Some receivers and TVs (Onkyo, LG and others) take a while on a live stream, and they may already be playing. Press Retry if you did not hear the test sound.", true);
+        if (Has(@"not found|search again|refused|unreachable|no route|network is|connection (reset|closed)|actively|host"))
             return new("discovery", "Couldn't reach it", $"WavWiz couldn't reach {name}. Check it is switched on and on the same network as this PC, then press Retry.", true);
         return new("other", "Couldn't connect", $"Couldn't connect to {name} ({(m.Length > 120 ? m[..120] + "…" : m)}).", true);
     }
 
     static IResult Fail(Exception e, string name, Services s)
     {
+        s.Log?.Invoke($"dlna test/add {name}: {e.Message}");
         var p = Classify(e.Message, name);
         return Results.Json(new { ok = false, error = e.Message, code = p.Code, title = p.Title, text = p.Text.Replace("{http}", s.Cfg.HttpPort.ToString()), retry = p.Retry }, statusCode: 409);
     }
@@ -119,7 +125,7 @@ public static class DlnaApi
         lock (Gate)
         {
             if (s.DlnaOut != null) return s.DlnaOut;
-            var o = new DlnaOutputs(s.Registry, Http, s.Log) { HttpPort = () => s.Cfg.HttpPort, BindAddress = () => s.Cfg.BindAddress };
+            var o = new DlnaOutputs(s.Registry, Http, s.Log, ControlHttp) { HttpPort = () => s.Cfg.HttpPort, BindAddress = () => s.Cfg.BindAddress };
             o.Dropped = (k, _) => { if (DlnaSpeakers.Load(s).Any(x => x.Key == k)) DlnaSpeakers.Reconnect(s, s.Log, new() { k }); };
             return s.DlnaOut = o;
         }

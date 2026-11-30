@@ -220,11 +220,19 @@ public sealed class DlnaRenderer
     static readonly (string, string) Inst = ("InstanceID", "0");
     public DlnaRenderer(DlnaDevice d, HttpClient http) { Device = d; _http = http; }
 
+    /// <summary>Stop before a new URI; a short timeout so a stuck Stop does not delay Play.</summary>
+    public TimeSpan StopTimeout { get; set; } = TimeSpan.FromSeconds(3);
+    /// <summary>SetAVTransportURI and Play. Slow receivers and TVs may take this long to confirm, or never finish the SOAP reply.</summary>
+    public TimeSpan PlayTimeout { get; set; } = TimeSpan.FromSeconds(25);
+    /// <summary>SetVolume; kept short so a busy renderer does not stall Test after the stream has already started.</summary>
+    public TimeSpan VolumeTimeout { get; set; } = TimeSpan.FromSeconds(4);
+
     public async Task PlayUrlAsync(string url, string title, CancellationToken ct = default)
     {
-        try { await StopAsync(ct); } catch { /* not playing: fine */ }
-        await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "SetAVTransportURI", new[] { Inst, ("CurrentURI", url), ("CurrentURIMetaData", Upnp.Didl(url, title)) }, ct);
-        await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Play", new[] { Inst, ("Speed", "1") }, ct);
+        try { using var t = Link(ct, StopTimeout); await StopAsync(t.Token); } catch { /* not playing: fine */ }
+        using var p = Link(ct, PlayTimeout);
+        await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "SetAVTransportURI", new[] { Inst, ("CurrentURI", url), ("CurrentURIMetaData", Upnp.Didl(url, title)) }, p.Token);
+        await Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Play", new[] { Inst, ("Speed", "1") }, p.Token);
     }
     public Task StopAsync(CancellationToken ct = default) => Upnp.CallAsync(_http, Device.AvTransportUrl, Upnp.AvTransport, "Stop", new[] { Inst }, ct);
     /// <summary>CurrentTransportState: PLAYING, STOPPED, PAUSED_PLAYBACK, TRANSITIONING, NO_MEDIA_PRESENT.</summary>
@@ -233,6 +241,14 @@ public sealed class DlnaRenderer
     public async Task SetVolumeAsync(int percent, CancellationToken ct = default)
     {
         if (Device.RenderingControlUrl == null) return;
-        await Upnp.CallAsync(_http, Device.RenderingControlUrl, Upnp.RenderingControl, "SetVolume", new[] { Inst, ("Channel", "Master"), ("DesiredVolume", Math.Clamp(percent, 0, 100).ToString()) }, ct);
+        using var t = Link(ct, VolumeTimeout);
+        await Upnp.CallAsync(_http, Device.RenderingControlUrl, Upnp.RenderingControl, "SetVolume", new[] { Inst, ("Channel", "Master"), ("DesiredVolume", Math.Clamp(percent, 0, 100).ToString()) }, t.Token);
+    }
+
+    static CancellationTokenSource Link(CancellationToken ct, TimeSpan after)
+    {
+        var c = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (after > TimeSpan.Zero && after < TimeSpan.FromDays(1)) c.CancelAfter(after);
+        return c;
     }
 }

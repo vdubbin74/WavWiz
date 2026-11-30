@@ -20,11 +20,16 @@ public sealed class DlnaOutputs : IAsyncDisposable
         public int Volume = 50, DelayMs; public string State = "connected"; public string? Error; public bool Subscribed; public int Reloads;
         public DateTimeOffset Since = DateTimeOffset.UtcNow; public CancellationTokenSource Watch = new();
     }
-    readonly ConductorRegistry _reg; readonly Action<string>? _log; readonly HttpClient _http;
+    readonly ConductorRegistry _reg; readonly Action<string>? _log; readonly HttpClient _control;
     readonly Dictionary<string, Out> _outs = new(); readonly SemaphoreSlim _gate = new(1, 1);
-    public DlnaOutputs(ConductorRegistry reg, HttpClient http, Action<string>? log = null) { _reg = reg; _http = http; _log = log; }
+    public DlnaOutputs(ConductorRegistry reg, HttpClient http, Action<string>? log = null, HttpClient? control = null)
+    { _reg = reg; _control = control ?? http; _log = log; }
     public Func<int> HttpPort { get; set; } = () => WavWiz.Core.WavWizInfo.DefaultHttpPort;
     public Func<string> BindAddress { get; set; } = () => "0.0.0.0";
+    /// <summary>Stop before a new URI (short, so a stuck Stop does not delay Play).</summary>
+    public TimeSpan StopTimeout { get; set; } = TimeSpan.FromSeconds(3);
+    /// <summary>SetAVTransportURI and Play. Slow receivers and TVs may take this long to confirm.</summary>
+    public TimeSpan PlayTimeout { get; set; } = TimeSpan.FromSeconds(25);
     /// <summary>Estimated renderer buffer, ms. Unknown per model (Cast default); tuned per speaker by ear calibration.</summary>
     public int LatencyMs { get; set; } = 2000;
     public int WatchMs { get; set; } = 10_000;
@@ -39,7 +44,7 @@ public sealed class DlnaOutputs : IAsyncDisposable
         try
         {
             if (_outs.TryGetValue(d.Key, out var existing)) return existing;
-            var r = new DlnaRenderer(d, _http);
+            var r = new DlnaRenderer(d, _control) { StopTimeout = StopTimeout, PlayTimeout = PlayTimeout };
             var sink = new CastSink(PlayerId(d.Key), _reg.Clock) { DelayMs = delayMs, LatencyMs = LatencyMs, Log = m => _log?.Invoke($"dlna {d.Key}: {m}") };
             sink.Start();
             var token = Cast.CastOutputs.NewToken();
@@ -50,10 +55,19 @@ public sealed class DlnaOutputs : IAsyncDisposable
             lock (_outs) _outs[d.Key] = o;   // registered before Play: the renderer may fetch the URL at once
             try
             {
-                await r.PlayUrlAsync(url, "WavWiz", ct);
+                await StartStreamAsync(o, ct);
                 try { await r.SetVolumeAsync(volume, ct); } catch (Exception e) { o.Error = "volume: " + e.Message; }
             }
-            catch { lock (_outs) _outs.Remove(d.Key); await sink.DisposeAsync(); throw; }
+            catch (Exception e)
+            {
+                if (KeepDespiteError(e, sink.Readers, ct))
+                    _log?.Invoke($"dlna {d.Key}: {e.Message}, but the speaker is already pulling the stream");
+                else
+                {
+                    _log?.Invoke($"dlna {d.Key}: failed ({e.Message})");
+                    lock (_outs) _outs.Remove(d.Key); await sink.DisposeAsync(); throw;
+                }
+            }
             if (subscribe) { _reg.Subscribe(sink); o.Subscribed = true; }
             _ = Task.Run(() => WatchLoop(o));
             _log?.Invoke($"dlna {d.Key}: connected {d.Address} {kind}, stream {url}");
@@ -75,13 +89,15 @@ public sealed class DlnaOutputs : IAsyncDisposable
                 {
                     if (++o.Reloads > 20) { o.State = "error"; o.Error = "the speaker keeps stopping the stream"; continue; }
                     _log?.Invoke($"dlna {o.Key}: renderer is {st}, starting the stream again");
-                    await o.Renderer.PlayUrlAsync(o.Url, "WavWiz", o.Watch.Token);
+                    await StartStreamAsync(o, o.Watch.Token);
                 }
                 o.State = "connected";
             }
             catch (OperationCanceledException) { return; }
             catch (Exception e)
             {
+                if (KeepDespiteError(e, o.Sink.Readers, o.Watch.Token))
+                { fails = 0; o.State = "connected"; _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); continue; }
                 if (++fails < 3) continue;
                 o.State = "offline"; o.Error = e.Message; _log?.Invoke($"dlna {o.Key}: dropped ({e.Message})");
                 await DisconnectAsync(o.Key, stop: false); Dropped?.Invoke(o.Key, e.Message); return;
@@ -91,6 +107,58 @@ public sealed class DlnaOutputs : IAsyncDisposable
 
     /// <summary>Pure: transport states that mean the renderer let go of the live stream (it never ends by itself).</summary>
     public static bool NeedsRestart(string state) => state is "STOPPED" or "NO_MEDIA_PRESENT";
+
+    /// <summary>Pure: a SOAP / HTTP wait that ran out (not a UPnP play fault).</summary>
+    public static bool IsTimeout(Exception e)
+    {
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (x is TimeoutException) return true;
+            var m = x.Message ?? "";
+            if (System.Text.RegularExpressions.Regex.IsMatch(m, @"timed? ?out|timeout|canceled due to the configured HttpClient", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return true;
+        }
+        return false;
+    }
+    /// <summary>Pure: keep the speaker when SOAP timed out or was canceled, but the renderer is already fetching the live stream.</summary>
+    public static bool KeepDespiteError(Exception e, int readers, CancellationToken ct = default) =>
+        readers > 0 && !ct.IsCancellationRequested && (IsTimeout(e) || e is OperationCanceledException);
+
+    static async Task WaitForReadersAsync(CastSink sink, CancellationToken ct)
+    {
+        while (sink.Readers == 0) await Task.Delay(50, ct);
+    }
+
+    /// <summary>Point the renderer at the live stream. Succeeds when SOAP returns, or sooner if the renderer is already pulling the stream
+    /// (Onkyo / some LG TVs hang on SetAVTransportURI or Play after they have started the GET).</summary>
+    async Task StartStreamAsync(Out o, CancellationToken ct)
+    {
+        var play = o.Renderer.PlayUrlAsync(o.Url, "WavWiz", ct);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pulled = WaitForReadersAsync(o.Sink, wait.Token);
+        await Task.WhenAny(play, pulled);
+        wait.Cancel();
+        try { await pulled; } catch (OperationCanceledException) { }
+        if (play.IsCompleted)
+        {
+            try { await play; }
+            catch (Exception e) when (KeepDespiteError(e, o.Sink.Readers, ct))
+            { _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream"); }
+        }
+        else
+        {
+            _log?.Invoke($"dlna {o.Key}: the speaker is already pulling the stream");
+            _ = play.ContinueWith(t =>
+            {
+                if (!t.IsFaulted || t.Exception == null) return;
+                var e = t.Exception.GetBaseException();
+                if (KeepDespiteError(e, o.Sink.Readers, ct))
+                    _log?.Invoke($"dlna {o.Key}: {e.Message}, but the speaker is already pulling the stream");
+                else if (!ct.IsCancellationRequested)
+                    _log?.Invoke($"dlna {o.Key}: SOAP after the stream started: {e.Message}");
+            }, TaskScheduler.Default);
+        }
+    }
 
     public async Task<bool> DisconnectAsync(string key, bool stop = true)
     {
