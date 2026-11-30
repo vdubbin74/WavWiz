@@ -55,7 +55,8 @@ test('0.8.0 DLNA standby: CSS and Speaker Settings header / wake toggle', () => 
   assert.match(css, /\.dtag\.standby\{/);
 
   const spk = rd('js/spkset.js');
-  assert.match(spk, /Wake receiver when playing/);
+  assert.match(spk, /Wake DLNA device when playing/);
+  assert.doesNotMatch(spk, /Wake (TV|receiver|speaker) when playing/);
   assert.match(spk, /export function eiscpWakeRow/);
   assert.match(spk, /st === 'standby' \? 'standby'/);
   assert.match(spk, /Reachable, not accepting audio yet/);
@@ -66,20 +67,30 @@ test('0.8.0 DLNA: eiscpWakeRow is hidden unless eiscpWake is boolean', async () 
   const toastCalls = [];
   globalThis.toast = (m) => toastCalls.push(m);
   let patchBody = null;
-  const { eiscpWakeRow, h } = await import(pathToFileURL(join(js, 'spkset.js')).href + '?t=' + Date.now()).catch(async (e) => {
+  const { eiscpWakeRow, wakeLabel, h } = await import(pathToFileURL(join(js, 'spkset.js')).href + '?t=' + Date.now()).catch(async (e) => {
     // speakerSettings pulls many modules; eiscpWakeRow should still import
     throw e;
   });
+  const label = 'Wake DLNA device when playing';
+  assert.equal(wakeLabel({}), label);
+  assert.equal(wakeLabel({ wakeKind: 'tv' }), label);
+  assert.equal(wakeLabel({ wakeKind: 'receiver' }), label);
+  assert.equal(wakeLabel({ wakeKind: 'speaker' }), label);
   assert.equal(eiscpWakeRow({ ...base }), null);
   assert.equal(eiscpWakeRow({ ...base, eiscpWake: null }), null);
   const row = eiscpWakeRow({ ...base, id: 9, eiscpWake: true }, { can: true, patch: (b) => { patchBody = b; return Promise.resolve({}); } });
   assert.ok(row);
   assert.equal(row.getAttribute('data-act'), 'eiscp-wake');
-  assert.match(row.textContent, /Wake receiver when playing/);
+  assert.match(row.textContent, /Wake DLNA device when playing/);
   const inp = row.querySelector('input[type="checkbox"]');
   assert.equal(inp.checked, true);
   inp.checked = false;
   inp.dispatchEvent(ev('change'));
   await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(patchBody, { eiscpWake: false });
+
+  const tv = eiscpWakeRow({ ...base, id: 10, eiscpWake: true, wakeKind: 'tv' }, { can: true, patch: () => Promise.resolve({}) });
+  assert.match(tv.textContent, /Wake DLNA device when playing/);
+  const sp = eiscpWakeRow({ ...base, id: 11, eiscpWake: false, wakeKind: 'speaker' }, { can: true, patch: () => Promise.resolve({}) });
+  assert.match(sp.textContent, /Wake DLNA device when playing/);
 });

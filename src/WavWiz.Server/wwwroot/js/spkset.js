@@ -31,18 +31,26 @@ const readZoneControlEpoch = zid => zoneControlEpoch.get(zid) || 0;
 const setZoneSessionVol = (zid, v) => { zoneSessionVol.set(zid, v); };
 const readZoneSessionVol = zid => zoneSessionVol.get(zid);
 
-/** 0.8.0: Onkyo / Pioneer / Integra only (z.eiscpWake is boolean). Hidden when null/undefined. Pure enough for tests. */
+/** 0.8.0: label for the DLNA wake toggle. Pure. Same wording for every DLNA device. */
+export function wakeLabel(z) {
+  void z;
+  return 'Wake DLNA device when playing';
+}
+
+/** 0.8.0: shown for every DLNA speaker (z.eiscpWake is boolean). Hidden when null/undefined. Pure enough for tests. */
 export function eiscpWakeRow(z, { can = true, patch } = {}) {
   if (z?.eiscpWake == null) return null;
-  const inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Wake receiver when playing', disabled: !can, onchange: ev => {
+  const label = wakeLabel(z);
+  const inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': label, disabled: !can, onchange: ev => {
     z.eiscpWake = ev.target.checked;
     const go = patch || ((body) => api(`/zones/${z.id}`, { method: 'PATCH', body }));
-    Promise.resolve(go({ eiscpWake: ev.target.checked })).then(() => toast(ev.target.checked ? 'Will wake the receiver when you press Play' : 'Won’t wake the receiver automatically')).catch(e => toast(e.message, true));
+    const noun = z.wakeKind === 'tv' ? 'the TV' : z.wakeKind === 'speaker' ? 'the speaker' : 'the receiver';
+    Promise.resolve(go({ eiscpWake: ev.target.checked })).then(() => toast(ev.target.checked ? `Will wake ${noun} when you press Play` : `Won’t wake ${noun} automatically`)).catch(e => toast(e.message, true));
   } });
   inp.checked = !!z.eiscpWake; if (z.eiscpWake) inp.setAttribute('checked', ''); else inp.removeAttribute('checked');
   return h('label', { class: 'eqsw spk-wake', 'data-act': 'eiscp-wake' },
     h('span', { class: 'switch' }, inp, h('span', { 'aria-hidden': 'true' })),
-    h('span', null, h('b', null, 'Wake receiver when playing')));
+    h('span', null, h('b', null, label)));
 }
 
 export function speakerSettings(S, ctl, z0, parts = {}) {

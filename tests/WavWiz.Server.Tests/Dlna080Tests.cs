@@ -16,6 +16,20 @@ namespace WavWiz.Server.Tests;
 /// <summary>0.8.0: DLNA / UPnP renderer output - SSDP + description parsing, SOAP, and a connect / watchdog / disconnect run against a fake renderer.</summary>
 public class Dlna080Tests
 {
+    const string Dial = """
+<?xml version="1.0" encoding="UTF-8"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <device>
+    <deviceType>urn:dial-multiscreen-org:service:dial:1</deviceType>
+    <friendlyName>[LG] webOS TV UF6450</friendlyName>
+    <manufacturer>LG Electronics</manufacturer>
+    <modelName>LG Smart TV</modelName>
+    <UDN>uuid:f61b8980-2896-d9cc-41ef-47766a8fb96d</UDN>
+  </device>
+</root>
+""";
+
     const string Desc = """
 <?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion>
@@ -142,6 +156,7 @@ public class Dlna080Tests
         readonly HttpListener _l = new(); readonly UdpClient _u = new(new IPEndPoint(IPAddress.Loopback, 0)); readonly CancellationTokenSource _cts = new();
         public readonly List<string> Actions = new(); public string State = "PLAYING"; public string? LastUri; public int Port;
         public bool HangSetUri, FetchStreamOnSetUri, FailPlay, FailGetTransport;
+        public string DescriptionXml = Desc;
         public int SlowSoapMs, FetchDelayMs;
         HttpClient? _fetch;
         public IPEndPoint Ssdp => (IPEndPoint)_u.Client.LocalEndPoint!;
@@ -164,7 +179,7 @@ public class Dlna080Tests
             {
                 HttpListenerContext c; try { c = await _l.GetContextAsync(); } catch { return; }
                 string body = "";
-                if (c.Request.Url!.AbsolutePath == "/desc.xml") body = Desc;
+                if (c.Request.Url!.AbsolutePath == "/desc.xml") body = DescriptionXml;
                 else
                 {
                     var req = await new StreamReader(c.Request.InputStream).ReadToEndAsync();
@@ -848,10 +863,224 @@ public class Dlna080Tests
         db.Exec("INSERT INTO zone(name,player_id,sort,volume) VALUES('TX-NR626','dlna:k1',1,50)");
         zones.ExternalState = pid => pid == "dlna:k1" ? "standby" : null;
         zones.ExternalWake = pid => pid == "dlna:k1" ? true : null;
+        zones.ExternalWakeKind = pid => pid == "dlna:k1" ? "receiver" : null;
         var z = Assert.Single(zones.Zones());
         Assert.Equal("standby", z.ExternalState);
         Assert.Equal("STANDBY", z.BadgeText);
         Assert.True(z.EiscpWake);
+        Assert.Equal("receiver", z.WakeKind);
         Assert.False(z.Connected);
+    }
+
+    [Fact]
+    public void Saved_json_without_new_fields_still_loads()
+    {
+        var l = System.Text.Json.JsonSerializer.Deserialize<List<DlnaSpeakers.Saved>>("""[{"Key":"aacec74c","Location":"http://192.168.1.122:1087/","Name":"[LG] webOS TV UF6450"}]""")!;
+        var sv = Assert.Single(l);
+        Assert.Equal("aacec74c", sv.Key);
+        Assert.Equal("http://192.168.1.122:1087/", sv.Location);
+        Assert.Null(sv.AvTransportUrl);
+        Assert.Null(sv.Mac);
+        Assert.Null(DlnaSpeakers.DeviceFromSaved(sv));
+    }
+
+    [Fact]
+    public void DeviceFromSaved_and_Wol_and_tv_brand_helpers()
+    {
+        var sv = new DlnaSpeakers.Saved("aacec74c-6835-11ee-73d8-f740548047ae", "http://192.168.1.122:1087/", "[LG] webOS TV UF6450",
+            "http://192.168.1.122:1087/AVTransport/control", null, "aa-bb-cc-dd-ee-ff", "LG Electronics", "UF6450");
+        var d = DlnaSpeakers.DeviceFromSaved(sv)!;
+        Assert.Equal("aacec74c-6835-11ee-73d8-f740548047ae", d.Key);
+        Assert.Equal("192.168.1.122", d.Address);
+        Assert.Equal("http://192.168.1.122:1087/AVTransport/control", d.AvTransportUrl);
+
+        Assert.True(Wol.IsTvBrand("LG Electronics", name: "[LG] webOS TV UF6450"));
+        Assert.True(Wol.IsTvBrand(null, name: "Samsung TV"));
+        Assert.True(Wol.IsTvBrand(null, name: "Sony BRAVIA"));
+        Assert.False(Wol.IsTvBrand("Onkyo", name: "TX-NR626"));
+        Assert.False(Wol.IsTvBrand(null, name: "Kitchen speaker"));
+
+        Assert.Equal("AA:BB:CC:DD:EE:FF", Wol.NormalizeMac("aa-bb-cc-dd-ee-ff"));
+        Assert.Equal("AA:BB:CC:DD:EE:FF", Wol.NormalizeMac("AABBCCDDEEFF"));
+        Assert.Null(Wol.NormalizeMac("ff:ff:ff:ff:ff:ff"));
+        Assert.Null(Wol.NormalizeMac("01:00:00:00:00:00")); // multicast
+        var pkt = Wol.MagicPacket("AA:BB:CC:DD:EE:FF");
+        Assert.Equal(102, pkt.Length);
+        Assert.True(pkt.Take(6).All(b => b == 0xFF));
+        for (int i = 0; i < 16; i++)
+            Assert.Equal(new byte[] { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF }, pkt.Skip(6 + i * 6).Take(6));
+        Assert.Equal(IPAddress.Parse("192.168.1.255"), Wol.SubnetBroadcast(IPAddress.Parse("192.168.1.122"), IPAddress.Parse("255.255.255.0")));
+        Assert.Equal(9, Wol.Port);
+    }
+
+    [Fact]
+    public void WakeDto_is_shown_for_every_DLNA_speaker_with_tv_and_family_defaults()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        SaveSpeaker(s, "lg1", "http://192.168.1.122:1087/", "[LG] webOS TV UF6450");
+        SaveSpeaker(s, "kit", "http://10.0.0.8/desc.xml", "Kitchen speaker");
+        SaveSpeaker(s, "onk", "http://192.168.1.144:8888/upnp_descriptor_0", "TX-NR626");
+        // one setting overwrites the list; save all three at once
+        s.Db.SetSetting(DlnaSpeakers.Key, System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new DlnaSpeakers.Saved("lg1", "http://192.168.1.122:1087/", "[LG] webOS TV UF6450", Manufacturer: "LG Electronics"),
+            new DlnaSpeakers.Saved("kit", "http://10.0.0.8/desc.xml", "Kitchen speaker"),
+            new DlnaSpeakers.Saved("onk", "http://192.168.1.144:8888/upnp_descriptor_0", "TX-NR626"),
+        }));
+        Assert.True(DlnaSpeakers.WakeDto(s, "lg1"));
+        Assert.False(DlnaSpeakers.WakeDto(s, "kit"));
+        Assert.True(DlnaSpeakers.WakeDto(s, "onk"));
+        Assert.Equal("tv", DlnaSpeakers.WakeKindOf(s, "lg1"));
+        Assert.Equal("speaker", DlnaSpeakers.WakeKindOf(s, "kit"));
+        Assert.Equal("receiver", DlnaSpeakers.WakeKindOf(s, "onk"));
+        DlnaSpeakers.SetWake(s, "lg1", false);
+        Assert.False(DlnaSpeakers.WakeDto(s, "lg1"));
+    }
+
+    [Fact]
+    public async Task ProbeReach_sets_standby_when_the_description_is_DIAL_not_a_renderer()
+    {
+        using var f = new FakeRenderer { DescriptionXml = Dial };
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        var loc = $"http://127.0.0.1:{f.Port}/desc.xml";
+        const string key = "lg-dial";
+        var sv = new DlnaSpeakers.Saved(key, loc, "[LG] webOS TV UF6450");
+        SaveSpeaker(s, key, loc, "[LG] webOS TV UF6450");
+        var prev = DlnaSpeakers.AssignedCheck;
+        var logs = new List<string>();
+        DlnaSpeakers.AssignedCheck = (_, _) => false;
+        try
+        {
+            await DlnaSpeakers.ProbeReachAsync(s, m => logs.Add(m), sv, default);
+            Assert.Equal("standby", DlnaSpeakers.StateOf(s, key));
+            Assert.Contains(logs, x => x.Contains("not a media renderer right now", StringComparison.Ordinal));
+        }
+        finally { DlnaSpeakers.AssignedCheck = prev; }
+    }
+
+    [Fact]
+    public async Task MaybeWake_sends_WoL_for_an_LG_TV_and_eISCP_stays_on_the_Onkyo_path()
+    {
+        using var tmp = new TempDir(); var db = new Db(tmp.File("u.db")); db.Migrate(); var ev = new EventHub();
+        var s = Bare(db, ev);
+        s.Db.SetSetting(DlnaSpeakers.Key, System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new DlnaSpeakers.Saved("lg-wol", "http://192.168.1.122:1087/", "[LG] webOS TV UF6450", Mac: "aa:bb:cc:dd:ee:ff", Manufacturer: "LG Electronics"),
+        }));
+        byte[]? pkt = null; IPAddress? dest = null; int port = 0;
+        var prevA = DlnaSpeakers.AssignedCheck; var prevSend = Wol.Send; var prevOpen = Eiscp.Open; var prevDeb = DlnaSpeakers.WakeDebounce;
+        var opened = 0;
+        Eiscp.Open = (_, _, _) => { opened++; return Task.FromResult<Stream>(new MemoryStream()); };
+        Wol.Send = (p, d, po, _) => { pkt = p; dest = d; port = po; return Task.CompletedTask; };
+        DlnaSpeakers.AssignedCheck = (_, _) => true;
+        DlnaSpeakers.WakeDebounce = TimeSpan.Zero;
+        var logs = new List<string>();
+        try
+        {
+            Assert.True(await DlnaSpeakers.MaybeWakeAsync(s, "lg-wol", m => logs.Add(m), default));
+            Assert.Equal(0, opened);
+            Assert.NotNull(pkt);
+            Assert.Equal(102, pkt!.Length);
+            Assert.Equal(IPAddress.Parse("192.168.1.255"), dest);
+            Assert.Equal(9, port);
+            Assert.Contains(logs, x => x.Contains("Wake-on-LAN", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DlnaSpeakers.AssignedCheck = prevA; Wol.Send = prevSend; Eiscp.Open = prevOpen; DlnaSpeakers.WakeDebounce = prevDeb;
+        }
+    }
+
+    [Fact]
+    public async Task TryReconnect_uses_saved_AVTransport_when_the_description_is_DIAL_and_Plays_like_Add()
+    {
+        // Mirrors t2562u / t2565u: after park, http://192.168.1.122:1087/ answers DIAL, not MediaRenderer.
+        // Add switched the TV into DLNA with SetAVTransportURI + Play; move-into-zone must do the same using the saved control URL.
+        using var f = new FakeRenderer { DescriptionXml = Dial };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var ev = new EventHub();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            var db = new Db(tmp.File("r.db")); db.Migrate();
+            var s = Bare(db, ev);
+            s.Registry = reg;
+            var loc = $"http://127.0.0.1:{f.Port}/desc.xml";
+            var av = $"http://127.0.0.1:{f.Port}/av/ctl";
+            const string key = "1234-abcd";
+            s.Db.SetSetting(DlnaSpeakers.Key, System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new DlnaSpeakers.Saved(key, loc, "[LG] webOS TV UF6450", av, $"http://127.0.0.1:{f.Port}/rc/ctl", Manufacturer: "LG Electronics"),
+            }));
+            var prevA = DlnaSpeakers.AssignedCheck; var prevR = DlnaSpeakers.AutoRediscover; var prevW = DlnaSpeakers.WakeWait;
+            var prevLookup = Wol.Lookup;
+            DlnaSpeakers.AssignedCheck = (_, _) => true;
+            DlnaSpeakers.AutoRediscover = false;
+            DlnaSpeakers.WakeWait = TimeSpan.Zero;
+            Wol.Lookup = _ => null;
+            try
+            {
+                await using var outs = new DlnaOutputs(reg, http, _ => { })
+                { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromSeconds(4), StopTimeout = TimeSpan.FromMilliseconds(200), WatchMs = 60_000 };
+                using var stub = new StreamStub(outs);
+                outs.HttpPort = () => stub.Port;
+                s.DlnaOut = outs;
+                var logs = new List<string>();
+                Assert.Null(Upnp.ParseDescription(Dial, loc));
+                Assert.True(await DlnaSpeakers.TryReconnectAsync(s, m => logs.Add(m), key, default));
+                Assert.True(outs.IsConnected(key));
+                Assert.True(f.Count("SetAVTransportURI") >= 1);
+                Assert.True(f.Count("Play") >= 1);
+                Assert.Contains(logs, x => x.Contains("reconnected", StringComparison.Ordinal));
+                var saved = Assert.Single(DlnaSpeakers.Load(s));
+                Assert.Equal(av, saved.AvTransportUrl);
+            }
+            finally
+            {
+                DlnaSpeakers.AssignedCheck = prevA; DlnaSpeakers.AutoRediscover = prevR; DlnaSpeakers.WakeWait = prevW; Wol.Lookup = prevLookup;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Park_disconnects_without_Stop_so_the_renderer_stays_available()
+    {
+        using var f = new FakeRenderer();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var ev = new EventHub();
+        var (tmp, reg) = NewReg();
+        using (tmp)
+        using (reg)
+        {
+            var db = new Db(tmp.File("p.db")); db.Migrate();
+            var s = Bare(db, ev);
+            s.Registry = reg;
+            var found = await Upnp.SearchAsync(IPAddress.Loopback, TimeSpan.FromSeconds(1), http, target: f.Ssdp);
+            var d = Assert.Single(found);
+            var prevA = DlnaSpeakers.AssignedCheck; var prevLookup = Wol.Lookup;
+            Wol.Lookup = _ => null;
+            DlnaSpeakers.AssignedCheck = (_, _) => true;
+            try
+            {
+                await using var outs = new DlnaOutputs(reg, http, _ => { })
+                { BindAddress = () => "127.0.0.1", PlayTimeout = TimeSpan.FromSeconds(4), StopTimeout = TimeSpan.FromMilliseconds(200), WatchMs = 60_000 };
+                using var stub = new StreamStub(outs);
+                outs.HttpPort = () => stub.Port;
+                s.DlnaOut = outs;
+                var o = await outs.ConnectAsync(d, 0, 50, default, subscribe: false);
+                DlnaSpeakers.Register(s, o, d.Location);
+                int stops = f.Count("Stop");
+                Assert.True(outs.IsConnected(d.Key));
+                DlnaSpeakers.AssignedCheck = (_, _) => false;
+                DlnaSpeakers.SyncAssignment(s, _ => { });
+                for (int i = 0; i < 40 && outs.IsConnected(d.Key); i++) await Task.Delay(50);
+                Assert.False(outs.IsConnected(d.Key));
+                Assert.Equal(stops, f.Count("Stop"));
+            }
+            finally { DlnaSpeakers.AssignedCheck = prevA; Wol.Lookup = prevLookup; }
+        }
     }
 }

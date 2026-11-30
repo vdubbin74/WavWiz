@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text.Json;
 using WavWiz.Core.Dlna;
 using WavWiz.Server.Api;
@@ -8,22 +9,30 @@ namespace WavWiz.Server.Dlna;
 /// 0.8.0: DLNA renderers as regular Speakers (player "dlna:&lt;udn&gt;", link_type 'dlna'), the same model as CastSpeakers: a successful add writes
 /// the player / zone / output rows, the speaker card's volume, mute, on/off and delay reach the sink, Forget disconnects, and added renderers are
 /// remembered in setting "dlna.speakers" (with their description URL) and reconnected after a restart or a drop. ZoneManager's External* hooks are chained.
-/// A saved speaker that answers HTTP/SOAP but is not connected (e.g. Play 705 Transport is locked) is "standby". SSDP ssdp:alive on a
-/// saved, assigned, disconnected renderer triggers an immediate reconnect; the 30 s / 60 s retry stays as a fallback.
-/// Unassigned speakers are parked: no 60 s reconnect, no ssdp:alive reconnect, no eISCP wake, and the live stream is disconnected.
-/// Their presence is still shown (standby / offline) from a cheap description GET every ~60 s and from SSDP alive/byebye.
-/// Moving a parked speaker into a zone (or turning that zone on) resumes connect / SSDP / eISCP immediately.
+/// A saved speaker that answers HTTP (even a DIAL / non-renderer description, as LG webOS does after Stop) is "standby".
+/// SSDP ssdp:alive on a saved, assigned, disconnected renderer triggers an immediate reconnect; the 30 s / 60 s retry stays as a fallback.
+/// Unassigned speakers are parked: no 60 s reconnect, no ssdp:alive reconnect, no wake, and the live stream is dropped without sending Stop
+/// (Stop makes some TVs, notably LG webOS, leave the MediaRenderer so a later Play cannot find it).
+/// Moving a parked speaker into a zone (or turning that zone on) runs the same Connect path as Add (fresh SetAVTransportURI + Play),
+/// using the saved AVTransport URL when the description is no longer a MediaRenderer. eISCP wakes Onkyo-family receivers; other
+/// renderers can be woken with a Wake-on-LAN magic packet (default on for LG / Samsung / Sony TVs).
 /// </summary>
 public static class DlnaSpeakers
 {
     public const string Key = "dlna.speakers", WakePrefix = "dlna.wake.";
-    public sealed record Saved(string Key, string Location, string Name);
+    public sealed record Saved(string Key, string Location, string Name, string? AvTransportUrl = null, string? RenderingControlUrl = null, string? Mac = null, string? Manufacturer = null, string? Model = null);
     /// <summary>Ignore repeated ssdp:alive bursts from the same renderer for this long.</summary>
     public static TimeSpan AliveDebounce { get; set; } = TimeSpan.FromSeconds(3);
     /// <summary>Cheap presence probe (description GET only) for unassigned saved speakers.</summary>
     public static TimeSpan ProbeInterval { get; set; } = TimeSpan.FromSeconds(60);
-    /// <summary>Minimum gap between eISCP wake bursts for one renderer.</summary>
+    /// <summary>Minimum gap between eISCP / Wake-on-LAN bursts for one renderer.</summary>
     public static TimeSpan WakeDebounce { get; set; } = TimeSpan.FromSeconds(15);
+    /// <summary>After a wake of an offline speaker, wait this long for a description or SSDP before Play. Zero in tests.</summary>
+    public static TimeSpan WakeWait { get; set; } = TimeSpan.FromSeconds(20);
+    /// <summary>When the saved description is not a MediaRenderer and no AVTransport URL is stored, M-SEARCH for the UDN. Tests may disable this.</summary>
+    public static bool AutoRediscover { get; set; } = true;
+    /// <summary>Tests inject a UDN search. Production uses <see cref="Upnp.SearchAsync"/>.</summary>
+    public static Func<Services, string, CancellationToken, Task<DlnaDevice?>>? SearchForKey { get; set; }
     /// <summary>Tests override assignment (true = in a zone) so park / SSDP / wake can be tested without a full Services graph.</summary>
     public static Func<Services, string, bool>? AssignedCheck { get; set; }
 
@@ -73,10 +82,11 @@ public static class DlnaSpeakers
     {
         var z = s.Zones;
         var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound;
-        var state = z.ExternalState; var wake = z.ExternalWake; var layout = z.ExternalLayoutChanged;
+        var state = z.ExternalState; var wake = z.ExternalWake; var wakeKind = z.ExternalWakeKind; var layout = z.ExternalLayoutChanged;
         z.ExternalOnline = pid => KeyOf(pid) is string k ? s.DlnaOut?.IsConnected(k) == true : online?.Invoke(pid) == true;
         z.ExternalState = pid => KeyOf(pid) is string k ? StateOf(s, k) : state?.Invoke(pid);
         z.ExternalWake = pid => KeyOf(pid) is string k ? WakeDto(s, k) : wake?.Invoke(pid);
+        z.ExternalWakeKind = pid => KeyOf(pid) is string k ? WakeKindOf(s, k) : wakeKind?.Invoke(pid);
         z.ExternalLayoutChanged = () => { layout?.Invoke(); SyncAssignment(s, log); };
         z.ExternalPatched = pid =>
         {
@@ -120,8 +130,9 @@ public static class DlnaSpeakers
             {
                 if (s.DlnaOut?.IsConnected(sv.Key) == true)
                 {
-                    log?.Invoke($"dlna {sv.Key}: unassigned, disconnecting (no retry, no wake)");
-                    _ = s.DlnaOut.DisconnectAsync(sv.Key, stop: true);
+                    log?.Invoke($"dlna {sv.Key}: unassigned, disconnecting (no retry, no wake, no Stop)");
+                    // Do not send Stop: LG webOS TVs drop the MediaRenderer (the add URL starts answering DIAL) and later Play cannot find it.
+                    _ = s.DlnaOut.DisconnectAsync(sv.Key, stop: false);
                 }
             }
             else
@@ -131,6 +142,7 @@ public static class DlnaSpeakers
                 {
                     log?.Invoke($"dlna {sv.Key}: assigned to a zone, connecting");
                     _ = ConnectNowAsync(s, log, sv.Key);
+                    Reconnect(s, log, new() { sv.Key }, firstDelayMs: 5000);
                 }
             }
         }
@@ -140,7 +152,10 @@ public static class DlnaSpeakers
     {
         try
         {
-            await MaybeWakeAsync(s, key, log, s.Stop.Token);
+            var was = StateOf(s, key);
+            bool woke = await MaybeWakeAsync(s, key, log, s.Stop.Token);
+            if (woke && was == "offline" && WakeWait > TimeSpan.Zero)
+                await WaitForRendererAsync(s, log, key, s.Stop.Token);
             await TryReconnectAsync(s, log, key, s.Stop.Token);
         }
         catch (Exception e) { log?.Invoke($"dlna {key}: connect-now {e.Message}"); }
@@ -243,30 +258,27 @@ public static class DlnaSpeakers
         var sv = Load(s).FirstOrDefault(x => x.Key == key); if (sv == null) return false;
         if (IsParked(s, key)) return false;
         if (DlnaApi.Outs(s).IsConnected(key)) return true;
+        var d = await ResolveDeviceAsync(s, sv, log, ct);
+        if (d == null)
+        {
+            log?.Invoke($"dlna {key}: reconnect failed (not a media renderer any more)");
+            return false;
+        }
         try
         {
-            var d = Upnp.ParseDescription(await Upnp.FetchDescriptionAsync(DlnaApi.Http, sv.Location, ct), sv.Location) ?? throw new InvalidOperationException("not a media renderer any more");
-            try
-            {
-                await MaybeWakeAsync(s, key, log, ct);
-                var o = await DlnaApi.Outs(s).ConnectAsync(d, 0, 50, ct, subscribe: false);
-                Register(s, o, sv.Location); await Push(s, o.Sink.Id);
-                lock (Gate) Reachability.Remove(key);
-                log?.Invoke($"dlna {key}: reconnected");
-                s.Events.Publish("zones");
-                return true;
-            }
-            catch (Exception e)
-            {
-                NoteReach(s, key, "standby");
-                log?.Invoke($"dlna {key}: reconnect failed ({e.Message}), reachable (standby)");
-                return false;
-            }
+            await MaybeWakeAsync(s, key, log, ct);
+            // Same path as Add: a fresh ConnectAsync does SetAVTransportURI + Play on a new stream session.
+            var o = await DlnaApi.Outs(s).ConnectAsync(d, 0, 50, ct, subscribe: false);
+            Register(s, o, d.Location); await Push(s, o.Sink.Id);
+            lock (Gate) Reachability.Remove(key);
+            log?.Invoke($"dlna {key}: reconnected");
+            s.Events.Publish("zones");
+            return true;
         }
         catch (Exception e)
         {
-            NoteReach(s, key, "offline");
-            log?.Invoke($"dlna {key}: reconnect failed ({e.Message})");
+            NoteReach(s, key, "standby");
+            log?.Invoke($"dlna {key}: reconnect failed ({e.Message}), reachable (standby)");
             return false;
         }
     }
@@ -319,14 +331,120 @@ public static class DlnaSpeakers
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(4));
-            var d = Upnp.ParseDescription(await Upnp.FetchDescriptionAsync(DlnaApi.Http, sv.Location, timeout.Token), sv.Location);
-            if (d != null) { NoteReach(s, sv.Key, "standby"); log?.Invoke($"dlna {sv.Key}: unassigned, reachable (standby)"); }
-            else { NoteReach(s, sv.Key, "offline"); log?.Invoke($"dlna {sv.Key}: unassigned, not a media renderer (offline)"); }
+            var xml = await Upnp.FetchDescriptionAsync(DlnaApi.Http, sv.Location, timeout.Token);
+            DlnaDevice? d = null;
+            try { d = Upnp.ParseDescription(xml, sv.Location); } catch { }
+            // HTTP succeeded: the device is on the network (LG webOS often answers DIAL here after leaving the renderer).
+            NoteReach(s, sv.Key, "standby");
+            RememberMac(s, sv.Key, Upnp.LocationHost(sv.Location));
+            if (d != null) RememberDevice(s, d, sv);
+            log?.Invoke(d != null
+                ? $"dlna {sv.Key}: unassigned, reachable (standby)"
+                : $"dlna {sv.Key}: unassigned, reachable (standby, not a media renderer right now)");
         }
         catch
         {
             NoteReach(s, sv.Key, "offline");
             log?.Invoke($"dlna {sv.Key}: unassigned, unreachable (offline)");
+        }
+    }
+
+
+    /// <summary>Build the device Add used: prefer a live MediaRenderer description, else the saved AVTransport URL (LG often leaves DIAL at the description URL after Stop; SetAVTransportURI + Play still switches the TV into DLNA).</summary>
+    public static async Task<DlnaDevice?> ResolveDeviceAsync(Services s, Saved sv, Action<string>? log, CancellationToken ct)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            var xml = await Upnp.FetchDescriptionAsync(DlnaApi.Http, sv.Location, timeout.Token);
+            NoteReach(s, sv.Key, "standby");
+            RememberMac(s, sv.Key, Upnp.LocationHost(sv.Location));
+            DlnaDevice? live = null;
+            try { live = Upnp.ParseDescription(xml, sv.Location); } catch { }
+            if (live != null)
+            {
+                RememberDevice(s, live, sv);
+                if (string.Equals(live.Key, sv.Key, StringComparison.OrdinalIgnoreCase)) return live;
+            }
+        }
+        catch { /* description unreachable; fall through to saved AVTransport or a search */ }
+
+        var saved = DeviceFromSaved(Load(s).FirstOrDefault(x => x.Key == sv.Key) ?? sv);
+        if (saved != null) return saved;
+
+        if (AutoRediscover)
+        {
+            log?.Invoke($"dlna {sv.Key}: searching for the renderer again");
+            var found = SearchForKey != null ? await SearchForKey(s, sv.Key, ct) : await SearchForKeyCore(s, sv.Key, ct);
+            if (found != null) { RememberDevice(s, found, Load(s).FirstOrDefault(x => x.Key == sv.Key) ?? sv); return found; }
+        }
+        return null;
+    }
+
+    public static DlnaDevice? DeviceFromSaved(Saved sv)
+    {
+        if (string.IsNullOrWhiteSpace(sv.AvTransportUrl)) return null;
+        var host = Upnp.LocationHost(sv.AvTransportUrl) ?? Upnp.LocationHost(sv.Location);
+        if (string.IsNullOrWhiteSpace(host)) return null;
+        var udn = sv.Key.StartsWith("uuid:", StringComparison.OrdinalIgnoreCase) ? sv.Key : "uuid:" + sv.Key;
+        return new DlnaDevice(udn, sv.Name, sv.Manufacturer ?? "", sv.Model ?? "", sv.Location, host, sv.AvTransportUrl, sv.RenderingControlUrl);
+    }
+
+    static async Task<DlnaDevice?> SearchForKeyCore(Services s, string key, CancellationToken ct)
+    {
+        try
+        {
+            var bind = s.Cfg != null && IPAddress.TryParse((s.Cfg.BindAddress ?? "").Trim('[', ']'), out var ip) ? ip : IPAddress.Any;
+            if (IPAddress.IsLoopback(bind)) bind = IPAddress.Loopback;
+            var wait = TimeSpan.FromSeconds(Math.Clamp(DlnaApi.SearchSeconds, 0.2, 5));
+            var found = await Upnp.SearchAsync(bind.Equals(IPAddress.IPv6Any) ? IPAddress.Any : bind, wait, DlnaApi.Http, s.Log, ct);
+            return found.FirstOrDefault(d => string.Equals(d.Key, key, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) { s.Log?.Invoke($"dlna {key}: rediscover {e.Message}"); return null; }
+    }
+
+    static async Task WaitForRendererAsync(Services s, Action<string>? log, string key, CancellationToken ct)
+    {
+        var until = DateTimeOffset.UtcNow + WakeWait;
+        while (DateTimeOffset.UtcNow < until && !ct.IsCancellationRequested)
+        {
+            var sv = Load(s).FirstOrDefault(x => x.Key == key);
+            if (sv != null && await ResolveDeviceAsync(s, sv, log, ct) != null) return;
+            try { await Task.Delay(1000, ct); } catch { return; }
+        }
+    }
+
+    static void RememberDevice(Services s, DlnaDevice d, Saved prev)
+    {
+        lock (Gate)
+        {
+            var cur = Load(s).FirstOrDefault(x => x.Key == prev.Key) ?? prev;
+            var l = Load(s).Where(x => x.Key != prev.Key).ToList();
+            l.Add(cur with
+            {
+                Location = d.Location,
+                AvTransportUrl = d.AvTransportUrl,
+                RenderingControlUrl = d.RenderingControlUrl ?? cur.RenderingControlUrl,
+                Manufacturer = string.IsNullOrWhiteSpace(d.Manufacturer) ? cur.Manufacturer : d.Manufacturer,
+                Model = string.IsNullOrWhiteSpace(d.Model) ? cur.Model : d.Model
+            });
+            Store(s, l);
+        }
+    }
+
+    static void RememberMac(Services s, string key, string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return;
+        var mac = Wol.LookupMac(host);
+        if (mac == null) return;
+        lock (Gate)
+        {
+            var cur = Load(s).FirstOrDefault(x => x.Key == key);
+            if (cur == null || string.Equals(cur.Mac, mac, StringComparison.OrdinalIgnoreCase)) return;
+            var l = Load(s).Where(x => x.Key != key).ToList();
+            l.Add(cur with { Mac = mac });
+            Store(s, l);
         }
     }
 
@@ -345,30 +463,59 @@ public static class DlnaSpeakers
         return Eiscp.IsFamily(o?.Kind, name: name ?? o?.Name, kind: kind ?? o?.Kind);
     }
 
-    public static bool WakeEnabled(Services s, string key, bool family)
+    public static bool IsTvFor(Services s, string key)
+    {
+        var sv = Load(s).FirstOrDefault(x => x.Key == key);
+        var pid = DlnaOutputs.PlayerId(key);
+        string? kind = null, name = sv?.Name;
+        try
+        {
+            kind = s.Db.Scalar("SELECT app_version FROM player WHERE id=$i", ("$i", pid)) as string;
+            name ??= s.Db.Scalar("SELECT name FROM player WHERE id=$i", ("$i", pid)) as string;
+        }
+        catch { }
+        var o = s.DlnaOut?.Get(key);
+        return Wol.IsTvBrand(sv?.Manufacturer ?? o?.Kind, model: sv?.Model, name: name ?? o?.Name, kind: kind ?? o?.Kind);
+    }
+
+    /// <summary>Default for the wake toggle: on for Onkyo-family eISCP and for LG / Samsung / Sony TVs; off for other DLNA speakers.</summary>
+    public static bool WakeDefault(Services s, string key) => IsFamilyFor(s, key) || IsTvFor(s, key);
+
+    /// <summary>"receiver" (eISCP), "tv" or "speaker" — the Speaker Settings toggle label.</summary>
+    public static string WakeKindOf(Services s, string key) => IsFamilyFor(s, key) ? "receiver" : IsTvFor(s, key) ? "tv" : "speaker";
+
+    public static bool WakeEnabled(Services s, string key, bool @default)
     {
         var raw = s.Db.Setting(WakePrefix + key);
         if (raw is "1" or "true") return true;
         if (raw is "0" or "false") return false;
-        return family;
+        return @default;
     }
 
-    /// <summary>null = hide the toggle (not an Onkyo / Pioneer / Integra family renderer); otherwise the current on/off value (default on).</summary>
-    public static bool? WakeDto(Services s, string key) => IsFamilyFor(s, key) ? WakeEnabled(s, key, true) : null;
+    /// <summary>On/off for every saved DLNA speaker (the toggle is always shown). Default on for Onkyo-family and LG / Samsung / Sony TVs.</summary>
+    public static bool? WakeDto(Services s, string key) => WakeEnabled(s, key, WakeDefault(s, key));
 
     public static void SetWake(Services s, string key, bool on) => s.Db.SetSetting(WakePrefix + key, on ? "1" : "0");
 
-    /// <summary>PWR01 then SLI2B to the renderer IP, if the speaker is assigned, the wake setting is on, and it looks like an Onkyo-family receiver. Never PWR00. Debounced; takes a per-device lock.</summary>
-    public static async Task MaybeWakeAsync(Services s, string key, Action<string>? log, CancellationToken ct)
+    /// <summary>eISCP (Onkyo-family) or a Wake-on-LAN magic packet, if the speaker is assigned and the wake setting is on. Never PWR00. Debounced. Returns whether a wake was sent.</summary>
+    public static async Task<bool> MaybeWakeAsync(Services s, string key, Action<string>? log, CancellationToken ct)
     {
-        if (IsParked(s, key)) return;
-        if (!IsFamilyFor(s, key) || !WakeEnabled(s, key, true)) return;
+        if (IsParked(s, key)) return false;
+        if (!WakeEnabled(s, key, WakeDefault(s, key))) return false;
         var sv = Load(s).FirstOrDefault(x => x.Key == key);
         var host = s.DlnaOut?.Get(key)?.Address ?? Upnp.LocationHost(sv?.Location);
-        if (string.IsNullOrWhiteSpace(host)) return;
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        bool family = IsFamilyFor(s, key);
+        var mac = sv?.Mac;
+        if (!family && string.IsNullOrWhiteSpace(mac))
+        {
+            RememberMac(s, key, host);
+            mac = Load(s).FirstOrDefault(x => x.Key == key)?.Mac;
+            if (string.IsNullOrWhiteSpace(mac)) return false;
+        }
         lock (Gate)
         {
-            if (LastWake.TryGetValue(key, out var t) && DateTimeOffset.UtcNow - t < WakeDebounce) return;
+            if (LastWake.TryGetValue(key, out var t) && DateTimeOffset.UtcNow - t < WakeDebounce) return false;
             LastWake[key] = DateTimeOffset.UtcNow;
         }
         var gate = WakeLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
@@ -377,10 +524,19 @@ public static class DlnaSpeakers
         if (control != null) await control.WaitAsync(ct);
         try
         {
-            log?.Invoke($"dlna {key}: eISCP wake PWR01 + SLI2B (NET) to {host}:{Eiscp.Port}");
-            await Eiscp.SendWakeAsync(host, ct, m => log?.Invoke($"dlna {key}: {m}"));
+            if (family)
+            {
+                log?.Invoke($"dlna {key}: eISCP wake PWR01 + SLI2B (NET) to {host}:{Eiscp.Port}");
+                await Eiscp.SendWakeAsync(host, ct, m => log?.Invoke($"dlna {key}: {m}"));
+            }
+            else
+            {
+                log?.Invoke($"dlna {key}: Wake-on-LAN to {mac} ({host})");
+                await Wol.SendAsync(mac!, host, ct, m => log?.Invoke($"dlna {key}: {m}"));
+            }
+            return true;
         }
-        catch (Exception e) { log?.Invoke($"dlna {key}: eISCP wake failed ({e.Message})"); }
+        catch (Exception e) { log?.Invoke($"dlna {key}: {(family ? "eISCP" : "Wake-on-LAN")} wake failed ({e.Message})"); return false; }
         finally
         {
             if (control != null) control.Release();
@@ -397,7 +553,16 @@ public static class DlnaSpeakers
         if (isNew) db.Insert("INSERT INTO zone(name,player_id,sort,volume,active_output_device_id) VALUES($n,$p,(SELECT COALESCE(MAX(sort),0)+1 FROM zone),$v,$p)", ("$n", o.Name), ("$p", pid), ("$v", (double)o.Volume));
         db.Exec("INSERT INTO output_device(id,kind,friendly_name) VALUES($d,'other',$n) ON CONFLICT(id) DO UPDATE SET friendly_name=$n", ("$d", pid), ("$n", o.Name));
         db.Exec("INSERT INTO output_endpoint(output_device_id,player_id,win_endpoint_id,last_seen_at,connected) VALUES($d,$d,'dlna',$t,1) ON CONFLICT(player_id,win_endpoint_id) DO UPDATE SET last_seen_at=$t,connected=1", ("$d", pid), ("$t", now));
-        lock (Gate) { var l = Load(s).Where(x => x.Key != o.Key).ToList(); l.Add(new Saved(o.Key, location, o.Name)); Store(s, l); Reachability.Remove(o.Key); }
+        var mac = Wol.LookupMac(o.Address);
+        lock (Gate)
+        {
+            var prev = Load(s).FirstOrDefault(x => x.Key == o.Key);
+            var l = Load(s).Where(x => x.Key != o.Key).ToList();
+            var dev = o.Renderer.Device;
+            l.Add(new Saved(o.Key, string.IsNullOrWhiteSpace(dev.Location) ? location : dev.Location, o.Name,
+                dev.AvTransportUrl, dev.RenderingControlUrl, mac ?? prev?.Mac, dev.Manufacturer, dev.Model));
+            Store(s, l); Reachability.Remove(o.Key);
+        }
         s.Links?.Apply(pid);
         _ = Push(s, pid);
         s.Events.Publish("zones");
@@ -406,8 +571,8 @@ public static class DlnaSpeakers
     /// <summary>Card state -> sink: on/off, volume (0 when muted), delay (saved manual/ear calibration minus the zone's "vs house" offset).</summary>
     public static async Task Push(Services s, string pid)
     {
-        if (KeyOf(pid) is not string k || s.DlnaOut is not { } outs || !outs.IsConnected(k)) return;
-        var z = s.Zones.Zones().FirstOrDefault(x => x.PlayerId == pid); if (z == null) return;
+        if (KeyOf(pid) is not string k || s.DlnaOut is not { } outs || !outs.IsConnected(k) || s.Zones is not { } zones) return;
+        var z = zones.Zones().FirstOrDefault(x => x.PlayerId == pid); if (z == null) return;
         outs.SetEnabled(k, z.Enabled);
         await outs.SetVolumeAsync(k, z.Muted ? 0 : (int)Math.Round(z.Volume));
         var o = z.Outputs.FirstOrDefault(); if (o != null && (!o.NotCalibrated || z.HouseOffsetMs != 0) && double.IsFinite(o.LatencyMs)) outs.SetDelay(k, (int)Math.Round(o.LatencyMs - z.HouseOffsetMs));

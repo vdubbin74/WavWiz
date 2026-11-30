@@ -16,7 +16,8 @@ public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connect
     long? TimedBy = null,   // 0.7.1: the speaker this one is calibrated against (its zone's reference, else the internal house reference; null = none)
     double HouseOffsetMs = 0,   // 0.7.1: its zone's "vs house" offset, added at playback (the Outputs' LatencyMs stay the saved delays)
     string? ExternalState = null,   // 0.8.0: DLNA connected | standby | offline (null for a regular player)
-    bool? EiscpWake = null);   // 0.8.0: Onkyo/Pioneer/Integra — show "Wake receiver when playing"; null = hidden
+    bool? EiscpWake = null,   // 0.8.0: wake toggle on/off (shown for every DLNA speaker; null = hidden)
+    string? WakeKind = null);  // 0.8.0: "receiver" | "tv" | "speaker" — Speaker Settings label
 public sealed record ZoneGroupDto(long Id, string Name, List<long> DeviceIds, int Members, int Online, int Enabled, bool Active, double Volume = 0, bool Muted = false,
     long? ReferenceId = null, string? RefNote = null,   // 0.6.8-#15: the zone's reference speaker + a quiet "Reference changed, re-check timing" note
     long? RecommendedId = null, string? RecommendedReason = null, bool RecommendedWarn = false, RefFlagDto? RefFlag = null,   // 0.7.1: recommendation + flag
@@ -71,6 +72,7 @@ public sealed class ZoneManager
     public Func<string, string?>? ExternalState;
     /// <summary>0.8.0: null = hide the eISCP wake toggle; true/false = show it (Onkyo / Pioneer / Integra only).</summary>
     public Func<string, bool?>? ExternalWake;
+    public Func<string, string?>? ExternalWakeKind;
     /// <summary>0.8.0: a speaker moved into or out of a zone, or a zone was deleted.</summary>
     public Action? ExternalLayoutChanged;
     /// <summary>0.4.0 Stage 2: maps zones to playback groups (set by the host after construction).</summary>
@@ -600,7 +602,7 @@ public sealed class ZoneManager
             res.Add(new ZoneDto(z.Id, z.Name, z.PlayerId, s != null || ext, z.Enabled, z.Volume, z.Muted, act?.DeviceId ?? z.ActiveDevice, act?.EndpointId, badge, text,
                 (s?.IsWeb ?? false) ? null : st?.SyncErrorMs, st?.BufferMs, st?.Underruns, st?.HardResyncs, st?.RatioPpm, s?.LinkType, s?.Remote.ToString(), s == null ? null : Health(s), outs, Rooms.State(z.PlayerId, s != null, st, StreamPlayingFor(z.PlayerId), StreamAgeMsFor(z.PlayerId)), s?.IsWeb ?? z.PlayerId.StartsWith("web-"), memberships[z.Id].OrderBy(x => x).ToList(),
                 IsMine(z.PlayerId, s?.OwnerTokenId ?? owner, s, who, remote), IsRef(z.Id), unavailable, z.ActiveDevice, null, seen.GetValueOrDefault(z.PlayerId), VolCapOf(z.Id).Cap, VolCapOf(z.Id).Locked,
-                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId)));
+                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId), ExternalWakeKind?.Invoke(z.PlayerId)));
         }
         return res;
     }
