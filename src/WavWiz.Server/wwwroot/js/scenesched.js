@@ -1,5 +1,5 @@
 // WavWiz 0.3.0 §5: ONE "Scenes & Schedules" window (replaces the separate Scenes and Schedules pages). Same dialog shell and size as Settings
-// (up to 1200 px); a full-screen sheet on phones (< 900 px). Roles: View = read-only with disabled buttons + ADMIN tag; Control = Run scenes,
+// (up to 1200 px); a full-screen sheet on phones (≤ 1100 px). Roles: View = read-only with disabled buttons + ADMIN tag; Control = Run scenes,
 // Run now / Skip next / Snooze / Stop; Admin = everything. The UI checks isAdmin before offering edit actions (the API requires Admin for them).
 import { wsel } from './wwselect.js';
 import * as Z from './zones40.js';
@@ -7,13 +7,14 @@ import { h, api, toast, dialog, ask } from './util.js';
 import { inlineDraft, editingIn } from './popover.js';   // 0.7.1 t2033u
 import { canControl, isAdmin, adminOnly } from './ui.js';
 import { undoToast } from './settingsui.js';
+import { NARROW_MAX } from './phonelook.js';
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const ACTIONS = [['play', 'Play something'], ['scene', 'Apply a scene'], ['volumes', 'Set volumes'], ['stop', 'Stop playback'], ['all_off', 'All off']];
 export const LABELS = { play: 'Play something', play_radio: 'Play radio', scene: 'Apply a scene', volumes: 'Set volumes', stop: 'Stop playback', all_off: 'All off' };
 export const SLEEP = [['off', 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], ['song', 'End of song'], ['album', 'End of album'], ['custom', 'Custom…']];
 const SEG_KEY = 'wavwiz.ss.seg';
-const phone = () => typeof window !== 'undefined' && window.innerWidth <= 900;
+const phone = () => typeof window !== 'undefined' && window.innerWidth <= NARROW_MAX;
 
 /** "7:00 AM" or "07:00" depending on the locale (12/24 h follows the locale). */
 export function fmtHm(hm, locale) {

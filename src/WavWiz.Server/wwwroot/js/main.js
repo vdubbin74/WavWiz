@@ -69,7 +69,7 @@ import { queuePaintSkip } from './qpaint.js';   // 0.7.3 fix073d
 import { installMedia } from './media.js';
 import { showPendingUndo } from './backupflow.js';
 import { liveSong } from './livemeta.js';   // 0.7.0 radio now-playing
-import { installPhoneLook, isNarrowLayout, PHONE_LOOK_MQ } from './phonelook.js';   // 0.7.3 t2225u / 0.8.0 narrow at ≤900 CSS px
+import { installPhoneLook, isNarrowLayout, PHONE_LOOK_MQ } from './phonelook.js';   // 0.7.3 t2225u / 0.8.0 narrow at ≤1100 CSS px
 import { finishSignIn, lostSignInMessage, signInMarked, withoutMark } from './signin.js';   // 0.7.3 t2248u: no sign-in reload loop on iPhone
 import { startPairRequests, playerApprovalScreen, serverPcSignIn } from './pairreq.js';   // 0.6.9 #15, 0.7.1 t2072
 

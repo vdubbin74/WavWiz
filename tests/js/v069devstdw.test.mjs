@@ -21,8 +21,8 @@ function makeCache() {
   const props = {};
   const root = { classList: cls(), closest: () => desk, style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: k => { delete props[k]; } } };
   const body = { isConnected: true, get offsetWidth() { return env.w; } };
-  const f = new Function('env', 'root', 'body', 'HASWIN', 'window', `let size; const run = () => { size = env.size; return cacheStd(); }; ${code}; return run;`);
-  return { run: f(env, root, body, true, { innerWidth: 1920 }), env, desk, root, props };
+  const f = new Function('env', 'root', 'body', 'HASWIN', 'window', 'NARROW_MAX', `let size; const run = () => { size = env.size; return cacheStd(); }; ${code}; return run;`);
+  return { run: f(env, root, body, true, { innerWidth: 1920 }, 1100), env, desk, root, props };
 }
 
 test('Auto slide-over -> pick a speaker: the expanded body is never pinned as the Speakers width', () => {

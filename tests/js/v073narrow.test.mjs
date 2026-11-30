@@ -13,7 +13,7 @@ const imp = f => import(pathToFileURL(join(js, f)).href);
 
 test('phoneLook: a real phone always; a PC window only at phone width; follows the window when it is resized', async () => {
   const { phoneLook, installPhoneLook, PHONE_LOOK_MQ } = await imp('phonelook.js');
-  assert.equal(PHONE_LOOK_MQ, '(max-width:900px)', 'the same breakpoint as the phone layout (main.js wide())');
+  assert.equal(PHONE_LOOK_MQ, '(max-width:1100px)', 'the same breakpoint as the phone layout (main.js wide())');
   assert.equal(phoneLook(true, false), true); assert.equal(phoneLook(false, true), true); assert.equal(phoneLook(false, false), false);
   const cls = new Set(), doc = { documentElement: { classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } } };
   let fire = null; const mq = { matches: false, addEventListener: (t, f) => { assert.equal(t, 'change'); fire = f; } };

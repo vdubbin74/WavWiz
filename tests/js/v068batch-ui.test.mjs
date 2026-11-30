@@ -37,7 +37,7 @@ test('mini player: volume dock left of right-aligned transport; horizontal pin s
   assert.match(mc, /\.mp\.mp-sttitle > \.mp-sthd\{[^}]*width:100%/);
   assert.match(mc, /\.mp\.mp-sttitle \.mp-scside\{[^}]*overflow-x:hidden/);
   // standalone 420px window must not inherit the phone 44px close
-  assert.doesNotMatch(mc, /@media \(max-width:900px\),\(pointer:coarse\)\{[\s\S]*?\.mp:not\(\.embedded\) \.mp-side \.mp-x[\s\S]*?min-width:44px/);
+  assert.doesNotMatch(mc, /@media \(max-width:1100px\),\(pointer:coarse\)\{[\s\S]*?\.mp:not\(\.embedded\) \.mp-side \.mp-x[\s\S]*?min-width:44px/);
   assert.match(mc, /body:not\(\.minibody\) \.mp \.mp-x/);
   assert.match(mc, /:is\(body\.minibody,\.minicol\) \.mp:not\(\.slim\) \.mp-txt\{[^}]*padding-right:0/);
 });
@@ -141,7 +141,7 @@ test('Library A–Z rail uses fitAzLetters, drag-scrub, bubble; CSS overrides bo
   assert.match(s, /\.azdot\{flex:0 0 auto/);
   // These fit rules are shared, not gated on a phone max-width query.
   const azBlock = s.slice(s.indexOf('A–Z letter finder'), s.indexOf('.cover>.ic,.cover>.cover-ic'));
-  assert.doesNotMatch(azBlock, /@media \(max-width:900px\)/);
+  assert.doesNotMatch(azBlock, /@media \(max-width:1100px\)/);
   assert.ok(!/\.azstrip[^{]*\{[^}]*overflow:\s*auto/.test(s));
 });
 

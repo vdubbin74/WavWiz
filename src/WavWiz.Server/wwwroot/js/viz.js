@@ -12,6 +12,7 @@ import { ParticleBurst } from './particles.js';
 import { liveSocket } from './wsconn.js';
 import { Features, VIZ_LIST, normEngine, vizName, effectiveSettings, loadReact, reactRaw, loadPost, postRaw, DEFAULT_ENGINE, QUALITY, normQuality, qualityFromLight, autoTier, FrameGovernor, isLight, safeStart, startsLow, StallWatchdog, TIERS } from './vizcore.js';
 import { isTvUa } from './phonejoin.js';
+import { PHONE_LOOK_MQ } from './phonelook.js';
 const toast = (...a) => { import('./util.js').then(m => m.toast(...a)).catch(() => {}); };   // lazy: util.js needs the DOM (viz.js is also loaded by node tests)
 import { SCENES, webglOk, sharedGL, sharedGen, sharedInfo } from './vizgl.js';
 import { VuScene, VuGLScene } from './vizvu.js';
@@ -19,7 +20,7 @@ const KEY = 'wavwiz.viz.v1';
 /** 0.6.8-#5: a real phone / tablet by device (UA + touch), never by window width - phone-only restrictions key off this, so a narrow PC
  *  window keeps desktop features (Visualizer settings, pop-out, full-quality viz). */
 export const isRealPhone = () => { try { const ua = navigator?.userAgent || ''; return /iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && (navigator?.maxTouchPoints || 0) > 1); } catch { return false; } };
-export const isPhone = () => { try { return matchMedia('(max-width:900px)').matches || /iPhone|iPad|Android/.test(navigator?.userAgent || ''); } catch { return false; } };
+export const isPhone = () => { try { return matchMedia(PHONE_LOOK_MQ).matches || /iPhone|iPad|Android/.test(navigator?.userAgent || ''); } catch { return false; } };
 export const inDesktopPlayer = () => /WavWizPlayer\//.test(navigator.userAgent);
 export const ENGINES = VIZ_LIST.map(([k, t]) => [k, k === DEFAULT_ENGINE ? t + ' (default)' : t]);
 export { VIZ_LIST, vizName };

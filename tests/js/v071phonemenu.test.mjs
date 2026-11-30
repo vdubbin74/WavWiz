@@ -77,7 +77,7 @@ test('Phone role… stays in Devices (phones only, not Player WebView); no pins 
   assert.match(compact, /adorn\([^;]+, pins, kbds\)/);
   assert.match(compact, /if \(htmlHandset\(\)\) return false/);
   assert.match(menu, /const htmlHandset = \(\) => typeof document !== 'undefined' && !!document\.documentElement\?\.classList\?\.contains\('handset'\)/);
-  assert.doesNotMatch(compact, /max-width:900px/);
+  assert.doesNotMatch(compact, /max-width:1100px/);
 });
 
 test('narrow non-handset compact menu is unchanged: pins, shortcuts, flyout-when-it-fits, no header', () => {
@@ -117,7 +117,7 @@ test('CSS: larger rows, hidden kbd/pins, and wider accordion are html.handset on
   assert.match(ruleAfter('.drawer nav.desk-menus .mtop', '0.6.8: narrow PC hamburger'), /font-size:13px/);
   assert.match(css, /\.drawer nav\.desk-menus\{width:min\(200px,72vw/);
   assert.match(css, /\.drawer nav\.desk-menus\.desk-acc\{width:min\(260px,86vw/);
-  const mq = css.slice(css.indexOf('@media (max-width:900px){\n  .drawer nav.desk-menus button'), css.indexOf('.drawer nav.desk-menus .mpanel button{padding:7px 14px}') + 80);
+  const mq = css.slice(css.indexOf('@media (max-width:1100px){\n  .drawer nav.desk-menus button'), css.indexOf('.drawer nav.desk-menus .mpanel button{padding:7px 14px}') + 80);
   assert.match(mq, /min-height:32px;font-size:13px/);
 });
 

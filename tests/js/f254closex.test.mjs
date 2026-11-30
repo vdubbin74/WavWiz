@@ -59,6 +59,6 @@ test('F254 mini.css standalone .mp-x: ink (not dim/red), accent focus; 44px only
   assert.match(mini, /F254 amend R1/);
   assert.match(mini, /\.mp:not\(\.embedded\) \.mp-side \.mp-x[\s\S]*?outline:2px solid var\(--accent\)/);
   // 44px close is for in-page / embedded phone chrome, never body.minibody (the 420px Player window)
-  assert.doesNotMatch(mini, /@media \(max-width:900px\),\(pointer:coarse\)\{[\s\S]*?\.mp:not\(\.embedded\) \.mp-side \.mp-x[\s\S]*?min-width:44px/);
-  assert.match(mini, /@media \(max-width:900px\),\(pointer:coarse\)\{[\s\S]*?body:not\(\.minibody\) \.mp \.mp-x[\s\S]*?min-width:44px/);
+  assert.doesNotMatch(mini, /@media \(max-width:1100px\),\(pointer:coarse\)\{[\s\S]*?\.mp:not\(\.embedded\) \.mp-side \.mp-x[\s\S]*?min-width:44px/);
+  assert.match(mini, /@media \(max-width:1100px\),\(pointer:coarse\)\{[\s\S]*?body:not\(\.minibody\) \.mp \.mp-x[\s\S]*?min-width:44px/);
 });

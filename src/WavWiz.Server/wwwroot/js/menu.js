@@ -59,7 +59,7 @@ function menuActions(S, ctl, desktop = false) {
   const { go, refreshAll, act } = ctl;
   // 0.0.8: on the desktop layout "Browse library" and "Devices & zones" slide their side panel in or out (no separate page);
   // the phone hamburger keeps opening the full-screen pages (too narrow for side panels).
-  const wideNow = () => { try { return !matchMedia('(max-width:900px)').matches; } catch { return true; } };
+  const wideNow = () => { try { return !matchMedia('(max-width:1100px)').matches; } catch { return true; } };
   // 0.2.1 F2: "Browse library" always opens the Expanded Library (no separate "Expanded library" item); the phone opens the full Library page.
   const browseLib = () => (desktop && wideNow() && ctl.toggleLibExpanded ? ctl.toggleLibExpanded(true) : go('library'));
   // 0.2.2 T8: "Devices & zones" always opens the EXPANDED Devices view on the desktop, from any state (like Browse library); the phone keeps its page.

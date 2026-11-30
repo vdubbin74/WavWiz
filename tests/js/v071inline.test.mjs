@@ -185,9 +185,9 @@ test('t2035u popPlace: below by default, above near the bottom, right-aligned in
 test('0.7.1 small fixes: a narrow PC window keeps the desktop song menu (html.handset only); Daylight danger text is readable', () => {
   const u = src('ui.js');
   assert.match(u, /const isPhone = \(\) => typeof document !== 'undefined' && !!document\.documentElement\?\.classList\?\.contains\('handset'\);/);
-  assert.doesNotMatch(u.match(/export function attachItem[\s\S]*?longPress\(el, openMenu\);/)[0], /max-width:900px/);
+  assert.doesNotMatch(u.match(/export function attachItem[\s\S]*?longPress\(el, openMenu\);/)[0], /max-width:1100px/);
   const c = css();
   assert.match(c, /:root\[data-scheme=light\] \.btn\.danger\{color:color-mix\(in srgb,var\(--red\) 70%,#000\)/);
   assert.match(c, /\.wwpop\.wwpop-sheet\{left:0;right:0;bottom:0/); assert.match(c, /html:not\(\.handset\) \.wwpop\.wwpop-sheet\{/, 'a PC never gets the phone sheet look');
-  assert.doesNotMatch(c, /@media \(max-width:900px\)[^{]*\{[^}]*\.wwpop/, 'no width-based phone rules for the popover');
+  assert.doesNotMatch(c, /@media \(max-width:1100px\)[^{]*\{[^}]*\.wwpop/, 'no width-based phone rules for the popover');
 });

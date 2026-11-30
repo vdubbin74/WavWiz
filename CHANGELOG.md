@@ -55,7 +55,7 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ### Changed
 - **DLNA Test on slow receivers and TVs.** Some renderers (Onkyo receivers, some LG webOS TVs) show WavWiz and start playing the stream but take longer than a few seconds to confirm, or never finish the SOAP reply. Test no longer reports "Couldn't reach it" in that case; if the speaker is already pulling the stream, Test succeeds. If confirmation still times out with no stream, the card says "It took too long to confirm".
-- **Desktop layout at 901–1279 CSS px.** The Option C half-screen desktop stays removed, but those widths use the full desktop layout again, not phonelook. Phonelook (bottom tabs, single column, phone Settings sheet) is only for windows ≤900 CSS px, or a real phone (`html.handset`). A 4K TV at 200 % Windows scaling is 1920 CSS px (devicePixelRatio 2) and stays desktop; Appearance > Layout > Roomy still applies. The layout uses the CSS viewport and does not divide it by the screen's pixel ratio (1920/2 = 960 would have looked like a phone and disabled Roomy). The Settings two-column card grid stays at 1280 CSS px and up.
+- **Phonelook at ≤1100 CSS px, including a Windows half-snap.** The Option C half-screen desktop stays removed. A window snapped to half of a regular 1080p monitor or a 4K screen at 200 % (~960 CSS px) uses the narrow phone look (bottom tabs, single column, phone Settings sheet), as does any window ≤1100 CSS px or a real phone (`html.handset`). Full screen at 1280, 1366, 1440 and 1920 stays desktop. A 4K TV at 200 % Windows scaling is 1920 CSS px (devicePixelRatio 2) when maximized, and Appearance > Layout > Roomy still applies. The layout uses the CSS viewport and does not divide it by the screen's pixel ratio (1920/2 = 960 would wrongly treat a maximized TV as a half-snap). The Windows player locks WebView2 page zoom so DPI is not applied twice. The Settings two-column card grid stays at 1280 CSS px and up.
 - **Missing helpers and antivirus.** Diagnostics and Settings name a missing AirPlay, Spotify Connect, hook, ffmpeg or CD-rip helper by
   path. On Windows they also say it was likely blocked by antivirus: check the quarantine, add an exception for the WavWiz folder, then
   reinstall.
@@ -92,10 +92,10 @@ Open issues in this release are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   only out the one with the best metric (for example Tailscale). Discovery is IPv4 only (see Known issues).
 - **Settings:** for an administrator the Settings dialog no longer stays on “Loading settings…”. The Remote libraries card
   no longer refers to a name that is out of scope.
-- **Settings on a narrow or medium window:** the phone Settings sheet applies at ≤900 CSS px. The two-column card grid
-  is desktop-only (1280 CSS px and up). Between 901 and 1279, Settings uses the desktop chrome in one column so the
-  two do not overlap. At phonelook widths Settings keeps the 10f833b phone row layout (label beside the control,
-  descriptions wrap).
+- **Settings on a narrow or medium window:** the phone Settings sheet applies at ≤1100 CSS px (including a half-snapped
+  ~960 CSS px window). The two-column card grid is desktop-only (1280 CSS px and up). Between 1101 and 1279, Settings
+  uses the desktop chrome in one column so the two do not overlap. At phonelook widths Settings keeps the 10f833b
+  phone row layout (label beside the control, descriptions wrap).
 
 ### Security
 - The Jukebox Wi-Fi join QR (it holds the Wi-Fi password) is served only to an administrator or the big screen's own session.

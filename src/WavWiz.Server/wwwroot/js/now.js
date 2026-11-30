@@ -21,7 +21,7 @@ import { zoneLink, current as currentZone } from './zones40.js';   // 0.4.5 F27:
 import { loadEqLock, saveEqLock } from './eqstyle.js';
 import { guardMedia } from './phonepause.js';
 import { loadLooks, btnOpacity, overlayButtons, looksRows, getLook, setLook, resetLooks, stepPct, ovSvg } from './looks.js';
-import { PHONE_LOOK_MQ } from './phonelook.js';
+import { PHONE_LOOK_MQ, PHONE_WIDE_MQ } from './phonelook.js';
 
 /** Now Playing - 0.0.8 layout per the "waveform river" mockup:
  *  [bordered visualizer panel: look name top-left, progress bar along its bottom edge with elapsed (left) / look name (center) / remaining (right)]
@@ -589,4 +589,4 @@ export function createNow(S, ctl) {
 }
 
 /** 0.3.3 G5: true while the expanded Playlist (with Now Playing slid up) covers the EQ / visualizer. */
-export const listCovers = () => typeof document !== 'undefined' && !!document.getElementById('desk')?.classList.contains('listexpanded') && (typeof matchMedia !== 'function' || matchMedia('(min-width:901px)').matches);
+export const listCovers = () => typeof document !== 'undefined' && !!document.getElementById('desk')?.classList.contains('listexpanded') && (typeof matchMedia !== 'function' || matchMedia(PHONE_WIDE_MQ).matches);

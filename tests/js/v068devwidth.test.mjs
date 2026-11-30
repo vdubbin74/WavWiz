@@ -1,5 +1,5 @@
 // 0.6.8c/d: resizing the window never resizes the docked Devices panel and never folds a panel - only the middle column grows / shrinks,
-// down to the phone layout (<= 900 px). The expanded Speakers column never keeps a narrow width measured in a slide-over / phone layout.
+// down to the phone layout (<= 1100 px). The expanded Speakers column never keeps a narrow width measured in a slide-over / phone layout.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +14,7 @@ const css = readFileSync(join(js, '../app.css'), 'utf8');
 test('a stream of resize events: no panel folds or unfolds, Devices width constant, only the middle changes', async () => {
   const P = await imp('panels');
   const p = P.normPanels({ lib: 'normal', dev: 'normal', exp: null, list: 'open', ctl: 'open', ctlSet: true });
-  const ws = []; for (let w = 1920; w >= 901; w -= 7) ws.push(w); for (let w = 901; w <= 1920; w += 7) ws.push(w);
+  const ws = []; for (let w = 1920; w >= 1101; w -= 7) ws.push(w); for (let w = 1101; w <= 1920; w += 7) ws.push(w);
   const states = new Set(), mids = [];
   for (const w of ws) {
     const e = P.effective(p, w);
@@ -25,7 +25,7 @@ test('a stream of resize events: no panel folds or unfolds, Devices width consta
   assert.deepEqual([...states], ['normal/normal/false'], 'no class toggling while the window is dragged');
   assert.ok(Math.min(...mids) > 0 && new Set(mids).size > 50, 'the middle column absorbs the change');
   // the user's own fold is kept as is
-  assert.equal(P.shown(P.effective({ ...p, lib: 'rail' }, 1000), 'lib'), 'rail');
+  assert.equal(P.shown(P.effective({ ...p, lib: 'rail' }, 1200), 'lib'), 'rail');
 });
 
 test('visualizer: a resize tick resizes the canvas at most once per frame and keeps the last picture (no dark flash)', () => {
@@ -49,7 +49,7 @@ test('devices.js: --devstdw is only measured on the docked panel and refreshed w
   const d = src('devices.js');
   const c = d.slice(d.indexOf('const cacheStd = () =>'), d.indexOf('const setSize ='));
   assert.match(c, /classList\.contains\('tight'\)/);
-  assert.match(c, /window\.innerWidth <= 900/);
+  assert.match(c, /window\.innerWidth <= NARROW_MAX/);
   assert.match(c, /root\.style\.setProperty\('--devstdw', root\._stdw \+ 'px'\)/);
 });
 

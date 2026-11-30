@@ -297,8 +297,8 @@ public sealed class WebUiForm : Form
             cw.Settings.IsNonClientRegionSupportEnabled = _chrome;   // 0.6.8-#16: app-region: drag on the page's title bar = a real caption (WebView2 1.0.2420+)
             cw.Settings.IsStatusBarEnabled = false;
             // 0.8.0: Windows / PerMonitorV2 already sizes the page in CSS px (a 4K TV at 200 % is 1920 CSS px).
-            // Ctrl+wheel or a persisted WebView2 ZoomFactor would shrink innerWidth (1920÷2 = 960) and used to
-            // flip a maximized window into phonelook and disable Roomy. Display size is html --z, not this zoom.
+            // Ctrl+wheel or a persisted WebView2 ZoomFactor would shrink innerWidth (1920÷2 = 960) and would
+            // flip a maximized TV into the half-snap phonelook and disable Roomy. Display size is html --z, not this zoom.
             cw.Settings.IsZoomControlEnabled = false; cw.Settings.IsPinchZoomEnabled = false;
             cw.NewWindowRequested += (_, e) => { e.Handled = true; if (!UiUrl.IsInternal(_url, e.Uri)) OpenInBrowser(e.Uri); };
             cw.NavigationStarting += (_, e) =>
