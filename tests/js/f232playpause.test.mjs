@@ -8,9 +8,10 @@ import { installDom } from './minidom.mjs';
 const js = process.env.JS_DIR || new URL('../../src/WavWiz.Server/wwwroot/js', import.meta.url).pathname;
 const src = readFileSync(`${js}/devices.js`, 'utf8');
 
-test('F232 LIVE42 includes .qb42-t; patchLive42 copies idle + aria-label', () => {
+test('F232 LIVE42 includes .qb42-t; patchLive42 copies idle, playing + aria-label', () => {
   assert.match(src, /LIVE42 = \[[^\]]*'\.qb42-t'/);
   assert.match(src, /classList\.toggle\('idle'/);
+  assert.match(src, /classList\.toggle\('playing'/);
   assert.match(src, /setAttribute\('aria-label'/);
   assert.match(src, /section\.qb42\[data-leader-id\]/);
 });
@@ -34,7 +35,7 @@ test('F232 patchLive42 play↔pause updates title, idle, aria without rebuild', 
   const { patchLive42 } = await import(pathToFileURL(`${js}/devices.js`).href);
   const mk = (state, idle) => {
     const sec = doc.createElement('section');
-    sec.className = 'qb42 solo' + (idle ? ' idle' : '');
+    sec.className = 'qb42 solo' + (idle ? ' idle' : '') + (state === 'playing' ? ' playing' : '');
     sec.dataset.leaderId = '10';
     sec.setAttribute('aria-label', `Queue: Basement · ${state.toUpperCase()}`);
     const head = doc.createElement('div'); head.className = 'qb42-head';
@@ -57,11 +58,13 @@ test('F232 patchLive42 play↔pause updates title, idle, aria without rebuild', 
   assert.equal(cur.querySelector('.zl-ico').textContent, '❚❚');
   assert.equal(cur.querySelector('section.qb42').getAttribute('aria-label'), 'Queue: Basement · PAUSED');
   assert.equal(cur.querySelector('section.qb42').classList.contains('idle'), false);
+  assert.equal(cur.querySelector('section.qb42').classList.contains('playing'), false, 'pause mid-track drops .playing so the edge light stops');
   const r2 = patchLive42(cur, mk('playing', false));
   assert.equal(r2, 1);
   assert.match(cur.querySelector('.qb42-st').textContent, /PLAYING/);
   assert.equal(cur.querySelector('.zl-ico').textContent, '▶');
   assert.equal(cur.querySelector('section.qb42').getAttribute('aria-label'), 'Queue: Basement · PLAYING');
+  assert.equal(cur.querySelector('section.qb42').classList.contains('playing'), true, '0.8.0: mid-track pause→play adds .playing in place (edge light CSS)');
   // leftover paused@0 → idle title.
   // 0.7.0 item 5c: DIG-R1 made idle part of the fold structure (foldSig42), so going idle REBUILDS the box (fresh listeners) instead of patching it
   const r3 = patchLive42(cur, mk('idle', true));

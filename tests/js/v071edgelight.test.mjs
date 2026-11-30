@@ -46,17 +46,21 @@ test('CSS: one rule per style on the playing trim; Waveform is the default and u
   assert.match(css, /@keyframes ww-lp-drift \{ 0% \{ translate: 0 0; \} 100% \{ translate: 0 40px; \} \}/, 'slow drift of exactly one wavelength: seamless');
   assert.match(css, /cgrip69 \{\n  --ww-trim-w: 10px; opacity: 1; overflow: visible; clip-path: inset\(0 -6px 0 -6px\);/, 'clipped to the card height, glow may spill 6px sideways');
   assert.ok(!/\.qb42:not\(\.playing\)[^{]*cgrip69::(before|after)[^{]*\{[^}]*mask-image/.test(css) && !css.includes('.qb42.idle > .cgrip69::before'), 'idle / empty zones: plain edge, no wave');
-  assert.ok(css.includes(W + '::before, ' + W + '::after { opacity: .9 !important; scale: 1 1; translate: 0 0; }'), 'reduced motion: the glowing wave stands still');
+  const Wh = 'html.handset:is([data-edgelight="wave"], :not([data-edgelight])) .tree42 .qb42.playing > .cgrip69';
+  assert.ok(css.includes(Wh + '::before, ' + Wh + '::after { opacity: .9 !important; scale: 1 1; translate: 0 0; }'), 'phone reduced motion: the glowing wave stands still');
   assert.match(css, /--lp-t: clamp\(8px, 22%, 64px\)/, 'Light pipe head scales with the card (was 28% with a 28px floor = a smear on a 42px card)');
   assert.doesNotMatch(css, /@keyframes ww-pipe/, 'the old top-animating travel is gone');
   const kf = [...css.matchAll(/@keyframes ww-lp-[a-z]+ \{([^\n]*)\}/g)].map(m => m[1]).join(' ');
   assert.doesNotMatch(kf, /\b(top|height|left|box-shadow|filter|background)\s*:/, 'transform / opacity only');
   assert.match(css, /html\[data-edgelight="off"\] \.tree42 \.qb42\.playing > \.cgrip69::after \{ opacity: 0; animation: none; \}/);
 });
-test('reduced motion: static lit edge for every style; the trim stays the drag grip', () => {
-  const i = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  html .tree42 .qb42.playing > .cgrip69'); assert.ok(i > 0);
+test('reduced motion: static lit edge on a real phone (html.handset); desktop keeps the chosen motion', () => {
+  const i = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  html.handset .tree42 .qb42.playing > .cgrip69'); assert.ok(i > 0, 'phone freeze is gated on html.handset');
   const b = css.slice(i, css.indexOf('\n}\n', i));
-  assert.match(b, /animation: none !important/); assert.match(b, /::after, html \.tree42 \.qb42\.playing > \.cgrip69::before \{ opacity: 0 !important; \}/); assert.match(b, /> \.cgrip69 \{ opacity: 1 !important; \}/);
+  assert.match(b, /html\.handset \.tree42 \.qb42\.playing > \.cgrip69, html\.handset \.tree42 \.qb42\.playing > \.cgrip69::after, html\.handset \.tree42 \.qb42\.playing > \.cgrip69::before \{ animation: none !important; \}/);
+  assert.match(b, /html\.handset \.tree42 \.qb42\.playing > \.cgrip69::after, html\.handset \.tree42 \.qb42\.playing > \.cgrip69::before \{ opacity: 0 !important; \}/);
+  assert.match(b, /html\.handset \.tree42 \.qb42\.playing > \.cgrip69 \{ opacity: 1 !important; \}/);
+  assert.doesNotMatch(b, /html \.tree42 \.qb42\.playing > \.cgrip69, html \.tree42/);
   assert.match(css, /\.qb42\.playing > \.cgrip69::after \{\n  top: 0;[^}]*pointer-events: none;/, 'the light never takes the pointer');
   assert.match(rd('tree42.js'), /closest\('\.zgut42,\.cgrip69'\)/, 'drag still starts on the trim');
 });

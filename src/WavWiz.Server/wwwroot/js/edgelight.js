@@ -1,6 +1,6 @@
 // WavWiz 0.7.1 t2055u (0.7.2 t2143u: Heartbeat / Heartthrob / Gradient replace Clean comet / Pulse / Dual streak): Settings > Appearance > Zone edge light - how the left-edge trim of a playing zone card lights up (Devices).
 // A per-device choice like Slider style: saved in localStorage, applied live as html[data-edgelight] (app.css does the rest), followed
-// across tabs. prefers-reduced-motion always gets a static lit edge (CSS). The trim is the drag grip whatever the style.
+// across tabs. On a real phone, prefers-reduced-motion gets a static lit edge (CSS). The Windows player keeps the chosen style moving (Animation effects off reports reduce). Off is the no-motion choice. The trim is the drag grip whatever the style.
 export const EDGE_KEY = 'wavwiz.edgelight';
 export const EDGE_STYLES = [
   ['wave', 'Waveform', 'Two glowing waves in your theme colors take turns and weave down a playing zone’s edge'],

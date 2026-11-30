@@ -887,6 +887,10 @@ export function patchLive42(cur, fresh) {
     const x = cur.querySelector(`section.qb42[data-leader-id="${CSS.escape(y.dataset.leaderId)}"]`);
     if (!x) continue;
     x.classList.toggle('idle', y.classList.contains('idle'));
+    // 0.8.0: .playing must follow play/pause too. Zone edge light (app.css) is gated on .qb42.playing;
+    // F232 already patches idle + the PLAYING title in place (sig42 skips now.state; foldSig42 only
+    // rebuilds when idle flips), so without this the edge stayed still after a mid-track pause→play.
+    x.classList.toggle('playing', y.classList.contains('playing'));
     const al = y.getAttribute('aria-label'); if (al != null) x.setAttribute('aria-label', al);
   }
   return all;   // 1 = all patched, 2 = some part in use (patched later), 0 = rebuild

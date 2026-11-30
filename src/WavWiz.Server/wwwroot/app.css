@@ -6097,15 +6097,20 @@ html[data-edgelight="off"] .tree42 .qb42.playing > .cgrip69::after { opacity: 0;
 @keyframes ww-lp-throb { 0%, 100% { opacity: .12; transform: scaleX(1); } 50% { opacity: .8; transform: scaleX(1.25); } }
 @keyframes ww-lp-fade2 { 0%, 100% { opacity: 0; } 33%, 66% { opacity: 1; } }
 @keyframes ww-lp-fade3 { 0%, 33%, 100% { opacity: 0; } 66% { opacity: 1; } }
+/* 0.8.0 t2496u: freeze the playing-zone edge only on a real phone (html.handset).
+   Windows WebView2 reports prefers-reduced-motion when Animation effects are off
+   (common on a TV / desktop), which used to leave a still edge in the player while
+   the same zone still moved on the phone. Off remains the no-motion choice.
+   A phone with Reduce Motion still gets a static lit edge. */
 @media (prefers-reduced-motion: reduce) {
-  html .tree42 .qb42.playing > .cgrip69, html .tree42 .qb42.playing > .cgrip69::after, html .tree42 .qb42.playing > .cgrip69::before { animation: none !important; }
-  html .tree42 .qb42.playing > .cgrip69::after, html .tree42 .qb42.playing > .cgrip69::before { opacity: 0 !important; }
-  html .tree42 .qb42.playing > .cgrip69 { opacity: 1 !important; }
+  html.handset .tree42 .qb42.playing > .cgrip69, html.handset .tree42 .qb42.playing > .cgrip69::after, html.handset .tree42 .qb42.playing > .cgrip69::before { animation: none !important; }
+  html.handset .tree42 .qb42.playing > .cgrip69::after, html.handset .tree42 .qb42.playing > .cgrip69::before { opacity: 0 !important; }
+  html.handset .tree42 .qb42.playing > .cgrip69 { opacity: 1 !important; }
   /* Waveform: the two lines stand still */
-  :is(html[data-edgelight="wave"], html:not([data-edgelight])) .tree42 .qb42.playing > .cgrip69::before, :is(html[data-edgelight="wave"], html:not([data-edgelight])) .tree42 .qb42.playing > .cgrip69::after { opacity: .9 !important; scale: 1 1; translate: 0 0; }
+  html.handset:is([data-edgelight="wave"], :not([data-edgelight])) .tree42 .qb42.playing > .cgrip69::before, html.handset:is([data-edgelight="wave"], :not([data-edgelight])) .tree42 .qb42.playing > .cgrip69::after { opacity: .9 !important; scale: 1 1; translate: 0 0; }
   /* 0.7.2: Heartbeat / Heartthrob a soft static glow, Gradient the colors standing still */
-  html[data-edgelight="heartbeat"] .tree42 .qb42.playing > .cgrip69::after, html[data-edgelight="heartthrob"] .tree42 .qb42.playing > .cgrip69::after { opacity: .35 !important; }
-  html[data-edgelight="gradient"] .tree42 .qb42.playing > .cgrip69::after { opacity: 1 !important; }
+  html.handset[data-edgelight="heartbeat"] .tree42 .qb42.playing > .cgrip69::after, html.handset[data-edgelight="heartthrob"] .tree42 .qb42.playing > .cgrip69::after { opacity: .35 !important; }
+  html.handset[data-edgelight="gradient"] .tree42 .qb42.playing > .cgrip69::after { opacity: 1 !important; }
 }
 
 /* Room for a 6px trim instead of the old 22–42px handle column */
@@ -6184,19 +6189,27 @@ html[data-edgelight="off"] .tree42 .qb42.playing > .cgrip69::after { opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tree42 .cgrip69,
-  .tree42 .cgrip69::after,
+  /* Idle / leftover traveling highlight, and (on a phone) the playing trim. */
+  html.handset .tree42 .cgrip69,
+  html.handset .tree42 .cgrip69::after,
   .dc3 > .dgrip::after,
   .zcard > .dgrip::after {
     animation: none !important;
   }
   /* No traveling highlight — the trim stays a solid accent edge. */
-  .tree42 .cgrip69::after,
+  html.handset .tree42 .cgrip69::after,
   .dc3 > .dgrip::after,
   .zcard > .dgrip::after,
   .dcard > .dgrip::after,
   .drow > .dgrip::after,
-  .tree42 .qb42.playing > .cgrip69::after {
+  html.handset .tree42 .qb42.playing > .cgrip69::after {
+    opacity: 0 !important;
+  }
+  /* Desktop: hide the unused generic travel on idle / non-zone cards only.
+     Do not freeze a playing zone's chosen edge light (t2496u). */
+  html:not(.handset) .tree42 .qb42:not(.playing) > .cgrip69::after,
+  html:not(.handset) .tree42 :not(.qb42) > .cgrip69::after {
+    animation: none !important;
     opacity: 0 !important;
   }
 }
