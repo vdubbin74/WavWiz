@@ -67,9 +67,11 @@ export const isTight = (innerW, z = 1, dpr = 1, mode = DEFAULT_LAYOUT, screenW =
 };
 /** Pure: the Devices tab text, "DEVICES · 4 ZONES". */
 export const devTabText = n => `DEVICES · ${n} ZONE${n === 1 ? '' : 'S'}`;
-export function effective(p, width, { opened = null } = {}) {
+export function effective(p, width, { opened = null, narrow = null } = {}) {
   const e = { ...p };
-  if (width <= NARROW_MAX) return { ...e, exp: null, auto: false };
+  // 0.8.0 t2586u: callers pass `narrow` (html.phonelook / isNarrowLayout). A Player that fills a <=1100 CSS px screen is the desktop
+  // layout since da42b21, and the width-only test here dropped its expanded Library / Devices, so the expand buttons did nothing.
+  if (narrow ?? width <= NARROW_MAX) return { ...e, exp: null, auto: false };
   // 0.6.8d: no auto-fold. Resizing never folds or opens a side panel (it made the Library vanish mid-drag); Library and Devices stay as the
   // user set them and only the middle column (minmax(0,1fr)) shrinks, down to the phone layout at 1100 px. `opened` is kept for callers.
   void opened;

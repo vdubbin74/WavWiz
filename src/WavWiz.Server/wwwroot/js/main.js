@@ -293,7 +293,7 @@ async function startMain() {
 
   // 0.7.1 t2063u: the menu button IS the Parallel Flow emblem (theme colors: top = Wav, bottom = Wiz); the header logo then shows the wordmark only (CSS)
   const hamburger = h('button', { type: 'button', class: 'iconbtn hamburger logomenu', 'aria-label': 'Menu', 'aria-expanded': 'false', title: 'Menu', onclick: () => toggleDrawer(true) }, emblem('pf-emblem hb-emblem'));
-  const menubar = createMenuBar(S, { go, refreshAll, act, openSetup, openMini, openQueue, openNew, jumpTo, openPlaylist, toggleLib: f => toggleLib(f), toggleLibExpanded: f => toggleLibExpanded(f), toggleDev: f => toggleDev(f), toggleDevExpanded: f => toggleDevExpanded(f), setDevSize: (sz, hl) => setDevSize(sz, hl), toggleList: f => toggleList(f) });
+  const menubar = createMenuBar(S, { isWide: () => wide(), go, refreshAll, act, openSetup, openMini, openQueue, openNew, jumpTo, openPlaylist, toggleLib: f => toggleLib(f), toggleLibExpanded: f => toggleLibExpanded(f), toggleDev: f => toggleDev(f), toggleDevExpanded: f => toggleDevExpanded(f), setDevSize: (sz, hl) => setDevSize(sz, hl), toggleList: f => toggleList(f) });
   const inline = h('nav', { class: 'navwide', 'aria-label': 'Sections' }, [['playlists', 'Playlists'], ['radio', 'Radio'], ['scenes', 'Scenes & Schedules'], ['devices', 'Devices & zones']].map(([k, t]) => h('button', { class: 'iconbtn', 'data-k': k, onclick: () => go(k) }, t)),
     control ? h('button', { class: 'iconbtn', onclick: () => openCalibration(S, refreshAll) }, '🎤 Calibrate') : null, h('button', { class: 'iconbtn', onclick: () => showEq() }, '🎚 Sound'), h('button', { class: 'iconbtn', onclick: () => openSettings(S, refreshAll, go) }, '⚙ Settings'));
   // 0.6.9 #26 (t1876): no 'Jukebox TV <address>' pill in the title bar any more (it ate the bar) - the view-only TV address is in the Jukebox host
@@ -466,7 +466,7 @@ function applyPanels(first = false) {
   // 0.4.5 T1: tight = the Library on its rail (until opened from it), Devices behind the right-edge tab; Sound / Queue / Now Playing take the width
   if (lastOpened === 'dev') roomyDev = P6.dev !== 'rail';
   const e = roomy ? (P6.exp ? { ...P6, auto: false } : { ...P6, lib: tightLib ? P6.lib : 'rail', dev: roomyDev ? P6.dev : 'rail', auto: false })   // F58: Roomy = Library on its rail, Devices folded to Full's collapsed bar (until opened from them)
-    : tight ? (P6.exp ? { ...P6, auto: false } : { ...P6, lib: tightLib ? P6.lib : 'rail', dev: 'normal', auto: false }) : effective(P6, window.innerWidth, { opened: lastOpened }), ls = shown(e, 'lib'), ds = shown(e, 'dev');
+    : tight ? (P6.exp ? { ...P6, auto: false } : { ...P6, lib: tightLib ? P6.lib : 'rail', dev: 'normal', auto: false }) : effective(P6, window.innerWidth, { opened: lastOpened, narrow: document.documentElement.classList.contains('phonelook') || !wide() }), ls = shown(e, 'lib'), ds = shown(e, 'dev');
   paintDevTab();
   desk.classList.toggle('libcollapsed', ls === 'rail'); desk.classList.toggle('libexpanded', ls === 'expanded');
   if (ds === 'expanded' && !roomy && !desk.classList.contains('devexpanded')) devp.cacheStd?.();   // F221 A t1148u: measure Speakers width while desk is still standard, BEFORE the expand flip

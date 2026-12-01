@@ -37,7 +37,7 @@ assert.match(css, /\.topbar \.conn \.dot,#conn\.dot\{[^}]*visibility:visible/);
 assert.match(css, /\.topbar \.conn \.dot\.ok,#conn\.dot\.ok\{background:var\(--green\)\}/);
 assert.ok(!/\.topbar[^{]*\{[^}]*\.dot[^}]*display:\s*none/.test(css), 'no rule hides the header connection dot');
 // Narrow Windows title bar collapses only the label, never the dot.
-assert.match(css, /html\.wtb \.topbar\.wtitlebar \.conn #conntxt\{position:absolute/);
+assert.match(css, /html\.wtb(\.phonelook)? \.topbar\.wtitlebar \.conn #conntxt\{position:absolute/);   // 0.8.0 t2580u: narrow trims follow html.phonelook
 assert.ok(!/html\.wtb[^{]*\{[^}]*#conn\.dot[^}]*display:\s*none/.test(css), 'narrow wtb does not hide the dot');
 
 const main = readFileSync(new URL('../../src/WavWiz.Server/wwwroot/js/main.js', import.meta.url), 'utf8');

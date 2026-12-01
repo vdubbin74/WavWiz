@@ -136,9 +136,9 @@ test('Option C stays gone; 1101–1279 is full desktop; Settings sheet is ≤110
   assert.doesNotMatch(css, /HWMP-7 Option C/);
   // Phone Settings sheet / F100 follow the 1100 phonelook breakpoint; the F16 two-column
   // card grid is desktop-only (≥1280). 1101–1279 uses desktop Settings chrome in one column.
-  assert.match(css, /@media \(max-width:1100px\)\{\s*dialog\.settings-dlg\{overflow-x:hidden\}/);
+  assert.match(css, /@media \(max-width:1100px\)\{\s*html\.phonelook dialog\.settings-dlg\{overflow-x:hidden\}/);   // 0.8.0 t2590u: and html.phonelook
   assert.match(css, /dialog\.settings-dlg>header\{flex-wrap:wrap;row-gap:6px\}/);
-  assert.match(css, /@media \(max-width:1100px\)\{\s*dialog\.settings-dlg\{width:calc\(100vw/);
+  assert.match(css, /@media \(max-width:1100px\)\{\s*html\.phonelook dialog\.settings-dlg\{width:calc\(100vw/);
   assert.match(css, /@media \(min-width:1280px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.doesNotMatch(css, /@media \(min-width:1101px\)\{\s*\.settings-sec\.on:not\(\[data-g=appearance\]\)\{display:grid;grid-template-columns:repeat\(2/);
   const main = rd('js/main.js');

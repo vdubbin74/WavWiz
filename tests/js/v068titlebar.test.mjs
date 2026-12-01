@@ -42,6 +42,6 @@ test('caption buttons reserve space via --wtb-ctl-w (in-flow, never overlap ADMI
   // Narrow desktop Player only (html.wtb): Connected collapses to the dot; phones keep the text.
   assert.match(c, /html\.wtb \.topbar\.wtitlebar \{[^}]*align-items: center/);
   assert.match(c, /\.wtb-ctl \{[^}]*align-self: stretch/);
-  assert.match(c, /html\.wtb \.topbar\.wtitlebar \.conn #conntxt\{position:absolute/);
+  assert.match(c, /html\.wtb(\.phonelook)? \.topbar\.wtitlebar \.conn #conntxt\{position:absolute/);   // 0.8.0 t2580u: the narrow trims follow html.phonelook
   assert.match(m, /wrap\.title = label/);
 });
