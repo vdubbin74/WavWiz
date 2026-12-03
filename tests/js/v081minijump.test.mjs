@@ -12,6 +12,6 @@ test('0.8.1: phone mini bar keeps both text lines and a fixed art size', () => {
   assert.match(css, /html\.handset #app>\.mini \.npa-box,html\.phonelook #app>\.mini \.npa-box\{--mini-art:68px;height:var\(--mini-art\);width:var\(--mini-art\);flex:none\}/);
   assert.match(css, /\.npa-box\.pn-art-cassette\{width:calc\(var\(--mini-art\) \* 1\.52\);height:var\(--mini-art\)\}/);
   // never width-only: every new rule is gated on handset / phonelook
-  const block = css.slice(css.indexOf('/* 0.8.1: the art and text no longer jump.'), css.indexOf('/* 0.8.1: the art and text no longer jump.') + 1600);
+  const at = css.indexOf('/* 0.8.1: the art and text no longer jump.'), block = css.slice(at, css.indexOf('/* 0.8.1: the phone Library', at));
   for (const line of block.split('\n').filter(l => l.includes('{') && !l.startsWith('/*'))) assert.match(line, /^html\.handset .*html\.phonelook /, line);
 });

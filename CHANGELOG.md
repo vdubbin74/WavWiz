@@ -21,6 +21,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
   station between songs) or when the next song starts.
+- **Library:** on a phone the top menu (sources, search, categories, sort and view) stays pinned while the list scrolls. The Library
+  keeps its scroll position, tab, search and open album when you go to another tab or panel and come back (until the app restarts).
 
 ### Removed
 - **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,

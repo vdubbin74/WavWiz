@@ -80,6 +80,11 @@ export function dominantOf(d) {
  * 0.2.0 items 13-16: sort + A-Z/Z-A flip on every tab (remembered per tab), letter strip on long name-sorted lists, hearts (server
  * favorites) on songs and albums with a Favorites tab, Albums as a cover grid or a list, and the Expanded view (setExpanded) with
  * every tab, a toolbar (filter, sort, flip, grid/list, count) and a big cover grid. */
+/** 0.8.1: where each Library list was scrolled to, for this page session only (memory, so an app restart starts at the top). Keyed by
+ *  layout + source + tab + search + open pages, so leaving the Library (another phone tab, the Library rail, Now Playing) and coming back,
+ *  or Back from an album, lands where you were. */
+const LIB_SCROLL = new Map();
+export const libScrollKey = ({ layout, expanded, source, rsid, tab, q, stack }) => [layout, expanded ? 1 : 0, source, rsid || '', tab, q || '', (stack || []).map(p => p.title).join('/')].join('|');
 export function libraryView(S, opts = {}) {
   const phone = !!opts.phone;            // F250-P2: opt-in full-page presentation, never desktop panels
   const compact = !!opts.compact;       // desktop left panel: ARTISTS / ALBUMS / GENRES / FOLDERS + a count, Years / Recently added / Favorites under "more"
@@ -190,7 +195,10 @@ export function libraryView(S, opts = {}) {
   const tabsSlot = h('div', { class: 'libtabslot' }), headRow = h('div', { class: 'row libhead' }, tabsSlot);
   head.append(headRow);
   const scrollEl = h('div', { class: 'libscroll', ontouchstart: () => { if (handset()) dropKb(); } }, content, strip);
-  root.append(srcSlot, searchField, head, tools, countEl, crumbs, scrollEl, kbPad);
+  // 0.8.1: the phone Library page scrolls as a whole, so its top menu (sources, search, categories, sort / view, count, Back) sits in one
+  // sticky block that stays pinned while the list scrolls under it. Desktop panels already scroll only the list.
+  const topEl = phone ? h('div', { class: 'libtop' }, srcSlot, searchField, head, tools, countEl, crumbs) : null;
+  if (topEl) root.append(topEl, scrollEl, kbPad); else root.append(srcSlot, searchField, head, tools, countEl, crumbs, scrollEl, kbPad);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(azResize).observe(strip.parentElement);
   if (typeof window !== 'undefined') {
     window.addEventListener('scroll', azResize, true);
@@ -204,7 +212,7 @@ export function libraryView(S, opts = {}) {
 
   /** F239/t2544u: search always under source tabs — never into headRow (that jumped lines on expand). Preserve focus + caret. */
   const placeSearch = () => {
-    if (searchField.parentElement === root && searchField.previousElementSibling === srcSlot) return;
+    if (searchField.previousElementSibling === srcSlot) return;   // 0.8.1: on phone both sit in the sticky .libtop
     const had = document.activeElement === search, a = search.selectionStart, b = search.selectionEnd;
     srcSlot.after(searchField);
     if (had) { search.focus({ preventScroll: true }); try { search.setSelectionRange(a, b); } catch { /* type=search */ } }
@@ -619,9 +627,16 @@ export function libraryView(S, opts = {}) {
 
   let drawing = 0;
   const visible = () => root.isConnected && root.getClientRects().length > 0;
+  // 0.8.1: scroll memory. The scroller is the list (desktop panels) or the whole page (.desk on a phone). Scroll events are saved only while
+  // this Library is on screen and not loading (a redraw or leaving empties the list, which scrolls it to 0 - that is not the user's spot).
+  const scrollBox = () => { for (let n = content; n && n !== document.documentElement; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if (oy === 'auto' || oy === 'scroll') return n; } return null; };
+  const myScrollKey = () => libScrollKey({ layout: compact ? 'c' : phone ? 'p' : 'd', expanded, source: st.source, rsid: st.rsid, tab: st.tab, q: st.q, stack: st.stack });
+  let loading = true;
+  if (typeof window !== 'undefined') window.addEventListener('scroll', ev => { if (loading || !visible()) return; const b = scrollBox(); if (b && ev.target === b) LIB_SCROLL.set(myScrollKey(), b.scrollTop); }, true);
+  const restoreScroll = () => { const b = scrollBox(), want = LIB_SCROLL.get(myScrollKey()); if (b && want != null) b.scrollTop = want; };
   async function draw() {
     if (!visible()) { st.dirty = true; return; }       // hidden copy (phone vs desktop layout): draw when it is shown
-    st.dirty = false; const my = ++drawing; st.count = null; jump = null; stripPlan = null; strip.hidden = true; strip.replaceChildren();
+    st.dirty = false; const my = ++drawing; loading = true; st.count = null; jump = null; stripPlan = null; strip.hidden = true; strip.replaceChildren();
     if (phone) countEl.textContent = '';  // no stale count while a different source/detail loads
     root.classList.toggle('expanded', expanded); root.classList.toggle('compact', compact && !expanded); root.dataset.tiles = P.tileSize;
     root.dataset.source = st.source;
@@ -654,9 +669,10 @@ export function libraryView(S, opts = {}) {
       if (stripPlan) { strip._azIdx = stripPlan; paintAz(stripPlan); strip.hidden = false; }
       else { strip._azIdx = null; strip.hidden = true; strip.replaceChildren(); hideAzBubble(); }
       content.classList.toggle('grid', !!content.querySelector('.tilegrid'));
+      restoreScroll(); requestAnimationFrame(() => { if (my !== drawing) return; restoreScroll(); loading = false; });   // 0.8.1: back where you were (again after layout)
       const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
       countEl.textContent = ((compact && !expanded && !st.stack.length) || phone) && st.count != null && !st.q && lab ? `${st.count} ${lab}` : '';
-    } catch (e) { if (my === drawing) content.replaceChildren(h('p', { class: 'err' }, e.message)); }
+    } catch (e) { if (my === drawing) { content.replaceChildren(h('p', { class: 'err' }, e.message)); loading = false; } }
   }
   window.addEventListener('wavwiz:library', () => { loadRS().finally(() => draw()); });   // F174: servers added / removed / renamed -> tabs follow
   window.addEventListener('wavwiz:libprefs', () => { const e = P.expanded; P = loadLibPrefs(); P.expanded = e; for (const k of Object.keys(session)) delete session[k]; draw(); });   // Settings > Library view

@@ -7152,6 +7152,10 @@ html.handset #app>.mini .t2,html.phonelook #app>.mini .t2{min-height:1.4em}
 html.handset #app>.mini .npa-box,html.phonelook #app>.mini .npa-box{--mini-art:68px;height:var(--mini-art);width:var(--mini-art);flex:none}
 html.handset #app>.mini .npa-box.pn-art-cassette,html.phonelook #app>.mini .npa-box.pn-art-cassette{width:calc(var(--mini-art) * 1.52);height:var(--mini-art)}
 html.handset #app>.mini>.mini-art,html.phonelook #app>.mini>.mini-art{align-items:center}
+/* 0.8.1: the phone Library's top menu (sources, search, categories, sort / view, count, Back) stays pinned while the list scrolls under
+   it. The page itself is the scroller (.desk), so the block is sticky at its top with the page background behind it. Its sticky
+   top is minus the page's 8px top padding, so no list peeks out above the pinned block. */
+.view .phone-library>.libtop{position:sticky;top:-8px;z-index:6;background:var(--bg);padding-top:8px;margin-top:-8px;box-shadow:0 8px 10px -10px rgba(0,0,0,.6)}
 
 
 /* 0.8.0: on a real phone (html.handset) and in phonelook, the Getting started / All set up checklist

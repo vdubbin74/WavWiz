@@ -16,7 +16,7 @@ test('0.2.1 F5: the Library filter box is never re-created or re-parented while 
   assert.doesNotMatch(l, /head\.replaceChildren\(h\('div', \{ class: 'row libhead' \}/, 'the header row (holding the filter box) is no longer rebuilt per draw');
   assert.match(l, /tabsSlot\.replaceChildren\(tabs\(\)\)/);
   // 0.7.0 item 5c: F239 - the box always sits under the source tabs (one home), still untouched when it is already there
-  assert.match(l, /const placeSearch = \(\) => \{\s*if \(searchField\.parentElement === root && searchField\.previousElementSibling === srcSlot\) return;/);
+  assert.match(l, /const placeSearch = \(\) => \{\s*if \(searchField\.previousElementSibling === srcSlot\) return;/);   // 0.8.1: on phone both sit in the sticky .libtop
   assert.match(l, /search\.focus\(\{ preventScroll: true \}\); try \{ search\.setSelectionRange\(a, b\)/);
   assert.match(l, /search\._t = setTimeout\([^]*?, 250\)/);
   assert.match(css, /\.libtabslot\{display:contents\}/);
