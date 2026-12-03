@@ -16,13 +16,15 @@ const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ?
 const tone = (a, hz = 60) => { const w = new Uint8Array(1024); for (let i = 0; i < 1024; i++) w[i] = Math.round(128 + 127 * a * Math.sin(2 * Math.PI * hz * i / 48000)); return w; };
 
 // ---- item 16: looks list (Pepecoin viz removed in 0.1.2 overlay rebuild)
-test('0.0.8 item 16: eight looks, Particle burst default, new looks registered', () => {
+test('0.0.8 item 16: six looks (0.8.1: Particle burst + Neon tunnel removed), Graphic EQ default, looks registered', () => {
   // 0.1.3: Graphic EQ replaced Lightning
-  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k), ['particles', 'river', 'cone', 'wavwiz', 'tunnel', 'spectrum', 'vu', 'geq']);   // 0.2.0 item 17: Spectrum replaced Terrain
-  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t), ['Particle burst', 'Waveform river', 'Speaker cone', 'Ring', 'Neon tunnel', 'Spectrum', 'VU meters', 'Graphic EQ']);
+  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k), ['river', 'cone', 'wavwiz', 'spectrum', 'vu', 'geq']);   // 0.2.0 item 17: Spectrum replaced Terrain
+  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t), ['Waveform river', 'Speaker cone', 'Ring', 'Spectrum', 'VU meters', 'Graphic EQ']);
   assert.equal(vc.DEFAULT_ENGINE, 'geq');   // 0.8.1: first-run default is Graphic EQ
-  for (const k of ['tunnel', 'spectrum', 'vu', 'geq']) assert.ok(vc.VIZ_BLURB[k], k);
-  const g = src('vizgl.js'); for (const c of ['TunnelScene', 'SpectrumScene', 'GeqScene']) assert.match(g, new RegExp('class ' + c)); assert.doesNotMatch(g, /class LightningScene/);
+  for (const k of ['spectrum', 'vu', 'geq']) assert.ok(vc.VIZ_BLURB[k], k);
+  assert.ok(!vc.VIZ_BLURB.particles && !vc.VIZ_BLURB.tunnel && !vc.FX.particles && !vc.FX.tunnel);
+  for (const k of ['particles', 'tunnel']) assert.equal(vc.normEngine(k), 'geq', k);   // 0.8.1: saved users move to Graphic EQ
+  const g = src('vizgl.js'); for (const c of ['SpectrumScene', 'GeqScene']) assert.match(g, new RegExp('class ' + c)); assert.doesNotMatch(g, /class LightningScene/);
   assert.match(src('viz.js'), /VuScene/);
 });
 
@@ -32,8 +34,8 @@ test('0.0.8 item 15: every look has its own effect controls, clamped and saved p
   const keys = vc.VIZ_LIST.map(([k]) => vc.FX[k].map(d => d[0]).join(',')); assert.equal(new Set(keys).size, keys.length, 'no two looks share the same control set');
   assert.deepEqual(vc.cleanFx('vu', { needle: 900, bounce: -1, style: 'bogus' }), { needle: 100, bounce: 0, peakHold: 50, bar: 50, style: 'classic' });    // 0.1.3: 0-100 %
   const st = memStore();
-  vc.saveSettings('tunnel', { fx: { twist: 75 } }, st); vc.saveSettings('vu', { fx: { style: 'neon' } }, st);
-  assert.equal(vc.loadSettings('tunnel', st).fx.twist, 75); assert.equal(vc.loadSettings('vu', st).fx.style, 'neon');
+  vc.saveSettings('cone', { fx: { flex: 75 } }, st); vc.saveSettings('vu', { fx: { style: 'neon' } }, st);
+  assert.equal(vc.loadSettings('cone', st).fx.flex, 75); assert.equal(vc.loadSettings('vu', st).fx.style, 'neon');
   assert.equal(vc.loadSettings('spectrum', st).fx.height, 50);
   assert.equal(vc.resetSettings('vu', st).fx.style, 'classic');
   assert.match(src('vizpage.js'), /data-fx/);

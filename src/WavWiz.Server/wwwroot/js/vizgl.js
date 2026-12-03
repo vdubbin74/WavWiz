@@ -1,10 +1,11 @@
-// WavWiz WebGL visualizers: Particle burst (3D warp), Waveform river, Speaker cone, Ring, Neon tunnel, Spectrum (0.2.0, replaced Terrain), Graphic EQ (+ VU meters in vizvu.js).
+// WavWiz WebGL visualizers: Waveform river, Speaker cone, Ring, Spectrum (0.2.0, replaced Terrain), Graphic EQ (+ VU meters in vizvu.js).
+// 0.8.1: Particle burst (3D warp) and Neon tunnel were removed; saved choices move to Graphic EQ (vizcore normEngine).
 // 0.0.8 crash fix: ONE WebGL context per page, shared by the banner, full screen and every preview card. Each view renders into its own framebuffer
 // (so trails persist per view) and the result is composited onto the view's plain 2D canvas (dark from the first frame, never white).
 // 0.1.3 richer graphics: WebGL 2 with automatic WebGL 1 fallback (GLSL ES 1.00 shaders run on both); half-float render targets where the device can
 // render to them (EXT_color_buffer_float / _half_float, OES_texture_half_float(+_linear)) for real bloom, HDR-style highlight roll-off and smooth
 // gradients, else 8-bit targets; every frame ends with a soft tone curve and dithering (fights banding on 8-bit screens). GPU instanced particles
-// (WebGL 2 core / ANGLE_instanced_arrays): tens of thousands of stars and spark bursts on High/Ultra, scaled down on Low/phones. Post-processing:
+// (WebGL 2 core / ANGLE_instanced_arrays): spark bursts on High/Ultra, scaled down on Low/phones. Post-processing:
 // soft bloom (1-3 blur levels), light streaks, color fringing on big hits, depth blur (Terrain, Ring), each with its own knob.
 // 0.1.3: Lightning was replaced by Graphic EQ. No eval, no external files.
 import { palette, particleCount, rng, persp, QUALITY, isLight } from './vizcore.js';
@@ -72,32 +73,6 @@ void emit(vec2 tail, vec2 head, float size, vec3 col, float a, float tailA){
   vec2 p = mix(tail, head + dn * size * 0.5, a_corner.x) + nn * a_corner.y * size * 0.5;
   v_col = vec4(col, a * mix(tailA, 1.0, a_corner.x)); v_uv = vec2(0.0, a_corner.y);
   vec2 c = u_res * 0.5; vec2 q = (p - c) * u_zoom + c + u_shake; vec2 n = q / u_res * 2.0 - 1.0; gl_Position = vec4(n.x, -n.y, 0.0, 1.0);
-}`;
-// mode 0: warp starfield (perspective, streaks grow as they approach); mode 1: radial light streaks rushing out of the tunnel
-const STAR_VS = INST_HEAD + `
-uniform float u_mode; uniform float u_dist; uniform float u_streak; uniform float u_size; uniform float u_bright; uniform float u_asp; uniform float u_time; uniform float u_high; uniform float u_energy; uniform float u_R;
-void main(){
-  vec2 c = u_res * 0.5; float sp = 0.6 + a_seed.z * 0.8;
-  float t = a_seed.w * 7.0 + u_dist * sp; float cyc = floor(t); float f = t - cyc;
-  float r1 = h1(a_seed.x * 97.31 + cyc * 13.17), r2 = h1(a_seed.y * 61.73 + cyc * 7.91);
-  vec2 head; vec2 tail; float size; float a; vec3 col;
-  if (u_mode < 0.5) {
-    float z = max(0.03, 1.0 - f); float ang = r1 * 6.28318; float rr = 0.06 + sqrt(r2) * 1.1;
-    vec2 xy = vec2(cos(ang) * rr * u_asp * 0.9, sin(ang) * rr * 0.9); float focal = u_res.y * 0.5;
-    head = c + xy / z * focal; tail = c + xy / (z + u_streak * sp) * focal;
-    float near = clamp(1.0 - z, 0.0, 1.0);
-    size = (0.5 + near * near * 3.2 * (0.6 + a_seed.x * 1.2)) * u_size;
-    a = min(1.0, (0.15 + near * 1.1) * u_bright) * smoothstep(0.0, 0.12, f);
-    col = mix(u_p, u_s, clamp(0.5 + xy.x / (u_asp * 0.9) * 1.6 + (r1 - 0.5) * 0.5, 0.0, 1.0));
-  } else {
-    float ang = r1 * 6.28318; vec2 dir = vec2(cos(ang) * 1.3, sin(ang));
-    float rA = u_R * 0.08 + f * f * max(u_res.x, u_res.y) * 0.7; float rB = rA + (8.0 + f * 60.0 * (0.5 + u_energy)) * u_size;
-    tail = c + dir * rA; head = c + dir * rB; size = (0.7 + a_seed.x * 0.9) * u_size;
-    a = (0.12 + 0.5 * f) * u_bright; col = r2 < 0.5 ? u_s : mix(u_a, u_p, 0.5);
-  }
-  if (a_seed.y > 0.93) col = mix(u_a, vec3(1.0), 0.4);
-  if (h1(a_seed.x * 31.7 + floor(u_time * 12.0)) < u_high * 0.012) a = 1.6;          // sparkle on the highs
-  emit(tail, head, size, col, a, 0.05);
 }`;
 // a spark burst: every instance flies out of (x,y) with its own direction/speed, exponential drag, fades over its own life
 const BURST_VS = INST_HEAD + `
@@ -182,7 +157,7 @@ export class GL {
     const gl = this.gl, A = ['a_pos', 'a_col', 'a_uv'];
     this.soft = program(gl, VS, FS, A); this.softOver = program(gl, VS, FS_OVER, A); this.fadeP = program(gl, QVS, FADE, ['a_p']); this.glowP = program(gl, QVS, GLOW, ['a_p']);
     this.downP = program(gl, QVS, DOWN, ['a_p']); this.blurP = program(gl, QVS, BLUR, ['a_p']); this.streakP = program(gl, QVS, STREAK, ['a_p']); this.compP = program(gl, QVS, COMP, ['a_p']);
-    this.imgP = program(gl, IMG_VS, IMG_FS, ['a_p']); this.coneP = null; this.starP = null; this.burstP = null;
+    this.imgP = program(gl, IMG_VS, IMG_FS, ['a_p']); this.coneP = null; this.burstP = null;
     this.buf = gl.createBuffer(); this.qbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.qbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.cornerBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.seedBuf = null; this.seedN = 0;
@@ -351,8 +326,6 @@ export class GL {
     this.attribs([[P.at.a_corner, this.cornerBuf, 2, 8, 0, 0], [P.at.a_seed, this.seedBuf, 4, 16, 0, 1]]);
     this.inst.draw(gl.TRIANGLE_STRIP, 0, 4, n);
   }
-  /** GPU starfield / tunnel streaks (see STAR_VS). */
-  stars(n, u) { if (!this.starP) this.starP = program(this.gl, STAR_VS, FS, ['a_corner', 'a_seed']); this.instanced(this.starP, n, u); }
   /** One GPU spark burst (see BURST_VS). */
   burst(n, u) { if (!this.burstP) this.burstP = program(this.gl, BURST_VS, FS, ['a_corner', 'a_seed']); this.instanced(this.burstP, n, u); }
 }
@@ -401,77 +374,6 @@ class Scene {
   depthMask() { return null; }
   dispose() { }
 }
-/** Particle burst: true 3D warp starfield (perspective, z-depth, streaks that grow as they approach), radial shockwave bursts on kicks. */
-export class WarpScene extends Scene {
-  constructor(gl, opts) { super(gl, opts); this.dist = 0; this.bursts = new Bursts(8); this.rebuild(); this.rings = []; this.sparks = []; }
-  rebuild() {
-    // 0.1.3: GPU instanced stars (about 26 000 on High, 68 000 on Ultra, 8 000 on Low); the CPU field stays as the no-instancing fallback
-    this.gpu = !!this.g.inst;
-    if (this.gpu) { this.n = this.gpuCount(26000, 1500); this.nb = this.gpuCount(2600, 300); return; }
-    const n = particleCount(this.preview ? 900 : this.light ? 2600 : 4200, this.settings.density, this.light && !this.preview);
-    if (this.n === n && this.x) return; this.n = n;
-    this.x = new Float32Array(n); this.y = new Float32Array(n); this.z = new Float32Array(n); this.sp = new Float32Array(n); this.hue = new Float32Array(n); this.sz = new Float32Array(n);
-    for (let i = 0; i < n; i++) this.spawn(i, this.r());
-  }
-  spawn(i, z = 1) {
-    const asp = Math.max(1, this.g.w / Math.max(1, this.g.h)), a = this.r() * Math.PI * 2, rr = 0.06 + Math.sqrt(this.r()) * 1.1;
-    this.x[i] = Math.cos(a) * rr * asp * 0.9; this.y[i] = Math.sin(a) * rr * 0.9; this.z[i] = 0.15 + z * 0.85; this.sp[i] = 0.6 + this.r() * 0.8; this.sz[i] = 0.6 + this.r() * 1.2;
-    const side = this.x[i] / (asp * 0.9); this.hue[i] = this.r() < 0.07 ? 2 : Math.min(1, Math.max(0, 0.5 + side * 1.6 + (this.r() - 0.5) * 0.5));
-  }
-  draw(dt, f) {
-    const g = this.g, s = this.settings, P = this.pal, w = g.w, h = g.h, cx = w / 2, cy = h / 2, I = s.intensity, ds = dt / 1000; this.t += ds;
-    const [sx, sy, zoom] = this.cam(f); g.begin(sx, sy, zoom);
-    const trail = this.fxv('trail', 0.5) * this.q.trails, warp = this.fxv('warp', 1);
-    g.fade(Math.min(0.95, (f.idle ? 0.4 : 0.47 + 0.18 * Math.min(1, f.surge + f.bass)) + trail * 0.3));
-    const speed = (f.idle ? 0.07 : 0.18 + f.bass * 1.1 * I + f.surge * 2.0 * I + f.energy * 0.3 + (f.punch || 0) * 0.8 * I) * s.speed * warp;
-    const focal = h * 0.5, streak = Math.min(0.45, (0.01 + speed * 0.12 * (1 + f.surge)) * (0.4 + trail * 1.2));
-    const pxs = Math.max(1, h / 260), bright = f.idle ? 0.5 : 0.6 + 0.6 * f.energy * I;
-    this.dist += speed * ds;
-    if (this.gpu) {
-      const k = Math.min(1, Math.pow(4200 / this.n, 0.32)), asp = Math.max(1, w / Math.max(1, h));
-      g.stars(this.n, { u_mode: 0, u_dist: this.dist, u_streak: streak, u_size: pxs * Math.max(0.6, Math.pow(4200 / this.n, 0.22)), u_bright: bright * Math.max(0.5, k), u_asp: asp, u_time: this.t, u_high: f.high > 0.25 ? f.high * I : 0, u_energy: f.energy, u_R: 0, u_p: P.p, u_s: P.s, u_a: P.a });
-    } else
-    for (let i = 0; i < this.n; i++) {
-      let z = this.z[i] - speed * this.sp[i] * ds;
-      if (z <= 0.03) { this.spawn(i, 1); z = this.z[i]; }
-      this.z[i] = z;
-      const x = this.x[i], y = this.y[i], hx = cx + x / z * focal, hy = cy + y / z * focal;
-      if (hx < -50 || hx > w + 50 || hy < -50 || hy > h + 50) { this.spawn(i, 1); continue; }
-      const zt = z + streak * this.sp[i], tx = cx + x / zt * focal, ty = cy + y / zt * focal;
-      const near = Math.min(1, Math.max(0, 1 - z)), size = (0.5 + near * near * 3.2 * this.sz[i]) * pxs;
-      const hu = this.hue[i], col = hu > 1.5 ? mixc(P.a, WHITE, 0.4) : mixc(P.p, P.s, hu);
-      let a = Math.min(1, (0.15 + near * 1.1) * bright);
-      if (f.high > 0.25 && this.r() < f.high * 0.012 * I) a = 1.6;              // sparkle on the highs
-      g.line(tx, ty, hx, hy, size, col, a, 0.05);
-      if (near > 0.55) g.sprite(hx, hy, size * 1.8, col, a * 0.35);
-    }
-    // shockwave burst on kicks: an expanding ring + radial sparks
-    if (f.groove) this.rings.push({ r: Math.min(w, h) * 0.04, life: 0.55 });   // 0.6.8-#17: a softer ring on a predicted beat
-    if (f.kick && !f.idle && this.gpu) { this.rings.push({ r: Math.min(w, h) * 0.04, life: 1 }); this.bursts.emit(cx, cy, 0.7 + f.bass * 0.6); }
-    else if (f.kick && !f.idle) {
-      this.rings.push({ r: Math.min(w, h) * 0.04, life: 1 });
-      const ns = Math.round((this.preview ? 40 : this.light ? 110 : 220) * s.density);
-      for (let i = 0; i < ns; i++) { const a = this.r() * Math.PI * 2, v = (0.4 + this.r() * 1.2) * Math.min(w, h) * (0.9 + f.bass); this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c: this.r() < 0.5 ? 0 : 1 }); }
-      if (this.sparks.length > 3000) this.sparks.splice(0, this.sparks.length - 3000);
-    }
-    const rr = Math.min(w, h);
-    this.rings = this.rings.filter(q => (q.life -= ds * 1.4) > 0);
-    for (const q of this.rings) {
-      q.r += rr * 1.5 * ds * (1 + q.life); const seg = 72, col = mixc(P.p, P.a, 0.35), wd = (2 + 7 * q.life) * pxs, a = q.life * 0.9 * I;
-      for (let k = 0; k < seg; k++) { const a1 = k / seg * Math.PI * 2, a2 = (k + 1) / seg * Math.PI * 2, ex = 1.6; g.line(cx + Math.cos(a1) * q.r * ex, cy + Math.sin(a1) * q.r, cx + Math.cos(a2) * q.r * ex, cy + Math.sin(a2) * q.r, wd, k < seg / 4 || k > seg * 3 / 4 ? P.s : col, a, 1); }
-    }
-    this.sparks = this.sparks.filter(q => (q.life -= ds * 1.6) > 0);
-    for (const q of this.sparks) { q.x += q.vx * ds; q.y += q.vy * ds; q.vx *= 0.985; q.vy *= 0.985; const c = q.c ? P.s : P.p; g.line(q.x - q.vx * 0.05, q.y - q.vy * 0.05, q.x, q.y, 2.2 * pxs, c, q.life, 0.02); }
-    g.flush();
-    if (this.gpu) { this.bursts.step(ds, 0.65); this.bursts.draw(g, this.nb, P, { speed: Math.min(w, h) * 1.1, drag: 0.9, life: 0.65, size: 2.2 * pxs }); }
-    // core glow (breathes when idle) + bloom flash on kicks
-    const breath = f.idle ? 0.22 + 0.1 * Math.sin(this.t * 1.6) : 0.25 + 0.5 * f.energy;
-    g.glow(cx, cy, rr * (0.22 + 0.25 * f.flash), mixc(P.p, WHITE, 0.25), breath * I * 0.9);
-    g.glow(cx + rr * 0.25, cy, rr * 0.3, P.s, breath * 0.35 * I);
-    g.glow(cx, cy, Math.max(w, h) * 0.7, mixc(P.p, P.a, 0.5), f.flash * 0.45 * I);
-  }
-}
-
 /** Waveform river: layered translucent ribbons flowing across, played portion bright (primary), the rest in secondary, glowing position marker. */
 export class RiverScene extends Scene {
   constructor(gl, opts) { super(gl, opts); this.phase = 0; this.pulses = []; this.progress = null; }
@@ -579,54 +481,6 @@ export class RingScene extends Scene {
   }
 }
 
-/** 0.0.8 Neon tunnel: fly through glowing rings (alternating primary / secondary); the tunnel bends, rings brighten with the spectrum, every kick
- * launches an extra bright ring toward the viewer; radial light streaks rush past. */
-export class TunnelScene extends Scene {
-  constructor(gl, opts) { super(gl, opts); this.dist = 0; this.sdist = 0; this.boosts = []; this.bursts = new Bursts(6); this.rebuild(); this.streaks = []; for (let i = 0; i < 160; i++) this.streaks.push({ a: this.r() * Math.PI * 2, d: this.r(), s: 0.4 + this.r() * 1.2, c: this.r() }); }
-  /** 0.1.3: thousands of GPU light streaks (about 9 000 on High, 23 000 on Ultra, 2 900 on Low) instead of 160 drawn on the CPU. */
-  rebuild() { this.gpu = !!this.g.inst; this.ns = this.gpuCount(9000, 600); this.nb = this.gpuCount(1600, 200); }
-  draw(dt, f) {
-    const g = this.g, s = this.settings, P = this.pal, w = g.w, h = g.h, cx = w / 2, cy = h / 2, I = s.intensity, ds = dt / 1000; this.t += ds;
-    const [sx, sy, zoom] = this.cam(f); g.begin(sx, sy, zoom); g.fade(f.idle ? 0.25 : 0.28 + 0.12 * f.energy);   // short trails: crisp rings on a dark tunnel
-    const fly = this.fxv('fly', 1), twist = this.fxv('twist', 0.25), count = Math.max(6, Math.round((this.preview ? 14 : 24) * this.fxv('rings', 1)));
-    const speed = (f.idle ? 0.35 : 0.7 + f.bass * 2.6 * I + f.surge * 3 * I + (f.punch || 0) * 1.6 * I) * s.speed * fly; this.dist += speed * ds;   // 0.6.8-#17: the kick's thump pushes the flight
-    const R = Math.min(w * 0.42, h * 0.62), pxs = Math.max(1, h / 300), seg = this.preview ? 40 : this.light ? 64 : 96;
-    const off = z => { const k = Math.min(1, z / count) * twist; return [Math.sin(this.t * 0.6 + z * 0.22) * w * 0.16 * k, Math.cos(this.t * 0.45 + z * 0.19) * h * 0.14 * k]; };
-    const rad = z => R * 0.95 / (z * 0.45 + 0.12);
-    // streaks of light rushing outward (behind the rings)
-    if (this.gpu) {
-      this.sdist += ds * speed * 0.35;
-      g.stars(this.ns, { u_mode: 1, u_dist: this.sdist, u_streak: 0, u_size: 1.4 * pxs, u_bright: (f.idle ? 0.5 : 1) * Math.max(0.35, Math.pow(160 / this.ns, 0.22)), u_asp: 1, u_time: this.t, u_high: 0, u_energy: f.energy, u_R: R, u_p: P.p, u_s: P.s, u_a: P.a });
-    } else
-    for (const q of this.streaks) {
-      q.d += ds * q.s * speed * 0.35; if (q.d > 1) { q.d = 0; q.a = this.r() * Math.PI * 2; }
-      const r1 = R * 0.08 + q.d * q.d * Math.max(w, h) * 0.7, r2 = r1 + (8 + q.d * 60 * (0.5 + f.energy)) * pxs, ca = Math.cos(q.a), sa = Math.sin(q.a);
-      g.line(cx + ca * r1 * 1.3, cy + sa * r1, cx + ca * r2 * 1.3, cy + sa * r2, 1.4 * pxs, q.c < 0.5 ? P.s : mixc(P.a, P.p, 0.5), (0.15 + 0.5 * q.d) * (f.idle ? 0.5 : 1), 0.1);
-    }
-    const ring = (z, col, a, wd) => {
-      const r = rad(z), [ox, oy] = off(z), rx = r * 1.28, ry = r; if (rx > Math.max(w, h) * 2.2) return;
-      let px = cx + ox + rx, py = cy + oy;
-      for (let i = 1; i <= seg; i++) { const t = i / seg * Math.PI * 2, x = cx + ox + Math.cos(t) * rx, y = cy + oy + Math.sin(t) * ry; g.line(px, py, x, y, wd * 4.2, col, a * 0.3, 1); g.line(px, py, x, y, wd, mixc(col, WHITE, 0.12), a, 1); px = x; py = y; }
-    };
-    const n0 = Math.floor(this.dist) + 1;
-    for (let n = n0 + count; n >= n0; n--) {
-      const z = n - this.dist; if (z < 0.12) continue;
-      const b = f.bands[(n * 7) % 48] || 0, depthFade = Math.pow(1 - Math.min(1, z / (count + 1)), 0.8);
-      const a = depthFade * (f.idle ? 0.45 : 0.45 + 0.8 * b * I + 0.35 * f.flash) * (z < 0.6 ? z / 0.6 : 1);
-      ring(z, n % 2 ? P.p : P.s, Math.min(1.3, a), (1.2 + 3.5 / (z + 0.4)) * pxs * (0.7 + b * 0.8));
-    }
-    if (f.kick && !f.idle) { this.boosts.push({ z: count, life: 1 }); if (this.gpu) this.bursts.emit(cx, cy, 0.45 + f.bass * 0.4); }
-    else if (f.groove) this.boosts.push({ z: count, life: 0.6 });   // 0.6.8-#17: a dimmer ring on each predicted beat keeps the tunnel on the groove
-    this.boosts = this.boosts.filter(q => (q.z -= ds * speed * 3) > 0.15 && (q.life -= ds * 0.35) > 0);
-    for (const q of this.boosts) ring(q.z, mixc(P.p, P.a, 0.5), Math.min(1.4, 1.1 * q.life * I), (2.5 + 6 / (q.z + 0.4)) * pxs);
-    g.flush();
-    if (this.gpu) { this.bursts.step(ds, 0.9); this.bursts.draw(g, this.nb, P, { speed: Math.max(w, h) * 0.9, drag: 0.4, life: 0.9, size: 1.8 * pxs }); }
-    // the vanishing point stays dark (no white blob); only a faint colored breath and a soft flash on big hits
-    g.glow(cx, cy, R * 0.25, mixc(P.p, P.s, 0.5), (f.idle ? 0.03 : 0.04 + 0.08 * f.energy) * I);
-    g.glow(cx, cy, Math.max(w, h) * 0.7, P.a, f.flash * 0.1 * I);
-  }
-}
-
 /** 0.2.0 item 17 Spectrum (replaces Terrain): smooth SOLID rounded bars, the theme gradient Main -> Second across the width, a glossy mirrored
  * reflection floor and a soft glow. Heights are smoothed across neighbors (a flowing curve) and over time. No LED segments and no peak caps -
  * that is Graphic EQ. Effects: bar count, height, smoothing, reflection, glow, gradient direction (each 0-100 %, 50 % default). */
@@ -709,4 +563,4 @@ export class GeqScene extends Scene {
   }
 }
 
-export const SCENES = { particles: WarpScene, river: RiverScene, cone: ConeScene, wavwiz: RingScene, tunnel: TunnelScene, spectrum: SpectrumScene, geq: GeqScene };
+export const SCENES = { river: RiverScene, cone: ConeScene, wavwiz: RingScene, spectrum: SpectrumScene, geq: GeqScene };   // 0.8.1: Particle burst + Neon tunnel removed

@@ -8,6 +8,16 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.8.1] - in progress (beta)
+
+### Changed
+- **First-run defaults** (new installs and browsers with nothing saved): Graphic EQ visualizer; Now Playing Soft buttons and Disc art
+  (Classic line track bar, Spicy color and Midnight Neon stay). Saved picks are kept.
+
+### Removed
+- **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,
+  Speaker cone, Ring, Spectrum, VU meters and Graphic EQ. Without WebGL the plain 2D fallback is the Ring.
+
 ## [0.8.0] - in progress (beta)
 
 AirPlay 2 receiving and CD ripping on Linux are not in this release. Items marked *not yet verified on hardware* were built and tested

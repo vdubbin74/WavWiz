@@ -1,5 +1,5 @@
 // 0.6.8-#17: musical visualizers - a beat clock (predicted beats between kicks), bass punch emphasis, every look (incl. Neon tunnel) reacts;
-// the defaults stay at 50 % (max 100 %) and Speaker cone / Particle burst / Ring stay registered in the pickers and settings grids.
+// the defaults stay at 50 % (max 100 %) and Speaker cone / Ring stay registered (0.8.1: Particle burst removed) in the pickers and settings grids.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,10 +40,11 @@ test('bass punch: jumps when the bass hits over its average, then decays; the fe
 test('defaults stay at 50 % (max 100 %); the looks stay registered; every look reacts to the groove or the punch', () => {
   for (const k of ['intensity', 'speed', 'density', 'shake']) assert.equal(vc.DEFAULT_SETTINGS[k], 50);
   assert.equal(vc.DEFAULT_REACT.energy, 50);
-  const keys = vc.VIZ_LIST.map(([k]) => k); for (const k of ['cone', 'particles', 'wavwiz', 'tunnel']) assert.ok(keys.includes(k), k);
+  const keys = vc.VIZ_LIST.map(([k]) => k); for (const k of ['cone', 'wavwiz']) assert.ok(keys.includes(k), k);
+  for (const k of ['particles', 'tunnel']) assert.ok(!keys.includes(k), k);   // 0.8.1: removed
   assert.match(rd('vizpage.js'), /VIZ_LIST\.map/);
   const g = rd('vizgl.js');
-  for (const cls of ['WarpScene', 'RiverScene', 'ConeScene', 'RingScene', 'TunnelScene', 'SpectrumScene', 'GeqScene']) {
+  for (const cls of ['RiverScene', 'ConeScene', 'RingScene', 'SpectrumScene', 'GeqScene']) {
     const body = g.slice(g.indexOf('class ' + cls), g.indexOf('\nexport class', g.indexOf('class ' + cls) + 10) >>> 0 || undefined);
     assert.match(body, /f\.groove|f\.punch/, cls);
   }

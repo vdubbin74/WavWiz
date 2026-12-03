@@ -70,7 +70,7 @@ export function visualizerView({ nested = false } = {}) {
       QUALITY_LIST.map(([v, t]) => h('option', { value: v, selected: p.quality === v }, t)));
     return h('div', { class: 'card vizgfx' }, h('h3', null, 'Graphics (this device)'),
       h('label', { class: 'row wrap vchoice' }, h('span', { class: 'vsl-l' }, 'Quality'), quality),
-      h('p', { class: 'small dim' }, 'Auto keeps phones light and smooth (it steps down by itself if frames start to slip) and gives desktop graphics cards full resolution, far more particles and longer trails. Ultra is for strong PCs.'),
+      h('p', { class: 'small dim' }, 'Auto keeps phones light and smooth (it steps down by itself if frames start to slip) and gives desktop graphics cards full resolution, more detail and longer trails. Ultra is for strong PCs.'),
       ...POST.map(([key, label, , hint]) => slider({ label, value: post[key], hint, key, offAtZero: true, onInput: v => set({ [key]: v }) })),
       h('div', { class: 'row wrap', style: 'margin-top:6px' }, h('button', { class: 'btn', onclick: () => { savePost({}); changed(); draw(); } }, 'Reset graphics')));
   }

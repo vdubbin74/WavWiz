@@ -12,7 +12,7 @@ ev, wait, check, size, load = e.ev, e.wait, e.check, e.size, e.load
 shot = lambda n: e.shot('wavwiz-013-' + n + '.png')
 close_dialogs = lambda: ev("(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); return true; })()")
 stats = lambda: ev("import('/js/viz.js').then(m => m.vizStats())")
-ENGINES = ['particles', 'river', 'cone', 'wavwiz', 'tunnel', 'terrain', 'vu', 'geq']
+ENGINES = ['river', 'cone', 'wavwiz', 'spectrum', 'vu', 'geq']   # 0.8.1: Particle burst + Neon tunnel removed
 def set_prefs(**kw): return ev(f"import('/js/viz.js').then(m => {{ const p = m.vizPrefs(); Object.assign(p, {json.dumps(kw)}); m.saveVizPrefs(p); window.dispatchEvent(new CustomEvent('wavwiz:viz')); return true; }})")
 def frames_after(secs):
     s0 = stats() or {}; time.sleep(secs); s1 = stats() or {}; return (s1.get('frames', 0) - s0.get('frames', 0)) / secs, s1
@@ -43,9 +43,8 @@ try:
         check(s.get('engine') == k and s.get('mode') == 'webgl' and fps > 0.5 and len(e.errors) == n0 and not s.get('lastError'), f"look {k}: WebGL, {fps:.0f} fps drawn, no console errors ({s.get('lastError') or ''})")
         report.setdefault('desktop_high', {})[k] = {'fps': round(fps, 1), 'frameMs': s.get('frameMs'), 'workMs': s.get('workMs'), 'particles': s.get('particles')}
         shot('desktop-' + k)
-    set_prefs(engine='particles', quality='ultra'); time.sleep(2.0); fps, s = frames_after(1.5)
-    check(s.get('tier') == 'ultra' and (s.get('particles') or 0) > 26000, f"Ultra: {s.get('particles')} GPU particles, {fps:.0f} fps (software GL)"); shot('desktop-particles-ultra')
-    set_prefs(engine='tunnel'); time.sleep(1.5); shot('desktop-tunnel-ultra')
+    set_prefs(engine='geq', quality='ultra'); time.sleep(2.0); fps, s = frames_after(1.5)
+    check(s.get('tier') == 'ultra', f"Ultra: {fps:.0f} fps (software GL)"); shot('desktop-geq-ultra')
     set_prefs(quality='high', engine='geq'); time.sleep(1)
     # post knobs off -> still renders; 100 % -> renders
     ev("import('/js/vizcore.js').then(m => { m.savePost({ bloom: 0, streaks: 0, fringe: 0, depth: 0 }); window.dispatchEvent(new CustomEvent('wavwiz:vizsettings')); return true; })"); time.sleep(1.2)
@@ -106,12 +105,12 @@ try:
         s = stats() or {}
         check(ok and s.get('quality') == 'auto' and s.get('autoCeiling') == 'low' and s.get('tier') in ('low', 'min', 'tiny'), f"{name}: Auto picks Low for a phone (ceiling {s.get('autoCeiling')}, now {s.get('tier')} after {s.get('govSteps')} governor steps)")
         res = {}
-        for k in ['particles', 'tunnel', 'terrain', 'vu', 'geq']:
-            set_prefs(engine=k); time.sleep(9.0 if k == 'particles' else 3.0); fps, s = frames_after(3.0); avg, p95, mx = raf(180)
+        for k in ['river', 'spectrum', 'vu', 'geq']:
+            set_prefs(engine=k); time.sleep(3.0); fps, s = frames_after(3.0); avg, p95, mx = raf(180)
             res[k] = {'fps': round(fps, 1), 'frameMs': s.get('frameMs'), 'workMs': s.get('workMs'), 'rafAvg': round(avg, 1), 'rafP95': round(p95, 1), 'rafMax': round(mx, 1), 'tier': s.get('tier'), 'steps': s.get('govSteps'), 'canvas': s.get('canvas'), 'particles': s.get('particles')}
             check(fps > 20 and not s.get('lastError'), f"{name} {k}: {fps:.0f} fps, frame {s.get('frameMs')} ms (draw {s.get('workMs')} ms), rAF avg {avg:.1f} / p95 {p95:.1f} ms, tier {s.get('tier')}")
         report[name] = res
-        set_prefs(engine='particles'); time.sleep(1.5); shot(name + '-nowplaying')
+        set_prefs(engine='geq'); time.sleep(1.5); shot(name + '-nowplaying')
         e.call('Emulation.setCPUThrottlingRate', rate=1)
         errs = [x for x in e.errors if 'favicon' not in x]; print(name, 'JS errors:', errs[:8]); check(not errs, f'{name}: no JS errors')
 finally:

@@ -1,5 +1,5 @@
-// Visualizers. Eight looks (0.2.0): Particle burst (default, 3D warp), Waveform river, Speaker cone, Ring, Neon tunnel, Spectrum (replaced Terrain), VU meters and Graphic EQ
-// (Graphic EQ replaced Lightning), all WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback.
+// Visualizers. Six looks (0.8.1): Waveform river, Speaker cone, Ring, Spectrum (replaced Terrain), VU meters and Graphic EQ (default; replaced Lightning).
+// 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ); all WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback.
 // 0.1.3 Quality (Auto / Low / High / Ultra): Auto picks by device (phones Low, strong desktop GPUs Ultra) and a frame-time governor steps it down when
 // frames miss their budget, so a phone never stutters. The visualizer only READS the server's analysis feed; it is never on the audio path. Every look is fed by the SERVER over /ws/viz (1024 samples + stereo levels,
 // ~30 per second, timed to what is audible now) - local files, internet radio and network streams alike, because the feed is tapped from the house stream
@@ -8,7 +8,6 @@
 // sharedGL) and render into a per-view framebuffer. Context loss keeps the last picture, waits for the restore (or builds a fresh context) and falls
 // back to 2D if the graphics chip keeps resetting.
 import { WavWizRing } from './wzviz.js';
-import { ParticleBurst } from './particles.js';
 import { liveSocket } from './wsconn.js';
 import { Features, VIZ_LIST, normEngine, vizName, effectiveSettings, loadReact, reactRaw, loadPost, postRaw, DEFAULT_ENGINE, QUALITY, normQuality, qualityFromLight, autoTier, FrameGovernor, isLight, safeStart, startsLow, StallWatchdog, TIERS } from './vizcore.js';
 import { isTvUa } from './phonejoin.js';
@@ -162,7 +161,7 @@ export class Viz {
   freeTarget() { const g = this.scene?.g; try { this.scene?.dispose?.(); } catch { /* lost */ } if (this.target && g && !g.lost()) g.freeTarget(this.target); this.target = null; }
   useFallback(why) {
     this.freeTarget(); this.scene = null; this.mode = '2d'; if (why) this.lastError = 'WebGL is not available here (' + why + '); showing a simpler 2D picture.';
-    this.fallback = this.engine === 'wavwiz' ? new WavWizRing(this.canvas, { light: this.prefs.light }) : new ParticleBurst(this.canvas, { light: this.prefs.light });
+    this.fallback = new WavWizRing(this.canvas, { light: this.prefs.light });   // 0.8.1: the 2D ring is the one fallback picture (particles.js was removed with Particle burst)
   }
   buildScene() {
     const settings = effectiveSettings(this.engine), theme = themeColors();       // 0.1.1: scaled by the global Mood

@@ -22,14 +22,14 @@ test('0.1.1 Mood (0.1.3: Energy 0-100 %): saved Mood carries over, Calm -> 50 %,
 });
 
 test('0.1.3 per-look settings: 0.1.2 values migrate once (untouched -> 50 %, changed -> same value), scaled by Energy at run time', () => {
-  const st = memStore(); st.setItem(vc.SETTINGS_KEY_V1, JSON.stringify({ particles: { intensity: 1, speed: 1, density: 1.5, shake: false, fx: { warp: 2.5 } }, lightning: { fx: { bolts: 2 } } }));
-  const saved = vc.loadSettings('particles', st);
+  const st = memStore(); st.setItem(vc.SETTINGS_KEY_V1, JSON.stringify({ cone: { intensity: 1, speed: 1, density: 1.5, shake: false, fx: { flex: 2 } }, lightning: { fx: { bolts: 2 } } }));
+  const saved = vc.loadSettings('cone', st);
   assert.equal(saved.intensity, 50); assert.equal(saved.speed, 50); assert.equal(saved.shake, 0);
   assert.ok(Math.abs(vc.pmap(saved.density, vc.SHARED.find(d => d[0] === 'density')[2]) - 1.5) < 0.02, 'customized density keeps its value');
-  assert.ok(Math.abs(vc.pmap(saved.fx.warp, vc.FX.particles.find(d => d[0] === 'warp')[2]) - 2.5) < 0.05, 'customized warp keeps its value');
+  assert.ok(Math.abs(vc.pmap(saved.fx.flex, vc.FX.cone.find(d => d[0] === 'flex')[2]) - 2) < 0.05, 'customized flex keeps its value');
   assert.equal(JSON.parse(st.getItem(vc.SETTINGS_KEY)).lightning, undefined, 'Lightning settings are dropped');
-  vc.saveSettings('particles', { ...saved, intensity: 80 }, st); assert.equal(vc.loadSettings('particles', st).intensity, 80);       // migration runs only once
-  const calm = vc.effectiveSettings('particles', 0, st), wild = vc.effectiveSettings('particles', 100, st);
+  vc.saveSettings('cone', { ...saved, intensity: 80 }, st); assert.equal(vc.loadSettings('cone', st).intensity, 80);       // migration runs only once
+  const calm = vc.effectiveSettings('cone', 0, st), wild = vc.effectiveSettings('cone', 100, st);
   assert.ok(calm.intensity < wild.intensity && calm.speed < wild.speed);
 });
 

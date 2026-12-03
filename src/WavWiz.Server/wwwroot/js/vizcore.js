@@ -2,23 +2,22 @@
 // palette resolution and the audio "energy" features every look reacts to (bass speed, kick shockwaves, bloom flash, sparkle, camera shake, calm idle).
 import { magnitudes, bands } from './vizmath.js';
 
-export const VIZ_LIST = [['particles', 'Particle burst'], ['river', 'Waveform river'], ['cone', 'Speaker cone'], ['wavwiz', 'Ring'],
-  ['tunnel', 'Neon tunnel'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ']];
+// 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ, see normEngine).
+export const VIZ_LIST = [['river', 'Waveform river'], ['cone', 'Speaker cone'], ['wavwiz', 'Ring'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ']];
 export const VIZ_BLURB = {
-  particles: '3D warp starfield on the GPU: tens of thousands of stars rush past, kicks fire shockwave bursts.',
   river: 'Layered translucent waveforms flowing across the banner with a glowing position marker.',
   cone: 'A hi-fi woofer that flexes with the bass and throws shockwave ripples on beats.',
   wavwiz: 'A 3D spectrum ring with depth, shockwave rings and sparkle on the highs.',
-  tunnel: 'Fly through glowing neon rings past thousands of light streaks; every kick launches a new ring toward you.',
   spectrum: 'Smooth rounded bars in your theme colors flowing as one curve, with a glossy reflection on the floor.',
   vu: 'Two analog VU meters on the GPU: one glowing, bouncy needle each, peak LEDs and a punchy level bar.',
   geq: 'A classic graphic equalizer: glowing LED bars in your theme colors with falling peak caps.',
 };
 export const DEFAULT_ENGINE = 'geq';
 export const vizName = k => (VIZ_LIST.find(([id]) => id === k) || VIZ_LIST[0])[1];
-/** Old saved choices: 'milkdrop' (removed in 0.0.7) -> Particle burst; 'lightning' (replaced in 0.1.3) -> Graphic EQ; 'terrain' (retired in 0.2.0) -> Spectrum;
- * anything unknown -> Particle burst. */
-export const normEngine = e => e === 'lightning' ? 'geq' : e === 'terrain' ? 'spectrum' : VIZ_LIST.some(([k]) => k === e) ? e : DEFAULT_ENGINE;
+/** Old saved choices: 'lightning' (replaced in 0.1.3) -> Graphic EQ; 'terrain' (retired in 0.2.0) -> Spectrum; 'particles' / 'tunnel'
+ * (removed in 0.8.1) and 'milkdrop' (removed in 0.0.7) -> Graphic EQ; anything unknown -> the default (Graphic EQ). */
+export const RETIRED_ENGINES = Object.freeze({ lightning: 'geq', terrain: 'spectrum', particles: 'geq', tunnel: 'geq', milkdrop: 'geq' });
+export const normEngine = e => RETIRED_ENGINES[e] || (VIZ_LIST.some(([k]) => k === e) ? e : DEFAULT_ENGINE);
 
 /**
  * 0.1.3: EVERY level setting is a percentage 0..100 (default 50, max 100). Each maps onto the value the picture runs with through
@@ -54,11 +53,9 @@ export const RANGES = Object.fromEntries(SHARED.map(([k, , a]) => [k, a]));
  * 0.1.3: Lightning was replaced by Graphic EQ (its saved settings are dropped).
  */
 export const FX = {
-  particles: [['warp', 'Warp speed', [0.25, 1.15, 3], 'how fast the stars rush past'], ['trail', 'Trail length', [0, 0.55, 1], 'motion-blur streaks']],
   river: [['sweep', 'Color-shift sweep speed', [0, 1.1, 3], 'how fast the colors sweep left and right (0% = still)'], ['layers', 'Ribbon layers', [0.5, 1.1, 2]]],
   cone: [['ripple', 'Ripple size', [0.3, 1.15, 2.5], 'how far beat ripples travel'], ['flex', 'Cone flex', [0.3, 1.15, 2.5], 'how far the cone moves with the bass']],
   wavwiz: [['spin', 'Rotation speed', [0, 1.1, 3]], ['thick', 'Ring thickness', [0.4, 1.1, 2.5]]],
-  tunnel: [['fly', 'Fly-through speed', [0.2, 1.15, 3]], ['twist', 'Twist', [0, 0.35, 2], 'how much the tunnel bends'], ['rings', 'Ring count', [0.5, 1.1, 2]]],
   spectrum: [['bars', 'Bar count', [24, 64, 128, 'int'], 'how many bars'], ['height', 'Height (sensitivity)', [0.4, 1.1, 2]], ['smooth', 'Smoothing', [0, 0.5, 1], 'flowing curve and calmer motion'],
     ['reflect', 'Reflection', [0, 0.5, 1]], ['glow', 'Glow', [0, 0.6, 1.5]], ['direction', 'Gradient direction', null, [['ltr', 'Main → Second'], ['rtl', 'Second → Main'], ['center', 'Mirrored from the center']], 'ltr']],
   vu: [['needle', 'Needle speed', [0.3, 1.2, 2.5], 'how quickly the needles respond'], ['bounce', 'Needle bounce', [1.3, 0.42, 0.16], 'more = more overshoot and bounce'],
