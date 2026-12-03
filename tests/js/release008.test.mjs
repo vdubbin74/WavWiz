@@ -20,7 +20,7 @@ test('0.0.8 item 16: eight looks, Particle burst default, new looks registered',
   // 0.1.3: Graphic EQ replaced Lightning
   assert.deepEqual(vc.VIZ_LIST.map(([k]) => k), ['particles', 'river', 'cone', 'wavwiz', 'tunnel', 'spectrum', 'vu', 'geq']);   // 0.2.0 item 17: Spectrum replaced Terrain
   assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t), ['Particle burst', 'Waveform river', 'Speaker cone', 'Ring', 'Neon tunnel', 'Spectrum', 'VU meters', 'Graphic EQ']);
-  assert.equal(vc.DEFAULT_ENGINE, 'particles');
+  assert.equal(vc.DEFAULT_ENGINE, 'geq');   // 0.8.1: first-run default is Graphic EQ
   for (const k of ['tunnel', 'spectrum', 'vu', 'geq']) assert.ok(vc.VIZ_BLURB[k], k);
   const g = src('vizgl.js'); for (const c of ['TunnelScene', 'SpectrumScene', 'GeqScene']) assert.match(g, new RegExp('class ' + c)); assert.doesNotMatch(g, /class LightningScene/);
   assert.match(src('viz.js'), /VuScene/);

@@ -14,7 +14,7 @@ export const VIZ_BLURB = {
   vu: 'Two analog VU meters on the GPU: one glowing, bouncy needle each, peak LEDs and a punchy level bar.',
   geq: 'A classic graphic equalizer: glowing LED bars in your theme colors with falling peak caps.',
 };
-export const DEFAULT_ENGINE = 'particles';
+export const DEFAULT_ENGINE = 'geq';
 export const vizName = k => (VIZ_LIST.find(([id]) => id === k) || VIZ_LIST[0])[1];
 /** Old saved choices: 'milkdrop' (removed in 0.0.7) -> Particle burst; 'lightning' (replaced in 0.1.3) -> Graphic EQ; 'terrain' (retired in 0.2.0) -> Spectrum;
  * anything unknown -> Particle burst. */

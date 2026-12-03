@@ -53,7 +53,7 @@ test('0.0.7 viz list: Particle burst (default), Waveform river, Speaker cone, Ri
   // 0.0.8: the four 0.0.7 looks stay first, four new looks follow
   assert.deepEqual(vc.VIZ_LIST.map(([k]) => k).slice(0, 4), ['particles', 'river', 'cone', 'wavwiz']);
   assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t).slice(0, 4), ['Particle burst', 'Waveform river', 'Speaker cone', 'Ring']);
-  assert.equal(vc.normEngine('milkdrop'), 'particles'); assert.equal(vc.normEngine('cone'), 'cone'); assert.equal(vc.normEngine(undefined), 'particles');
+  assert.equal(vc.normEngine('milkdrop'), 'geq'); assert.equal(vc.normEngine('cone'), 'cone'); assert.equal(vc.normEngine(undefined), 'geq');   // 0.8.1: default Graphic EQ
 });
 
 test('0.0.7 viz settings: per-look, clamped, saved separately; theme vs custom palette', () => {

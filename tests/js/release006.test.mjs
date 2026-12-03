@@ -16,12 +16,12 @@ test('0.0.6 brand: plain text wordmark factory (no SVG letter paths)', () => {
   assert.match(brand.WORDMARK_SVG, /#19C3B1/i);
 });
 
-test('0.0.6/0.0.7 viz: Particle burst is default engine; ring remains; milkdrop removed in 0.0.7', () => {
+test('0.0.6/0.0.7 viz: Graphic EQ is the default engine (0.8.1); ring remains; milkdrop removed in 0.0.7', () => {
   assert.equal(viz.ENGINES[0][0], 'particles');
   assert.ok(viz.ENGINES.some(([k]) => k === 'wavwiz'));
   assert.ok(!viz.ENGINES.some(([k]) => k === 'milkdrop'));
   const src = readFileSync(join(js, 'vizcore.js'), 'utf8');
-  assert.match(src, /DEFAULT_ENGINE = 'particles'/);
+  assert.match(src, /DEFAULT_ENGINE = 'geq'/);   // 0.8.1: first-run default is Graphic EQ
 });
 
 test('0.0.6 art helpers in source', () => {

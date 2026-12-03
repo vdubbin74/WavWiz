@@ -14,7 +14,7 @@ const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ?
 test('0.1.3 Graphic EQ replaces Lightning: eight looks, saved Lightning -> Graphic EQ, no Lightning anywhere', () => {
   assert.equal(vc.VIZ_LIST.length, 8); assert.ok(vc.VIZ_LIST.some(([k, t]) => k === 'geq' && t === 'Graphic EQ'));
   assert.ok(!vc.VIZ_LIST.some(([k]) => k === 'lightning')); assert.ok(!vc.FX.lightning); assert.ok(vc.FX.geq.length >= 2);
-  assert.equal(vc.normEngine('lightning'), 'geq'); assert.equal(vc.normEngine('nope'), 'particles');
+  assert.equal(vc.normEngine('lightning'), 'geq'); assert.equal(vc.normEngine('nope'), 'geq');
   for (const f of ['vizgl.js', 'vizpage.js', 'viz.js']) assert.doesNotMatch(src(f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /LightningScene|lightning:/, f);
   assert.match(src('vizgl.js'), /geq: GeqScene/);
   const a = src('about.js'); // 0.2.0 item 25 replaced the 0.1.3 What's new text; keep the no-Lightning check

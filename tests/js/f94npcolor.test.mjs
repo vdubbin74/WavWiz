@@ -29,12 +29,12 @@ test('Appearance has the Color intensity bar and Reset effects keeps color', () 
 // ---- 0.5.0 F95: mixable Now Playing (Track bar x Buttons x Color intensity) ----
 test('F95: old package style migrates to seek + buttons; unknown ids clamp; style is not written back', async () => {
   const m = await import(path.join(J, 'npstyle.js'));
-  const mig = { classic: ['line', 'round'], center: ['wave', 'soft'], stack: ['led', 'square'], horizon: ['line', 'ring'], undefined: ['line', 'square'] };   // 0.7.0 item 5c: F157b - no saved style = the app default (Square buttons)
+  const mig = { classic: ['line', 'round'], center: ['wave', 'soft'], stack: ['led', 'square'], horizon: ['line', 'ring'], undefined: ['line', 'soft'] };   // 0.8.1: no saved style = the first-run default (Soft buttons)
   for (const [s, [seek, buttons]] of Object.entries(mig)) { const n = m.normNpPrefs(s === 'undefined' ? {} : { style: s }); assert.equal(n.seek, seek, s); assert.equal(n.buttons, buttons, s); assert.equal(n.color, 'spicy'); assert.ok(!('style' in n)); }
   assert.deepEqual([m.normNpPrefs({ seek: 'eq', buttons: 'ring', color: 'max' })].map(n => [n.seek, n.buttons, n.color])[0], ['eq', 'ring', 'max']);
-  assert.equal(m.normNpPrefs({ seek: 'disc', buttons: 'blob' }).seek, 'line'); assert.equal(m.normNpPrefs({ seek: 'disc', buttons: 'blob' }).buttons, 'square');
+  assert.equal(m.normNpPrefs({ seek: 'disc', buttons: 'blob' }).seek, 'line'); assert.equal(m.normNpPrefs({ seek: 'disc', buttons: 'blob' }).buttons, 'soft');
   assert.equal(m.normNpPrefs({ style: 'center', seek: 'eq' }).seek, 'eq');   // an explicit pick beats the legacy package
-  assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-square']);
+  assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-disc']);
   const b = m.eqBars('song', 20); assert.equal(b.length, 20); assert.ok(b.every(v => v >= 0.25 && v <= 1)); assert.deepEqual(b, m.eqBars('song', 20));
 });
 test('F95: no package classes remain; EQ seek is its own slider; Appearance has Track bar + Buttons pickers', () => {
@@ -48,9 +48,9 @@ test('F95: no package classes remain; EQ seek is its own slider; Appearance has 
 // ---- 0.5.0 F96: Album art axis (square | disc | sleeve) ----
 test('F96: art defaults to square, clamps, never forced from legacy style; classes + data-art', async () => {
   const m = await import(path.join(J, 'npstyle.js'));
-  assert.deepEqual(m.NP_ARTS.map(a => a[0]), ['square', 'disc', 'sleeve', 'cassette']); assert.equal(m.NP_DEFAULT.art, 'square');
-  assert.equal(m.normNpPrefs(null).art, 'square'); assert.equal(m.normNpPrefs({ art: 'blob' }).art, 'square');
-  for (const s of ['classic', 'center', 'stack', 'horizon']) assert.equal(m.normNpPrefs({ style: s }).art, 'square', s);
+  assert.deepEqual(m.NP_ARTS.map(a => a[0]), ['square', 'disc', 'sleeve', 'cassette']); assert.equal(m.NP_DEFAULT.art, 'disc');   // 0.8.1: first-run default Disc
+  assert.equal(m.normNpPrefs(null).art, 'disc'); assert.equal(m.normNpPrefs({ art: 'blob' }).art, 'disc');
+  for (const s of ['classic', 'center', 'stack', 'horizon']) assert.equal(m.normNpPrefs({ style: s }).art, 'disc', s);
   for (const a of ['square', 'disc', 'sleeve']) assert.equal(m.normNpPrefs({ art: a }).art, a);
   assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring', art: 'sleeve' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-sleeve']);
   const cl = new Set(['pn-art-disc', 'pn-center', 'x']), el = { classList: { [Symbol.iterator]: () => cl.values(), remove: c => cl.delete(c), add: (...c) => c.forEach(x => cl.add(x)) }, dataset: {} };
@@ -72,7 +72,7 @@ test('F96: CSS per art mode, phone keeps art, Appearance Album art row between B
 test('F97: cassette art id, tip, classes; unknown still square', async () => {
   const m = await import(path.join(J, 'npstyle.js'));
   assert.equal(m.NP_ARTS.length, 4); assert.deepEqual(m.NP_ARTS[3], ['cassette', 'Tape', 'Matte tape · wheels spin, tape winds across.']);
-  assert.equal(m.normNpPrefs({ art: 'cassette' }).art, 'cassette'); assert.equal(m.normNpPrefs({ art: 'tape' }).art, 'square'); assert.equal(m.NP_DEFAULT.art, 'square');
+  assert.equal(m.normNpPrefs({ art: 'cassette' }).art, 'cassette'); assert.equal(m.normNpPrefs({ art: 'tape' }).art, 'disc'); assert.equal(m.NP_DEFAULT.art, 'disc');   // 0.8.1: first-run default Disc
   assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring', art: 'cassette' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-cassette']);
   const cl = new Set(['pn-art-disc']), el = { classList: { [Symbol.iterator]: () => cl.values(), remove: c => cl.delete(c), add: (...c) => c.forEach(x => cl.add(x)) }, dataset: {} };
   m.applyNpClasses(el, { art: 'cassette' }); assert.ok(cl.has('pn-art-cassette') && !cl.has('pn-art-disc')); assert.equal(el.dataset.art, 'cassette');
