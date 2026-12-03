@@ -4,7 +4,7 @@ import { h, api, toast, dialog, ask } from './util.js';
 import { confirmNear } from './popover.js';   // 0.7.1 t2035u
 import { adminOnly, ADMIN_HINT } from './ui.js';
 import { jbFlushAll } from './jbcfg.js';
-import { THEME_RESET_KEYS, savedMark, learn, adminTag, resetBar, settingsSearch, ROLE_NAMES, jukeboxPane, backupCard, calibrationExtras } from './settingsui.js';
+import { appResetFor, savedMark, learn, adminTag, resetBar, settingsSearch, ROLE_NAMES, jukeboxPane, backupCard, calibrationExtras } from './settingsui.js';
 import { networkCard, diagnosticsView } from './diag.js';
 import { pulse, pulseSel } from './motion.js';
 import { awayPanel } from './remote.js';   // 0.7.1 t2073
@@ -87,6 +87,7 @@ async function reapplyLooks() {
   try { const sl = await import('./sliderstyle.js'); sl.applySlider?.(sl.loadSlider()); } catch { /* ignore */ }
   try { const el = await import('./edgelight.js'); el.applyEdge?.(el.loadEdge()); } catch { /* ignore */ }   // 0.7.1 t2055u
   try { window.dispatchEvent(new CustomEvent('wavwiz:viz')); window.dispatchEvent(new CustomEvent('wavwiz:eqstyle')); } catch { /* ignore */ }
+  try { window.dispatchEvent(new Event('wavwiz:npstyle')); const p = await import('./panels.js'); window.dispatchEvent(new CustomEvent('wavwiz:layout', { detail: p.loadLayout() })); } catch { /* ignore */ }   // 0.8.1: Now Playing + Layout follow a reset / Undo too
 }
 export async function openSettings(S, refresh, nav, section) {
   const admin = S.auth.role === 'admin';
@@ -259,7 +260,7 @@ export async function openSettings(S, refresh, nav, section) {
       h('button', { class: active === id ? 'on' : '', role: 'tab', id: 'stab-' + id, 'aria-controls': 'ssec-' + id, 'aria-selected': String(active === id), 'data-g': id, onclick: () => { if (active === id) { pulseSel(body.querySelector('.settings-sec.on')); return; } active = id; paint(); } }, label)));   // K15: the current tab pulses
     navEl.addEventListener('keydown', ev => { if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return; const i = GROUPS.findIndex(g => g[0] === active), n = (i + (ev.key === 'ArrowRight' ? 1 : -1) + GROUPS.length) % GROUPS.length; active = GROUPS[n][0]; paint(); navEl.children[n].focus(); });
     const sections = GROUPS.map(([id, label]) => h('div', { class: 'settings-sec' + (active === id ? ' on' : ''), 'data-g': id, id: 'ssec-' + id, role: 'tabpanel', 'aria-labelledby': 'stab-' + id },
-      resetBar(S, label, { admin, server: RESET[id], local: id === 'appearance' ? THEME_RESET_KEYS : null, done: () => { if (id === 'appearance') reapplyLooks(); draw(); } }), ...panes[id]));
+      resetBar(S, label, { admin, server: RESET[id], local: id === 'appearance' ? () => appResetFor(app?.current?.()) : null, done: () => { if (id !== 'appearance') { draw(); return; } const sub = app?.current?.(); reapplyLooks(); draw().then(() => { if (sub) app?.select?.(sub); }); } }), ...panes[id]));   // 0.8.1: Appearance resets only the open sub-tab and stays on it
     // 0.3.1 B10: "Reset this section" gets a fixed slot - the right end of the sub-tab bar where a section has sub-tabs, else its own row
     for (const sec of sections) placeReset(sec);
     // 0.3.1 B12: one fixed-size shell - the tab menu stays pinned, only the content area below it scrolls

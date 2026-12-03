@@ -9,6 +9,18 @@ import { speakerPicker, applyJukeboxSpeakers, initialPick } from './jbspeakers.j
 import { jbAutosave } from './jbcfg.js';   // 0.7.1 t2040u
 
 export const THEME_RESET_KEYS = ['wavwiz.theme.v1', 'wavwiz.viz.v1', 'wavwiz.npstyle.v1', 'wavwiz.eqstyle.v1', 'wavwiz.uiscale', 'wavwiz.appsub', 'wavwiz.layout', 'wavwiz.edgelight'];
+/** 0.8.1: Settings > Appearance "Reset this section" resets ONLY the open sub-tab. The browser keys each sub-tab's controls save to (the Theme
+ *  page also holds Display size, Layout, Slider style, Zone edge light and the mini player's transparency). The Visualizer keys include the
+ *  old v1 copies, or the one-time migrations would bring the old values back. A speaker's EQ gains and its EQ lock are never reset here. */
+export const APP_RESET_KEYS = Object.freeze({
+  theme: ['wavwiz.theme.v1', 'wavwiz.uiscale', 'wavwiz.layout', 'wavwiz.sliderstyle', 'wavwiz.edgelight', 'wavwiz.mini.opacity'],
+  viz: ['wavwiz.viz.v1', 'wavwiz.viz.looks.v2', 'wavwiz.viz.looks.v1', 'wavwiz.viz.react.v2', 'wavwiz.viz.react.v1', 'wavwiz.viz.post.v1'],
+  eq: ['wavwiz.eqstyle.v1'],
+  np: ['wavwiz.npstyle.v1'],
+});
+export const APP_RESET_NAMES = Object.freeze({ theme: 'Theme', viz: 'Visualizer', eq: 'EQ', np: 'Now Playing' });
+/** 0.8.1: the keys + toast name for an Appearance sub-tab id (unknown -> Theme, the page Appearance opens on). Pure. */
+export const appResetFor = sub => { const id = APP_RESET_KEYS[sub] ? sub : 'theme'; return { keys: APP_RESET_KEYS[id].slice(), name: APP_RESET_NAMES[id] }; };
 export const BACKUP_KEEP_NOTE = "Passwords and this server's certificates stay here (they are never in a backup). Pairings are not in the backup: after a restore onto a fresh install, pair each player again. Zones, names, EQ and delays reconnect by computer name (or the same speaker output) when that player is paired.";
 export function backupRestoreNotes(pv) {
   const notes = [h('p', { class: 'small dim' }, (pv && pv.pairingNote) || BACKUP_KEEP_NOTE)];
@@ -42,20 +54,23 @@ export const adminTag = () => h('span', { class: 'tag admintag', title: 'Only an
 
 /** §7.6: "Reset this section" - same style and position on every section, with a confirm. */
 export function resetBar(S, label, { admin, server = {}, local = null, done } = {}) {
+  // 0.8.1: `local` may be a function, resolved at click time -> { keys, name } (Appearance: the open sub-tab's keys and name)
   const keys = Object.keys(server || {}); const serverOnly = keys.length > 0 && !local;
   if (!keys.length && !local && label !== 'Jukebox') return h('div', { class: 'secbar empty' });   // 0.3.5: sections with nothing to reset (Access, Diagnostics, About)
   // 0.3.5 J9 #15: resets at once, with Undo (no confirm popup)
   const b = h('button', { class: 'btn sm resetsec', type: 'button', onclick: async () => {
     try {
-      const keep = {}; if (local) for (const k of local) try { keep[k] = localStorage.getItem(k); } catch { /* private mode */ }
+      const pick = typeof local === 'function' ? local() : null;
+      const loc = pick ? pick.keys : local, what = pick?.name || label;
+      const keep = {}; if (loc) for (const k of loc) try { keep[k] = localStorage.getItem(k); } catch { /* private mode */ }
       let before = null; try { before = keys.length ? await api('/settings') : null; } catch { /* no undo for server keys */ }
       let jbBefore = null; if (label === 'Jukebox') try { jbBefore = await api('/jukebox/config'); } catch { /* none */ }
-      if (local) for (const k of local) try { localStorage.removeItem(k); } catch { /* private mode */ }
+      if (loc) for (const k of loc) try { localStorage.removeItem(k); } catch { /* private mode */ }
       const body = {}; for (const k of keys) if (server[k] !== null) body[k] = server[k];
       if (Object.keys(body).length) await api('/settings', { method: 'PUT', body });
       if (label === 'Jukebox') await api('/jukebox/config', { method: 'PUT', body: { reset: true } });
-      undoToast(`${label} options are back to their defaults.`, async () => {
-        if (local) for (const [k, v] of Object.entries(keep)) try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ }
+      undoToast(`${what} options are back to their defaults.`, async () => {
+        if (loc) for (const [k, v] of Object.entries(keep)) try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ }
         if (before) { const back = {}; for (const k of Object.keys(body)) if (k in before) back[k] = before[k]; if (Object.keys(back).length) await api('/settings', { method: 'PUT', body: back }); }
         if (jbBefore) { const { hasPin, ...cfg } = jbBefore; void hasPin; await api('/jukebox/config', { method: 'PUT', body: cfg }).catch(() => {}); }
         done?.();
@@ -70,7 +85,8 @@ export function resetBar(S, label, { admin, server = {}, local = null, done } = 
 export function undoToast(text, undo, ms = 8000) {
   document.querySelector('.undotoast')?.remove();
   const t = h('div', { class: 'undotoast', role: 'status' }, h('span', null, text), h('button', { class: 'btn sm', type: 'button', onclick: async () => { t.remove(); try { await undo(); } catch (e) { toast(e.message, true); } } }, 'Undo'));
-  document.body.append(t); setTimeout(() => t.remove(), ms); return t;
+  // 0.8.1: inside an open modal dialog (Settings) the toast must sit in the dialog's top layer, or the dialog covers Undo and it can't be clicked
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body; host.append(t); setTimeout(() => t.remove(), ms); return t;
 }
 
 /** §7.3: search in the Settings header - filters / jumps to matching options across tabs and sub-tabs and highlights the hit. */
