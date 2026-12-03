@@ -13,6 +13,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 ### Changed
 - **First-run defaults** (new installs and browsers with nothing saved): Graphic EQ visualizer; Now Playing Soft buttons and Disc art
   (Classic line track bar, Spicy color and Midnight Neon stay). Saved picks are kept.
+- **Volume leveling (ReplayGain) is Off by default**, so files play exactly as they are. A mode you already picked (Automatic, Song or
+  Album) is kept.
+- **Settings > Appearance > Reset this section** resets only the sub-tab you are on (Theme, Visualizer, EQ or Now Playing), and its
+  Undo button can be clicked while Settings is open.
 
 ### Removed
 - **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,

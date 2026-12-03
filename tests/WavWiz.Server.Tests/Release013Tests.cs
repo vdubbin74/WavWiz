@@ -55,7 +55,7 @@ public class Release013Tests
         Assert.Equal(Math.Pow(10, -6 / 20.0), Loudness.Gain(t with { AlbumGainDb = null, AlbumPeak = null }, "album", true), 4);   // album falls back to track
         var loud = new TrackTags(10, 0.8, null, null, null, null);
         Assert.Equal(1 / 0.8, Loudness.Gain(loud, "track", false), 4);                 // +10 dB would clip: capped at 1/peak
-        Assert.Equal("auto", Loudness.NormMode("bogus")); Assert.Equal("album", Loudness.NormMode("\"album\""));
+        Assert.Equal("off", Loudness.NormMode("bogus")); Assert.Equal("auto", Loudness.NormMode("auto"));   // 0.8.1: default Off Assert.Equal("album", Loudness.NormMode("\"album\""));
         Assert.Equal(6.0, Loudness.R128("256")!.Value, 3); Assert.Null(Loudness.Db("loud"));
     }
 
@@ -173,7 +173,7 @@ public class Release013Tests
     public async Task ReplayGain_setting_is_validated_and_drives_the_conductor()
     {
         await using var f = await ServerFixture.StartAsync(); await f.SetupAdmin(); var admin = f.As(f.Token(Role.Admin));
-        Assert.Equal("auto", f.Server.S.Conductor.ReplayGainMode());
+        Assert.Equal("off", f.Server.S.Conductor.ReplayGainMode());   // 0.8.1: unset = Off
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/v1/settings", new Dictionary<string, object> { ["playback.replayGain"] = "loud" })).StatusCode);
         (await admin.PutAsJsonAsync("/api/v1/settings", new Dictionary<string, object> { ["playback.replayGain"] = "album" })).EnsureSuccessStatusCode();
         Assert.Equal("album", f.Server.S.Conductor.ReplayGainMode());

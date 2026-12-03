@@ -17,7 +17,8 @@ public sealed record TrackTags(double? TrackGainDb, double? TrackPeak, double? A
 public static class Loudness
 {
     public static readonly string[] Modes = { "off", "auto", "track", "album" };
-    public const string DefaultMode = "auto";
+    /// <summary>0.8.1: volume leveling is OFF unless the user picks a mode (files play as they are). A saved mode is kept as it is.</summary>
+    public const string DefaultMode = "off";
     public static string NormMode(string? m) { m = (m ?? "").Trim('"').ToLowerInvariant(); return Modes.Contains(m) ? m : DefaultMode; }
 
     public static TrackTags Read(string path)

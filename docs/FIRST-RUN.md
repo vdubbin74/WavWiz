@@ -52,7 +52,7 @@ In **File → Settings… → Library → Music folders**:
 1. Add the folder(s) where your files live (local disks are simplest).
 2. Let WavWiz scan; browse by artist / album / genre / folders.
 3. Music on a NAS or another PC that asks for a user name and password: save the login under **Settings → Library → Network share logins (NAS)** first, then add the folder (for example `\\NAS\Music`). The password is encrypted by Windows for the WavWiz service and never shown again.
-4. **Volume leveling (ReplayGain)** is set to Automatic by default and uses the ReplayGain or R128 tags in your files; songs without tags play unchanged.
+4. **Volume leveling (ReplayGain)** is Off by default (files play exactly as they are). Turn it on in Settings > Playback: Automatic, Song or Album use the ReplayGain or R128 tags in your files; songs without tags play unchanged. A mode you already picked is kept.
 
 Internet radio and optional CD ripping are separate tools inside the app—they do not replace adding your library folders.
 

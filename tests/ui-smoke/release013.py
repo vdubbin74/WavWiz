@@ -80,7 +80,7 @@ try:
     # Settings > Library
     e.go('settings:library'); time.sleep(2.0)
     check(wait("!!document.querySelector('#rg-mode') && !!document.querySelector('#sec-nas')", 5), 'Settings > Library: Volume leveling (ReplayGain) + NAS logins cards')
-    check(ev("document.querySelector('#rg-mode').value") == 'auto', 'ReplayGain default Automatic')
+    check(ev("document.querySelector('#rg-mode').value") == 'off', 'ReplayGain default Off (0.8.1)')
     ev("document.querySelector('#sec-replaygain').scrollIntoView()"); time.sleep(0.3); shot('settings-library'); close_dialogs()
     e.go('settings:network'); time.sleep(2.0); check(wait("!!document.querySelector('#diag-network')", 5), 'Settings > Network shows the network helper'); shot('settings-network'); close_dialogs()
     errs = [x for x in e.errors if 'favicon' not in x]; print('desktop JS errors:', errs[:8]); check(not errs, 'desktop: no JS errors')

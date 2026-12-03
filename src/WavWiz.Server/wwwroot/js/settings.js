@@ -62,7 +62,7 @@ export const GROUPS = [
 export const RESET = {
   general: { 'ui.checklistDismissed': false },
   appearance: {},
-  playback: { 'playback.crossfadeSec': 0, 'playback.replayGain': 'auto', 'playback.streamRate': '48000' },
+  playback: { 'playback.crossfadeSec': 0, 'playback.replayGain': 'off', 'playback.streamRate': '48000' },
   devices: { 'bt.defaultLatencyMs': 200, 'wired.defaultLatencyMs': 0, 'tls.redirect': false, 'calibration.testLevelDb': -20 },
   library: { 'library.onlineArt': true },
   network: { 'airplay.levelDb': 0, 'spotify.levelDb': 0 },
@@ -406,8 +406,8 @@ function crossfadeCard(settings, admin) {
 
 /** 0.1.3: ReplayGain - even out loudness between songs (server side, every zone). */
 function replayGainCard(settings) {
-  const cur = typeof settings['playback.replayGain'] === 'string' ? settings['playback.replayGain'] : 'auto';
-  const opts = [['auto', 'Automatic - album levels when an album plays in order, song levels otherwise'], ['track', 'Song - every song at the same loudness'], ['album', 'Album - keep the loud and quiet songs of an album as mastered'], ['off', 'Off - play files exactly as they are']];
+  const cur = typeof settings['playback.replayGain'] === 'string' ? settings['playback.replayGain'] : 'off';   // 0.8.1: Off by default (a saved mode is kept)
+  const opts = [['off', 'Off (default) - play files exactly as they are'], ['auto', 'Automatic - album levels when an album plays in order, song levels otherwise'], ['track', 'Song - every song at the same loudness'], ['album', 'Album - keep the loud and quiet songs of an album as mastered']];
   const sel = wsel({ 'aria-label': 'Volume leveling', id: 'rg-mode', onchange: async ev => { try { await api('/settings', { method: 'PUT', body: { 'playback.replayGain': ev.target.value } }); savedMark(ev.target); } catch (e) { toast(e.message, true); } } },
     opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
   return h('div', { class: 'card', id: 'sec-replaygain' }, h('h3', null, 'Volume leveling (ReplayGain)'),
