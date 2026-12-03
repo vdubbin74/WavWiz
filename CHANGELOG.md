@@ -18,6 +18,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Settings > Appearance > Reset this section** resets only the sub-tab you are on (Theme, Visualizer, EQ or Now Playing), and its
   Undo button can be clicked while Settings is open.
 
+### Fixed
+- **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
+  station between songs) or when the next song starts.
+
 ### Removed
 - **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,
   Speaker cone, Ring, Spectrum, VU meters and Graphic EQ. Without WebGL the plain 2D fallback is the Ring.

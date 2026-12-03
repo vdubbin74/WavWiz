@@ -7143,6 +7143,15 @@ html.handset #app>.mini .zl-phone,html.phonelook #app>.mini .zl-phone{
 html.handset #app>.mini>.mini-play,html.phonelook #app>.mini>.mini-play{
   grid-column:3;grid-row:1/-1;align-self:center;justify-self:center;
   width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
+/* 0.8.1: the art and text no longer jump. The artist line kept no height while it was empty (Nothing playing, a radio station
+   between songs, a song with no artist), so the bar was 16px shorter, the art (sized from the bar height) shrank and the text slid
+   left; the next song grew it all back. Both text lines always keep their line height, and the art box has a fixed size, so the bar,
+   the art and the text column stay put whatever the song, the cover or the art style. Look-only (handset / phonelook). */
+html.handset #app>.mini .t1,html.phonelook #app>.mini .t1{min-height:1.4em}
+html.handset #app>.mini .t2,html.phonelook #app>.mini .t2{min-height:1.4em}
+html.handset #app>.mini .npa-box,html.phonelook #app>.mini .npa-box{--mini-art:68px;height:var(--mini-art);width:var(--mini-art);flex:none}
+html.handset #app>.mini .npa-box.pn-art-cassette,html.phonelook #app>.mini .npa-box.pn-art-cassette{width:calc(var(--mini-art) * 1.52);height:var(--mini-art)}
+html.handset #app>.mini>.mini-art,html.phonelook #app>.mini>.mini-art{align-items:center}
 
 
 /* 0.8.0: on a real phone (html.handset) and in phonelook, the Getting started / All set up checklist
