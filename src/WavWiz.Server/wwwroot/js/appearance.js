@@ -6,7 +6,7 @@ import { SCALES, loadScale, applyScale, scaleFactor } from './uiscale.js';
 import { LAYOUTS, loadLayout, saveLayout } from './panels.js';
 import { SLIDER_STYLES, loadSlider, applySlider } from './sliderstyle.js';
 import { EDGE_STYLES, loadEdge, applyEdge } from './edgelight.js';   // 0.7.1 t2055u
-import { NP_SEEKS, NP_BUTTONS, NP_ARTS, NP_EFFECTS, NP_COLORS, loadNpPrefs, saveNpPrefs } from './npstyle.js';
+import { NP_SEEKS, NP_BUTTONS, NP_ARTS, NP_EFFECTS, NP_COLORS, NP_DEFAULT, loadNpPrefs, saveNpPrefs } from './npstyle.js';
 import { npSeekMini, npBtnMini, npArtMini } from './npmini.js';
 import { Viz, vizPrefs, saveVizPrefs, ENGINES, spectrumTap, isRealPhone as isPhone } from './viz.js';   // 0.6.8-#5: phone-only Appearance rules follow the device, not the window width
 import { VIZ_BLURB, vizName } from './vizcore.js';
@@ -77,7 +77,7 @@ function npStyleCard(preview, S = null, thumbFn = null) {
     stopNp?.(); const live = thumbFn ? thumbFn(null, () => !!S?.now?.item) : { el: h('div'), update() {} }; thumbs = [live];
     const liveCard = h('div', { class: 'npmix-live', 'data-npmix-live': '' }, live.el);
     stopNp = whileVisible([liveCard], c => { live.update(); c._iv = setInterval(() => live.update(), 1000); }, c => { clearInterval(c._iv); });
-    const pick = (list, key, mini, kind, label) => gridEl(kind, label, list.map(([id, name, tip]) => pgCard({ id, name: name + (id === list[0][0] ? ' (default)' : ''), sub: tip, on: p[key] === id,
+    const pick = (list, key, mini, kind, label) => gridEl(kind, label, list.map(([id, name, tip]) => pgCard({ id, name: name + (id === NP_DEFAULT[key] ? ' (default)' : ''), sub: tip, on: p[key] === id,   // 0.8.1: the real first-run default (was the first card)
       preview: mini(id), attrs: { ['data-np' + key]: id }, onSelect: v => { saveNpPrefs({ ...loadNpPrefs(), [key]: v }); draw(); } })));
     box.replaceChildren(h('h3', null, 'Now Playing'),
       h('p', { class: 'dim small' }, 'Mix the track bar, buttons, album art and color intensity. Applies on this PC and on phones / tablets using this browser.'),
