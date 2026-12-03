@@ -98,7 +98,7 @@ test('0.2.3 U9: Lock EQ is remembered per device (this browser), off by default;
   e.saveEqLock(false, store); assert.equal(e.loadEqLock(store), false);
   assert.equal(e.loadEqLock({ getItem() { throw new Error('private'); } }), false);
   const q = src('eq.js');
-  assert.match(q, /const lock = eqLockBox\(loadEqLock\(\), v => \{ saveEqLock\(v\); area\?\.setLocked\(v\); \}\);/);
+  assert.match(q, /const lock = eqLockBox\(loadEqLock\(\), v => \{ saveEqLock\(v\); applyLock\(v\); \}\);/);   // 0.8.1: applyLock = area + knobs + advanced
   assert.match(q, /d\.el\.querySelector\('header \.grow'\)\?\.after\(lock\.el\)/);
   assert.match(q, /locked: loadEqLock\(\), onChange:/);
 });

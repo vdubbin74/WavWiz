@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { isAdmin, canTune, canControl, ADMIN_HINT } from './ui.js';
 import { flatEq } from './eq.js';
 import { loadEqPrefs, ownEqName, loadEqLock, saveEqLock } from './eqstyle.js';
-import { eqArea } from './eqview.js';
+import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
 import { bitPerfectCard } from './bitperfect.js';   // 0.8.0
@@ -211,7 +211,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     area?.stopLive?.(); area?.destroy?.(); area = null;
     if (!real) { eqHost.replaceChildren(h('p', { class: 'small dim' }, cur() ? 'The EQ could not be read.' : 'No output yet.')); return; }
     const p = loadEqPrefs();
-    area = eqArea({ style: p.style, gains: [...real.cur.graphicDb], glow: p.glow, interactive: true, locked: !tune,   // 0.4.2: the EQ in the speaker page is never locked (only a view-only user is read-only)
+    area = eqArea({ style: p.style, gains: [...real.cur.graphicDb], glow: p.glow, interactive: true, locked: !tune || loadEqLock(),   // 0.8.1: Lock EQ now holds here too (it was never locked in the speaker page)
       onChange: (i, db) => { if (!tune) return; edit(c => { c.graphicDb[i] = db; }); } });
     eqHost.replaceChildren(area.el); area.startLive?.(spectrumTap);   // DIG EQ light: live meters mirror center EQ
   }
@@ -344,7 +344,11 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   ro(eqOn, tune, 'Only this device’s own owner or an admin can change the sound.');
   const resetBtn = ro(h('button', { type: 'button', class: 'btn sm', 'data-act': 'eq-reset', title: 'Back to flat', onclick: () => { if (!real) return; edit(c => { c.graphicDb = new Array(10).fill(0); c.bass = { ...c.bass, gainDb: 0 }; c.treble = { ...c.treble, gainDb: 0 }; c.balance = 0; c.trimDb = 0; }); paintEq(); syncSliders(); paintPresets(); } }, 'Reset'), tune, 'Only this device’s own owner or an admin can change the sound.');
   const saveAsBtn = ro(h('button', { type: 'button', class: 'btn sm', 'data-act': 'preset-saveas', onclick: ev => { if (!real) return; const at = ev.currentTarget.closest('.spk-presets'); inlineDraft(at.parentNode, { before: at.nextSibling, cls: 'spk-predraft', label: 'Preset name', placeholder: 'Preset name', ok: 'Save', hint: 'Enter to save · Esc to cancel', opener: ev.currentTarget, save: async v => { const body = { name: v, preset: { ...real.cur, name: v } }; await api('/dsp/presets', { method: 'POST', body }); real.presets = await api('/dsp/presets'); toast(`Saved preset “${v}”`); paintPresets(); } }); } }, 'Save as preset'), admin || tune, 'Only this device’s own owner or an admin can save presets.');   // 0.7.1 t2033u: the preset name is typed under the preset row (no pop-up)
-  const eqCtl = h('span', { class: 'spk-eqctl' }, eqOn);
+  // 0.8.1: Lock EQ in the speaker settings too, the same one lock as the EQ dialog, Now Playing, the phone Sound sheet and Settings. It holds
+  // the 10 bands and Bass / Treble / Trim against the mouse wheel, dragging, clicks and keys; presets, Reset and EQ on/off stay deliberate buttons.
+  const lockBox = eqLockBox(loadEqLock(), v => saveEqLock(v));
+  const paintLock = () => { const v = loadEqLock(); lockBox.set(v); area?.setLocked(!tune || v); [bass, treble, trim].forEach(e => e.classList.toggle('eqlocked', v)); };
+  const eqCtl = h('span', { class: 'spk-eqctl' }, tune ? lockBox.el : null, eqOn);
   const paintEqCtl = () => { const on = real ? !real.cur.bypass : false; eqOn.classList.toggle('on', on); eqOn.setAttribute('aria-checked', String(on)); };
   // 0.4.4 F20: one themed dropdown "Preset: <name> ▾" (8 built-ins, then My presets; Custom when the bands match none), Reset + Save as preset beside it
   const presetSel = ro(wsel({ class: 'eqall-preset spk-presel', 'aria-label': 'Preset', 'data-act': 'preset', onchange: ev => { if (!tune || !real) return; const p = real.presets.find(x => String(x.id) === ev.target.value); if (!p) return; edit(c => { const j = structuredClone(p.json); Object.assign(c, j, { bypass: c.bypass, direct: !!c.direct, name: c.name }); }); paintEq(); syncSliders(); paintPresets(); } }), tune, 'Only this device’s own owner or an admin can change the sound.');
@@ -413,6 +417,8 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     root._teardownLive();
     if (was) void discard();
   };
+  if (typeof window !== 'undefined') { const onLock = () => { if (gone || !root.isConnected) return window.removeEventListener('wavwiz:eqlock', onLock); paintLock(); }; window.addEventListener('wavwiz:eqlock', onLock); }
+  paintLock();
   if (typeof window !== 'undefined') window.addEventListener('wavwiz:eqchanged', e => { if (!gone && e.detail?.deviceId === real?.out?.deviceId && !root.contains(document.activeElement)) loadReal(); });
   paintProfile(); refreshProfile(true); loadReal(); paintCal(); void o0;
   return root;

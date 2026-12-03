@@ -30,6 +30,8 @@ export function installSliderGuard(doc = document) {
   const isRange = t => t && t.tagName === 'INPUT' && t.type === 'range';
   doc.addEventListener('pointerdown', ev => { if (isRange(ev.target) && !locked(ev.target)) { dragging = ev.target; try { ev.target.setPointerCapture?.(ev.pointerId); } catch { /* ok */ } } }, true);
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(t, () => setTimeout(release, 0), true);
+  // 0.8.1: keys can't move a locked slider either (arrows, Page Up / Down, Home / End)
+  doc.addEventListener('keydown', ev => { if (isRange(ev.target) && locked(ev.target) && /^(Arrow|Page|Home$|End$)/.test(ev.key)) ev.preventDefault(); }, true);
   doc.addEventListener('keyup', ev => { if (isRange(ev.target)) setTimeout(release, 0); }, true);
   doc.addEventListener('wheel', ev => {
     const r = ev.target; if (!isRange(r) || !(r.matches(':hover') || doc.activeElement === r)) return;
@@ -37,7 +39,8 @@ export function installSliderGuard(doc = document) {
     // (.mx-ctl); anywhere else in the mixer the wheel scrolls the list as usual
     const inMixer = r.closest?.('.tree42.mx-on');
     if (inMixer && !r.closest?.('section.qb42.mx-ctl')) return;
-    ev.preventDefault(); if (locked(r)) return;
+    if (locked(r)) return;   // 0.8.1: a locked slider lets the wheel scroll the page instead of eating it
+    ev.preventDefault();
     const v = wheelValue({ value: r.value, min: r.min || 0, max: r.max || 100, step: r.step || 1, coarse: r.dataset.coarse }, ev.deltaY || -ev.deltaX, ev.shiftKey);
     if (String(v) === r.value) return;
     r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true }));

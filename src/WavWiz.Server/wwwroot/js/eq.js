@@ -41,7 +41,10 @@ export async function openEq(S, refresh, deviceId, host = null) {
     grow.append(titleEl, h('span', { class: 'small dim eqsub' }, 'Changes play live on this speaker.'));
   }
   // 0.2.3 U9: Lock EQ in the header (remembered on this device): the sliders then ignore the wheel, drag and click
-  const lock = eqLockBox(loadEqLock(), v => { saveEqLock(v); area?.setLocked(v); });
+  // 0.8.1: the lock also covers Bass / Treble / Trim and the advanced EQ (wheel, drag and keys), not just the 10 bands, and it follows a
+  // lock / unlock made anywhere else (Now Playing, the phone Sound sheet, Settings) while this dialog is open. Spectrum glow is a look, never locked.
+  const applyLock = v => { area?.setLocked(v); lock.set?.(v); for (const el of [mainHost, adv.el, lower.querySelector('.eqknobs')]) el?.classList.toggle('eqlocked', !!v); };
+  const lock = eqLockBox(loadEqLock(), v => { saveEqLock(v); applyLock(v); });
   d.el.querySelector('header .grow')?.after(lock.el);
 
   const liveTag = h('span', { class: 'eqprev small', hidden: true }, h('i', { 'aria-hidden': 'true' }), 'Previewing live');
@@ -95,7 +98,9 @@ export async function openEq(S, refresh, deviceId, host = null) {
       h('div', { class: 'eqglowrow' }, h('b', null, gl), h('span', { class: 'small dim' }, gh), h('span', { class: 'grow' }), glowR, gOut));
   }
   const adv = eqAdvanced({ get: () => cur, changed });   // 0.8.0 batch 6: parametric EQ, room correction, FIR, loudness curve
-  function paintAll() { buildArea(); buildLower(); adv.paint(); paintPreset(); }
+  function paintAll() { buildArea(); buildLower(); adv.paint(); paintPreset(); applyLock(loadEqLock()); }
+  const onLock = () => { if (!d.el.isConnected) return window.removeEventListener('wavwiz:eqlock', onLock); applyLock(loadEqLock()); };
+  window.addEventListener('wavwiz:eqlock', onLock);
   const footer = h('div', { class: 'eqfoot' },
     h('button', { class: 'btn', onclick: () => { cur = flatEq(); presetId = null; dirty = true; paintAll(); sync(); } }, 'Flat'),
     h('button', { class: 'btn', onclick: async () => { try { await api('/dsp/revert', { method: 'POST', body: { deviceId: dev } }); previewing = false; liveTag.hidden = true; await load(); toast('Back to the saved sound'); } catch (e) { toast(e.message, true); } } }, 'Revert'),
@@ -107,7 +112,7 @@ export async function openEq(S, refresh, deviceId, host = null) {
     h('div', { class: 'eqtop' }, h('span', { class: 'eqlbl' }, 'SPEAKER'), h('b', { class: 'eqspk' }, devOut ? `${devOut.zone} — ${devOut.name}` : ''), liveTag, h('span', { class: 'grow' }), h('span', { class: 'eqlbl' }, 'PRESET'), preSel),
     mainHost, lower, adv.el, footer);
   let builtStyle = loadEqPrefs().style;   // 0.3.3 G14: rebuild only when the EQ style itself changed (never for a glow save, never mid-drag)
-  const onStyle = () => { if (!d.el.isConnected) return window.removeEventListener('wavwiz:eqstyle', onStyle); const s2 = loadEqPrefs().style; if (s2 === builtStyle || userDragging(d.el)) return; builtStyle = s2; buildArea(); buildLower(); };
+  const onStyle = () => { if (!d.el.isConnected) return window.removeEventListener('wavwiz:eqstyle', onStyle); const s2 = loadEqPrefs().style; if (s2 === builtStyle || userDragging(d.el)) return; builtStyle = s2; buildArea(); buildLower(); applyLock(loadEqLock()); };
   window.addEventListener('wavwiz:eqstyle', onStyle);
 
   /** Saving a changed built-in or new sound asks for a name; an own preset that is selected is saved over. */

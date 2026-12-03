@@ -12,7 +12,7 @@ import { Viz, vizPrefs, saveVizPrefs, ENGINES, spectrumTap, isRealPhone as isPho
 import { VIZ_BLURB, vizName } from './vizcore.js';
 import { visualizerView } from './vizpage.js';
 import { themeCard } from './themes.js';
-import { EQ_STYLES, EQ_EXAMPLE, loadEqPrefs, saveEqPrefs, glowWords, eqTarget, ownEqName, eqSummary } from './eqstyle.js';
+import { EQ_STYLES, EQ_EXAMPLE, loadEqPrefs, saveEqPrefs, glowWords, eqTarget, ownEqName, eqSummary, loadEqLock, saveEqLock } from './eqstyle.js';
 import { eqArea, eqLockBox } from './eqview.js';
 import { flatEq } from './eq.js';
 import { thisDevice, canControl } from './ui.js';
@@ -152,7 +152,9 @@ function eqStyleCard(S) {
     others = EQ_STYLES.map(([id]) => Object.assign(eqArea({ style: id, gains: gains(), glow: p.glow, interactive: false }), { id }));
     if (real?.resp) others.forEach(o => o.setResponse(real.resp));
     const name = (EQ_STYLES.find(([id]) => id === p.style) || EQ_STYLES[0])[1];
-    const lock = eqLockBox(locked || !real || !can(), v => { locked = v; prev.setLocked(v); paintHint(); });
+    // 0.8.1: this box is the same Lock EQ as everywhere else once you touch it: checking it locks the EQ everywhere, unchecking it
+    // unlocks it everywhere. The page still opens locked by itself (U10) without changing the lock anywhere else.
+    const lock = eqLockBox(locked || !real || !can(), v => { locked = v; prev.setLocked(v); paintHint(); if (v !== loadEqLock()) saveEqLock(v); });
     if (!real || !can()) { lock.input.disabled = true; lock.el.title = real ? 'Only Control or Admin access can change the EQ.' : 'No speaker connected - nothing to change.'; }
     const hint = h('p', { class: 'small dim npprev-cap' });
     function paintHint() { hint.textContent = !real ? 'Connect a speaker to see its EQ here.' : locked ? 'Locked: browse the styles freely. Uncheck Lock EQ to change the EQ of this speaker.' : 'Unlocked: changes play right away and are kept in “' + ownEqName(real.out.zone) + '”.'; }
@@ -168,7 +170,8 @@ function eqStyleCard(S) {
     box.replaceChildren(h('h3', null, 'EQ style'),
       h('p', { class: 'dim small' }, 'Pick how the EQ looks on this device. All three set the same 10-band EQ; the previews show this speaker’s EQ with the music playing.'),
       grid,
-      h('label', { class: 'row', style: 'gap:10px;margin-top:12px' }, h('span', { style: 'min-width:8.5em' }, h('div', null, gl), h('div', { class: 'small dim' }, gh + '. 50% default, 100% max.')),
+      h('label', { class: 'row eqglowset', style: 'gap:10px;margin-top:12px' }, h('span', { style: 'min-width:8.5em' }, h('div', null, gl),   // 0.8.1: wraps so the slider keeps a real track on a phone
+        h('div', { class: 'small dim' }, gh + '. 50% default, 100% max.')),
         h('input', { type: 'range', min: 0, max: 100, step: 1, value: p.glow, class: 'grow', 'aria-label': gl, 'data-eqglow': '1',
           oninput: ev => { const v = +ev.target.value; glowOut.textContent = v + '%'; prev.setGlow?.(v); others.forEach(o => o.setGlow?.(v)); if (!(ev.target._lg > 0) && v > 0) prev.startLive?.(spectrumTap); ev.target._lg = v; },   // 0.3.3 G14: no save / re-render mid-drag
           onchange: ev => { const v = +ev.target.value; saveEqPrefs({ ...loadEqPrefs(), glow: v }); try { window.dispatchEvent(new CustomEvent('wavwiz:eqglow', { detail: v })); } catch { /* ok */ } } }), glowOut),
@@ -179,6 +182,8 @@ function eqStyleCard(S) {
   }
   // live: the dialog (or another page) saved / reverted this speaker's EQ -> mirror it (not while this page is being edited)
   window.addEventListener('wavwiz:eqchanged', () => { if (shown && box.isConnected && locked) reload(); });
+  // 0.8.1: Lock EQ checked anywhere else (EQ dialog, speaker settings, Sound sheet) locks this preview at once
+  window.addEventListener('wavwiz:eqlock', e => { if (!e.detail || locked || !prev) return; locked = true; draw(); });
   draw();
   return { el: box, reload, hide: () => { shown = false; stopLive?.(); stopLive = null; prev?.destroy(); others.forEach(o => o.destroy()); prev = null; others = []; } };
 }

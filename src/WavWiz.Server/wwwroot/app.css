@@ -1236,6 +1236,14 @@ dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{flex:none
 .eqsws{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border-top:1px solid var(--line);padding-top:12px}
 .eqsw{display:flex;align-items:flex-start;gap:9px;cursor:pointer} .eqsw>span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
 .eqpregain{font:700 10px ui-monospace,Consolas,monospace;color:#111;background:var(--hl,#ffb300);border-radius:3px;padding:1px 5px}
+/* 0.8.1: Lock EQ holds Bass / Treble / Trim and the advanced EQ sliders too (EQ dialog, speaker settings): no drag or click; the wheel
+   passes through and scrolls the page. Keys are blocked in slider.js. */
+.eqlocked input[type=range]{pointer-events:none}
+/* 0.8.1: Settings > Appearance > EQ "Spectrum glow": on a phone the long label took the whole row and squeezed the slider to 0px (just a
+   thumb at the left, so it looked like 0 % and like nothing changed). The row wraps instead and the slider keeps a real track. */
+.eqglowset{flex-wrap:wrap}
+.eqglowset>span:first-child{flex:1 1 12em;min-width:0}
+.eqglowset>input[type=range]{flex:1 1 160px;min-width:140px}
 .eqglowrow{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap} .eqglowrow input{flex:0 1 260px;min-width:120px} .eqglowrow>.small{flex:0 1 auto;min-width:0}
 .eqfoot{display:flex;align-items:center;gap:8px}
 dialog.eqdialog .eqsave-short{display:none}
@@ -7090,6 +7098,9 @@ html.handset .settings-sec .card.naslist .nl-acts>.btn{flex:1;min-height:44px;he
 html.handset .setrow.sliderstyle,html.handset .setrow.edgelight,html.handset .settings-sec .card>.setrow:has(>.seg){flex-direction:column;align-items:stretch;gap:10px}
 html.handset .setrow.sliderstyle>.seg,html.handset .setrow.edgelight>.edgeseg,html.handset .settings-sec .card>.setrow:has(>.seg)>.seg{width:100%;max-width:100%;display:flex;flex-wrap:wrap}
 html.handset .setrow.sliderstyle>.seg>button,html.handset .settings-sec .card>.setrow:has(>.seg)>.seg>button{flex:1 1 0;min-height:44px;white-space:nowrap}
+/* 0.8.1: Zone edge light had a ~240px empty gap on a phone: its text keeps flex:1 1 240px for the desktop row, and in this column
+   that basis became a 240px HEIGHT. In the column the text block is just as tall as its text. */
+html.handset .setrow.edgelight>.grow{flex:0 0 auto;min-width:0}
 
 html.handset .pd42-sheet .spk-head .spk-title,html.handset .pd42-sheet .spk-head .spk-cancel,html.handset .pd42-sheet .spk-head .spk-done,html.handset .pd42-sheet .spk-head>.grow{display:none}
 html.handset .pd42-sheet .spk-head{flex-wrap:nowrap;align-items:center}
