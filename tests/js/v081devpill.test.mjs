@@ -18,7 +18,7 @@ test('0.8.1 X2 pill CSS: theme colors only; open = accent; bigger touch target o
   assert.match(b, /\.xpill \.xp-n\{display:inline-flex;align-items:center;gap:3px;color:var\(--accent2-text,var\(--accent2\)\)\}/);
   assert.match(b, /\.xpill\.open\{border-color:var\(--accent\)/);
   assert.match(b, /html\.handset \.xpill,html\.phonelook \.xpill,html\.tv \.xpill\{height:30px/);
-  assert.match(b, /tree42-h\{margin-top:2px!important/);
+  assert.match(b, /tree42-h\{margin-top:10px!important/);
   assert.doesNotMatch(b, /#[0-9a-f]{3,6}\b(?![^{]*\{)/i, 'no fixed colors');
   assert.doesNotMatch(b, /@media/);
 });
