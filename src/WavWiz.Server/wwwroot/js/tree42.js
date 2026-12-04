@@ -67,6 +67,13 @@ export function dragFromKey(groups, devId) {
 export const isControlling = (g, cur) => !!cur && cur.kind === 'zone' && cur.id === g.id;
 
 // ---------------------------------------------------------------- the tree
+/** Link all (every zone plays the controlling zone's music). t2720u: on a real phone (html.handset, not a TV) it sits in the master
+ *  All off / All on row (devices.js masterRow) instead of the ZONES / SPEAKERS header; PC, narrow, phone look and TV keep it on the header. */
+export function linkAllButton(S, ctl, can, ro, cls = '') {
+  return (S.groups || []).length < 2 ? null : ro(h('button', { type: 'button', class: 'btn sm linkall tree42-linkall' + cls, 'data-act': 'linkall', disabled: Z.allLinked(S.groups) ? '' : null, title: Z.allLinked(S.groups) ? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling', 'aria-label': 'Link all zones', onclick: ev => { ev.stopPropagation(); Z.linkAll(Z.selectedGroupId(), ctl.refreshAll); } }, icon('link'), h('span', { class: 'tree42-linkall-lbl' }, 'Link all')), can, 'Your access is view-only.');
+}
+/** t2720u: Link all moves to the master row on a real phone only (never width alone; a TV browser keeps the header). */
+export const linkAllInMaster = (doc = typeof document !== 'undefined' ? document : null) => { const c = doc?.documentElement?.classList; return !!c && c.contains('handset') && !c.contains('tv'); };
 /** kit = helpers from devices.js; st = { zone, spk, onZone(id), onSpk(id), busy() }. Returns the tree element (rebuilt on each draw). */
 export const JB = 'jukebox';   // 0.4.9 F76: the Jukebox zone's id in the tree / settings pane
 export function treeEl(S, ctl, kit, st) {
@@ -117,7 +124,7 @@ export function treeEl(S, ctl, kit, st) {
     icon('volume'), h('span', { class: 'zadd-lbl' }, 'Add speaker')), admin);
   // 0.8.0: counts + Link all (original tooltip, Z.linkAll, canControl gating) on the header right edge;
   // + New zone, Add speaker and Announce share one equal-width mallrow (same edges/gap/height as All off / All on).
-  const linkAllBtn = (S.groups || []).length < 2 ? null : ro(h('button', { type: 'button', class: 'btn sm linkall tree42-linkall', 'data-act': 'linkall', disabled: Z.allLinked(S.groups) ? '' : null, title: Z.allLinked(S.groups) ? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling', 'aria-label': 'Link all zones', onclick: ev => { ev.stopPropagation(); Z.linkAll(Z.selectedGroupId(), ctl.refreshAll); } }, icon('link'), h('span', { class: 'tree42-linkall-lbl' }, 'Link all')), can, 'Your access is view-only.');
+  const linkAllBtn = linkAllInMaster() ? null : linkAllButton(S, ctl, can, ro);
   root.append(h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn),
     h('div', { class: 'tree42-add mallrow' }, addZoneBtn, addSpkBtn, announceButton(S)));
 

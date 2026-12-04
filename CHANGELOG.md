@@ -18,6 +18,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **One button style everywhere.** Buttons now share one shape on every screen and theme (Lacquer included), on phones, PCs, TV and the mini player: text buttons are pills, small icon buttons are circles, and switches and segmented controls (OFF / ON, Library tabs and filters, EQ pickers) have rounded ends. The outlined tags (PLAYING, CAP, LEFT and so on) keep their square corners. Sizes, colors and tap targets are unchanged. If you picked Square buttons for Now Playing (Appearance > Now Playing), they stay square.
 - **Zone OFF / ON switch and link button are round.** In Devices, the zone's OFF / ON switch is a pill and the link button is a circle, like the zone count pill.
 - **Announce is one pill.** Announce (hold to talk) and its arrow are one rounded control with a thin divider. The arrow still opens This zone / Everywhere, and holding works as before.
+- **Phone headers match the full app.** On a phone, the Devices and Library pages now use the same small header as the PC app (DEVICES, LIBRARY). Link all now sits next to All off and All on.
 - **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
   square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art
   is the default, and the choice lasts until you close the tab. The visualizer only runs while it is on screen (not on cover art,

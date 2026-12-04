@@ -265,7 +265,7 @@ function createPhoneLibrary() {
   // still selects the controlling zone through zones40.
   const zone = h('span', { class: 'libzone small' });
   const paintZone = () => { const name = Z.current()?.name; zone.textContent = name || 'No zone selected'; zone.setAttribute('aria-label', name ? `Controlling ${name}` : 'No zone selected'); };
-  lib.el.prepend(h('header', { class: 'libpage-heading' }, h('h1', null, 'Library'), zone));
+  lib.el.prepend(h('header', { class: 'libpage-heading' }, h('h1', { class: 'libtitle' }, 'Library'), zone));
   const reload = lib.reload;
   lib.reload = () => { paintZone(); return reload(); };
   window.addEventListener('wavwiz:zonesync', paintZone);

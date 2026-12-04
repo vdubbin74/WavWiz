@@ -31,16 +31,19 @@ test('0.8.0: Devices header is the counts plus Link all; New zone, Add speaker a
 });
 
 test('0.8.0: Link all on the counts header keeps the original tooltip, disabled-when-linked and canControl gating', () => {
-  assert.match(tree, /const linkAllBtn = \(S\.groups \|\| \[\]\)\.length < 2 \? null : ro\(h\('button', \{ type: 'button', class: 'btn sm linkall tree42-linkall'/);
+  // t2720u: the button is built by linkAllButton(); the counts header uses it everywhere except a real phone (master row there)
+  assert.match(tree, /return \(S\.groups \|\| \[\]\)\.length < 2 \? null : ro\(h\('button', \{ type: 'button', class: 'btn sm linkall tree42-linkall' \+ cls/);
+  assert.match(tree, /const linkAllBtn = linkAllInMaster\(\) \? null : linkAllButton\(S, ctl, can, ro\);/);
   assert.match(tree, /title: Z\.allLinked\(S\.groups\) \? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling'/);
   assert.match(tree, /disabled: Z\.allLinked\(S\.groups\) \? '' : null/);
   assert.match(tree, /Link all'\)\), can, 'Your access is view-only\.'\)/);
   assert.doesNotMatch(tree, /h\('div', \{ class: 'tree42-add mallrow' \}[^\n]*linkAllBtn/);
 });
 
-test('0.8.0: the master mallrow is All off / All on only; Link all is not in that row', () => {
+test('0.8.0: the master mallrow is All off / All on only (t2720u: + Link all on a real phone only)', () => {
   const dev = rd('js/devices.js');
-  assert.match(dev, /h\('div', \{ class: 'mallrow' \}, allOff, allOn\)/);
+  assert.match(dev, /const link = linkAllInMaster\(\) \? linkAllButton\(S, ctl, canControl\(S\), ro, ' mall mall-link'\) : null;/);
+  assert.match(dev, /h\('div', \{ class: 'mallrow' \+ \(link \? ' mall3' : ''\) \}, allOff, allOn, link\)/);
   assert.doesNotMatch(dev, /h\('div', \{ class: 'mallrow' \}, allOff, allOn, linkAllBtn\)/);
   assert.match(css, /\.dmaster \.mallrow \.linkall,#p-zones \.mallrow \.linkall,\.phonepage \.mallrow \.linkall\{display:none\}/);
 });

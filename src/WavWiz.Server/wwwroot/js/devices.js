@@ -21,7 +21,7 @@ import * as Z from './zones40.js';
 import { attachCtx, closeCtx, speakerMenuItems, zoneMenuItems } from './ctxmenu.js';
 import { swapQuestion, offerSwap } from './zoneref.js';   // 0.6.8-#15
 import { speakerRefSec } from './refrec.js';   // 0.7.1: recommended reference
-import { treeEl, zonePane, crumb, HINT42, movePlan, isControlling, createZone } from './tree42.js';
+import { treeEl, zonePane, crumb, HINT42, movePlan, isControlling, createZone, linkAllButton, linkAllInMaster } from './tree42.js';
 import { nowLines } from './livemeta.js';   // 0.7.0 radio now-playing
 import { jbSaved, jbHint, jbAutosave, jbFlushAll, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19; 0.7.1 t2040u: saved on each change
 
@@ -289,9 +289,15 @@ function masterRow(S, ctl) {
   const allOff = h('button', { type: 'button', class: 'btn sm mall alloff', 'data-act': 'alloff', title: 'Switch every speaker off', onclick: () => setAll(false) }, 'All off');
   const allOn = h('button', { type: 'button', class: 'btn sm mall allon', 'data-act': 'allon', title: 'Switch every speaker on', onclick: () => setAll(true) }, 'All on');
   ro(allOff, canControl(S), 'Your access is view-only.'); ro(allOn, canControl(S), 'Your access is view-only.');
-  // 0.8.0: Link all sits on the ZONES/SPEAKERS header (same column as Announce). The master mallrow is All off / All on only, 50/50, in every layout.
+  // 0.8.0: Link all sits on the ZONES/SPEAKERS header (same column as Announce). The master mallrow is All off / All on only, 50/50.
+  // t2720u: except on a real phone, where Link all joins this row (All off / All on / Link all).
   return h('div', { class: 'dmaster' }, h('div', { class: 'dlbl' }, 'MASTER', h('span', { class: 'mvword' }, ' VOLUME')),
-    h('div', { class: 'dvol dvol-master' }, Z.zoneChip('zs-master'), sl, pct, masterMuteButton(S, ctl), mixerButton('mutebtn dmixbtn')), h('div', { class: 'mallrow' }, allOff, allOn));
+    h('div', { class: 'dvol dvol-master' }, Z.zoneChip('zs-master'), sl, pct, masterMuteButton(S, ctl), mixerButton('mutebtn dmixbtn')), phoneMall(S, ctl, allOff, allOn));
+}
+/** t2720u: All off / All on, plus Link all on a real phone (3 equal pills; PC, narrow, phone look and TV keep 2 - Link all stays on the ZONES header). */
+function phoneMall(S, ctl, allOff, allOn) {
+  const link = linkAllInMaster() ? linkAllButton(S, ctl, canControl(S), ro, ' mall mall-link') : null;
+  return h('div', { class: 'mallrow' + (link ? ' mall3' : '') }, allOff, allOn, link);
 }
 /** 0.2.1 F17: every device muted? (drives the master mute button) */
 export const allMuted = zones => (zones || []).length > 0 && zones.every(z => z.muted);
@@ -1248,7 +1254,7 @@ function zonesNowStrip(S, groups) {
 /** The Devices & zones page (phone tab / narrow screens): master + zones on top, then one Expanded card per device. */
 export function devicesView(S, ctl) {
   const root = h('div', { id: 'p-zones' }), top = h('div'), list = h('div', { class: 'dgrid one' }), foot = h('div', { class: 'row wrap', style: 'margin-top:6px' });
-  root.append(h('h2', { class: 'pagetitle' }, 'Devices & zones'), top, list, foot);
+  root.append(h('h2', { class: 'pagetitle' }, h('span', { class: 'pt-long' }, 'Devices & zones'), h('span', { class: 'pt-pc' }, 'Devices')), top, list, foot);   // t2720u: a phone shows the full app's DEVICES header
   let pending = 0;      // 0.2.3 U11: same rule as the side panel - retry a skipped redraw, never keep a removed device on screen
   const later = () => { clearTimeout(pending); pending = setTimeout(() => { pending = 0; draw(); }, 700); };
   redrawers.add(() => { if (pending) { clearTimeout(pending); pending = 0; draw(); } });
