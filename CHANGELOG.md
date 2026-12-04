@@ -20,6 +20,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Announce is one pill.** Announce (hold to talk) and its arrow are one rounded control with a thin divider. The arrow still opens This zone / Everywhere, and holding works as before.
 - **Phone headers match the full app.** On a phone, the Devices and Library pages now use the same small header as the PC app (DEVICES, LIBRARY). Link all now sits next to All off and All on.
 - **Settings sub-tabs on the phone.** Appearance (Theme, Visualizer, EQ, Now Playing) and Devices sub-tabs are one row that swipes sideways when it doesn't fit. Reset this section is on its own line below.
+- **Phone track bar follows your style.** The track bar in the phone's full Now Playing view now uses the Track bar style picked in Settings > Appearance > Now Playing: Center wave, EQ bars, LED stack or Classic line. Tap to seek works as before.
 - **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
   square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art
   is the default, and the choice lasts until you close the tab. The visualizer only runs while it is on screen (not on cover art,

@@ -264,8 +264,18 @@ export function createNow(S, ctl) {
   const phoneTitle = h('h1', {}, 'Nothing playing'), phoneArtist = h('div', { class: 'np-phone-artist' }), phoneHeart = h('span', { class: 'np-phone-heart' }, idleHeart());
   const phoneFill = h('i'), phoneElapsed = h('span', {}, '--:--'), phoneDuration = h('span', {}, '--:--');
   const canSeekPhone = () => canControl(S) && !!S.now?.item && !isLive(S.now.item) && Number.isFinite(S.now.durationMs) && S.now.durationMs > 0;
+  // 0.8.1 t2724u: the phone track bar follows Settings > Appearance > Now Playing > Track bar (data-seek = line | wave | led | eq), the same
+  // bars as the PC panel and the Settings preview. The layers are drawn only (pointer-events none); a tap still seeks by x on phoneSeek.
+  const pWaveBase = h('div', { class: 'pn-wbars' }), pWaveTop = h('div', { class: 'pn-wbars on' }), pWaveClip = h('div', { class: 'pn-wclip' }, pWaveTop);
+  const pEqBase = h('div', { class: 'pn-eqbars' }), pEqTop = h('div', { class: 'pn-eqbars on' }), pEqClip = h('div', { class: 'pn-wclip pn-eqclip' }, pEqTop);
+  const pLedFill = h('div', { class: 'pn-ledfill' });
   const phoneSeek = h('div', { class: 'np-phone-seek', role: 'slider', tabindex: 0, 'aria-label': 'Song position', 'aria-valuemin': 0, 'aria-valuemax': 100,
-    onclick: ev => { if (canSeekPhone()) seekFrac(fracAt(phoneSeek, ev)); } }, phoneFill);
+    onclick: ev => { if (canSeekPhone()) seekFrac(fracAt(phoneSeek, ev)); } }, phoneFill,
+    h('div', { class: 'np-phone-sk np-phone-skwave', 'aria-hidden': 'true' }, pWaveBase, pWaveClip),
+    h('div', { class: 'np-phone-sk np-phone-skeq', 'aria-hidden': 'true' }, pEqBase, pEqClip),
+    h('div', { class: 'np-phone-sk np-phone-skled', 'aria-hidden': 'true' }, pLedFill));
+  const paintPhoneSeek = () => { const p = loadNpPrefs(); phoneSeek.dataset.seek = p.seek; for (const [k, v] of Object.entries(npVars(p))) phoneSeek.style.setProperty(k, v); };
+  paintPhoneSeek(); window.addEventListener('wavwiz:npstyle', paintPhoneSeek); window.addEventListener('storage', ev => { if (ev.key === 'wavwiz.npstyle.v1') paintPhoneSeek(); });
   phoneSeek.addEventListener('keydown', ev => { if (canSeekPhone()) keySeek(ev); });
   const proxy = (label, source, name) => h('button', { type: 'button', class: 'np-phone-' + name, 'aria-label': label,
     onclick: () => { if (canControl(S)) source.click(); } }, icon(name));
@@ -522,8 +532,10 @@ export function createNow(S, ctl) {
     if (pnWave.dataset.seed !== wseed) {
       pnWave.dataset.seed = wseed; const hs = waveBars(wseed || 'idle');
       for (const box of [waveBase, waveTop, sWaveBase, sWaveTop]) box.replaceChildren(...hs.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));
+      for (const box of [pWaveBase, pWaveTop]) box.replaceChildren(...hs.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));   // t2724u: phone track bar
       const es = eqBars(wseed || 'idle'), es2 = eqBars(wseed || 'idle', 16);
       for (const box of [eqBase, eqTop]) box.replaceChildren(...es.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));
+      for (const box of [pEqBase, pEqTop]) box.replaceChildren(...es.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));   // t2724u
       for (const box of [sEqBase, sEqTop]) box.replaceChildren(...es2.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));
     }
     trackNo.textContent = 'TRACK ' + (it?.trackNo || it?.track ? String(it.trackNo || it.track).padStart(2, '0') : (n.index >= 0 ? String(n.index + 1).padStart(2, '0') : '--'));
@@ -583,7 +595,7 @@ export function createNow(S, ctl) {
     sFill.style.width = sLedFill.style.width = frac * 100 + '%'; sKnob.style.left = frac * 100 + '%'; sWaveClip.style.clipPath = sEqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`; ctlStrip.style.setProperty('--ns-frac', frac.toFixed(4));
     phoneElapsed.textContent = elv.textContent;
     phoneDuration.textContent = !n.item ? '--:--' : live ? 'LIVE' : fmtTime(dur || 0);
-    phoneFill.style.width = frac * 100 + '%';
+    phoneFill.style.width = pLedFill.style.width = frac * 100 + '%'; pWaveClip.style.clipPath = pEqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`;   // t2724u
     const seekable = canSeekPhone();
     phoneSeek.setAttribute('aria-disabled', String(!seekable)); phoneSeek.tabIndex = seekable ? 0 : -1;
     phoneSeek.setAttribute('aria-valuenow', String(Math.round(frac * 100))); phoneSeek.setAttribute('aria-valuetext', phoneElapsed.textContent + ' of ' + phoneDuration.textContent);

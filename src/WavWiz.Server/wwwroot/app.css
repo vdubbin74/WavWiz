@@ -7416,6 +7416,14 @@ html.noblur.lacq .tbtn.play{background:var(--accent);box-shadow:inset 0 1px 0 rg
 html.noblur .eqd-arc,html.noblur .eqd-ptr{filter:none!important;box-shadow:none!important}
 html.noblur .pr-arm{filter:none!important}
 
+/* 0.8.1 t2724u: the phone's expanded Now Playing track bar follows the Track bar pick (data-seek from npstyle, same bars as the PC panel and
+   the Settings preview). Classic line = the existing thin line + knob; Center wave / EQ bars / LED stack draw their own layer in the same 28px
+   tap area (drawn only - a tap still seeks by x). The element exists only in the phone Now Playing view. */
+.np-phone-sk{display:none;position:absolute;left:0;right:0;pointer-events:none}
+.np-phone-seek[data-seek=wave]>.np-phone-skwave,.np-phone-seek[data-seek=eq]>.np-phone-skeq{display:block;top:2px;bottom:2px}
+.np-phone-seek[data-seek=led]>.np-phone-skled{display:block;top:10px;height:9px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--accent) 18%,transparent) 0 7px,transparent 7px 10px)}
+.np-phone-skeq .pn-eqbars{inset:0 1px;gap:3px}
+.np-phone-seek.np-phone-seek:is([data-seek=wave],[data-seek=eq],[data-seek=led])::before,.np-phone-seek.np-phone-seek:is([data-seek=wave],[data-seek=eq],[data-seek=led])>i{display:none}   /* doubled class: beats the nested html.phonelook rules */
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small
    accent caps, 11px / 800 / 1.6px letter spacing, a 34px row with the thin divider under it. Devices reads DEVICES (as on the PC panel); the
    Library keeps its zone chip on the right. The phone look of a narrow PC window, narrow screens and TV are unchanged.
