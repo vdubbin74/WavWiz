@@ -26,7 +26,7 @@ export function windowControls(send = post) {
   const btn = (act, label, cls) => h('button', { type: 'button', class: 'wtb-btn ' + cls, 'data-act': act, 'aria-label': label, title: label, onclick: ev => { ev.stopPropagation(); send({ cmd: 'win', act }); } }, h('span', { class: 'wtb-g', 'aria-hidden': 'true' }, GLYPH[act === 'max' ? 'max' : act]));
   const max = btn('max', 'Maximize', 'wtb-max');
   const el = h('div', { class: 'wtb-ctl', role: 'group', 'aria-label': 'Window' }, btn('min', 'Minimize', 'wtb-min'), max, btn('close', 'Close', 'wtb-close'));
-  el.setState = state => { const on = state === 'max'; max.querySelector('.wtb-g').textContent = on ? GLYPH.restore : GLYPH.max; max.setAttribute('aria-label', on ? 'Restore' : 'Maximize'); max.title = on ? 'Restore' : 'Maximize'; document.documentElement.classList.toggle('wtb-maxed', on); };
+  el.setState = state => { const on = state === 'max'; max.querySelector('.wtb-g').textContent = on ? GLYPH.restore : GLYPH.max; max.setAttribute('aria-label', on ? 'Restore' : 'Maximize'); max.title = on ? 'Restore' : 'Maximize'; const root = document.documentElement, was = root.classList.contains('wtb-maxed'); root.classList.toggle('wtb-maxed', on); if (was !== on) { try { window.dispatchEvent(new Event('resize')); } catch { /* node */ } } };   // 0.8.1: the host's Maximize / Restore answer lands after the page's own resize event; re-run the layout (phonelook, panels) with the real state
   return el;
 }
 

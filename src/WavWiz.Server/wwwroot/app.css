@@ -3717,9 +3717,12 @@ input.mv-s::-webkit-slider-thumb{width:22px;height:22px;margin-top:-8px}
 
 /* 0.4.9 F65: Roomy - the Devices bar stays Full's narrow collapsed bar in the grid; opened from it, the panel slides out over the right side
    (full height, accent edge, shadow, dim scrim) instead of widening the column. Expanded Devices is unchanged (.roomyopen is never set then). */
+/* 0.8.1: ROOMY only - the Devices panel never drops under 380 CSS px (three buttons per row incl. Announce + caret, zone cards, speaker rows). It is a slide-over, so
+   the panes behind it yield (they are dimmed); full / medium sizing is untouched. The roomy layout itself ends at 1100 px (phonelook), where the panel is full width. */
+.desk.roomy{--roomydevmin:380px}
 .desk.roomy.roomyopen{--rightw:46px}
 @media (min-width:1101px){ .desk.roomy.roomyopen{--rightw:30px} }
-.desk.roomy.roomyopen .devpanel{grid-area:auto;position:fixed;top:0;bottom:0;right:0;width:clamp(300px,calc(26vw / var(--z,1)),400px);max-width:calc(92vw / var(--z,1));z-index:900;border-left:3px solid var(--accent);border-radius:3px 0 0 3px;box-shadow:-14px 0 34px rgba(0,0,0,.55);animation:wwDevSlide .22s ease both}
+.desk.roomy.roomyopen .devpanel{grid-area:auto;position:fixed;top:0;bottom:0;right:0;width:clamp(var(--roomydevmin),calc(26vw / var(--z,1)),440px);max-width:calc(92vw / var(--z,1));z-index:900;border-left:3px solid var(--accent);border-radius:3px 0 0 3px;box-shadow:-14px 0 34px rgba(0,0,0,.55);animation:wwDevSlide .22s ease both}
 .desk.roomy.roomyopen .devscrim{display:block;position:fixed;inset:0;z-index:899;background:rgba(0,0,0,.45)}
 @keyframes wwDevSlide{from{transform:translateX(110%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.desk.roomy.roomyopen .devpanel{animation:none}}
@@ -4660,13 +4663,15 @@ dialog>footer{border-top:0}
 .devpanel.expanded .dexp-main.e42>.tcol42>.dmaster{border:0;margin:0}
 .desk.devfull .devpanel.expanded .dexp-main.e42,.desk.roomy.devfull .devpanel.expanded .dexp-main.e42{grid-template-columns:clamp(250px,calc(22vw / var(--z,1)),380px) minmax(0,1fr) var(--devstdw,clamp(250px,calc(22vw / var(--z,1)),380px))!important}
 @media (prefers-reduced-motion:reduce){.devpanel .dexp-main.e42{transition:none}}
+/* 0.8.1: Roomy expanded Devices - the Speakers column keeps the roomy minimum (380 px); Scenes and the settings column give way first */
+.desk.roomy.devfull .devpanel.expanded .dexp-main.e42{grid-template-columns:clamp(200px,calc(20vw / var(--z,1)),340px) minmax(0,1fr) var(--roomydevmin)!important}
 .devpanel.expanded .dexp-top:empty{display:none}
 /* F215: collapse pin (Full AND Roomy) - the standard body stays right-anchored at the Speakers width while the desk glides; Roomy = clamp width */
 /* F217 t2463u: while the desk glides open, the expanded grid is wider than the still-narrow panel; overflow it to the LEFT
    (right-anchored) so Speakers stays put and the panel grows left into viz/Library - never slides in from the viewport right */
 .desk.devhold .devpanel.devgrow.expanded .dexp-main.e42{justify-content:end}
 .desk .devpanel.devglide:not(.expanded)>.devbody{align-self:flex-end;flex:1 1 auto;width:var(--devstdw,clamp(250px,calc(22vw / var(--z,1)),380px));max-width:none;box-sizing:border-box;overflow:hidden}
-.desk.roomy .devpanel.devglide:not(.expanded)>.devbody{width:clamp(300px,27%,440px)}
+.desk.roomy .devpanel.devglide:not(.expanded)>.devbody{width:clamp(var(--roomydevmin),27%,440px)}
 /* F215 t1108u / F216 / F217: hold panel rows/top through --glide; no overflow:hidden!important crush; no forced gutter (track math counts G once) */
 .desk.devhold .devpanel{grid-row:1/-1!important;align-self:stretch;margin-top:0}
 .desk.devhold .npbar,.desk.devhold .minicol{visibility:hidden}

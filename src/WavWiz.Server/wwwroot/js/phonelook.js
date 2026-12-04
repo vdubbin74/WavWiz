@@ -32,6 +32,8 @@ export const PHONE_LOOK_MQ = `(max-width:${NARROW_MAX}px)`;
 export const PHONE_WIDE_MQ = `(min-width:${NARROW_MIN}px)`;
 /** Fraction of screen.availWidth at which the window is treated as filling the monitor. */
 export const FILL_RATIO = 0.85;
+/** A window below this fraction of the screen is not maximized, whatever a (possibly stale) flag says. */
+export const MAXED_MIN_RATIO = 0.5;
 /** CSS screens at or below this are phone-sized. A 4K TV at 350 % is ~1097 and must
  *  not count as a narrow screen (1100 would have left that full-screen TV in phonelook). */
 export const SCREEN_NARROW_MAX = 500;
@@ -48,8 +50,10 @@ const extraOpts = extra => {
 
 /** Pure: the window spans most of the monitor, or is maximized / fullscreen. */
 export function isFillingScreen(innerW, screenW, outerW = 0, maximized = false) {
-  if (maximized) return true;
   const span = Math.max(Number(innerW) || 0, Number(outerW) || 0);
+  // 0.8.1: html.wtb-maxed is only believed while the window really is big. The host's Maximize / Restore answer arrives after the page's own
+  // resize event, so a restore-down from maximized (1920 -> 560) saw a stale "maximized" and kept the 3-pane desktop layout in a 560 px window.
+  if (maximized) return !(screenW > 0 && span > 0 && span < MAXED_MIN_RATIO * screenW);
   return screenW > 0 && span >= FILL_RATIO * screenW;
 }
 
