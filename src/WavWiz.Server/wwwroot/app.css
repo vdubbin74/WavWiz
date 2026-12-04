@@ -7344,3 +7344,33 @@ html.tv .xpill:focus-visible{outline-width:3px}
 .tree42>.tree42-add+*{margin-top:-2px}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{padding-top:4px;padding-bottom:2px}
 html.handset .dmaster,html.phonelook .dmaster{padding-top:4px;margin-bottom:0}
+
+/* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones
+   too). Soft lacquered panels, cards and buttons with a top highlight and a soft drop shadow; 160 ms press / fade. The tag / chip style is NOT
+   touched (receiver-style 9 px caps, 3 px square corners, 1 px outline, no fill). html.noblur (Soft effects Off, or Auto on a TV / Pi):
+   no backdrop blur, no blurred shadows or glows, solid surfaces. */
+html.lacq{--lq-hi:color-mix(in srgb,var(--ink) 6%,transparent);--lq-bd:color-mix(in srgb,var(--ink) 9%,transparent);--lq-sh:0 10px 26px rgba(0,0,0,.32);--lq-r:12px;--lq-rs:9px}
+html.lacq body{background:radial-gradient(120% 55% at 50% 0,color-mix(in srgb,var(--accent) 9%,transparent),transparent 62%) no-repeat,var(--bg)}
+html.lacq :is(.libpanel,.devpanel,.listpanel,.np-vizpanel,.np-ctlpanel){border-radius:var(--lq-r)!important;border-color:var(--lq-bd)!important;
+  background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 3.5%,transparent),transparent 120px)!important;box-shadow:inset 0 1px 0 var(--lq-hi),var(--lq-sh)}
+html.lacq .card{border-radius:var(--lq-r);border-color:var(--lq-bd);background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 3%,transparent),transparent);box-shadow:inset 0 1px 0 var(--lq-hi)}
+html.lacq .qb42{border-radius:var(--lq-rs);border-color:var(--lq-bd);background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 4%,transparent),transparent 70px);box-shadow:inset 0 1px 0 var(--lq-hi),0 6px 16px rgba(0,0,0,.22)}
+html.lacq dialog{border-radius:var(--lq-r);box-shadow:inset 0 1px 0 var(--lq-hi),0 24px 60px rgba(0,0,0,.5)}
+html.lacq .btn:not(.dtag):not(.chip){border-radius:var(--lq-rs);border-color:var(--lq-bd);background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 5%,transparent),transparent);box-shadow:inset 0 1px 0 var(--lq-hi);transition:transform .16s ease,background-color .16s ease,border-color .16s ease}
+html.lacq .btn:not(.dtag):not(.chip):active,html.lacq .tbtn:active{transform:scale(.97)}
+html.lacq .seg{border-radius:var(--lq-rs);border-color:var(--lq-bd);background:color-mix(in srgb,#000 22%,transparent)}
+html.lacq .seg button{background:transparent;transition:background-color .16s ease,color .16s ease}
+html.lacq .seg button.on{background:color-mix(in srgb,var(--accent) 18%,color-mix(in srgb,var(--ink) 6%,transparent));box-shadow:inset 0 1px 0 var(--lq-hi),inset 0 0 0 1px var(--accent)}
+html.lacq .tbtn.play{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent) 55%,color-mix(in srgb,var(--accent) 86%,#000));box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 38%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}
+html.lacq input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
+html.lacq input[type=range]:active::-moz-range-thumb{transform:scale(1.15)}
+html.lacq input[type=range]::-webkit-slider-thumb{transition:transform .16s ease}
+html.lacq :is(.dtag,.chip,.zcount42,.xpill .xp-n){box-shadow:none;background-image:none}
+/* no-blur fallback (Pi / TV / Soft effects Off) */
+html.noblur *,html.noblur *::before,html.noblur *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important}
+html.noblur.lacq body{background:var(--bg)}
+html.noblur.lacq :is(.libpanel,.devpanel,.listpanel,.np-vizpanel,.np-ctlpanel,.card,.qb42,dialog){background-image:none!important;box-shadow:inset 0 1px 0 var(--lq-hi)!important}
+html.noblur.lacq .btn:not(.dtag):not(.chip){background-image:none;box-shadow:none;transition:opacity .16s ease}
+html.noblur.lacq .tbtn.play{background:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)!important}
+html.noblur .eqd-arc,html.noblur .eqd-ptr{filter:none!important;box-shadow:none!important}
+html.noblur .pr-arm{filter:none!important}

@@ -86,6 +86,7 @@ async function reapplyLooks() {
   try { const u = await import('./uiscale.js'); u.applyScale(u.loadScale()); } catch { /* ignore */ }
   try { const sl = await import('./sliderstyle.js'); sl.applySlider?.(sl.loadSlider()); } catch { /* ignore */ }
   try { const el = await import('./edgelight.js'); el.applyEdge?.(el.loadEdge()); } catch { /* ignore */ }   // 0.7.1 t2055u
+  try { const lq = await import('./lacquer.js'); lq.applySoftFx?.(lq.loadSoftFx()); } catch { /* ignore */ }   // 0.8.1 render 1A: Soft effects
   try { window.dispatchEvent(new CustomEvent('wavwiz:viz')); window.dispatchEvent(new CustomEvent('wavwiz:eqstyle')); } catch { /* ignore */ }
   try { window.dispatchEvent(new Event('wavwiz:npstyle')); const p = await import('./panels.js'); window.dispatchEvent(new CustomEvent('wavwiz:layout', { detail: p.loadLayout() })); } catch { /* ignore */ }   // 0.8.1: Now Playing + Layout follow a reset / Undo too
 }

@@ -5,7 +5,8 @@ import { h, api, toast, debounce } from './util.js';
 import { SCALES, loadScale, applyScale, scaleFactor } from './uiscale.js';
 import { LAYOUTS, loadLayout, saveLayout } from './panels.js';
 import { SLIDER_STYLES, loadSlider, applySlider } from './sliderstyle.js';
-import { EDGE_STYLES, loadEdge, applyEdge } from './edgelight.js';   // 0.7.1 t2055u
+import { EDGE_STYLES, loadEdge, applyEdge } from './edgelight.js';
+import { SOFTFX, loadSoftFx, applySoftFx } from './lacquer.js';   // 0.8.1 render 1A   // 0.7.1 t2055u
 import { NP_SEEKS, NP_BUTTONS, NP_ARTS, NP_EFFECTS, NP_COLORS, NP_DEFAULT, loadNpPrefs, saveNpPrefs } from './npstyle.js';
 import { npSeekMini, npBtnMini, npArtMini } from './npmini.js';
 import { Viz, vizPrefs, saveVizPrefs, ENGINES, spectrumTap, isRealPhone as isPhone } from './viz.js';   // 0.6.8-#5: phone-only Appearance rules follow the device, not the window width
@@ -213,7 +214,10 @@ function displaySizeCard() {
       // 0.7.1 t2055u: how a playing zone's left edge lights up in Devices (this phone or PC only)
       h('div', { class: 'setrow edgelight', id: 'sec-edgelight' }, h('div', { class: 'grow' }, h('div', null, 'Zone edge light'), h('div', { class: 'small dim' }, 'How the left edge of a playing zone lights up in Devices. Off keeps a lit edge with no motion. Default: Waveform.')),
         h('div', { class: 'seg wrap edgeseg', role: 'radiogroup', 'aria-label': 'Zone edge light' }, EDGE_STYLES.map(([id, nm, tip]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(loadEdge() === id), class: loadEdge() === id ? 'on' : '', 'data-edge': id, title: tip, onclick: () => { applyEdge(id); draw(); } },
-          h('span', { class: 'edsw ' + id, 'aria-hidden': 'true' }), nm)))));
+          h('span', { class: 'edsw ' + id, 'aria-hidden': 'true' }), nm)))),
+      // 0.8.1 render 1A: Soft effects (blur and glow of the Lacquer look); Auto turns them off on a TV browser or a Raspberry Pi (this phone or PC only)
+      h('div', { class: 'setrow softfx', id: 'sec-softfx' }, h('div', { class: 'grow' }, h('div', null, 'Soft effects'), h('div', { class: 'small dim' }, 'Blur and glow on panels, cards and buttons. Auto turns them off on a TV browser or a Raspberry Pi. Off is lighter for slow devices. Default: Auto.')),
+        h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Soft effects' }, SOFTFX.map(([id, nm, tip]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(loadSoftFx() === id), class: loadSoftFx() === id ? 'on' : '', 'data-softfx': id, title: tip, onclick: () => { applySoftFx(id); draw(); } }, nm)))));
   }
   draw();
   return { el: box, reload: draw };

@@ -8,12 +8,12 @@ import { jbPreview } from './jukebox-preview.js';
 import { speakerPicker, applyJukeboxSpeakers, initialPick } from './jbspeakers.js';   // 0.4.9 F76
 import { jbAutosave } from './jbcfg.js';   // 0.7.1 t2040u
 
-export const THEME_RESET_KEYS = ['wavwiz.theme.v1', 'wavwiz.viz.v1', 'wavwiz.npstyle.v1', 'wavwiz.eqstyle.v1', 'wavwiz.uiscale', 'wavwiz.appsub', 'wavwiz.layout', 'wavwiz.edgelight'];
+export const THEME_RESET_KEYS = ['wavwiz.theme.v1', 'wavwiz.viz.v1', 'wavwiz.npstyle.v1', 'wavwiz.eqstyle.v1', 'wavwiz.uiscale', 'wavwiz.appsub', 'wavwiz.layout', 'wavwiz.softfx', 'wavwiz.edgelight'];
 /** 0.8.1: Settings > Appearance "Reset this section" resets ONLY the open sub-tab. The browser keys each sub-tab's controls save to (the Theme
  *  page also holds Display size, Layout, Slider style, Zone edge light and the mini player's transparency). The Visualizer keys include the
  *  old v1 copies, or the one-time migrations would bring the old values back. A speaker's EQ gains and its EQ lock are never reset here. */
 export const APP_RESET_KEYS = Object.freeze({
-  theme: ['wavwiz.theme.v1', 'wavwiz.uiscale', 'wavwiz.layout', 'wavwiz.sliderstyle', 'wavwiz.edgelight', 'wavwiz.mini.opacity'],
+  theme: ['wavwiz.theme.v1', 'wavwiz.uiscale', 'wavwiz.layout', 'wavwiz.sliderstyle', 'wavwiz.edgelight', 'wavwiz.mini.opacity', 'wavwiz.softfx'],
   viz: ['wavwiz.viz.v1', 'wavwiz.viz.looks.v2', 'wavwiz.viz.looks.v1', 'wavwiz.viz.react.v2', 'wavwiz.viz.react.v1', 'wavwiz.viz.post.v1'],
   eq: ['wavwiz.eqstyle.v1'],
   np: ['wavwiz.npstyle.v1'],

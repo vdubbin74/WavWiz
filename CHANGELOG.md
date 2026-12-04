@@ -35,6 +35,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   (down = closed, up = open, theme accent when open). A collapsed zone no longer repeats the count beside its name. The rows above
   the zones (Zones · Speakers, Link all, New zone / Add speaker / Announce) sit tighter, so the zones start about 20–30 px higher on
   PC, the narrow Player window and phones.
+- **Lacquer look:** panels, zone cards, settings cards, dialogs and buttons get soft lacquered surfaces (rounded corners, a faint top
+  highlight, soft shadows, a press effect) in your theme's own colors, with the same layout. Tags (PLAYING, CAP n%, HDMI…) keep their
+  current style. New **Settings > Appearance > Theme > Soft effects** (Auto / On / Off): Auto turns blur and glow off on a TV browser
+  or a Raspberry Pi; Off gives solid surfaces on any slow device.
 
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
