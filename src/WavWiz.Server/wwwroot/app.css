@@ -4913,6 +4913,14 @@ html.phonelook{
   .np-phone-actions>button{min-height:44px;padding:8px}
   .np-phone-extras>summary{min-height:36px;padding:4px}
 }
+/* 0.8.1 HWMP-29: only the phone full Now Playing transport row (shuffle, prev, play, next, repeat) follows
+   Appearance > Now Playing > Buttons. Play stays the larger primary in the same family; the .on state stays visible.
+   Devices, Queue, Library, Settings, dialogs, Announce, zone On/Off, volume icons and the mini player are unchanged.
+   Desktop / TV / remote full Now Playing already follow the same pick via .np-tablexport. */
+.np-phone-full.pn-btn-square .np-phone-transport>button{border-radius:3px!important}
+.np-phone-full.pn-btn-round .np-phone-transport>button,
+.np-phone-full.pn-btn-soft .np-phone-transport>button,
+.np-phone-full.pn-btn-ring .np-phone-transport>button{border-radius:50%!important}
 /* F250-P6: explicit phone song modal only. Native top layer owns inertness;
    no global .sheet/.pldrop/ctxmenu/desktop popup changes. */
 @media (max-width:1100px){

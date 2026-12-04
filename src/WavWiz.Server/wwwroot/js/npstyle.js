@@ -69,6 +69,14 @@ export function applyNpClasses(el, p) {
   for (const c of [...el.classList]) if (/^pn-(seek|btn|art)-|^pn-(classic|center|stack|horizon)$/.test(c) && !want.includes(c)) el.classList.remove(c);
   el.classList.add(...want); if (el.dataset) { el.dataset.seek = n.seek; el.dataset.buttons = n.buttons; el.dataset.art = n.art; delete el.dataset.style; }
 }
+/** 0.8.1 HWMP-29: put only the Buttons class on an element (no seek or art). The phone full Now Playing view is a sibling of the desktop panel, so it needs this for the transport row to follow Square / Round / Soft / Ring. */
+export function applyBtnClass(el, p) {
+  if (!el?.classList) return;
+  const n = normNpPrefs(p), want = 'pn-btn-' + n.buttons;
+  for (const c of [...el.classList]) if (/^pn-btn-/.test(c) && c !== want) el.classList.remove(c);
+  el.classList.add(want);
+  if (el.dataset) el.dataset.buttons = n.buttons;
+}
 /** F95: deterministic EQ-bar heights (0.25..1) for the EQ seek - a smooth band shape, seeded by the song. */
 export function eqBars(seed, n = 20) {
   const w = waveBars('eq:' + (seed ?? ''), n);

@@ -9,7 +9,7 @@ import { icon, setIcon, iconSvg, setChev } from './icons.js';
 import { mixerButton } from './mixer.js';
 import { shortcutsRow, shortcutsSide } from './shortcuts.js';
 import { canControl, thisDevice, repeatClickNext, repeatChrome, wireRepeatOne } from './ui.js';
-import { loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses } from './npstyle.js';
+import { loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses, applyBtnClass } from './npstyle.js';
 import { npArtBox, recordEl, watchCover, setRecordText } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
 import { heartBtn } from './fav.js';
 import { loadCenter, saveCenter, toggleLabel, centerEq } from './centerview.js';
@@ -217,10 +217,12 @@ export function createNow(S, ctl) {
   const ctlBody = h('div', { class: 'np-ctlbody' }, h('div', { class: 'np-tablemain' }, pnArt, tableMeta, h('div', { class: 'pn-ctl' }, tableXport, tableVol)));
   ctlPanel = h('section', { class: 'np-ctlpanel np-flat' + (ctlCollapsed ? ' collapsed' : '') + (scSide.isOpen() ? ' scopen' : ''), role: 'group', 'aria-label': 'Playback controls' },
     h('div', { class: 'pane-h' }, h('span', { class: 'np-ctltitle' }, 'NOW PLAYING'), ctlNow, ctlStrip, h('span', { class: 'grow' }), scSide.toggle, h('span', { class: 'row listcolwrap' }, ctlColBtn)), ctlBody, scSide.strip);
+  let phoneFull = null;
   function applyNpStyle() {
     const p = loadNpPrefs();
     applyNpClasses(ctlPanel, p);   // F95: pn-seek-<line|wave|led|eq> + pn-btn-<round|soft|square|ring> + pn-art-<square|disc|record|cassette>
     for (const [k, v] of Object.entries(npVars(p))) ctlPanel.style.setProperty(k, v);
+    if (phoneFull) applyBtnClass(phoneFull, p);   // 0.8.1 HWMP-29: phone transport row only (not seek/art, not the rest of the app)
   }
   panelTpl = ctlPanel;
   applyNpStyle(); window.addEventListener('wavwiz:npstyle', applyNpStyle);
@@ -312,7 +314,7 @@ export function createNow(S, ctl) {
   document.addEventListener('visibilitychange', () => ensurePhoneViz());
   window.addEventListener('wavwiz:kiosk', () => ensurePhoneViz());
   window.addEventListener('wavwiz:viz', () => { if (pviz) { const p = vizPrefs(); pviz.setLight(); if (pviz.engine !== p.engine) pviz.useEngine(p.engine); } ensurePhoneViz(); });
-  const phoneFull = h('section', { class: 'np-phone-full', hidden: !phoneLookOn(), 'aria-label': 'Full Now Playing' },
+  phoneFull = h('section', { class: 'np-phone-full', hidden: !phoneLookOn(), 'aria-label': 'Full Now Playing' },
     // 0.7.3 fix073d (t2266u): the "on <zone> ▾" pill sits on the title line, right after "Now Playing" (like the Queue's "QUEUE" + pill);
     // its old row goes to the album art
     h('header', { class: 'np-phone-head' }, phoneCollapse, h('div', { class: 'np-phone-htitle' }, h('b', {}, 'Now Playing'), h('div', { class: 'np-phone-zone' }, phoneZone, zoneLink('zl-fullphone'))), phoneMore),
@@ -325,6 +327,7 @@ export function createNow(S, ctl) {
       // buttons; no Home, and a Sleep / Master volume pin is not drawn again (the row already has them). Phones keep their 0.6.8 row.
       : h('div', { class: 'row np-phone-xrow np-xrow-pc' }, mkSleepIc(), mkSoundX(), mkMix(), shortcutsRow({ run: id => ctl.runShortcut?.(id), home: false, cls: 'np-phone-shortcuts np-xpins', exclude: ['sleep', 'mixer'], fit: 'siblings', btnW: 52 }).el))));   // 0.6.8-#11a/d: phones drop the extra mixer (Sound + the volume row cover it), Home and pins
   el.prepend(phoneFull);
+  applyBtnClass(phoneFull, loadNpPrefs());
   const syncPhoneFull = () => { const on = phoneLookOn(); phoneFull.hidden = !on; if (!on) closePhone(); ensurePhoneViz(); };
   window.addEventListener('wavwiz:phonelook', syncPhoneFull);
   // 0.6.8-#4: zonesync fires on every zones refresh (poll / ws); close the song menu only when its song/zone context really changed
