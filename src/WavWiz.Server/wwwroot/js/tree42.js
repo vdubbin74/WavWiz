@@ -220,7 +220,7 @@ export function treeEl(S, ctl, kit, st) {
       fn.review ? h('button', { type: 'button', class: 'btn sm zrefnote-use', 'data-act': 'ref-review', title: 'Switch back, use the next best, or keep it and recalibrate', onclick: ev => { ev.stopPropagation(); st.onZone(g.id); } }, 'Review') : null,
       fn.review ? null : h('button', { type: 'button', class: 'zrefnote-x', 'aria-label': 'Dismiss', title: 'Dismiss', onclick: ev => { ev.stopPropagation(); dismissNote(g, done); } }, '✕')) : null;
     const wrap = h('div', { class: 'zwrap42' + (sel ? ' ctl' : '') + (st.zone === g.id ? ' picked' : ''), 'data-group-id': g.id, 'data-drop': g.id, 'data-playback-id': g.playbackId || 'default', 'data-zone': g.name }, card, note, list);
-    zoneCtx(g, wrap);
+    // 0.8.1: a zone WITH speakers keeps the browser's own right-click / long-press menu (its speakers keep theirs); only empty zones get the WavWiz zone menu
     return wrap;
   };
   // ---- a queue box (solo zone or linked set)
