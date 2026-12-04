@@ -7424,6 +7424,14 @@ html.noblur .pr-arm{filter:none!important}
 .np-phone-seek[data-seek=led]>.np-phone-skled{display:block;top:10px;height:9px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--accent) 18%,transparent) 0 7px,transparent 7px 10px)}
 .np-phone-skeq .pn-eqbars{inset:0 1px;gap:3px}
 .np-phone-seek.np-phone-seek:is([data-seek=wave],[data-seek=eq],[data-seek=led])::before,.np-phone-seek.np-phone-seek:is([data-seek=wave],[data-seek=eq],[data-seek=led])>i{display:none}   /* doubled class: beats the nested html.phonelook rules */
+/* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
+   accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
+   own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */
+.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel2));color:var(--accent-text,var(--accent))}
+.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]) svg{color:inherit}
+.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):hover:not([disabled]){background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}
+.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):active:not([disabled]){background:color-mix(in srgb,var(--accent) 36%,var(--panel2))}
+.dvol-master :is(.mastermute,.dmixbtn):focus-visible{outline:2px solid var(--hl,var(--accent));outline-offset:2px}
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small
    accent caps, 11px / 800 / 1.6px letter spacing, a 34px row with the thin divider under it. Devices reads DEVICES (as on the PC panel); the
    Library keeps its zone chip on the right. The phone look of a narrow PC window, narrow screens and TV are unchanged.

@@ -22,6 +22,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Settings sub-tabs on the phone.** Appearance (Theme, Visualizer, EQ, Now Playing) and Devices sub-tabs are one row that swipes sideways when it doesn't fit. Reset this section is on its own line below.
 - **Phone track bar follows your style.** The track bar in the phone's full Now Playing view now uses the Track bar style picked in Settings > Appearance > Now Playing: Center wave, EQ bars, LED stack or Classic line. Tap to seek works as before.
 - **Zone menu on right-click and long-press.** Right-click any zone card, or press and hold one on a phone, to open that zone's options. This now works for zones with speakers too. Speakers keep their own menu.
+- **Master volume buttons match your theme.** The round Mute all and Volume mixer buttons beside the master volume slider now use the theme's accent, like the speaker picker next to them.
 - **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
   square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art
   is the default, and the choice lasts until you close the tab. The visualizer only runs while it is on screen (not on cover art,
