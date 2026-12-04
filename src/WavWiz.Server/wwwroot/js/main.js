@@ -712,7 +712,7 @@ export function go(k, force) {
   tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.k === tabK; b.classList.toggle('on', on); if (on && k !== 'now') b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   navButtons.forEach(b => b.classList.toggle('on', b.dataset.k === k));
   document.querySelectorAll('.navwide [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-  if (k === 'now') { nowc.drawChecklist(); nowc.el?.querySelector('.np-phone-collapse')?.focus({ preventScroll: true }); }
+  if (k === 'now') { nowc.drawChecklist(); nowc.el?.querySelector('.np-phone-collapse')?.focus({ preventScroll: true, focusVisible: false }); }   // 0.8.1 (t2702u): focus for screen readers, no ring flash on open
   if (returning) { desk.scrollTop = returning.scroll; if (returning.focus?.isConnected) returning.focus.focus({ preventScroll: true }); }
   else window.scrollTo(0, 0);
 }

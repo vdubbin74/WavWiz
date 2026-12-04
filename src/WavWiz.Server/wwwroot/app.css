@@ -5346,10 +5346,10 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
   .np-phone-full .npsleep-ic .npsl-t{font-size:13px;font-variant-numeric:tabular-nums}
   .np-phone-full .npsleep-ic.on{border-color:var(--accent);color:var(--accent-text,var(--accent))}
   /* b: minimize chevron centered in a square with the theme glow */
-  .np-phone-head .np-phone-collapse{display:flex;align-items:center;justify-content:center;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;margin:2px;border:1px solid var(--accent);border-radius:var(--radius,3px);background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--ink);line-height:0;
+  .np-phone-head .np-phone-collapse{display:flex;align-items:center;justify-content:center;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;margin:2px;border:1px solid var(--accent);border-radius:50%;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--ink);line-height:0;
     box-shadow:0 0 calc(10px * var(--np-k,1)) color-mix(in srgb,var(--accent) var(--np-glow,30%),transparent)}
   .np-phone-head .np-phone-collapse .ic,.np-phone-head .np-phone-collapse svg{width:22px;height:22px;display:block}
-  .np-phone-head .np-phone-collapse:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius,3px)}
+  .np-phone-head .np-phone-collapse:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:50%}   /* 0.8.1 (t2702u): round on every theme, focused or not (was a square --radius ring) */
   /* c: installed (standalone) web app - nothing may bleed over the top bar / status-bar strip (the cover bloom and art glow are blurred
      layers painted later in the DOM); the safe-area strip is a solid panel */
   .topbar{position:relative;z-index:6}

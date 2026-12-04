@@ -46,6 +46,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   or a Raspberry Pi; Off gives solid surfaces on any slow device.
 
 ### Fixed
+- **Phone Now Playing:** the collapse button left of "Now Playing" is round on every theme. Opening Now Playing no longer shows it
+  as a square with an orange outline, and the keyboard focus ring is round too. The tap target is the same size.
 - **CD ripper (server PC):** while a rip runs, the page refreshes every second. That refresh no longer jumps the Recent jobs list
   or the page back to the top while you scroll, and a field you are typing in keeps its focus.
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
