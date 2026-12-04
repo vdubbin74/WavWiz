@@ -47,16 +47,17 @@ test('0.7.2 C: labels - who is talking where', () => {
 test('0.7.2 C: hold-to-talk contract - Control only, mic in the press, no socket (no chime) for a tap, end on release, no playback of the mic', () => {
   assert.match(ann, /const can = canControl\(S\)/);
   assert.match(ann, /if \(!can\) \{ btn\.disabled = true/);
-  assert.match(ann, /pointerdown[\s\S]*?setPointerCapture[\s\S]*?t\.start\(\)/);
-  assert.match(ann, /\['pointerup', 'pointercancel', 'lostpointercapture'\]/);
+  assert.match(ann, /pointerdown[\s\S]*?setPointerCapture[\s\S]*?t\.start\('hold'\)/);          // a mouse / pen still HOLDS (0.8.1: a phone taps - v081announcestop)
+  assert.match(ann, /\['pointerup', 'pointercancel', 'lostpointercapture', 'touchcancel'\]/);
   assert.match(ann, /export const HOLD_MS = 250/);
-  assert.match(ann, /setTimeout\(\(\) => \{[\s\S]*?new WebSocket\(wsUrl\(/);        // the socket opens only after the hold time
-  assert.match(ann, /Date\.now\(\) - my\.t0 < HOLD_MS && !my\.ws\) \{ finish\(\); toast\(SHORT_HINT\)/);
-  assert.match(ann, /my\.ws\.send\('end'\)/);
+  assert.match(readFileSync(join(js, 'announcetalk.js'), 'utf8'), /Math\.max\(0, env\.holdMs - \(env\.now\(\) - my\.t0\)\)[\s\S]*?openWs\(my\)/); assert.match(ann, /new WebSocket\(wsUrl\(/);   // the socket opens only after the hold time
+  const tk = readFileSync(join(js, 'announcetalk.js'), 'utf8');
+  assert.match(tk, /env\.now\(\) - my\.t0 < env\.holdMs && !my\.ws\) \{ teardown\(my\); env\.toast\(env\.shortHint\)/);
+  assert.match(tk, /my\.ws\.send\('end'\)/);
   assert.match(ann, /sink\.gain\.value = 0/);                                          // the processor runs into a muted sink: the talker never hears themselves
   assert.match(ann, /getUserMedia\(\{ audio: \{ echoCancellation: true/);
   assert.match(ann, /!window\.isSecureContext[\s\S]*?insecureSheet\(\)/);              // phones on http:// get the https address offer
-  assert.match(ann, /ev\.stopPropagation\(\); if \(!ev\.repeat\) t\.start\(\)/);       // Space on the button does not also play / pause
+  assert.match(ann, /ev\.stopPropagation\(\); if \(!ev\.repeat\) press = t\.start\('hold'\)/);       // Space on the button does not also play / pause
 });
 
 test('0.7.2 C: wiring - Devices header button, announce events, Settings > Playback chime switch', () => {

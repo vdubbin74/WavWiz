@@ -6731,6 +6731,14 @@ html.phonelook .ann-live{top:auto;bottom:calc(150px + env(safe-area-inset-bottom
 html.phonelook .tree42-h .annwrap .annbtn{height:32px;min-height:32px;padding:0 10px}
 html.phonelook .tree42-h .annwrap .annlbl{display:none}   /* the phone header keeps one line: mic icon + To arrow */
 html.phonelook .ann-live .small{display:none}
+/* 0.8.1 (t2743u-t2745u): the talking pill always has a Stop (the whole pill is a tap target too), so a stuck microphone can never need the app closed */
+.ann-live{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ann-live .ann-stop{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:34px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;cursor:pointer}
+.ann-live .ann-x{font-size:20px;line-height:1;margin-top:-2px}
+.tree42-add.mallrow .annwrap .annbtn.talking,.annwrap .annbtn.talking{color:var(--accent-ink)}   /* the pressed Announce reads on its accent fill */
+html.phonelook .ann-live{min-height:48px;gap:8px;padding:6px 8px 6px 14px;max-width:calc(calc(100vw / var(--z,1)) - 16px);box-sizing:border-box;width:max-content}
+html.phonelook .ann-live .ann-meter{width:44px}
+html.phonelook .ann-live .ann-stop{min-height:40px;min-width:44px}
 html.phonelook .tree42-h .annwrap .anntobtn{height:32px;min-height:32px;width:26px}
 #sec-announce .setrow{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box}
 #sec-announce .setrow .small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:68ch}

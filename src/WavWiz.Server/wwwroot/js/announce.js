@@ -1,4 +1,4 @@
-// WavWiz 0.7.2 Announce: hold-to-talk from a PC or a phone. Hold the button and talk; every speaker in the zone (or Everywhere) hears a chime
+// WavWiz 0.7.2 Announce: hold-to-talk from a PC (0.8.1: a phone TAPS to start and TAPS to stop). Hold the button and talk; every speaker in the zone (or Everywhere) hears a chime
 // (Settings > Playback, on by default) and then you, with the music turned down 12 dB - never paused or skipped - and faded back up when you let go.
 // The page streams its microphone to the server (WebSocket /ws/announce, 16-bit mono PCM). Browsers only open the microphone on a secure page, so a
 // phone on plain http:// is offered the https:// address first. Control (and Admin) may announce; View may not.
@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { canControl } from './ui.js';
 import * as Z from './zones40.js';
 import { localPlaybackTargets, peekSharedCtx } from './room.js';
+import { createTalker, MAX_TALK_MS } from './announcetalk.js';
 
 export const ANNOUNCE_TITLE = 'Hold to announce';
 export const TO_KEY = 'wavwiz.announceTo';
@@ -39,7 +40,7 @@ export const secureUrl = (info, loc) => info && info.enabled && info.httpsPort ?
 /** The live label while talking. */
 export const talkLabel = (target, zoneName) => target === 'everywhere' ? 'Talking to every zone' : `Talking to ${zoneName || 'this zone'}`;
 /** The button tooltip, also for someone else announcing. */
-export const buttonTitle = (busyBy, target, zoneName) => busyBy ? `${busyBy} is announcing` : `${ANNOUNCE_TITLE} (${target === 'everywhere' ? 'every zone' : zoneName || 'this zone'})`;
+export const buttonTitle = (busyBy, target, zoneName, tap = false) => busyBy ? `${busyBy} is announcing` : `${tap ? 'Tap to announce' : ANNOUNCE_TITLE} (${target === 'everywhere' ? 'every zone' : zoneName || 'this zone'})`;
 const loadPref = () => { try { return localStorage.getItem(TO_KEY) === 'everywhere' ? 'everywhere' : 'zone'; } catch { return 'zone'; } };
 const savePref = v => { try { localStorage.setItem(TO_KEY, v); } catch { /* private mode */ } };
 
@@ -120,7 +121,7 @@ export function restoreLocal(saved, { now = 0, rampSec = RESTORE_RAMP_SEC } = {}
 
 // ---------------------------------------------------------------- live state (one talker per page)
 let busyBy = null;
-if (typeof window !== 'undefined') window.addEventListener('wavwiz:announce', e => { const d = e.detail || {}; busyBy = d.active ? d.by || 'Someone' : null; document.querySelectorAll('.annbtn').forEach(b => { b.classList.toggle('busy', !!busyBy && !b.classList.contains('talking')); b.title = buttonTitle(busyBy, announceTarget(loadPref(), getApiZone()), Z.current?.()?.name); }); });
+if (typeof window !== 'undefined') window.addEventListener('wavwiz:announce', e => { const d = e.detail || {}; busyBy = d.active ? d.by || 'Someone' : null; document.querySelectorAll('.annbtn').forEach(b => { b.classList.toggle('busy', !!busyBy && !b.classList.contains('talking')); b.title = buttonTitle(busyBy, announceTarget(loadPref(), getApiZone()), Z.current?.()?.name, touchUi()); }); });
 
 /** 0.7.2 t2166u: inside the desktop Player's window (the same test as viz.js inDesktopPlayer, kept here so this module stays light). */
 export const inDesktopPlayer = (ua = globalThis.navigator?.userAgent || '') => /WavWizPlayer\//.test(ua);
@@ -139,87 +140,89 @@ export function insecureSheet(title = INSECURE_TITLE, again = 'then hold Announc
   fetch('/tls/info', { cache: 'no-store' }).then(r => r.json()).then(info => { const u = secureUrl(info, location); if (u) { go.href = u; go.hidden = false; } }).catch(() => { /* keep the check link */ });
 }
 
-/** Hold-to-talk. Returns { start, stop } so tests and the keyboard can drive it. */
-function talker(btn) {
-  let st = null;
-  const overlay = (label) => {
-    const bar = h('i', { class: 'ann-lvl' }), el = h('div', { class: 'ann-live', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'ann-dot' }), h('b', null, label), h('span', { class: 'small dim' }, 'let go to finish'), h('span', { class: 'ann-meter' }, bar));
-    document.body.append(el); return { el, bar };
+/** 0.8.1 (t2743u-t2745u): true when this page is driven by touch - a phone or tablet. There a tap starts and the next tap stops (no hold, no pointer capture). */
+export const touchUi = () => { try { return !!document.documentElement.classList.contains('handset') || !!globalThis.matchMedia?.('(pointer: coarse)')?.matches; } catch { return false; } };
+export const TAP_TITLE = 'Tap to announce';
+export const TAP_STOP_HINT = 'tap to stop';
+export const STOP_LABEL = 'Stop';
+
+/** ONE talker for the whole page (announcetalk.js has the state machine and the story of the stuck microphone). Buttons only bind to it. */
+let talker = null;
+export function pageTalker() {
+  if (talker) return talker;
+  const setButton = on => document.querySelectorAll('.annbtn').forEach(b => { b.classList.toggle('talking', on); b.setAttribute('aria-pressed', String(on)); });
+  const showBanner = (label, onStop) => {
+    const bar = h('i', { class: 'ann-lvl' });
+    const stopBtn = h('button', { type: 'button', class: 'ann-stop', 'aria-label': 'Stop announcing' }, h('span', { class: 'ann-x', 'aria-hidden': 'true' }, '×'), h('span', { class: 'ann-stoplbl' }, STOP_LABEL));
+    const el = h('div', { class: 'ann-live', role: 'status', 'aria-live': 'polite', title: 'Tap to stop' }, h('span', { class: 'ann-dot' }), h('b', null, label),
+      h('span', { class: 'small dim' }, touchUi() ? TAP_STOP_HINT : 'let go to finish'), h('span', { class: 'ann-meter' }, bar), stopBtn);
+    el.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onStop(); });          // the whole pill and the Stop button both stop
+    el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    document.body.append(el);
+    return { setLevel: p => { bar.style.width = Math.round(p * 100) + '%'; }, close: () => { el.classList.add('done'); el.setAttribute('aria-hidden', 'true'); setTimeout(() => el.remove(), 900); } };
   };
-  async function start() {
-    if (st) return;
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { insecureSheet(); return; }
-    const t0 = Date.now(), target = announceTarget(loadPref(), getApiZone()), name = Z.current?.()?.name;
-    st = { t0, target, sent: 0, q: [], ws: null, ready: false, ended: false, ducked: null, keepCtx: false };
-    btn.classList.add('talking'); btn.setAttribute('aria-pressed', 'true');
-    // Mute the phone's own music first (0.8.0 t2558u), then switch the session and ask for the mic in the same press (iOS keeps the user gesture). The socket opens only after HOLD_MS so a mis-tap rings no chime.
-    const my = st;
-    my.ducked = duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* not Safari */ }
-    holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);   // t2561u: session switch can reset the gain
-    const mic = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    try { my.stream = await mic; } catch (e) { finish(); toast(e && e.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser, then hold Announce again.' : 'Could not open the microphone: ' + (e?.message || e), true); return; }
-    if (st !== my) { my.stream.getTracks().forEach(t => t.stop()); restoreLocal(my.ducked, { now: peekSharedCtx()?.currentTime || 0 }); my.ducked = null; return; }
-    holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0);   // t2561u: getUserMedia can remount the graph
-    // Reuse the phone speaker's AudioContext when it exists: a second context on iOS can glitch the first one's volume. Never close the shared one.
-    let ctx = peekSharedCtx();
-    if (ctx) my.keepCtx = true;
-    else {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      try { ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' }); } catch { ctx = new AC({ latencyHint: 'interactive' }); }
-    }
-    my.ctx = ctx; try { await ctx.resume(); } catch { /* resumes on its own */ }
-    const src = ctx.createMediaStreamSource(my.stream), proc = ctx.createScriptProcessor(2048, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
+  const buildGraph = (ctx, stream, onBlock) => {
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
     src.connect(proc); proc.connect(sink); sink.connect(ctx.destination);     // a muted sink: the processor runs, nothing is played back
-    my.ui = overlay(talkLabel(target, name));
-    proc.onaudioprocess = ev => {
-      if (st !== my) return; const x = ev.inputBuffer.getChannelData(0); my.ui.bar.style.width = Math.round(levelOf(x) * 100) + '%';
-      const pcm = toPcm16(x).buffer; if (my.ready && my.ws?.readyState === 1) my.ws.send(pcm); else if (!my.ended) { my.q.push(pcm); if (my.q.length > 40) my.q.shift(); }
-    };
-    my.proc = proc;
-    setTimeout(() => {
-      if (st !== my || my.ended) return;
-      const ws = new WebSocket(wsUrl(location, target, ctx.sampleRate)); ws.binaryType = 'arraybuffer'; my.ws = ws;
-      ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.type === 'ready') { my.ready = true; for (const b of my.q) ws.send(b); my.q = []; if (my.ended) { ws.send('end'); } }
-        else if (m.type === 'error') { toast(m.message || 'Could not announce', true); finish(); }
-        else if (m.type === 'done') { try { ws.close(); } catch { /* closed */ } } };
-      ws.onerror = () => { if (st === my && !my.ready) { toast('Could not reach the server to announce', true); finish(); } };
-    }, Math.max(0, HOLD_MS - (Date.now() - t0)));
-  }
-  function stop() {
-    const my = st; if (!my) return;
-    if (Date.now() - my.t0 < HOLD_MS && !my.ws) { finish(); toast(SHORT_HINT); return; }
-    my.ended = true; if (my.ready && my.ws?.readyState === 1) my.ws.send('end');
-    release(my);
-  }
-  function release(my) {
-    try { my.proc && (my.proc.onaudioprocess = null); my.stream?.getTracks().forEach(t => t.stop()); if (!my.keepCtx) my.ctx?.close(); } catch { /* gone */ }
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not Safari */ }
-    restoreLocal(my.ducked, { now: my.keepCtx ? (my.ctx?.currentTime || 0) : 0 }); my.ducked = null;
-    if (my.ui) { my.ui.el.classList.add('done'); setTimeout(() => my.ui.el.remove(), 900); }
-    btn.classList.remove('talking'); btn.setAttribute('aria-pressed', 'false'); if (st === my) st = null;
-  }
-  function finish() { const my = st; if (!my) return; my.ended = true; try { my.ws?.close(); } catch { /* closed */ } release(my); }
-  return { start, stop };
+    proc.onaudioprocess = ev => onBlock(ev.inputBuffer.getChannelData(0));
+    return { disconnect() { proc.onaudioprocess = null; for (const n of [src, proc, sink]) { try { n.disconnect(); } catch { /* gone */ } } } };   // WebKit keeps the mic indicator while a source node is connected
+  };
+  talker = createTalker({
+    holdMs: HOLD_MS, maxMs: MAX_TALK_MS, shortHint: SHORT_HINT,
+    now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t), setInterval: (f, ms) => setInterval(f, ms), clearInterval: t => clearInterval(t),
+    secure: () => !!window.isSecureContext && !!navigator.mediaDevices?.getUserMedia, insecure: () => insecureSheet(),
+    target: () => announceTarget(loadPref(), getApiZone()), label: target => talkLabel(target, Z.current?.()?.name),
+    targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target); },
+    toast, setButton, showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
+    // Mute the phone's own music first (0.8.0 t2558u), then switch the session and ask for the mic in the same press (iOS keeps the user gesture).
+    duck: () => duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),
+    hold: () => holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),   // t2561u: the session switch / getUserMedia can reset the gain
+    audioSession: type => { if (navigator.audioSession) navigator.audioSession.type = type; },
+    restore: (saved, { ctx, shared }) => restoreLocal(saved, { now: shared ? (ctx?.currentTime || 0) : 0 }),
+    getUserMedia: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
+    // Reuse the phone speaker's AudioContext when it exists: a second context on iOS can glitch the first one's volume. Never close the shared one.
+    context: () => {
+      const shared = peekSharedCtx(); if (shared) return { ctx: shared, shared: true };
+      const AC = window.AudioContext || window.webkitAudioContext;
+      try { return { ctx: new AC({ sampleRate: 48000, latencyHint: 'interactive' }), shared: false }; } catch { return { ctx: new AC({ latencyHint: 'interactive' }), shared: false }; }
+    },
+    openWs: (target, rate) => { const ws = new WebSocket(wsUrl(location, target, rate)); ws.binaryType = 'arraybuffer'; return ws; },
+  });
+  // The microphone must not outlive the page being visible, and a server that says nobody is announcing ends ours too.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') talker.onHidden(); });
+  window.addEventListener('pagehide', () => talker.onHidden());
+  window.addEventListener('freeze', () => talker.onHidden());
+  window.addEventListener('wavwiz:announce', e => { if (!(e.detail || {}).active) talker.onServerIdle(); });
+  return talker;
 }
 
 /** The Announce button (hold to talk) + its "to" picker: This zone / Everywhere. View-only users see it disabled. */
 export function announceButton(S, { compact = false } = {}) {
   const can = canControl(S), name = () => Z.current?.()?.name;
-  const btn = h('button', { type: 'button', class: 'btn sm annbtn' + (compact ? ' compact' : ''), 'aria-label': ANNOUNCE_TITLE, 'aria-pressed': 'false', title: can ? buttonTitle(busyBy, announceTarget(loadPref(), getApiZone()), name()) : VIEW_ONLY },
+  const btn = h('button', { type: 'button', class: 'btn sm annbtn' + (compact ? ' compact' : ''), 'aria-label': ANNOUNCE_TITLE, 'aria-pressed': 'false', title: can ? buttonTitle(busyBy, announceTarget(loadPref(), getApiZone()), name(), touchUi()) : VIEW_ONLY },
     icon('mic'), compact ? null : h('span', { class: 'annlbl' }, 'Announce'));
   if (!can) { btn.disabled = true; btn.classList.add('ro'); btn.setAttribute('aria-disabled', 'true'); return h('span', { class: 'annwrap annpill' }, btn); }
-  const t = talker(btn);
-  btn.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; ev.preventDefault(); try { btn.setPointerCapture(ev.pointerId); } catch { /* old browser */ } t.start(); });
-  for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(e, () => t.stop());
-  btn.addEventListener('keydown', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) t.start(); } });
-  btn.addEventListener('keyup', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); t.stop(); } });
+  const t = pageTalker();
+  // 0.8.1 (t2743u-t2745u): a phone TAPS (tap to start, tap again - or tap the banner / its Stop - to stop); a mouse, pen or keyboard still HOLDS.
+  // The talker is shared by the whole page, so a Devices redraw that replaces this button can never orphan a running announcement.
+  let lastType = 'mouse', press = null;
+  if (touchUi()) { btn.setAttribute('aria-label', TAP_TITLE); }
+  if (t.state() !== 'idle') { btn.classList.add('talking'); btn.setAttribute('aria-pressed', 'true'); }
+  btn.addEventListener('pointerdown', ev => {
+    lastType = ev.pointerType || 'mouse';
+    if (lastType === 'touch') return;                                      // handled by click: a tap, not a hold (iOS never delivers a reliable pointerup here)
+    if (ev.button !== 0) return; ev.preventDefault(); try { btn.setPointerCapture(ev.pointerId); } catch { /* old browser */ }
+    press = t.start('hold');
+  });
+  for (const e of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchcancel']) btn.addEventListener(e, () => { if (lastType !== 'touch' && press) { const p = press; t.stop(p); press = null; } });
+  btn.addEventListener('click', ev => { if (lastType !== 'touch') return; ev.preventDefault(); ev.stopPropagation(); lastType = 'mouse'; t.toggle(); });
+  btn.addEventListener('keydown', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) press = t.start('hold'); } });
+  btn.addEventListener('keyup', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (press) { t.stop(press); press = null; } } });
   btn.addEventListener('contextmenu', ev => ev.preventDefault());
   const to = h('button', { type: 'button', class: 'btn sm anntobtn', 'aria-haspopup': 'menu', 'aria-label': 'Announce to', title: 'Announce to this zone or every zone' }, icon('chevD'));
   to.addEventListener('click', ev => {
     ev.stopPropagation(); document.querySelector('.ann-menu')?.remove();
-    const pick = v => { savePref(v); m.remove(); btn.title = buttonTitle(busyBy, announceTarget(v, getApiZone()), name()); toast(v === 'everywhere' ? 'Announcements go to every zone' : 'Announcements go to the zone you control'); };
+    const pick = v => { savePref(v); m.remove(); btn.title = buttonTitle(busyBy, announceTarget(v, getApiZone()), name(), touchUi()); toast(v === 'everywhere' ? 'Announcements go to every zone' : 'Announcements go to the zone you control'); };
     const cur = loadPref(), r = to.getBoundingClientRect();
     const m = h('div', { class: 'ann-menu', role: 'menu' },
       h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(cur === 'zone'), onclick: () => pick('zone') }, `This zone${name() ? ' (' + name() + ')' : ''}`),

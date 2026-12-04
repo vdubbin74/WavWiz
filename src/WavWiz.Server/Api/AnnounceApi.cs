@@ -7,7 +7,7 @@ namespace WavWiz.Server.Api;
 /// <summary>
 /// 0.7.2 Announce. GET /api/v1/announce (View): who is announcing + the chime default. WebSocket /ws/announce?zone=g:3|everywhere&amp;rate=48000&amp;chime=1
 /// (Control): the page sends its microphone as binary 16-bit mono PCM frames while the button is held, then the text "end" (or just closes).
-/// The server answers {"type":"ready"} or {"type":"error","message":...} once, then {"type":"done"} after "end".
+/// The server answers {"type":"ready"} or {"type":"error","message":...} once, then {"type":"done"} after "end" (or when the server ended the announcement itself: idle, over the time cap).
 /// </summary>
 public static class AnnounceApi
 {
@@ -26,13 +26,24 @@ public static class AnnounceApi
             using var ws = await c.WebSockets.AcceptWebSocketAsync();
             var (ses, err) = s.Announce.Begin(c.Who()?.Name ?? "Someone", zone, chime);
             if (ses == null) { await Send(ws, new { type = "error", message = err }); try { await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "refused", CancellationToken.None); } catch { } return Results.Empty; }
+            bool forcedDone = false;
             try
             {
                 await Send(ws, new { type = "ready", id = ses.Id, duckDb = AnnounceMixer.DefaultDuckDb });
                 var buf = new byte[64 * 1024]; var ms = new MemoryStream();
+                // 0.8.1: the loop also wakes when the SERVICE ends the session (idle, over the time cap, replaced), so the page is told and the socket never lingers
+                // (cancelling a ReceiveAsync aborts the socket, so the wake-up is a separate task, not a cancellation token)
+                var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); using var reg = ses.Stopped.Token.Register(() => stopped.TrySetResult());
                 while (ws.State == WebSocketState.Open)
                 {
-                    var r = await ws.ReceiveAsync(buf, c.RequestAborted);
+                    var rx = ws.ReceiveAsync(buf, c.RequestAborted);
+                    if (await Task.WhenAny(rx, stopped.Task) != rx)
+                    {
+                        _ = rx.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);          // observed when the page finally closes
+                        if (!forcedDone) { forcedDone = true; try { await Send(ws, new { type = "done", reason = ses.EndReason ?? "ended" }); await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "ended", CancellationToken.None); } catch { } }
+                        break;
+                    }
+                    var r = await rx;
                     if (r.MessageType == WebSocketMessageType.Close) break;
                     ms.Write(buf, 0, r.Count); if (!r.EndOfMessage) { if (ms.Length > 1 << 20) break; continue; }
                     var msg = ms.ToArray(); ms.SetLength(0);
@@ -42,7 +53,7 @@ public static class AnnounceApi
             }
             catch (OperationCanceledException) { }
             catch (WebSocketException) { }
-            finally { s.Announce.End(ses); try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { } }
+            finally { s.Announce.End(ses); try { if (ws.State == WebSocketState.Open && !forcedDone) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { } }
             return Results.Empty;
         }).Req(Role.Control);
     }

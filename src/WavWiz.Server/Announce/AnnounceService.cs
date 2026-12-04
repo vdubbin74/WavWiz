@@ -15,6 +15,8 @@ public sealed class AnnounceService : IDisposable
     public const string Everywhere = "everywhere";
     /// <summary>No audio for this long = the page went away without saying so: end the announcement.</summary>
     public const int IdleEndMs = 4000;
+    /// <summary>0.8.1 (t2743u-t2745u): no announcement lasts longer than this, even while the page keeps sending audio (a stuck microphone). The page stops itself at 60 s.</summary>
+    public const int MaxSessionMs = 90_000;
     public const string BusyText = "Someone else is announcing right now";
     public const string NoSpeakersText = "No speaker is playing in that zone";
 
@@ -22,7 +24,9 @@ public sealed class AnnounceService : IDisposable
     {
         public required string Id; public required string By; public required string? Zone;
         public required List<(Conductor Cond, AnnounceMixer Mix)> Mixers;
-        public long LastDataMs; public bool Ended;
+        public long LastDataMs, StartMs; public bool Ended; public string? EndReason;
+        /// <summary>Cancelled when the session ends for any reason, so the socket loop that serves it stops waiting and the page is told.</summary>
+        public readonly CancellationTokenSource Stopped = new();
         public bool Done => Mixers.All(m => m.Mix.Done);
     }
 
@@ -55,7 +59,7 @@ public sealed class AnnounceService : IDisposable
             var targets = Targets(zone); if (targets.Count == 0) return (null, NoSpeakersText);
             _cur?.Mixers.ForEach(m => m.Mix.End());
             bool ch = chime ?? ChimeDefault();
-            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch))).ToList(), LastDataMs = NowMs() };
+            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch))).ToList(), LastDataMs = NowMs(), StartMs = NowMs() };
             foreach (var (c, m) in ses.Mixers) c.BeginAnnounce(m);
             _cur = ses;
             Publish(ses, true);
@@ -73,11 +77,12 @@ public sealed class AnnounceService : IDisposable
     }
 
     /// <summary>The talker let go (or the page left): the voice plays out, then the music fades back.</summary>
-    public void End(Session ses)
+    public void End(Session ses, string? reason = null)
     {
         lock (_l)
         {
-            if (ses.Ended) return; ses.Ended = true;
+            if (ses.Ended) return; ses.Ended = true; ses.EndReason = reason;
+            try { ses.Stopped.Cancel(); } catch { /* disposed */ }
             foreach (var (_, m) in ses.Mixers) m.End();
             if (ReferenceEquals(_cur, ses)) Publish(ses, false);
         }
@@ -89,11 +94,17 @@ public sealed class AnnounceService : IDisposable
             return new { active = on, by = on ? c!.By : null, zone = on ? c!.Zone : null, chime = ChimeDefault(), duckDb = AnnounceMixer.DefaultDuckDb, maxSeconds = AnnounceMixer.MaxVoiceSeconds }; }
     }
 
-    private void Tick()
+    /// <summary>One sweep (every 500 ms): an announcement whose page went quiet (<see cref="IdleEndMs"/>) or ran past <see cref="MaxSessionMs"/> is ended, which
+    /// ends its mixers: the voice plays out and the zone's music comes back up from the -12 dB duck. Public so tests can drive it with a fake clock.</summary>
+    public void Tick()
     {
-        Session? stale = null;
-        lock (_l) { if (_cur is { Ended: false } c && NowMs() - c.LastDataMs > IdleEndMs) stale = c; if (_cur is { Ended: true } d && d.Done) _cur = null; }
-        if (stale != null) End(stale);
+        Session? stale = null; string? why = null;
+        lock (_l)
+        {
+            if (_cur is { Ended: false } c) { long now = NowMs(); if (now - c.LastDataMs > IdleEndMs) { stale = c; why = "idle"; } else if (now - c.StartMs > MaxSessionMs) { stale = c; why = "timeout"; } }
+            if (_cur is { Ended: true } d && d.Done) _cur = null;
+        }
+        if (stale != null) End(stale, why);
     }
 
     private void Publish(Session ses, bool active) => _s.Events.Publish("announce", new { active, by = ses.By, zone = ses.Zone });

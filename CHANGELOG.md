@@ -74,6 +74,12 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   or a Raspberry Pi; Off gives solid surfaces on any slow device.
 
 ### Fixed
+- **Announce on the phone (iPhone Home Screen app):** the microphone stayed on and the "Talking to ..." pill would not go away after an
+  announcement, most often on the second one. On a phone, Announce is now tap to start and tap to stop (a mouse or keyboard still holds),
+  and the pill has its own Stop button (tapping the pill stops too). One talker serves the whole page, so a Devices redraw can no longer
+  orphan a running announcement. Every stop, cancel, error, hidden page, closed socket, zone that goes away and a 60 s safety limit now
+  releases every microphone track, audio node and banner, and puts the music back. The server also ends an abandoned announcement
+  (4 s of silence, or 90 s in all) and tells the page, so the zone's music always comes back up from the duck.
 - **Phone Now Playing:** the collapse button left of "Now Playing" is round on every theme. Opening Now Playing no longer shows it
   as a square with an orange outline, and the keyboard focus ring is round too. The tap target is the same size.
 - **CD ripper (server PC):** while a rip runs, the page refreshes every second. That refresh no longer jumps the Recent jobs list

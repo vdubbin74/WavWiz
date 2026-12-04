@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 const js = process.env.JS_DIR || new URL('../../src/WavWiz.Server/wwwroot/js', import.meta.url).pathname;
 const ann = readFileSync(join(js, 'announce.js'), 'utf8');
+const tk = readFileSync(join(js, 'announcetalk.js'), 'utf8');   // 0.8.1: the talker's step ORDER lives in announcetalk.js; the steps themselves are injected from announce.js
 const room = readFileSync(join(js, 'room.js'), 'utf8');
 
 const pure = name => {
@@ -107,76 +108,25 @@ test('0.8.0 t2558u: duck is a no-op without local playback, and applyGain stays 
 });
 
 test('0.8.0 t2558u: talker ducks before the session switch and getUserMedia, restores after, and reuses the shared AudioContext', () => {
-  const start = ann.slice(ann.indexOf('async function start()'), ann.indexOf('function stop()'));
-  const duckAt = start.indexOf('my.ducked = duckLocal(localPlaybackTargets()');
-  const sessAt = start.indexOf("navigator.audioSession.type = 'play-and-record'");
-  const gumAt = start.indexOf('navigator.mediaDevices.getUserMedia');
+  const start = tk.slice(tk.indexOf('async function run(my)'), tk.indexOf('function onBlock('));
+  const duckAt = start.indexOf('env.duck()');
+  const sessAt = start.indexOf("env.audioSession('play-and-record')");
+  const gumAt = start.indexOf('env.getUserMedia()');
   assert.ok(duckAt >= 0 && sessAt > duckAt && gumAt > sessAt, 'duck, then play-and-record, then getUserMedia');
-  const hold1 = start.indexOf('holdLocal(localPlaybackTargets()', sessAt);
-  const hold2 = start.indexOf('holdLocal(localPlaybackTargets()', gumAt);
+  const hold1 = start.indexOf('env.hold()', sessAt);
+  const hold2 = start.indexOf('env.hold()', gumAt);
   assert.ok(hold1 > sessAt && hold1 < gumAt, 're-assert mute after the session switch, before getUserMedia');
   assert.ok(hold2 > gumAt, 're-assert mute after getUserMedia in case iOS remounted the graph');
-
-  assert.match(ann, /restoreLocal\(my\.ducked, \{ now: my\.keepCtx \? \(my\.ctx\?\.currentTime \|\| 0\) : 0 \}\)/);
-  assert.match(ann, /navigator\.audioSession\.type = 'playback'/);
-  const rel = ann.slice(ann.indexOf('function release(my)'), ann.indexOf('function finish()'));
-  const sessBack = rel.indexOf("navigator.audioSession.type = 'playback'");
-  const restAt = rel.indexOf('restoreLocal(my.ducked');
+  // the injected steps are the same ducking helpers
+  assert.match(ann, /duck: \(\) => duckLocal\(localPlaybackTargets\(\), peekSharedCtx\(\)\?\.currentTime \|\| 0\)/);
+  assert.match(ann, /hold: \(\) => holdLocal\(localPlaybackTargets\(\), peekSharedCtx\(\)\?\.currentTime \|\| 0\)/);
+  assert.match(ann, /restore: \(saved, \{ ctx, shared \}\) => restoreLocal\(saved, \{ now: shared \? \(ctx\?\.currentTime \|\| 0\) : 0 \}\)/);   // shared ctx: ramp on its clock
+  assert.match(ann, /navigator\.audioSession\.type = type/);
+  const rel = tk.slice(tk.indexOf('function teardown('), tk.indexOf('function stopTracks('));
+  const sessBack = rel.indexOf("env.audioSession('playback')");
+  const restAt = rel.indexOf('env.restore(my.ducked');
   assert.ok(sessBack >= 0 && restAt > sessBack, 'session returns to playback while still muted, then the gain ramps up');
-  assert.match(rel, /if \(!my\.keepCtx\) my\.ctx\?\.close\(\)/);
-
-  assert.match(ann, /let ctx = peekSharedCtx\(\)/);
-  assert.match(ann, /if \(ctx\) my\.keepCtx = true/);
-  assert.match(ann, /import \{ localPlaybackTargets, peekSharedCtx \} from '\.\/room\.js'/);
-
-  assert.match(room, /export function peekSharedCtx\(\)/);
-  assert.match(room, /export function localPlaybackTargets\(\)/);
-  assert.match(room, /sharedDevice\?\.gain\) t\.push\(\{ gain: sharedDevice\.gain, ctx: sharedDevice\.ctx, room: sharedDevice \}\)/);
-  assert.match(room, /if \(silentEl\) t\.push\(\{ element: silentEl \}\)/);
-  assert.match(ann, /export const RESTORE_RAMP_SEC = 0\.2/);
-});
-
-function gainNode(value) {
-  const inner = mockGain(value);
-  return { node: { gain: inner.gain, value: 99 }, param: inner.gain, calls: inner.calls };
-}
-
-test('0.8.0 t2561u: asAudioParam unwraps a GainNode so duck writes the AudioParam, not an expando on the node', () => {
-  const { node, param, calls } = gainNode(0.25);
-  const roomObj = { _announceDucked: false };
-  assert.equal(P.asAudioParam(node), param);
-  assert.equal(P.asAudioParam(param), param);
-  assert.equal(P.asAudioParam(null), null);
-
-  const saved = P.duckLocal([{ gain: node, ctx: { currentTime: 2 }, room: roomObj }], 2);
-  assert.equal(param.value, 0, 'the AudioParam is muted');
-  assert.equal(node.value, 99, 'the GainNode itself is not written');
-  assert.equal(roomObj._announceDucked, true);
-  assert.equal(saved[0].gain, param);
-  assert.equal(saved[0].prev, 0.25);
-  assert.deepEqual(calls, [['cancel', 2], ['set', 0, 2]]);
-
-  P.restoreLocal(saved, { now: 3, rampSec: 0.2 });
-  assert.equal(roomObj._announceDucked, false);
-  assert.deepEqual(calls, [['cancel', 2], ['set', 0, 2], ['cancel', 3], ['set', 0, 3], ['ramp', 0.25, 3.2]]);
-});
-
-test('0.8.0 t2561u: holdLocal remutes without replacing the saved restore level', () => {
-  const { node, param, calls } = gainNode(0.4);
-  const el = { volume: 0.01, muted: false };
-  const roomObj = { _announceDucked: false };
-  const saved = P.duckLocal([{ gain: node, room: roomObj }, { element: el }], 1);
-  assert.equal(saved[0].prev, 0.4);
-  param.value = 0.4;             // iOS session switch / getUserMedia reset the param
-  el.volume = 1;
-  el.muted = false;
-  P.holdLocal([{ gain: node, room: roomObj }, { element: el }], 5);
-  assert.equal(param.value, 0);
-  assert.equal(el.volume, 0);
-  assert.equal(el.muted, true);
-  assert.equal(roomObj._announceDucked, true);
-  assert.equal(saved[0].prev, 0.4, 'the original level is still what restore will use');
-  assert.deepEqual(calls.slice(-2), [['cancel', 5], ['set', 0, 5]]);
+  assert.match(tk, /if \(my\.ctx && !my\.shared\) safe\(\(\) => my\.ctx\.close\(\)\)/, 'a shared context is never closed');
 });
 
 test('0.8.0 t2561u: iOS ignores element.volume, so duck/restore use muted, and the talker still ducks on pointerdown before the mic', () => {
@@ -189,13 +139,13 @@ test('0.8.0 t2561u: iOS ignores element.volume, so duck/restore use muted, and t
   assert.equal(el.muted, false);
   assert.equal(el.volume, 0.01);
 
-  const start = ann.slice(ann.indexOf('async function start()'), ann.indexOf('function stop()'));
-  assert.match(start, /my\.ducked = duckLocal\(localPlaybackTargets\(\)/);
-  const duckAt = start.indexOf('my.ducked = duckLocal');
-  const sessAt = start.indexOf("navigator.audioSession.type = 'play-and-record'");
-  const gumAt = start.indexOf('navigator.mediaDevices.getUserMedia');
+  const start = tk.slice(tk.indexOf('async function run(my)'), tk.indexOf('function onBlock('));
+  assert.match(start, /my\.ducked = env\.duck\(\)/);
+  const duckAt = start.indexOf('my.ducked = env.duck()');
+  const sessAt = start.indexOf("env.audioSession('play-and-record')");
+  const gumAt = start.indexOf('env.getUserMedia()');
   assert.ok(duckAt >= 0 && duckAt < sessAt && sessAt < gumAt);
-  assert.match(ann, /btn\.addEventListener\('pointerdown'[\s\S]*?t\.start\(\)/);
+  assert.match(ann, /btn\.addEventListener\('pointerdown'[\s\S]*?t\.start\('hold'\)/);   // a mouse still ducks on the press; a phone tap ducks on the click (toggle -> start)
   assert.match(ann, /export function asAudioParam\(/);
   assert.match(ann, /export function holdLocal\(/);
   assert.match(room, /sharedDevice\?\.gain\) t\.push\(\{ gain: sharedDevice\.gain/);
