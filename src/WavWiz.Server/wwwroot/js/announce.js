@@ -1,6 +1,7 @@
-// WavWiz 0.7.2 Announce: hold-to-talk from a PC (0.8.1: a phone TAPS to start and TAPS to stop). Hold the button and talk; every speaker in the zone (or Everywhere) hears a chime
-// (Settings > Playback, on by default) and then you, with the music turned down 12 dB - never paused or skipped - and faded back up when you let go.
-// The page streams its microphone to the server (WebSocket /ws/announce, 16-bit mono PCM). Browsers only open the microphone on a secure page, so a
+// WavWiz 0.7.2 Announce: hold-to-talk from a PC (0.8.1: a phone TAPS to start and TAPS to stop). Hold the button and talk; when you let go (or tap Send) every speaker in the zone
+// (or Everywhere) hears a chime (Settings > Playback, on by default) and then your recording, with the music turned down 12 dB - never paused or skipped - and faded back up.
+// 0.8.1 (t2772u-t2773u): RECORD, THEN PLAY. The page records the whole clip first, lets go of the microphone, and only then sends it to the server (WebSocket /ws/announce,
+// 16-bit mono PCM), so nothing plays anywhere while you are still talking. Cancel sends nothing. Browsers only open the microphone on a secure page, so a
 // phone on plain http:// is offered the https:// address first. Control (and Admin) may announce; View may not.
 import { h, toast, getApiZone } from './util.js';
 import { icon } from './icons.js';
@@ -12,11 +13,11 @@ import { createTalker, MAX_TALK_MS } from './announcetalk.js';
 export const ANNOUNCE_TITLE = 'Hold to announce';
 export const TO_KEY = 'wavwiz.announceTo';
 export const HOLD_MS = 250;              // a tap shorter than this is not an announcement (no chime for a mis-tap)
-export const SHORT_HINT = 'Hold the button while you talk, then let go.';
+export const SHORT_HINT = 'Hold the button while you talk, then let go to send.';
 export const INSECURE_TITLE = 'Your phone\'s microphone needs a secure connection';   // F274 W6
 export const INSECURE_BODY = 'One-time setup, about 2 minutes. Music and controls keep working without it.';
 export const SECURE_SETUP = '/tls/setup?next=app';
-export const DUCK_TEXT = 'Music turns down 12 dB while you talk (it never pauses) and fades back when you let go.';
+export const DUCK_TEXT = 'Your message is recorded first, then plays on the speakers. The music turns down 12 dB while it plays (it never pauses) and fades back after.';
 export const VIEW_ONLY = 'Your access is view-only.';
 
 // ---------------------------------------------------------------- pure parts (unit-tested)
@@ -37,8 +38,8 @@ export function toPcm16(f32) {
 export const levelOf = f32 => { let p = 0; for (let i = 0; i < f32.length; i++) { const a = Math.abs(f32[i]); if (a > p) p = a; } return Math.min(1, p * 1.6); };
 /** The secure address of this page on the server's HTTPS port (from /tls/info), or null when HTTPS is off. */
 export const secureUrl = (info, loc) => info && info.enabled && info.httpsPort ? `https://${info.host || loc.hostname}:${info.httpsPort}/` : null;
-/** The live label while talking. */
-export const talkLabel = (target, zoneName) => target === 'everywhere' ? 'Talking to every zone' : `Talking to ${zoneName || 'this zone'}`;
+/** The live label while recording (nothing plays until you send it). */
+export const talkLabel = (target, zoneName) => target === 'everywhere' ? 'Recording for every zone' : `Recording for ${zoneName || 'this zone'}`;
 /** The button tooltip, also for someone else announcing. */
 export const buttonTitle = (busyBy, target, zoneName, tap = false) => busyBy ? `${busyBy} is announcing` : `${tap ? 'Tap to announce' : ANNOUNCE_TITLE} (${target === 'everywhere' ? 'every zone' : zoneName || 'this zone'})`;
 const loadPref = () => { try { return localStorage.getItem(TO_KEY) === 'everywhere' ? 'everywhere' : 'zone'; } catch { return 'zone'; } };
@@ -143,23 +144,35 @@ export function insecureSheet(title = INSECURE_TITLE, again = 'then hold Announc
 /** 0.8.1 (t2743u-t2745u): true when this page is driven by touch - a phone or tablet. There a tap starts and the next tap stops (no hold, no pointer capture). */
 export const touchUi = () => { try { return !!document.documentElement.classList.contains('handset') || !!globalThis.matchMedia?.('(pointer: coarse)')?.matches; } catch { return false; } };
 export const TAP_TITLE = 'Tap to announce';
-export const TAP_STOP_HINT = 'tap to stop';
-export const STOP_LABEL = 'Stop';
+export const TAP_STOP_HINT = 'tap Send when done';
+export const HOLD_STOP_HINT = 'let go to send';
+export const STOP_LABEL = 'Send';
+export const CANCEL_LABEL = 'Cancel';
+export const SENDING_LABEL = 'Sending…';
 
 /** ONE talker for the whole page (announcetalk.js has the state machine and the story of the stuck microphone). Buttons only bind to it. */
 let talker = null;
 export function pageTalker() {
   if (talker) return talker;
   const setButton = on => document.querySelectorAll('.annbtn').forEach(b => { b.classList.toggle('talking', on); b.setAttribute('aria-pressed', String(on)); });
-  const showBanner = (label, onStop) => {
+  const showBanner = (label, onStop, onCancel) => {
     const bar = h('i', { class: 'ann-lvl' });
-    const stopBtn = h('button', { type: 'button', class: 'ann-stop', 'aria-label': 'Stop announcing' }, h('span', { class: 'ann-x', 'aria-hidden': 'true' }, '×'), h('span', { class: 'ann-stoplbl' }, STOP_LABEL));
-    const el = h('div', { class: 'ann-live', role: 'status', 'aria-live': 'polite', title: 'Tap to stop' }, h('span', { class: 'ann-dot' }), h('b', null, label),
-      h('span', { class: 'small dim' }, touchUi() ? TAP_STOP_HINT : 'let go to finish'), h('span', { class: 'ann-meter' }, bar), stopBtn);
-    el.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onStop(); });          // the whole pill and the Stop button both stop
+    const stopBtn = h('button', { type: 'button', class: 'ann-stop', 'aria-label': 'Send the announcement' }, h('span', { class: 'ann-x', 'aria-hidden': 'true' }, '➤'), h('span', { class: 'ann-stoplbl' }, STOP_LABEL));
+    const cancelBtn = h('button', { type: 'button', class: 'ann-cancel', 'aria-label': 'Cancel the announcement (nothing is sent)' }, h('span', { class: 'ann-stoplbl' }, CANCEL_LABEL));
+    const lbl = h('b', null, label), hint = h('span', { class: 'small dim ann-hint' }, touchUi() ? TAP_STOP_HINT : HOLD_STOP_HINT);
+    const el = h('div', { class: 'ann-live', role: 'status', 'aria-live': 'polite', title: 'Tap to send' }, h('span', { class: 'ann-dot' }), lbl, hint, h('span', { class: 'ann-meter' }, bar), cancelBtn, stopBtn);
+    el.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onStop(); });          // the whole pill and the Send button both send
+    cancelBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onCancel?.(); });
     el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    const esc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); onCancel?.(); } };
+    document.addEventListener('keydown', esc, true);                                                      // Esc cancels (a PC holding the button)
     document.body.append(el);
-    return { setLevel: p => { bar.style.width = Math.round(p * 100) + '%'; }, close: () => { el.classList.add('done'); el.setAttribute('aria-hidden', 'true'); setTimeout(() => el.remove(), 900); } };
+    const off = () => document.removeEventListener('keydown', esc, true);
+    return {
+      setLevel: p => { bar.style.width = Math.round(p * 100) + '%'; },
+      setPhase: kind => { if (kind !== 'sending') return; off(); el.classList.add('sending'); el.title = ''; lbl.textContent = SENDING_LABEL; el.setAttribute('aria-label', SENDING_LABEL); bar.style.width = '0'; },   // the mic is released: a short "Sending…"
+      close: () => { off(); el.classList.add('done'); el.setAttribute('aria-hidden', 'true'); setTimeout(() => el.remove(), 900); },
+    };
   };
   const buildGraph = (ctx, stream, onBlock) => {
     const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
@@ -173,7 +186,7 @@ export function pageTalker() {
     secure: () => !!window.isSecureContext && !!navigator.mediaDevices?.getUserMedia, insecure: () => insecureSheet(),
     target: () => announceTarget(loadPref(), getApiZone()), label: target => talkLabel(target, Z.current?.()?.name),
     targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target); },
-    toast, setButton, showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
+    toast, setButton, setSending: on => document.querySelectorAll('.annbtn').forEach(b => b.classList.toggle('sending', on)), showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
     // Mute the phone's own music first (0.8.0 t2558u), then switch the session and ask for the mic in the same press (iOS keeps the user gesture).
     duck: () => duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),
     hold: () => holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),   // t2561u: the session switch / getUserMedia can reset the gain
@@ -188,11 +201,10 @@ export function pageTalker() {
     },
     openWs: (target, rate) => { const ws = new WebSocket(wsUrl(location, target, rate)); ws.binaryType = 'arraybuffer'; return ws; },
   });
-  // The microphone must not outlive the page being visible, and a server that says nobody is announcing ends ours too.
+  // The microphone must not outlive the page being visible (a hidden page drops the recording, nothing is sent).
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') talker.onHidden(); });
   window.addEventListener('pagehide', () => talker.onHidden());
   window.addEventListener('freeze', () => talker.onHidden());
-  window.addEventListener('wavwiz:announce', e => { if (!(e.detail || {}).active) talker.onServerIdle(); });
   return talker;
 }
 

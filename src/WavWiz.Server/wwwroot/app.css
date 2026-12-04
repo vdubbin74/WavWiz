@@ -6771,6 +6771,20 @@ html.phonelook .ann-live .small{display:none}
 html.phonelook .ann-live{min-height:48px;gap:8px;padding:6px 8px 6px 14px;max-width:calc(calc(100vw / var(--z,1)) - 16px);box-sizing:border-box;width:max-content}
 html.phonelook .ann-live .ann-meter{width:44px}
 html.phonelook .ann-live .ann-stop{min-height:40px;min-width:44px}
+/* 0.8.1 (t2772u-t2773u): record, then play. The pill says Recording with Cancel (sends nothing) and Send; after Send it reads Sending... while the mic is released and the clip goes out */
+.ann-live .ann-cancel{display:inline-flex;align-items:center;flex:none;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.ann-live .ann-cancel:hover{border-color:var(--accent)}
+.ann-live .ann-hint{white-space:nowrap}
+.ann-live.sending{cursor:default}
+.ann-live.sending :is(.ann-cancel,.ann-stop,.ann-meter,.ann-hint){display:none}
+.ann-live.sending .ann-dot{animation:ww-ann-pulse .5s ease-in-out infinite}
+.annbtn.sending{opacity:.6;pointer-events:none}
+html.phonelook .ann-live .ann-cancel{min-height:40px}
+html.phonelook .ann-live b{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}   /* a long zone name is cut with ... so Cancel and Send always fit the phone width */
+html.phonelook .ann-live .ann-meter{display:none}   /* the phone pill keeps room for the zone name; the pulsing dot shows it is recording */
+html.phonelook .ann-live .ann-cancel{padding:0 10px}
+html.phonelook .ann-live .ann-dot{margin-right:-2px}
+html.phonelook .ann-live .ann-stop .ann-x{font-size:14px;margin-top:0}
 html.phonelook .tree42-h .annwrap .anntobtn{height:32px;min-height:32px;width:26px}
 #sec-announce .setrow{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box}
 #sec-announce .setrow .small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:68ch}
