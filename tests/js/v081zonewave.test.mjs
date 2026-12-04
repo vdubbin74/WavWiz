@@ -1,4 +1,4 @@
-// 0.8.1 t2746u / t2747u: the playing-zone edge wave is one seamless path inside the card's left trim.
+// 0.8.1 t2746u / t2747u / t2749u: the playing-zone edge wave is one seamless path inside the card's left trim.
 // On the iPhone Home Screen app an expanded playing card showed a tall wavy line hanging outside the
 // border, with visible steps about every tile (the SVG path's period was 44px in a 40px tile), a faint
 // ghost copy to the right, an orange glow bleeding past the rounded edge, and the speaker-row drag
@@ -13,19 +13,19 @@ const css = readFileSync(join(dir, '../app.css'), 'utf8');
 
 const W = ':is(html[data-edgelight="wave"], html:not([data-edgelight])) .tree42 .qb42.playing > .cgrip69';
 const masks = [...css.matchAll(/mask-image: url\("data:image\/svg\+xml,([^"]+)"\)/g)].map(m => decodeURIComponent(m[1]));
-const waveMasks = masks.filter(m => /viewBox='0 0 10 40'/.test(m));
+const waveMasks = masks.filter(m => /viewBox='0 0 14 40'/.test(m));
 
-test('0.8.1 t2746u: the wave tile is 10×40 and the mask-size and drift use that same period', () => {
+test('0.8.1 t2746u: the wave tile is 14×40 and the mask-size and drift use that same period', () => {
   const unique = [...new Set(waveMasks)];
   assert.equal(unique.length, 2, 'two wave masks (main color and second color); -webkit-mask-image repeats each');
   // use unique masks below
   waveMasks.length = 0; unique.forEach(m => waveMasks.push(m));
   for (const m of waveMasks) {
-    assert.match(m, /<svg xmlns='http:\/\/www\.w3\.org\/2000\/svg' width='10' height='40' viewBox='0 0 10 40'>/);
+    assert.match(m, /<svg xmlns='http:\/\/www\.w3\.org\/2000\/svg' width='14' height='40' viewBox='0 0 14 40'>/);
   }
   const block = css.slice(css.indexOf(W + ' {'));
   const rules = block.slice(0, block.indexOf('@keyframes ww-lp-weave'));
-  assert.match(rules, /mask-size: 10px 40px;/);
+  assert.match(rules, /mask-size: 14px 40px;/);
   assert.match(css, /@keyframes ww-lp-drift \{ 0% \{ translate: 0 0; \} 100% \{ translate: 0 40px; \} \}/);
   assert.match(rules, /top: -40px/);  // one extra tile above the trim, so the 40px drift never leaves a gap
 });
@@ -45,14 +45,14 @@ test('0.8.1 t2746u: each ribbon meets itself at y=0 and y=40, so tiled copies jo
   assert.equal(cores[0].left, cores[1].left);
   assert.equal(cores[0].peak, cores[1].trough, 'the second line is the first inverted: they weave');
   assert.equal(cores[0].trough, cores[1].peak);
-  // The whole ribbon (glow included) stays inside the 10px tile, even at the 1.12 swell
+  // The whole ribbon (glow included) stays inside the 14px tile, even at the 1.06 swell
   for (const m of waveMasks) {
     const xs = [...m.matchAll(/[MLC] ?(-?[\d.]+)/g)].map(x => Number(x[1]));
     const lo = Math.min(...xs), hi = Math.max(...xs);
-    assert.ok(lo >= 0 && hi <= 10, `glow paths stay in 0..10, got ${lo}..${hi}`);
-    const mid = 5, scale = 1.12;
-    assert.ok((mid - lo) * scale >= 0 && mid + (hi - mid) * scale <= 10,
-      `swell to 1.12 still stays in the trim (lo=${lo}, hi=${hi})`);
+    assert.ok(lo >= 0 && hi <= 14, `glow paths stay in 0..14, got ${lo}..${hi}`);
+    const mid = 5.5, scale = 1.06;
+    assert.ok(mid - (mid - lo) * scale >= 0 && mid + (hi - mid) * scale <= 14,
+      `swell to 1.06 still stays in the trim (lo=${lo}, hi=${hi})`);
   }
 });
 
@@ -68,7 +68,7 @@ test('0.8.1 t2747u: the wave is clipped to the trim — no hang-over, no glow bl
   assert.match(layers, /left: 0; right: 0; width: auto;/);
   assert.doesNotMatch(layers, /left: -2px/);
   assert.doesNotMatch(layers, /width: 14px/);
-  // Speaker drag tick is a 3px strip inside the card, not in the 10px trim
+  // Speaker drag tick is a 3px strip inside the card, not in the 14px trim
   assert.match(css, /\.tree42 \.sp42 > \.dgrip42 \{\n  width: 3px !important;/);
   assert.match(css, /\.tree42 \.zsp42 \{ padding-left: 8px; \}/);
 });
