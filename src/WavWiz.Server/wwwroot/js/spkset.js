@@ -12,6 +12,7 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
 import { bitPerfectCard } from './bitperfect.js';   // 0.8.0
+import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
 
 /** "Center" / "Left 20" / "Right 35". Pure. */
 export const balanceLabel = v => { const n = Math.round(v); return n === 0 ? 'Center' : n < 0 ? `Left ${-n}` : `Right ${n}`; };
@@ -192,7 +193,30 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const treble = slider({ label: 'Treble', min: -12, max: 12, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.treble = { ...c.treble, gainDb: v }; }) });
   // 0.5.0 F109b: Trim / Auto pre-gain / Limiter moved here from the old in-place All sound settings
   const trim = slider({ label: 'Trim', min: -24, max: 6, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.trimDb = v; }) });
-  [balance, bass, treble, trim].forEach(r => r.classList.add('spk-dsp'));   // 0.7.3: grayed while Direct (no processing) is on
+  [balance, bass, treble, trim].forEach(r => r.classList.add('spk-dsp'));
+  // 0.8.1 item 12 Stereo pair: Both / Left / Right - which channel of the stereo mix THIS speaker plays (that channel on all its outputs).
+  // Two speakers in one zone, one Left and one Right, make a stereo pair; Trim below evens out their levels. The side belongs to the speaker
+  // (PUT /zones/{id}/channel), not to an EQ preset, so picking a preset or loading a profile never changes it. Routing, not processing: it
+  // stays on with Direct (not grayed). Saved right away, like the speaker's volume cap.
+  let side = normChannel(z.channel);
+  const chanBtns = CHANNELS.map(([id, nm]) => ro(h('button', { type: 'button', role: 'radio', 'data-chan': id, 'aria-checked': 'false', onclick: () => setSide(id) }, nm), tune, 'Only this device’s own owner or an admin can change the sound.'));
+  const chanSeg = h('div', { class: 'seg spk-chanseg', role: 'radiogroup', 'aria-label': 'Channel' }, ...chanBtns);
+  const chanNote = h('div', { class: 'small dim spk-channote' });
+  const channel = h('div', { class: 'spk-row spk-chan', 'data-act': 'spk-channel' }, h('div', { class: 'spk-l' }, h('span', null, 'Channel'), h('span', { class: 'spk-v' }, '')), chanSeg, chanNote);
+  async function setSide(id) {
+    if (!tune || id === side || gone) return; const was = side; side = id; paintChannel();
+    try { const r = await api(`/zones/${z.id}/channel`, { method: 'PUT', body: { channel: id } }); side = normChannel(r?.channel ?? id); z.channel = side; }
+    catch (e) { side = was; toast(e.message, true); }
+    if (!gone) paintChannel();
+  }
+  function paintChannel() {
+    for (const b of chanBtns) { const on = b.dataset.chan === side; b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); }
+    channel.querySelector('.spk-v').textContent = side === 'both' ? 'Full stereo' : side === 'left' ? 'Left only' : 'Right only';
+    chanNote.textContent = side === 'both' ? 'Stereo pair: put two speakers in one zone and set one to Left and one to Right.'
+      : `Plays only the ${side} channel. Pair it with a ${side === 'left' ? 'Right' : 'Left'} speaker in this zone; use Trim to even out their levels. Not applied while Bit-perfect is on.`;
+  }
+  paintChannel();
+  // 0.7.3: grayed while Direct (no processing) is on
   const eqHost = h('div', { class: 'spk-eq' });
   async function loadReal() {
     const o = cur(); if (!o) { real = null; if (!gone) paintEq(); return; }
@@ -339,7 +363,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const calLine = h('div', { class: 'small spk-cal', 'data-cal': '1' }, 'Calibration: …');
   const paintCal = async () => { const o = cur(); if (!o?.deviceId) { calLine.textContent = 'Calibration: Not calibrated'; return; }
     try { const hs = await api(`/outputs/${encodeURIComponent(o.deviceId)}/calibrations`); calLine.textContent = calText(hs); } catch { calLine.textContent = 'Calibration: unknown'; } };
-  const left = h('div', { class: 'spk-left' }, vol, capRow, delay, balance, bass, treble, trim);
+  const left = h('div', { class: 'spk-left' }, vol, capRow, delay, balance, channel, bass, treble, trim);
   // 0.7.1: REFERENCE card - the zone's reference / RECOMMENDED + one-tap Use, and its flags (built by the caller, refrec.js)
   const refCard = parts.refCard ? parts.refCard(z) : null;
   const refHost = refCard ? h('div', { class: 'spk-ref', 'data-act': 'spk-reference' }, h('div', { class: 'dlbl' }, 'REFERENCE'), refCard) : null;
@@ -405,7 +429,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   root.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !ev.target.closest('input[type=text],select')) { ev.stopPropagation(); if (anyDirty()) cancelAndClose(); else { root._teardownLive?.(); parts.onDone?.(); } } });
   // live values are patched in place - an open slider is never rebuilt
   root._patch = nz => {
-    z = { ...z, ...nz }; paintTitle(); paintTags(); paintZoneRow(); vol._set(Math.round(z.volume)); paintMute(); capRow._set(capVal()); capTitle();
+    z = { ...z, ...nz }; paintTitle(); paintTags(); paintZoneRow(); if (nz && nz.channel !== undefined) { side = normChannel(nz.channel); paintChannel(); } vol._set(Math.round(z.volume)); paintMute(); capRow._set(capVal()); capTitle();
     const o = cur(); if (o && delay._input && document.activeElement !== delay._input) delay._set(Math.round(o.latencyMs ?? 0));
     outHost?.patch?.(nz); paintDirect();
     if (real && o && real.out.deviceId !== o.deviceId) { loadReal(); paintCal(); }

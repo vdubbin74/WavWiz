@@ -110,6 +110,7 @@ export function cardTags(z) {
   if (externalStateOf(z) === 'standby') t.push({ k: 'standby', text: 'STANDBY', title: STANDBY_TIP });
   else if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
   if (z.reference) t.push({ k: 'ref', text: 'REF', title: 'Reference speaker - other delays are measured against this one' });
+  if (z.channel === 'left' || z.channel === 'right') t.push({ k: 'chan', text: z.channel === 'left' ? 'LEFT' : 'RIGHT', label: `Stereo pair: ${z.channel} channel`, title: `Stereo pair - plays only the ${z.channel} channel (Settings › Channel)` });   // 0.8.1 item 12
   if (z.muted) t.push({ k: 'muted', text: 'MUTED', title: 'Muted - press the round button to unmute' });
   if (z.connected && !z.reference && o && o.notCalibrated) t.push({ k: 'nodelay', text: 'NO DELAY', title: 'The delay is not set yet: Settings › Delay › Calibrate' });
   if (isPhoneZone(z)) t.push({ k: 'role', text: 'SPEAKER', title: 'This phone plays music. On the phone: Devices › Phone role to use it as a calibration mic instead' });
@@ -1505,6 +1506,7 @@ export function cardTags3(z) {
   if (externalStateOf(z) === 'standby') t.push({ k: 'standby', text: 'STANDBY', title: STANDBY_TIP });
   else if (!z.connected) t.push({ k: 'offline', text: 'OFFLINE', title: 'Not connected right now' });
   if (z.reference) t.push({ k: 'ref', text: 'REF', title: 'Reference speaker - other delays are measured against this one' });
+  if (z.channel === 'left' || z.channel === 'right') t.push({ k: 'chan', text: z.channel === 'left' ? 'LEFT' : 'RIGHT', label: `Stereo pair: ${z.channel} channel`, title: `Stereo pair - plays only the ${z.channel} channel (Settings › Channel)` });   // 0.8.1 item 12
   if (z.muted) t.push({ k: 'muted', text: 'MUTED', title: 'Muted - press the mute button to unmute' });
   if (z.connected && !z.reference && o && o.notCalibrated) t.push({ k: 'nodelay', text: 'NO DELAY', title: 'The delay is not set yet: Settings › Delay › Calibrate' });
   if (cap != null) t.push({ k: 'capped', text: `CAP ${Math.round(cap)}%`, label: `Volume capped at ${Math.round(cap)}%`, title: `Max volume locked at ${Math.round(cap)}%`, lock: true });   // 0.7.3 t2249u: short tag, full words in the tooltip / aria-label

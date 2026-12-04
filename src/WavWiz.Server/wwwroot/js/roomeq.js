@@ -20,6 +20,7 @@ export function normPreset(p) {
   const g = pick(p, 'graphicDb') || [], bass = pick(p, 'bass') || {}, treble = pick(p, 'treble') || {}, loud = pick(p, 'loudness') || {}, room = pick(p, 'room') || {}, fir = pick(p, 'fir') || {};
   return {
     trimDb: clamp(num(pick(p, 'trimDb')), -24, 6), preampDb: clamp(num(pick(p, 'preampDb')), -24, 12), autoPreamp: pick(p, 'autoPreamp') !== false, bypass: !!pick(p, 'bypass'), direct: !!pick(p, 'direct'),
+    channel: normChannel(pick(p, 'channel')),   // 0.8.1 Stereo pair
     balance: clamp(num(pick(p, 'balance')), -100, 100), graphicDb: BAND_HZ.map((_, i) => clamp(num(g[i]), -12, 12)),
     bass: { gainDb: clamp(num(pick(bass, 'gainDb')), -12, 12), hz: clamp(num(pick(bass, 'hz'), 100), 40, 400) },
     treble: { gainDb: clamp(num(pick(treble, 'gainDb')), -12, 12), hz: clamp(num(pick(treble, 'hz'), 10000), 3000, 16000) },
@@ -30,6 +31,11 @@ export function normPreset(p) {
     fir: { enabled: !!pick(fir, 'enabled'), name: pick(fir, 'name') || null, rate: num(pick(fir, 'rate'), 48000), channels: pick(fir, 'channels') === 2 ? 2 : 1, hash: pick(fir, 'hash') || null, taps: typeof pick(fir, 'taps') === 'string' ? pick(fir, 'taps') : null },
   };
 }
+/** 0.8.1 item 12 Stereo pair (DspPreset.NormChannel): 'left' / 'right' play that channel of the mix on both outputs; anything else = 'both'. */
+export const CHANNELS = [['both', 'Both'], ['left', 'Left'], ['right', 'Right']];
+export const normChannel = c => { const v = String(c ?? '').trim().toLowerCase(); return v === 'left' || v === 'l' ? 'left' : v === 'right' || v === 'r' ? 'right' : 'both'; };
+/** Pure: one stereo frame through the channel map (DspChain.MapChannel). */
+export const mapChannel = (channel, l, r) => channel === 'left' ? [l, l] : channel === 'right' ? [r, r] : [l, r];
 /** 0.8.0 batch 6: band types, limits and loudness curves - the same as Peq.cs / DspProgram.LoudnessCurve. */
 export const PEQ_TYPES = ['peak', 'lowshelf', 'highshelf', 'lowpass', 'highpass', 'notch'], PEQ_MAX = 16, ROOM_MAX = 20, LOUD_CURVES = ['classic', 'equal', 'gentle'];
 export const PASS_TYPES = ['lowpass', 'highpass', 'notch'];
@@ -75,8 +81,10 @@ export function loudnessGains(volumePercent, refVolume, curve = 'classic', amoun
  * Returns null when there is nothing to do (no preset, or everything flat) so no filters run. */
 export function eqPlan(cfg, volumePercent = 100) {
   if (!cfg || !cfg.preset) return null;
-  const p = normPreset(cfg.preset), eq = !(p.bypass || cfg.bypass);
-  if (p.direct) return null;   // 0.7.3 Direct (no processing): no filters, no trim / pre-gain, no balance, no clip guard - the music goes straight to the volume
+  const p = normPreset(cfg.preset), eq = !(p.bypass || cfg.bypass), channel = p.channel;
+  // 0.7.3 Direct (no processing): no filters, no trim / pre-gain, no balance, no clip guard - the music goes straight to the volume.
+  // 0.8.1 Stereo pair: the channel choice is routing, not processing - it stays with Direct (and Bypass).
+  if (p.direct) return channel === 'both' ? null : { filters: [], preGainDb: 0, preGain: 1, left: 1, right: 1, guard: false, channel };
   const filters = [], user = [];
   // 0.8.0 batch 6: the order of DspProgram - room correction, graphic, parametric, bass / treble, loudness. Room + parametric bands run as exact
   // IIR filters (iir: true: Web Audio's own shelves ignore Q and its low / high-pass Q is not the cookbook Q).
@@ -96,10 +104,10 @@ export function eqPlan(cfg, volumePercent = 100) {
   const preGainDb = p.trimDb + (eq ? p.preampDb : 0) + auto + (roomOn ? p.room.preampDb : 0), b = p.balance / 100;
   const left = b > 0 ? 1 - b : 1, right = b < 0 ? 1 + b : 1;
   const fir = eq && p.fir.enabled && p.fir.taps ? firPlan(p.fir) : null;
-  if (!live.length && !fir && Math.abs(preGainDb) < 1e-4 && left === 1 && right === 1) return null;
+  if (!live.length && !fir && Math.abs(preGainDb) < 1e-4 && left === 1 && right === 1 && channel === 'both') return null;
   // 0.7.3: the soft clip guard runs whenever something can push the level up (a boost or a positive pre-gain)
   const guard = live.some(f => f.gainDb > 0) || preGainDb > 1e-4;
-  const plan = { filters: live, preGainDb, preGain: Math.pow(10, preGainDb / 20), left, right, guard };
+  const plan = { filters: live, preGainDb, preGain: Math.pow(10, preGainDb / 20), left, right, guard, channel };
   if (fir) plan.fir = fir;
   return plan;
 }
@@ -173,6 +181,10 @@ export class EqChain {
     if (!plan) { this.delaySec = 0; this.input.gain.value = 1; this.input.connect(this.output); return; }
     this.input.gain.value = plan.preGain;
     let at = this.input;
+    if (plan.channel === 'left' || plan.channel === 'right') {   // 0.8.1 Stereo pair: first (DspChain.MapChannel) - this side's channel on both outputs
+      const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2), from = plan.channel === 'left' ? 0 : 1;
+      at.connect(sp); sp.connect(mg, from, 0); sp.connect(mg, from, 1); this.nodes.push(sp, mg); at = mg;
+    }
     for (const f of plan.filters) {
       let n;
       if (f.iir && ctx.createIIRFilter) { const k = coeffs(f.type, f.hz, f.gainDb, f.q, ctx.sampleRate || FS); n = ctx.createIIRFilter([k.b0, k.b1, k.b2], [1, k.a1, k.a2]); }   // 0.8.0: exact cookbook band

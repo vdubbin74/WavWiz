@@ -27,6 +27,11 @@ public sealed record DspPreset
     public bool Direct { get; init; }
     /// <summary>0.3.6 K6: stereo balance, -100 (all left) .. 0 (center) .. +100 (all right). Applied after the EQ, before the limiter.</summary>
     public double Balance { get; init; }
+    /// <summary>0.8.1 item 12 Stereo pair: which channel of the stereo mix this speaker plays - "both" (default, the full mix), "left" or "right"
+    /// (that channel on every output of the speaker). It is routing, not processing: it stays on with Direct and Bypass. Set per speaker in
+    /// Devices > speaker settings; the speaker's own Trim is the optional gain trim. Older players ignore the field (they play the full mix).</summary>
+    public string Channel { get; init; } = "both";
+    public static string NormChannel(string? c) => (c ?? "").Trim().ToLowerInvariant() switch { "left" or "l" => "left", "right" or "r" => "right", _ => "both" };
     public double[] GraphicDb { get; init; } = new double[10];
     public ShelfSettings Bass { get; init; } = new(0, 100);
     public ShelfSettings Treble { get; init; } = new(0, 10000);
@@ -49,6 +54,7 @@ public sealed record DspPreset
         return this with
         {
             Balance = Clamp(Fix(Balance), -100, 100),
+            Channel = NormChannel(Channel),
             TrimDb = Clamp(Fix(TrimDb), -24, 6),
             PreampDb = Clamp(Fix(PreampDb), -24, 12),
             GraphicDb = g,

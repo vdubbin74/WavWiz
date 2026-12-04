@@ -22,6 +22,7 @@ public sealed class DspChain : IAudioProcessor
     private volatile bool _muted, _selfMuted;   // 0.7.2 t2183u: _selfMuted = "this PC is the source of what plays" (Real time loopback), apart from the zone mute
     private double _gainTarget = 1, _gainNow = 1;
     private double _balL = 1, _balR = 1;
+    private volatile int _chan;   // 0.8.1 Stereo pair: 0 = both (full mix), 1 = left, 2 = right
 
     // limiter state (0.7.2: the limiter is its own component, shared with the server's live inputs)
     private readonly PeakLimiter _limiter;
@@ -53,6 +54,7 @@ public sealed class DspChain : IAudioProcessor
     public void SetPreset(DspPreset p)
     {
         _preset = p.Normalize();
+        _chan = ChannelCode(_preset.Channel);
         _pending = new DspProgram(_preset, _fs, _volumePercent);
         // 0.8.0 batch 6: FIR - rebuilt only when the taps (or on/off) change
         var f = _preset.Fir; bool on = f.Enabled && !_preset.Bypass && !_preset.Direct && !string.IsNullOrEmpty(f.Taps);
@@ -111,6 +113,7 @@ public sealed class DspChain : IAudioProcessor
             _fadeTotal = _fadeLeft = Math.Max(n, _fs / 50);
         }
         var cur = _cur;
+        MapChannel(buf, n, _chan);   // 0.8.1 Stereo pair: first, so the EQ / room correction / trim / limiter of this speaker see only its side
         // count clipping on the raw input (before any gain)
         for (int i = 0; i < n * 2; i++) if (buf[i] > 1f || buf[i] < -1f) ClipCount++;
 
@@ -157,6 +160,15 @@ public sealed class DspChain : IAudioProcessor
             }
         }
         Limit(buf, n, cur.Preset.Direct ? DirectLimiter : cur.Preset.Limiter);
+    }
+
+    /// <summary>0.8.1 Stereo pair: "left" = 1, "right" = 2, anything else = 0 (both).</summary>
+    public static int ChannelCode(string? c) => DspPreset.NormChannel(c) switch { "left" => 1, "right" => 2, _ => 0 };
+    /// <summary>0.8.1 Stereo pair: copy the chosen channel to both outputs of an interleaved stereo block (0 = leave the full mix).</summary>
+    public static void MapChannel(Span<float> buf, int frames, int chan)
+    {
+        if (chan == 1) for (int i = 0; i < frames; i++) buf[i * 2 + 1] = buf[i * 2];
+        else if (chan == 2) for (int i = 0; i < frames; i++) buf[i * 2] = buf[i * 2 + 1];
     }
 
     /// <summary>0.7.3 Direct (no processing): the limiter never turns anything down, but the final 0 dBFS safety clamp (and the NaN guard) stay:

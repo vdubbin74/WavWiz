@@ -10,6 +10,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ## [0.8.1] - in progress (beta)
 
+### Added
+
+- **Stereo pair.** Each speaker now has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels. Works on the Windows player, the Pi/Linux player and the web speaker. The channel is applied first, before EQ, room correction and delay. It is not applied while Bit-perfect is on, or on AirPlay, Cast or DLNA outputs. Master volume is unchanged.
+
 ### Changed
 - **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
   square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art

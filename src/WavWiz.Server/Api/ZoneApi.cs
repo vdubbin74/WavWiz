@@ -23,6 +23,15 @@ public static class ZoneApi
             return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress).FirstOrDefault(z => z.Id == id));
         }).Req(Role.Control);
 
+        // 0.8.1 item 12 Stereo pair: Both / Left / Right for one speaker (the same people who may change its sound: its own owner or an admin)
+        g.MapPut("/zones/{id:long}/channel", async (long id, HttpContext c) =>
+        {
+            var b = await c.Request.Body(); var z = s.Zones.Zone(id); if (z == null) return Ext.Bad("speaker not found", 404);
+            if (!IsAdmin(c) && !MineByPlayer(s, c, z.PlayerId)) return Ext.Bad(AdminOnly("change the channel of another device"), 403);
+            var err = s.Zones.SetChannel(id, b.Str("channel"));
+            return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(new { ok = true, channel = s.Zones.ChannelOf(id) });
+        }).Req(Role.Control);
+
         g.MapGet("/zones/{id:long}/health", (long id) =>
         {
             var z = s.Zones.Zone(id); if (z == null) return Ext.Bad("zone not found", 404);

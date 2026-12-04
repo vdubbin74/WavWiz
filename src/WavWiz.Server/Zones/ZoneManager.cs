@@ -17,7 +17,8 @@ public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connect
     double HouseOffsetMs = 0,   // 0.7.1: its zone's "vs house" offset, added at playback (the Outputs' LatencyMs stay the saved delays)
     string? ExternalState = null,   // 0.8.0: DLNA connected | standby | offline (null for a regular player)
     bool? EiscpWake = null,   // 0.8.0: wake toggle on/off (shown for every DLNA speaker; null = hidden)
-    string? WakeKind = null);  // 0.8.0: "receiver" | "tv" | "speaker" — Speaker Settings label
+    string? WakeKind = null,   // 0.8.0: "receiver" | "tv" | "speaker" — Speaker Settings label
+    string Channel = "both");  // 0.8.1 item 12 Stereo pair: "both" | "left" | "right" (Speaker Settings > Channel)
 public sealed record ZoneGroupDto(long Id, string Name, List<long> DeviceIds, int Members, int Online, int Enabled, bool Active, double Volume = 0, bool Muted = false,
     long? ReferenceId = null, string? RefNote = null,   // 0.6.8-#15: the zone's reference speaker + a quiet "Reference changed, re-check timing" note
     long? RecommendedId = null, string? RecommendedReason = null, bool RecommendedWarn = false, RefFlagDto? RefFlag = null,   // 0.7.1: recommendation + flag
@@ -362,13 +363,38 @@ public sealed class ZoneManager
     {
         var key = ActiveDeviceKey(s); if (key == null) return;
         var (rev, bypass, preset) = _dsp.Effective(key);
-        s.SendJson(MsgType.DspConfig, new DspConfig(key, rev, bypass, _dsp.ForPlayer(preset)));   // 0.8.0: FIR taps inlined
+        s.SendJson(MsgType.DspConfig, new DspConfig(key, rev, bypass, WithChannel(_dsp.ForPlayer(preset), SideOf(s))));   // 0.8.0: FIR taps inlined; 0.8.1: + the speaker's side
     }
 
     public void PushPreview(string deviceKey, JsonElement? preset, bool bypass)
     {
         var full = _dsp.ForPlayer(preset);   // 0.8.0: FIR taps inlined
-        foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) s.SendJson(MsgType.DspConfig, new DspConfig(deviceKey, -1, bypass, full, Preview: true));
+        foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) s.SendJson(MsgType.DspConfig, new DspConfig(deviceKey, -1, bypass, WithChannel(full, SideOf(s)), Preview: true));
+    }
+
+    // ---- 0.8.1 item 12 Stereo pair: each speaker plays Both (the full mix), Left or Right. The side belongs to the SPEAKER (a setting per zone row),
+    // not to an EQ preset - presets are shared and swapped, profiles are loaded onto any speaker - so picking a preset or loading a profile never
+    // changes a side. It reaches the player inside the DspConfig preset JSON ("channel"); no protocol change: older players ignore the field and
+    // play the full mix. DspChain / the web speaker map it first (before EQ, room correction, Trim), and it stays on with Direct / Bypass.
+    public const string ChannelKey = "spk.channel.";
+    public string ChannelOf(long zoneId) => WavWiz.Dsp.DspPreset.NormChannel(_db.Setting(ChannelKey + zoneId)?.Trim('"'));
+    private string SideOf(PlayerSession s) => ZoneRow(s.Id) is { } z ? ChannelOf(z.Id) : "both";
+    public string? SetChannel(long zoneId, string? channel)
+    {
+        var raw = (channel ?? "").Trim().ToLowerInvariant();
+        if (raw is not ("both" or "left" or "right")) return "channel must be both, left or right";
+        var z = ZoneRow(zoneId); if (z == null) return "speaker not found";
+        _db.SetSetting(ChannelKey + zoneId, JsonSerializer.Serialize(raw));
+        if (_host.Get(z.PlayerId) is { } s) PushDsp(s);
+        _ev.Publish("zones"); return null;
+    }
+    /// <summary>The preset JSON a player gets, with "channel" set to the speaker's side (a missing preset = Flat + the side; Both + no preset stays null).</summary>
+    public static JsonElement? WithChannel(JsonElement? preset, string side)
+    {
+        side = WavWiz.Dsp.DspPreset.NormChannel(side);
+        if (preset is not { ValueKind: JsonValueKind.Object } p) return side == "both" ? preset : JsonSerializer.SerializeToElement(new System.Text.Json.Nodes.JsonObject { ["channel"] = side });
+        var o = System.Text.Json.Nodes.JsonNode.Parse(p.GetRawText())!.AsObject(); o.Remove("Channel"); o["channel"] = side;
+        return JsonSerializer.SerializeToElement(o);
     }
 
     public void Revert(string deviceKey) { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) PushDsp(s); }
@@ -602,7 +628,7 @@ public sealed class ZoneManager
             res.Add(new ZoneDto(z.Id, z.Name, z.PlayerId, s != null || ext, z.Enabled, z.Volume, z.Muted, act?.DeviceId ?? z.ActiveDevice, act?.EndpointId, badge, text,
                 (s?.IsWeb ?? false) ? null : st?.SyncErrorMs, st?.BufferMs, st?.Underruns, st?.HardResyncs, st?.RatioPpm, s?.LinkType, s?.Remote.ToString(), s == null ? null : Health(s), outs, Rooms.State(z.PlayerId, s != null, st, StreamPlayingFor(z.PlayerId), StreamAgeMsFor(z.PlayerId)), s?.IsWeb ?? z.PlayerId.StartsWith("web-"), memberships[z.Id].OrderBy(x => x).ToList(),
                 IsMine(z.PlayerId, s?.OwnerTokenId ?? owner, s, who, remote), IsRef(z.Id), unavailable, z.ActiveDevice, null, seen.GetValueOrDefault(z.PlayerId), VolCapOf(z.Id).Cap, VolCapOf(z.Id).Locked,
-                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId), ExternalWakeKind?.Invoke(z.PlayerId)));
+                TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId), ExternalWakeKind?.Invoke(z.PlayerId), ChannelOf(z.Id)));
         }
         return res;
     }
