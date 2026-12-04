@@ -46,6 +46,9 @@ export function lastFmCard(admin) {
     const on = h('input', { type: 'checkbox', checked: !!st.enabled, disabled: !st.connected, onchange: () => run(() => api('/lastfm', { method: 'PUT', body: { enabled: on.checked } })) });
     body.replaceChildren(
       h('p', { class: 'small' }, st.connected ? `Connected as ${st.user || 'your account'}.` : st.hasKey ? 'Keys saved. Connect your account next.' : 'Off. Add your own Last.fm API key and secret (from last.fm/api/account/create) to start.'),
+      // 0.8.1 (t2706u): say plainly that WavWiz ships no Last.fm key - each server uses its owner's own (free) API account
+      st.connected ? null : h('p', { class: 'small dim lastfm-keynote' }, 'You need your own Last.fm API key: WavWiz does not include one. Create a free API account at ',
+        h('a', { href: 'https://www.last.fm/api/account/create', target: '_blank', rel: 'noopener' }, 'last.fm/api/account/create'), ', then paste its API key and shared secret below.'),
       h('div', { class: 'row' }, key, sec, h('button', { class: 'btn', onclick: () => run(() => api('/lastfm', { method: 'PUT', body: { apiKey: key.value, secret: sec.value } }), 'Saved.') }, st.hasKey ? 'Replace keys' : 'Save keys')),
       st.hasKey && !st.connected ? h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { class: 'btn primary', onclick: () => run(async () => { const r = await api('/lastfm/connect', { method: 'POST' }); window.open(r.url, '_blank', 'noopener'); }, 'Allow WavWiz on Last.fm, then press Finish.') }, 'Connect…'),
