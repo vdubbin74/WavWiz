@@ -5574,6 +5574,15 @@ html:not(.phonelook) .topbar:has(.menubar .mgroup.open){position:relative;z-inde
   .rip-meta-row,.rip-meta-row:has(.rip-qual){grid-template-columns:1fr}
 }
 
+/* 0.8.1 (t2691u): the CD ripper could not be scrolled to the bottom on a PC. The page had three nested scrollers (the pane's .rip-page,
+   the inner .rip-page and the capped track list) and the track card clipped its overflow, so the wheel over the tracks only moved the
+   list and Start rip / Recent jobs stayed out of reach with no visible page scrollbar. Now the pane's .rip-page is the ONE scroller on
+   every layout: the inner page and the track list grow to their content, and Start rip stays pinned to the bottom of the pane. */
+.libextra[data-extra=rip] .rip-page .rip-page{flex:none;min-height:0;max-height:none;height:auto;overflow:visible;display:flex;flex-direction:column}
+.libextra[data-extra=rip] .rip-trackcard{overflow:visible;height:auto}
+.libextra[data-extra=rip] .rip-tracks{flex:none;min-height:0;max-height:none;overflow:visible}
+.libextra[data-extra=rip] .rip-layout{align-items:start}
+.libextra[data-extra=rip] .rip-actions{position:sticky;bottom:0;z-index:3;background:var(--panel2);padding:10px 0 2px;margin-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 /* Hide the A–Z jump rail on Library tool / non-list pages (rip, tags, cleanup, radio, playlists). */
 .lib.extratab .azstrip{display:none!important}
 
