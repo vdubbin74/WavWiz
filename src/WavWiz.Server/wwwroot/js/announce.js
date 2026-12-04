@@ -209,7 +209,7 @@ export function announceButton(S, { compact = false } = {}) {
   const can = canControl(S), name = () => Z.current?.()?.name;
   const btn = h('button', { type: 'button', class: 'btn sm annbtn' + (compact ? ' compact' : ''), 'aria-label': ANNOUNCE_TITLE, 'aria-pressed': 'false', title: can ? buttonTitle(busyBy, announceTarget(loadPref(), getApiZone()), name()) : VIEW_ONLY },
     icon('mic'), compact ? null : h('span', { class: 'annlbl' }, 'Announce'));
-  if (!can) { btn.disabled = true; btn.classList.add('ro'); btn.setAttribute('aria-disabled', 'true'); return h('span', { class: 'annwrap' }, btn); }
+  if (!can) { btn.disabled = true; btn.classList.add('ro'); btn.setAttribute('aria-disabled', 'true'); return h('span', { class: 'annwrap annpill' }, btn); }
   const t = talker(btn);
   btn.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; ev.preventDefault(); try { btn.setPointerCapture(ev.pointerId); } catch { /* old browser */ } t.start(); });
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(e, () => t.stop());
@@ -228,7 +228,7 @@ export function announceButton(S, { compact = false } = {}) {
     m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
     document.body.append(m); setTimeout(() => document.addEventListener('pointerdown', function out(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', out, true); } }, true));
   });
-  return h('span', { class: 'annwrap' }, btn, to);
+  return h('span', { class: 'annwrap annpill' }, btn, to);   // 0.8.1 (t2708u): one pill - Announce | divider | To arrow (still two real buttons)
 }
 
 /** Settings > Playback: the chime switch (admins). */

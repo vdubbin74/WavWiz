@@ -7178,6 +7178,21 @@ html.tv .pr-arm,html.tv .pn-art-record.playing .pr-arm{filter:none}
 .dtag.chan{background:none;border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}   /* LEFT / RIGHT tag on a paired speaker card */
 html.handset .spk-chan .spk-chanseg button{min-height:44px;min-width:72px}
 
+/* 0.8.1 pill controls (t2707u): the zone row's OFF / ON switch and its link button get the same fully rounded pill as the round Now Playing
+   chevron and the zone count pill, on every theme (Lacquer included) and every layout. Shape only: sizes, colors, tags and behavior unchanged;
+   the end labels get 2px more room so the rounded ends never clip OFF / ON (the switch only grows). */
+.onpill,.zlinkbtn.zlinkic{border-radius:999px!important}
+.onpill .op-off{padding-left:8px} .onpill .op-on{padding-right:8px}
+.onpill:focus-visible,.zlinkbtn.zlinkic:focus-visible{border-radius:999px!important}
+/* 0.8.1 (t2708u): Announce (hold to talk) + its To arrow read as ONE pill - one rounded outline in the button's own theme border, the Announce
+   side's right edge is the thin divider, the arrow side has no left border. Still two real buttons (hold-to-talk, menu, aria, view-only unchanged);
+   both parts keep their sizes (hold area and arrow tap target unchanged). */
+.annwrap.annpill{border-radius:999px}
+.annwrap.annpill>.annbtn{border-radius:999px 0 0 999px!important}
+.annwrap.annpill>.annbtn:not(:only-child){border-right:1px solid color-mix(in srgb,currentColor 35%,transparent)!important}
+.annwrap.annpill>.annbtn:only-child{border-radius:999px!important}
+.annwrap.annpill>.anntobtn{border-left:0!important;border-radius:0 999px 999px 0!important}
+.annwrap.annpill>:is(.annbtn,.anntobtn):focus-visible{outline-offset:-2px}
 /* 0.8.1 phone viz (option A): html.handset only - a tap on the Now Playing art square swaps cover / Record <-> the chosen visualizer,
    drawn in the same square (same size, so Now Playing still fits). Narrow PC windows (phonelook) never get the layer. */
 .np-phone-viz{display:none}
@@ -7392,3 +7407,24 @@ html.noblur.lacq .btn:not(.dtag):not(.chip){background-image:none;box-shadow:non
 html.noblur.lacq .tbtn.play{background:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)!important}
 html.noblur .eqd-arc,html.noblur .eqd-ptr{filter:none!important;box-shadow:none!important}
 html.noblur .pr-arm{filter:none!important}
+
+/* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
+   Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
+   rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.
+   The selector lists are :where() (zero specificity) so a deliberate per-control shape still wins: the joined Announce pill, and the user's own
+   Now Playing "Square" button style (Appearance > Now Playing) stays square. --seg-r is 22px, not 999px, so a single-row control is a full
+   pill (the radius clamps to half its height) while a control that wraps to a second row stays a rounded box instead of a blob. */
+:root{--btn-r:999px;--ico-r:999px;--seg-r:22px;--tag-r:3px}
+:where(.btn,.chipbtn,button.chip,.tabs button,.appnav.subtabs button,.wwdd,.zsel,.tabmore,.zlink,.xpill,.addspk-tabs button.btn,.drawer-close,.zsback,.dexpand,.plp-sort,.wwinl-b,.vfbtn,.jbtv-chip):where(:not(.dtag,.tag,.chip,.rtag)){border-radius:var(--btn-r)!important}
+:where(.plus,.zbtn,.ib,.iconbtn:not(.logomenu),.scbtn,.tbtn,.mutebtn,.mixbtn,.np-volbtn,.infoi,.rip-info,.more,.heart,.np-phone-collapse,.np-phone-more,.np-phone-prev,.np-phone-next,.np-phone-play,.np-phone-shuffle,.np-phone-repeat,.ww-close,.mp-b,.mp-x,.rm,.sortchip-x,.zrefnote-x,.songsheet-close,.ss-play,.ss-day,.spk-fine):where(:not(.dtag,.tag,.chip)){border-radius:var(--ico-r)!important}
+:where(.seg,.spk-bp-vol,.onpill,.sw){border-radius:var(--seg-r)!important;overflow:hidden}
+:where(.seg,.spk-bp-vol)>:where(button,.segbtn){border-radius:0!important}
+:where(.seg,.spk-bp-vol)>:where(button,.segbtn):first-child{border-radius:var(--seg-r) 0 0 var(--seg-r)!important}   /* the selected segment's inset ring follows the rounded end */
+:where(.seg,.spk-bp-vol)>:where(button,.segbtn):last-child{border-radius:0 var(--seg-r) var(--seg-r) 0!important}
+:where(.seg,.spk-bp-vol)>:where(button,.segbtn):only-child{border-radius:var(--seg-r)!important}
+:where(.setrow.edgelight .edgeseg){border-radius:0!important;overflow:visible}
+:where(.setrow.edgelight .edgeseg)>button{border-radius:var(--btn-r)!important}
+html .switch span,html .settings-dlg .switch span{border-radius:var(--seg-r)!important}   /* settings OFF / ON switch (its 3px rule is !important) */
+html .moresel{border-radius:var(--btn-r)!important}   /* Library "More ways to browse" / Tools pickers (were a 7px / 3px !important box) */
+:where(.dtag,.tag,.rtag){border-radius:var(--tag-r)}
+/* focus rings follow the shape (Chrome / Safari 16.4+ draw outlines along border-radius) */

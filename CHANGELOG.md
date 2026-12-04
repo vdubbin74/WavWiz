@@ -15,6 +15,9 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Stereo pair.** Each speaker now has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels. Works on the Windows player, the Pi/Linux player and the web speaker. The channel is applied first, before EQ, room correction and delay. It is not applied while Bit-perfect is on, or on AirPlay, Cast or DLNA outputs. Master volume is unchanged.
 
 ### Changed
+- **One button style everywhere.** Buttons now share one shape on every screen and theme (Lacquer included), on phones, PCs, TV and the mini player: text buttons are pills, small icon buttons are circles, and switches and segmented controls (OFF / ON, Library tabs and filters, EQ pickers) have rounded ends. The outlined tags (PLAYING, CAP, LEFT and so on) keep their square corners. Sizes, colors and tap targets are unchanged. If you picked Square buttons for Now Playing (Appearance > Now Playing), they stay square.
+- **Zone OFF / ON switch and link button are round.** In Devices, the zone's OFF / ON switch is a pill and the link button is a circle, like the zone count pill.
+- **Announce is one pill.** Announce (hold to talk) and its arrow are one rounded control with a thin divider. The arrow still opens This zone / Everywhere, and holding works as before.
 - **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
   square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art
   is the default, and the choice lasts until you close the tab. The visualizer only runs while it is on screen (not on cover art,
