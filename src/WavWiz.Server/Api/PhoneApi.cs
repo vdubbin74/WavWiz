@@ -68,7 +68,7 @@ public static class PhoneApi
             return Results.Empty;
         }).Req(Role.Control);
 
-        // ---- visualizer feed: [1][1024 x u8 mono waveform][4 x u8 stereo rms/peak dB (0.0.8)] about 30 times a second while music is audible, [0] once when it stops ----
+        // ---- visualizer feed: [1][1024 x u8 mono waveform][4 x u8 stereo rms/peak dB (0.0.8)][10 x u8 bands (0.3.6)][1 x u8 corr (0.8.1)][1024 L][1024 R] (0.8.1) about 30 times a second while music is audible, [0] once when it stops ----
         app.Map("/ws/viz", async (HttpContext c) =>
         {
             if (!c.WebSockets.IsWebSocketRequest) return Results.StatusCode(400);
@@ -76,7 +76,7 @@ public static class PhoneApi
             string? zid = c.Request.Query["zoneId"]; zid = string.IsNullOrWhiteSpace(zid) ? null : zid.Trim();      // 0.4.3 #10: the zone whose music to show
             using var ws = await c.WebSockets.AcceptWebSocketAsync();
             var recv = Task.Run(async () => { var b = new byte[256]; try { while (ws.State == WebSocketState.Open) { var r = await ws.ReceiveAsync(b, CancellationToken.None); if (r.MessageType == WebSocketMessageType.Close) break; } } catch { } });
-            var msg = new byte[1 + VizHub1.Window + Playback.VizHub.Extra]; bool idleSent = false;
+            var msg = new byte[1 + Playback.VizHub.FrameBytes]; bool idleSent = false;
             try
             {
                 using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
@@ -87,7 +87,7 @@ public static class PhoneApi
                     var w = s.Vizs.At(gid, s.Conductor.Clock.NowUs - delayMs * 1000L);
                     if (w == null) { if (!idleSent) { idleSent = true; await ws.SendAsync(new byte[] { 0 }, WebSocketMessageType.Binary, true, c.RequestAborted); } continue; }
                     idleSent = false; msg[0] = 1; Buffer.BlockCopy(w, 0, msg, 1, Math.Min(w.Length, msg.Length - 1));
-                    await ws.SendAsync(msg, WebSocketMessageType.Binary, true, c.RequestAborted);
+                    await ws.SendAsync(new ArraySegment<byte>(msg, 0, 1 + w.Length), WebSocketMessageType.Binary, true, c.RequestAborted);
                 }
             }
             catch (OperationCanceledException) { }

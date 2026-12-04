@@ -22,6 +22,10 @@ public sealed class VizHub
     /// for the Analog needle visualizer's phase meter. Older pages read only the bytes before it.</summary>
     public const int Corr = 1;
     public const int Extra = Levels + Bands + Corr;
+    /// <summary>0.8.1: after Extra, two more 1024-byte waveforms (left, then right), coded like the mono mix, for the Phosphor scope's dual traces.
+    /// Older pages and an older server omit them; the mono mix stays in the first 1024 bytes so those clients keep working.</summary>
+    public const int Stereo = Window * 2;
+    public const int FrameBytes = Window + Extra + Stereo;
     private readonly float[] _hist = new float[FftSize];
     private readonly double[] _fr = new double[FftSize], _fi = new double[FftSize], _win = BuildWindow(), _cos = new double[FftSize / 2], _sin = new double[FftSize / 2];
     private readonly byte[] _bands = new byte[Bands];
@@ -44,12 +48,18 @@ public sealed class VizHub
             // rolling mono history for the band analysis (newest sample last)
             if (n >= FftSize) { for (int i = 0; i < FftSize; i++) { int j = n - FftSize + i; _hist[i] = 0.5f * (st[2 * j] + st[2 * j + 1]); } }
             else { Array.Copy(_hist, n, _hist, 0, FftSize - n); for (int i = 0; i < n; i++) _hist[FftSize - n + i] = 0.5f * (st[2 * i] + st[2 * i + 1]); }
-            var b = new byte[Window + Extra];
+            var b = new byte[FrameBytes];
             for (int i = 0; i < Window; i++) { float v = _mono[i] * 128f + 128f; b[i] = (byte)(v < 0 ? 0 : v > 255 ? 255 : v); }
             Stats(_left, out var rl, out var pl); Stats(_right, out var rr, out var pr);
             b[Window] = Db(rl); b[Window + 1] = Db(rr); b[Window + 2] = Db(pl); b[Window + 3] = Db(pr);
             AnalyzeBands(_bands); Array.Copy(_bands, 0, b, Window + Levels, Bands);
             b[Window + Levels + Bands] = CorrByte(Correlation(_left, _right));
+            int o = Window + Extra;
+            for (int i = 0; i < Window; i++)
+            {
+                float lv = _left[i] * 128f + 128f; b[o + i] = (byte)(lv < 0 ? 0 : lv > 255 ? 255 : lv);
+                float rv = _right[i] * 128f + 128f; b[o + Window + i] = (byte)(rv < 0 ? 0 : rv > 255 ? 255 : rv);
+            }
             _ring.Add((playAtUs + (long)(n * 1e6 / 48000.0), b));          // window ENDS at the end of this frame
             int drop = 0; while (drop < _ring.Count && _ring[drop].At < playAtUs - KeepUs) drop++;
             if (drop > 0) _ring.RemoveRange(0, drop);

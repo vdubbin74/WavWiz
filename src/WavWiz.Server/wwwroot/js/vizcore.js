@@ -13,7 +13,7 @@ export const VIZ_BLURB = {
   vu: 'Two analog VU meters on the GPU: one glowing, bouncy needle each, peak LEDs and a punchy level bar.',
   geq: 'A classic graphic equalizer: glowing LED bars in your theme colors with falling peak caps.',
   oeq: 'A hi-fi deck analyzer: ten chunky octave columns of LED blocks with peak-hold blocks, a dB scale and the frequency under every column.',
-  scope: 'An oscilloscope screen: one steady glowing trace of the waveform over a graticule, with phosphor afterglow that follows the beat.',
+  scope: 'An oscilloscope screen: two glowing traces (left in the theme main color, right in the second color) over a graticule, with phosphor afterglow that follows the beat.',
 };
 export const DEFAULT_ENGINE = 'geq';
 export const vizName = k => (VIZ_LIST.find(([id]) => id === k) || VIZ_LIST[0])[1];
@@ -69,7 +69,7 @@ export const FX = {
     ['caps', 'Peak caps', [0, 0.5, 1], 'how long the caps float before falling (0% = off)'], ['reflect', 'Floor reflection', [0, 0.45, 1]]],
   oeq: [['gain', 'Height (sensitivity)', [0.5, 1, 1.8]], ['segs', 'Block size', [10, 16, 28, 'int'], 'fewer = chunkier blocks (the setting counts blocks per column)'], ['caps', 'Peak-hold blocks', [0, 0.5, 1], 'how long the block floats before falling (0% = off)'],
     ['glow', 'Glow', [0, 0.6, 1.5]], ['labels', 'Labels', null, [['full', 'Frequency and dB scale'], ['freq', 'Frequency only'], ['none', 'None']], 'full']],
-  scope: [['height', 'Trace height', [0.5, 1, 1.8]], ['persist', 'Phosphor afterglow', [8, 70, 240], 'how long the trace lingers (0% = crisp, no afterglow)'], ['glow', 'Beam glow', [0, 0.6, 1.5]], ['grid', 'Grid brightness', [0, 0.5, 1], '0% = no graticule']],
+  scope: [['height', 'Trace height', [0.5, 1.15, 1.8]], ['persist', 'Phosphor afterglow', [8, 70, 240], 'how long the trace lingers (0% = crisp, no afterglow)'], ['glow', 'Beam glow', [0, 0.6, 1.5]], ['grid', 'Grid brightness', [0, 0.5, 1], '0% = no graticule']],
 };
 /** 0.1.2 defaults (raw values): a saved value equal to these was never touched, so it moves to the new 50 % default instead of being carried over. */
 const OLD_DEFAULTS = { intensity: 1, speed: 1, density: 1, warp: 1, trail: 0.5, sweep: 1, layers: 1, ripple: 1, flex: 1, spin: 1, thick: 1, fly: 1, twist: 0.25, rings: 1,

@@ -37,7 +37,7 @@ test('registry: Octave EQ (second graphic EQ) and Phosphor scope are registered 
   // 50 % lands on the tuned defaults; 0 / 100 % on the ends
   const at = (k, key, p) => { const d = vc.FX[k].find(x => x[0] === key); return vc.pmap(p, d[2]); };
   assert.equal(at('oeq', 'segs', 50), 16); assert.equal(at('oeq', 'segs', 0), 10); assert.equal(at('oeq', 'segs', 100), 28);
-  assert.equal(at('scope', 'persist', 50), 70); assert.ok(at('scope', 'persist', 0) <= 16, '0 % afterglow = crisp'); assert.equal(at('scope', 'height', 50), 1);
+  assert.equal(at('scope', 'persist', 50), 70); assert.ok(at('scope', 'persist', 0) <= 16, '0 % afterglow = crisp'); assert.equal(at('scope', 'height', 50), 1.15); assert.equal(at('scope', 'height', 100), 1.8);
   // settings are saved per look (device)
   vc.saveSettings('oeq', { fx: { labels: 'none', caps: 0 }, colorMode: 'custom', primary: '#112233' }, st); vc.saveSettings('scope', { fx: { persist: 80 } }, st);
   assert.equal(vc.loadSettings('oeq', st).fx.labels, 'none'); assert.equal(vc.loadSettings('oeq', st).colorMode, 'custom'); assert.equal(vc.loadSettings('scope', st).fx.persist, 80);
@@ -117,20 +117,51 @@ test('Phosphor scope: rising-edge trigger holds a periodic wave, samples are sof
   for (const [w, h] of [[1000, 600], [400, 400], [1900, 700], [300, 900]]) { const r = s.gratRows(w, h); assert.ok(r >= 4 && r <= 8 && r % 2 === 0, `rows ${w}x${h} = ${r}`); }
 });
 
+const sineWin = (cyc, ph = 0, amp = 80) => Uint8Array.from({ length: 1024 }, (_, i) => Math.max(0, Math.min(255, Math.round(128 + amp * Math.sin(2 * Math.PI * (cyc * i / 1024) + ph)))));
+const stereoFeat = (over = {}) => feat({ win: sineWin(16), winL: sineWin(16, 0, 90), winR: sineWin(11, 0.6, 70), ...over });
+
 test('Phosphor scope scene draws (live, idle, glow off, crisp) with theme or custom colors and never throws', async () => {
   const { ScopeScene } = await imp('vizscope'), vc = await imp('vizcore');
   const base = vc.effectiveSettings('scope', 50, memStore());
   const run = (settings, f, w = 900, h = 520, preview = false, frames = 30) => { const sc = new ScopeScene({ settings, theme: THEME, preview, q: { tier: 'high' } }), ctx = fakeCtx(); for (let i = 0; i < frames; i++) sc.draw2d(ctx, w, h, 16.7, f); return { sc, log: ctx.log }; };
-  const live = run(base, feat()); assert.ok(live.log.strokes > 10); assert.ok(live.log.text.includes('CH1') && live.log.text.includes("TRIG'D"));
-  assert.ok(live.sc.y.some(v => Math.abs(v) > 0.1) && live.sc.y.every(v => Math.abs(v) <= 1), 'the trace moves and stays on screen');
-  const idle = run(base, feat({ idle: true, win: null })); assert.ok(idle.sc.y.every(v => Math.abs(v) < 0.2), 'idle = a quiet, gently moving beam'); assert.equal(idle.sc.trig, false);
-  const noGrid = run({ ...base, fx: { ...base.fx, grid: 0 } }, feat()); assert.ok(noGrid.log.strokes < live.log.strokes, 'grid 0 % draws no graticule');
-  const noGlow = run({ ...base, fx: { ...base.fx, glow: 0 } }, feat()); assert.ok(noGlow.log.strokes < live.log.strokes, 'glow 0 % drops the halo strokes');
-  const low = run({ ...base, noGlow: true }, feat()); assert.ok(low.log.strokes < live.log.strokes, 'light quality drops the mid glow');
-  const tiny = run(base, feat(), 240, 150, true); assert.ok(!tiny.log.text.includes('CH1'), 'tiny preview has no readouts');
-  const custom = run({ ...base, colorMode: 'custom', primary: '#00FF00', secondary: '#0000FF', accent: '#FFFFFF' }, feat()); assert.ok(custom.sc.C.p[1] > 150 && custom.sc.C.p[0] < 20 && custom.sc.C.p[2] < 20);
-  const crisp = run({ ...base, fx: { ...base.fx, persist: 0 } }, feat()); assert.ok(crisp.sc.fx.persist <= 16);
-  const kick = run(base, feat({ kick: true })); assert.ok(kick.sc.pulse > 0.3, 'a kick brightens the beam');
+  const live = run(base, stereoFeat()); assert.ok(live.log.strokes > 20); assert.ok(live.log.text.includes('CH1 L') && live.log.text.includes('CH2 R') && live.log.text.includes("TRIG'D"));
+  assert.ok(!live.log.text.includes('MONO') && !live.log.text.includes('DELAY'));
+  assert.equal(live.sc.stereo, true); assert.equal(live.sc.fallback, false);
+  assert.ok(live.sc.yL.some(v => Math.abs(v) > 0.1) && live.sc.yR.some(v => Math.abs(v) > 0.1));
+  assert.ok(live.sc.yL.every(v => Math.abs(v) <= 1) && live.sc.yR.every(v => Math.abs(v) <= 1), 'both traces stay on screen');
+  let diff = 0; for (let i = 0; i < 128; i++) diff = Math.max(diff, Math.abs(live.sc.yL[i] - live.sc.yR[i])); assert.ok(diff > 0.05, 'L and R are not the same trace');
+  const idle = run(base, feat({ idle: true, win: null, winL: null, winR: null })); assert.ok(idle.sc.y.every(v => Math.abs(v) < 0.2), 'idle = a quiet, gently moving beam'); assert.equal(idle.sc.trig, false);
+  assert.ok(idle.log.text.includes('CH1 L') && idle.log.text.includes('CH2 R') && !idle.log.text.includes('MONO'), 'idle does not claim a mono fallback');
+  const noGrid = run({ ...base, fx: { ...base.fx, grid: 0 } }, stereoFeat()); assert.ok(noGrid.log.strokes < live.log.strokes, 'grid 0 % draws no graticule');
+  const noGlow = run({ ...base, fx: { ...base.fx, glow: 0 } }, stereoFeat()); assert.ok(noGlow.log.strokes < live.log.strokes, 'glow 0 % drops the halo strokes');
+  const low = run({ ...base, noGlow: true }, stereoFeat()); assert.ok(low.log.strokes < live.log.strokes, 'light quality drops the mid glow');
+  const tiny = run(base, stereoFeat(), 240, 150, true); assert.ok(!tiny.log.text.includes('CH1'), 'tiny preview has no readouts');
+  const custom = run({ ...base, colorMode: 'custom', primary: '#00FF00', secondary: '#0000FF', accent: '#FFFFFF' }, stereoFeat()); assert.ok(custom.sc.C.p[1] > 150 && custom.sc.C.p[0] < 20 && custom.sc.C.p[2] < 20);
+  const crisp = run({ ...base, fx: { ...base.fx, persist: 0 } }, stereoFeat()); assert.ok(crisp.sc.fx.persist <= 16);
+  const kick = run(base, stereoFeat({ kick: true })); assert.ok(kick.sc.pulse > 0.3, 'a kick brightens the beam');
+});
+
+test('Phosphor scope: real L/R from the feed; a mono-only packet falls back to a delayed trace labelled MONO / CH2 DELAY', async () => {
+  const s = await imp('vizscope'), viz = await imp('viz');
+  const L = sineWin(16, 0, 90), R = sineWin(11, 0.4, 70), mono = sineWin(16, 0, 80);
+  const st = s.scopeChannels({ win: mono, winL: L, winR: R }); assert.equal(st.stereo, true); assert.equal(st.L, L); assert.equal(st.R, R);
+  const fb = s.scopeChannels({ win: mono }); assert.equal(fb.stereo, false); assert.equal(fb.L, mono);
+  assert.ok(fb.R && fb.R !== mono && fb.R[s.FALLBACK_DELAY] === mono[0] && fb.R[s.FALLBACK_DELAY + 20] === mono[20]);
+  assert.deepEqual(s.scopeChannels({}), { L: null, R: null, stereo: false });
+  const delayed = s.delayWin(mono, 8); assert.equal(delayed[0], mono[0]); assert.equal(delayed[8], mono[0]); assert.equal(delayed[100], mono[92]);
+  // packet parse: older (pre-stereo) frames stay mono; a full frame yields copies of L and R
+  const old = new Uint8Array(1040); old[0] = 1; assert.deepEqual(viz.vizStereoOf(old), { winL: null, winR: null, stereo: false });
+  assert.deepEqual(viz.vizStereoOf(null), { winL: null, winR: null, stereo: false });
+  const pkt = new Uint8Array(viz.VIZ_STEREO); pkt[0] = 1; pkt.set(L, viz.VIZ_LEFT); pkt.set(R, viz.VIZ_RIGHT);
+  const got = viz.vizStereoOf(pkt); assert.equal(got.stereo, true); assert.deepEqual([...got.winL], [...L]); assert.deepEqual([...got.winR], [...R]);
+  assert.match(src('viz.js'), /this\.features\.winL = fresh \? feed\.winL : null; this\.features\.winR = fresh \? feed\.winR : null;/);
+  assert.match(src('viz.js'), /const st = vizStereoOf\(u\); feed\.winL = st\.winL && st\.winL\.slice\(\); feed\.winR = st\.winR && st\.winR\.slice\(\);/);
+  const { ScopeScene } = s, vc = await imp('vizcore'), base = vc.effectiveSettings('scope', 50, memStore());
+  const run = (f) => { const sc = new ScopeScene({ settings: base, theme: THEME, q: { tier: 'high' } }), ctx = fakeCtx(); for (let i = 0; i < 30; i++) sc.draw2d(ctx, 900, 520, 16.7, f); return { sc, log: ctx.log }; };
+  const monoLive = run(feat({ win: mono, winL: null, winR: null }));
+  assert.equal(monoLive.sc.stereo, false); assert.equal(monoLive.sc.fallback, true);
+  assert.ok(monoLive.log.text.includes('CH2 DELAY') && monoLive.log.text.includes('MONO') && !monoLive.log.text.includes('CH1 L'));
+  assert.ok(monoLive.sc.yL.some(v => Math.abs(v) > 0.1) && monoLive.sc.yR.some(v => Math.abs(v) > 0.05), 'fallback still draws two traces');
 });
 
 test('Features keeps the raw 1024-byte window for the scope and clears it when nothing is audible', async () => {
@@ -140,7 +171,7 @@ test('Features keeps the raw 1024-byte window for the scope and clears it when n
 
 test('docs: About what\'s-new and the changelog mention the two new looks and the 2-per-row EQ grid', () => {
   const cl = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
-  assert.match(cl, /Octave EQ/); assert.match(cl, /Phosphor scope/); assert.match(cl, /two per row/i);
+  assert.match(cl, /Octave EQ/); assert.match(cl, /Phosphor scope/); assert.match(cl, /two per row/i); assert.match(cl, /two traces|dual.trace|left and right/i);
   assert.match(src('about.js'), /\['Two more visualizers', '[^']*Octave EQ[^']*Phosphor scope/);
   assert.doesNotMatch(cl, /Six looks remain/);
 });

@@ -17,7 +17,7 @@ public class Release036Tests
     [InlineData(16000, 9)]
     public void K11_a_sine_at_a_band_center_lights_that_band_most(double hz, int band)
     {
-        var d = Feed(hz); Assert.Equal(VizHub.Window + VizHub.Extra, d.Length); Assert.Equal(1024 + 15, d.Length);   // 0.8.1: + the L/R correlation byte
+        var d = Feed(hz); Assert.Equal(VizHub.FrameBytes, d.Length); Assert.Equal(1024 + 15 + 2048, d.Length);   // 0.8.1: + corr byte, then L and R waveforms
         var bands = d.Skip(VizHub.Window + VizHub.Levels).Take(VizHub.Bands).ToArray();
         Assert.Equal(band, Array.IndexOf(bands, bands.Max())); Assert.True(bands[band] > 100);
         for (int i = 0; i < 10; i++) if (Math.Abs(i - band) >= 2) Assert.True(bands[i] < bands[band] - 40, $"band {i} should be far below band {band}");

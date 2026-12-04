@@ -1,7 +1,7 @@
 // Visualizers. Eight looks (0.8.1): Waveform river, Analog needle (replaced Speaker cone), Ring, Spectrum (replaced Terrain), VU meters, Graphic EQ (default; replaced Lightning), Octave EQ and Phosphor scope.
 // 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ); the GPU looks are WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback. Analog needle, Octave EQ and Phosphor scope are Canvas 2D only.
 // 0.1.3 Quality (Auto / Low / High / Ultra): Auto picks by device (phones Low, strong desktop GPUs Ultra) and a frame-time governor steps it down when
-// frames miss their budget, so a phone never stutters. The visualizer only READS the server's analysis feed; it is never on the audio path. Every look is fed by the SERVER over /ws/viz (1024 samples + stereo levels,
+// frames miss their budget, so a phone never stutters. The visualizer only READS the server's analysis feed; it is never on the audio path. Every look is fed by the SERVER over /ws/viz (1024-sample mono mix + stereo levels +, from 0.8.1, the left and right 1024-sample windows,
 // ~30 per second, timed to what is audible now) - local files, internet radio and network streams alike, because the feed is tapped from the house stream
 // itself. One feed per page is shared by the banner, the full-screen view and the preview cards.
 // 0.0.8 crash fix: every view draws on its own plain 2D canvas (dark from the first frame, never white); all WebGL looks share ONE context (vizgl.js
@@ -82,6 +82,13 @@ function settle() {
 /** 0.4.3 #10: since 0.4.1 every zone plays in its own group, so the feed names the zone this page controls (the zone picker's key, "g:<id>" / "jukebox").
  * No zone picked: the server shows the house group, else whichever group is playing. */
 export const vizUrl = key => '/ws/viz?delayMs=0' + (key ? '&zoneId=' + encodeURIComponent(key) : '');
+/** Offsets in a /ws/viz binary frame, including the leading type byte. Older servers stop before VIZ_STEREO (no L/R windows). */
+export const VIZ_MONO = 1, VIZ_LEVELS = 1025, VIZ_BANDS = 1029, VIZ_CORR = 1039, VIZ_LEFT = 1040, VIZ_RIGHT = 2064, VIZ_STEREO = 3088;
+/** Pure: pull the left and right waveforms from a /ws/viz packet. stereo is false (and the windows are null) when the packet is an older mono-only feed. */
+export function vizStereoOf(u) {
+  if (!u || u[0] !== 1 || u.length < VIZ_STEREO) return { winL: null, winR: null, stereo: false };
+  return { winL: u.subarray(VIZ_LEFT, VIZ_RIGHT), winR: u.subarray(VIZ_RIGHT, VIZ_STEREO), stereo: true };
+}
 // 0.5.1: the RESOLVED zone (zones40 publishes it on every sync). The raw stored key is empty until a zone is picked by hand, and no zoneId made the
 // server show "whichever group is playing" - so a quiet Controlling zone showed another zone's music.
 // 0.6.9 J5: a full-screen view that plays a zone of its own (the Jukebox big screen) pins the feed to that zone while it is open.
@@ -90,13 +97,13 @@ const selZone = () => { if (zoneOverride !== undefined) return zoneOverride; if 
 function openFeed() {
   feed.key = selZone();
   feed.live = liveSocket(vizUrl(feed.key), { binary: true, pingText: null, silentMs: 1e9,
-    onMessage: ev => { const u = new Uint8Array(ev.data); if (u[0] === 1 && u.length >= 1025) { feed.win = u.subarray(1, 1025).slice(); feed.extra = u.length >= 1029 ? u.subarray(1025, 1029).slice() : null; feed.bands = u.length >= 1039 ? u.subarray(1029, 1039).slice() : null; feed.corr = u.length >= 1040 ? corrOf(u[1039]) : null;   /* 0.8.1: L/R correlation for the Analog needle's phase meter */  /* 0.3.6 K11: ten octave-band levels from the server's 8192-point FFT */  feed.audible = true; feed.lastData = performance.now(); feed.frames++; } else if (u[0] === 0) { feed.audible = false; feed.win = null; feed.extra = null; feed.bands = null; settle(); } for (const s of feed.subs) s.kick(); },
-    onClose: () => { feed.audible = false; feed.win = null; feed.bands = null; settle(); } });
+    onMessage: ev => { const u = new Uint8Array(ev.data); if (u[0] === 1 && u.length >= 1025) { feed.win = u.subarray(1, 1025).slice(); feed.extra = u.length >= 1029 ? u.subarray(1025, 1029).slice() : null; feed.bands = u.length >= 1039 ? u.subarray(1029, 1039).slice() : null; feed.corr = u.length >= 1040 ? corrOf(u[1039]) : null; const st = vizStereoOf(u); feed.winL = st.winL && st.winL.slice(); feed.winR = st.winR && st.winR.slice();   /* 0.8.1: L/R windows for the Phosphor scope; L/R correlation for the Analog needle; 0.3.6 K11: ten octave-band levels */  feed.audible = true; feed.lastData = performance.now(); feed.frames++; } else if (u[0] === 0) { feed.audible = false; feed.win = null; feed.extra = null; feed.bands = null; feed.winL = null; feed.winR = null; settle(); } for (const s of feed.subs) s.kick(); },
+    onClose: () => { feed.audible = false; feed.win = null; feed.bands = null; feed.winL = null; feed.winR = null; settle(); } });
 }
 /** The zone picker moved to another zone: follow its music. */
-function retarget() { if (!feed.live || selZone() === feed.key) return; feed.live.close(); feed.live = null; feed.audible = false; feed.win = null; feed.bands = null; if (feed.subs.size) { openFeed(); settle(); } }
+function retarget() { if (!feed.live || selZone() === feed.key) return; feed.live.close(); feed.live = null; feed.audible = false; feed.win = null; feed.bands = null; feed.winL = null; feed.winR = null; if (feed.subs.size) { openFeed(); settle(); } }
 try { globalThis.addEventListener?.('wavwiz:zone', retarget); globalThis.addEventListener?.('wavwiz:zonesync', retarget); } catch { /* no window */ }
-function feedUnsub(v) { feed.subs.delete(v); if (!feed.subs.size && feed.live) { feed.live.close(); feed.live = null; feed.audible = false; feed.win = null; } }
+function feedUnsub(v) { feed.subs.delete(v); if (!feed.subs.size && feed.live) { feed.live.close(); feed.live = null; feed.audible = false; feed.win = null; feed.winL = null; feed.winR = null; } }
 /** 0.2.1 F12: the Sound (EQ) spectrum glow reads the same shared feed. onFrame(waveBytes|null, audible); returns an unsubscribe function. */
 export function spectrumTap(onFrame) { const sub = { kick: () => onFrame(feed.win, feed.audible, feed.bands) }; feedSub(sub); return () => feedUnsub(sub); }
 
@@ -215,13 +222,13 @@ export class Viz {
         const g = sharedGL();
         if (!g) { if (sharedInfo().failed) { if (this.engine === 'vu') this.buildScene(); else this.useFallback(sharedInfo().error); } return; }   // lost: keep the last picture while the browser restores it
         if (this.mode === 'waiting' || this.gen !== sharedGen() || this.scene?.g !== g) { this.target = null; this.buildScene(); if (this.mode !== 'webgl') return; }
-        this.features.push(w, dt, fresh ? feed.extra : null); if (this.scene.progress !== undefined) this.scene.progress = progress;
+        this.features.push(w, dt, fresh ? feed.extra : null); this.features.winL = fresh ? feed.winL : null; this.features.winR = fresh ? feed.winR : null; if (this.scene.progress !== undefined) this.scene.progress = progress;
         const cw = this.canvas.width, ch = this.canvas.height; g.sizeTarget(this.target, cw, ch, this.q.hdr && !this.preview);
         g.use(this.target); try { this.scene.draw(dt, this.features); g.present(this.target, this.postFor()); } finally { g.use(null); }
         if (g.lost()) return;
         this.ctx.drawImage(g.c, 0, g.c.height - this.target.h, this.target.w, this.target.h, 0, 0, cw, ch); this.frames++;
       } else if (this.mode === '2d-native') {
-        this.features.push(w, dt, fresh ? feed.extra : null); this.features.corr = fresh ? feed.corr : null; this.scene.draw2d(this.ctx, this.canvas.width, this.canvas.height, dt, this.features); this.frames++;
+        this.features.push(w, dt, fresh ? feed.extra : null); this.features.corr = fresh ? feed.corr : null; this.features.winL = fresh ? feed.winL : null; this.features.winR = fresh ? feed.winR : null; this.scene.draw2d(this.ctx, this.canvas.width, this.canvas.height, dt, this.features); this.frames++;
       } else if (this.fallback) { this.fallback.setWave(w); if (this.fallback.draw(t)) this.frames++; }
       this.fpsN++; const now = performance.now(); if (now - this.fpsT > 1000) { this.fps = Math.round(this.fpsN * 1000 / (now - this.fpsT)); this.fpsN = 0; this.fpsT = now; }
       const work = now - t0; if (interval) { this.ftInt += (interval - this.ftInt) * 0.05; this.ftWork += (work - this.ftWork) * 0.05; }

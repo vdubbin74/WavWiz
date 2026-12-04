@@ -69,7 +69,7 @@ public class Release008VizTests
         var hub = new WavWiz.Server.Playback.VizHub(); var st = new float[960 * 2];
         for (int i = 0; i < 960; i++) { float v = (float)Math.Sin(i * 0.2); st[2 * i] = 0.5f * v; st[2 * i + 1] = 0.05f * v; }
         for (int k = 0; k < 3; k++) hub.OnFrame(1_000_000 + k * 20_000, st);
-        var w = hub.At(1_000_000 + 3 * 20_000)!; Assert.Equal(1024 + WavWiz.Server.Playback.VizHub.Extra, w.Length);
+        var w = hub.At(1_000_000 + 3 * 20_000)!; Assert.Equal(WavWiz.Server.Playback.VizHub.FrameBytes, w.Length);
         Assert.True(w[1024] > w[1025] + 50, $"left rms byte {w[1024]} should be well above right {w[1025]}");
         Assert.True(w[1026] >= w[1024] && w[1027] >= w[1025], "peak >= rms");
         Assert.InRange(WavWiz.Server.Playback.VizHub.Db(1.0), 254, 255); Assert.Equal(0, WavWiz.Server.Playback.VizHub.Db(0));
@@ -94,7 +94,7 @@ public class Release008VizTests
             while (frames < 15)
             {
                 var r = await ws.ReceiveAsync(buf, cts.Token);
-                if (r.Count == 1 + 1024 + WavWiz.Server.Playback.VizHub.Extra && buf[0] == 1) { frames++; maxVal = Math.Max(maxVal, buf.Skip(1).Take(1024).Max(b => Math.Abs(b - 128))); maxRms = Math.Max(maxRms, buf[1025]); }
+                if (r.Count == 1 + WavWiz.Server.Playback.VizHub.FrameBytes && buf[0] == 1) { frames++; maxVal = Math.Max(maxVal, buf.Skip(1).Take(1024).Max(b => Math.Abs(b - 128))); maxRms = Math.Max(maxRms, buf[1025]); }
             }
         }
         catch (OperationCanceledException) { }
