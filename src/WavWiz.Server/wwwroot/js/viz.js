@@ -1,4 +1,4 @@
-// Visualizers. Six looks (0.8.1): Waveform river, Speaker cone, Ring, Spectrum (replaced Terrain), VU meters and Graphic EQ (default; replaced Lightning).
+// Visualizers. Six looks (0.8.1): Waveform river, Analog needle (replaced Speaker cone), Ring, Spectrum (replaced Terrain), VU meters and Graphic EQ (default; replaced Lightning).
 // 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ); all WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback.
 // 0.1.3 Quality (Auto / Low / High / Ultra): Auto picks by device (phones Low, strong desktop GPUs Ultra) and a frame-time governor steps it down when
 // frames miss their budget, so a phone never stutters. The visualizer only READS the server's analysis feed; it is never on the audio path. Every look is fed by the SERVER over /ws/viz (1024 samples + stereo levels,
@@ -15,6 +15,7 @@ import { PHONE_LOOK_MQ } from './phonelook.js';
 const toast = (...a) => { import('./util.js').then(m => m.toast(...a)).catch(() => {}); };   // lazy: util.js needs the DOM (viz.js is also loaded by node tests)
 import { SCENES, webglOk, sharedGL, sharedGen, sharedInfo } from './vizgl.js';
 import { VuScene, VuGLScene } from './vizvu.js';
+import { NeedleScene, corrOf } from './vizneedle.js';   // 0.8.1: Analog needle (Canvas 2D, no WebGL needed)
 const KEY = 'wavwiz.viz.v1';
 /** 0.6.8-#5: a real phone / tablet by device (UA + touch), never by window width - phone-only restrictions key off this, so a narrow PC
  *  window keeps desktop features (Visualizer settings, pop-out, full-quality viz). */
@@ -86,7 +87,7 @@ const selZone = () => { if (zoneOverride !== undefined) return zoneOverride; if 
 function openFeed() {
   feed.key = selZone();
   feed.live = liveSocket(vizUrl(feed.key), { binary: true, pingText: null, silentMs: 1e9,
-    onMessage: ev => { const u = new Uint8Array(ev.data); if (u[0] === 1 && u.length >= 1025) { feed.win = u.subarray(1, 1025).slice(); feed.extra = u.length >= 1029 ? u.subarray(1025, 1029).slice() : null; feed.bands = u.length >= 1039 ? u.subarray(1029, 1039).slice() : null;  /* 0.3.6 K11: ten octave-band levels from the server's 8192-point FFT */  feed.audible = true; feed.lastData = performance.now(); feed.frames++; } else if (u[0] === 0) { feed.audible = false; feed.win = null; feed.extra = null; feed.bands = null; settle(); } for (const s of feed.subs) s.kick(); },
+    onMessage: ev => { const u = new Uint8Array(ev.data); if (u[0] === 1 && u.length >= 1025) { feed.win = u.subarray(1, 1025).slice(); feed.extra = u.length >= 1029 ? u.subarray(1025, 1029).slice() : null; feed.bands = u.length >= 1039 ? u.subarray(1029, 1039).slice() : null; feed.corr = u.length >= 1040 ? corrOf(u[1039]) : null;   /* 0.8.1: L/R correlation for the Analog needle's phase meter */  /* 0.3.6 K11: ten octave-band levels from the server's 8192-point FFT */  feed.audible = true; feed.lastData = performance.now(); feed.frames++; } else if (u[0] === 0) { feed.audible = false; feed.win = null; feed.extra = null; feed.bands = null; settle(); } for (const s of feed.subs) s.kick(); },
     onClose: () => { feed.audible = false; feed.win = null; feed.bands = null; settle(); } });
 }
 /** The zone picker moved to another zone: follow its music. */
@@ -165,6 +166,7 @@ export class Viz {
   }
   buildScene() {
     const settings = effectiveSettings(this.engine), theme = themeColors();       // 0.1.1: scaled by the global Mood
+    if (this.engine === 'needle') { this.freeTarget(); this.scene = new NeedleScene({ settings: { ...settings, noGlow: this.q === QUALITY.low }, theme, preview: this.preview }); this.mode = '2d-native'; return; }   // 0.8.1: always Canvas 2D
     const g = sharedGL(); if (!g) { if (sharedInfo().failed) { if (this.engine === 'vu') { this.freeTarget(); this.scene = new VuScene({ settings, theme, preview: this.preview }); this.mode = '2d-native'; } else this.useFallback(sharedInfo().error || 'no WebGL'); } else { this.scene = null; this.mode = 'waiting'; } return; }
     this.freeTarget(); this.target = g.makeTarget(this.canvas.width, this.canvas.height, this.q.hdr && !this.preview); g.use(this.target);
     const Cls = this.engine === 'vu' ? VuGLScene : SCENES[this.engine];
@@ -215,7 +217,7 @@ export class Viz {
         if (g.lost()) return;
         this.ctx.drawImage(g.c, 0, g.c.height - this.target.h, this.target.w, this.target.h, 0, 0, cw, ch); this.frames++;
       } else if (this.mode === '2d-native') {
-        this.features.push(w, dt, fresh ? feed.extra : null); this.scene.draw2d(this.ctx, this.canvas.width, this.canvas.height, dt, this.features); this.frames++;
+        this.features.push(w, dt, fresh ? feed.extra : null); this.features.corr = fresh ? feed.corr : null; this.scene.draw2d(this.ctx, this.canvas.width, this.canvas.height, dt, this.features); this.frames++;
       } else if (this.fallback) { this.fallback.setWave(w); if (this.fallback.draw(t)) this.frames++; }
       this.fpsN++; const now = performance.now(); if (now - this.fpsT > 1000) { this.fps = Math.round(this.fpsN * 1000 / (now - this.fpsT)); this.fpsN = 0; this.fpsT = now; }
       const work = now - t0; if (interval) { this.ftInt += (interval - this.ftInt) * 0.05; this.ftWork += (work - this.ftWork) * 0.05; }

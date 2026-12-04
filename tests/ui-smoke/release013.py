@@ -12,7 +12,7 @@ ev, wait, check, size, load = e.ev, e.wait, e.check, e.size, e.load
 shot = lambda n: e.shot('wavwiz-013-' + n + '.png')
 close_dialogs = lambda: ev("(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); return true; })()")
 stats = lambda: ev("import('/js/viz.js').then(m => m.vizStats())")
-ENGINES = ['river', 'cone', 'wavwiz', 'spectrum', 'vu', 'geq']   # 0.8.1: Particle burst + Neon tunnel removed
+ENGINES = ['river', 'needle', 'wavwiz', 'spectrum', 'vu', 'geq']   # 0.8.1: Particle burst + Neon tunnel removed
 def set_prefs(**kw): return ev(f"import('/js/viz.js').then(m => {{ const p = m.vizPrefs(); Object.assign(p, {json.dumps(kw)}); m.saveVizPrefs(p); window.dispatchEvent(new CustomEvent('wavwiz:viz')); return true; }})")
 def frames_after(secs):
     s0 = stats() or {}; time.sleep(secs); s1 = stats() or {}; return (s1.get('frames', 0) - s0.get('frames', 0)) / secs, s1

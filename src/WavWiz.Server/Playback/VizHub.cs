@@ -18,7 +18,10 @@ public sealed class VizHub
     /// They come from an 8192-point FFT (5.9 Hz per bin, so 31 Hz and 62 Hz really are separate) over the last 8192 samples; the browser's 1024-point FFT (47 Hz per bin) cannot do that.</summary>
     public const int Bands = 10, FftSize = 8192;
     public static readonly double[] BandHz = { 31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
-    public const int Extra = Levels + Bands;
+    /// <summary>0.8.1: then 1 byte of L/R correlation over the window (-1 out of phase .. 0 unrelated .. +1 mono), coded as (c + 1) * 127.5,
+    /// for the Analog needle visualizer's phase meter. Older pages read only the bytes before it.</summary>
+    public const int Corr = 1;
+    public const int Extra = Levels + Bands + Corr;
     private readonly float[] _hist = new float[FftSize];
     private readonly double[] _fr = new double[FftSize], _fi = new double[FftSize], _win = BuildWindow(), _cos = new double[FftSize / 2], _sin = new double[FftSize / 2];
     private readonly byte[] _bands = new byte[Bands];
@@ -46,6 +49,7 @@ public sealed class VizHub
             Stats(_left, out var rl, out var pl); Stats(_right, out var rr, out var pr);
             b[Window] = Db(rl); b[Window + 1] = Db(rr); b[Window + 2] = Db(pl); b[Window + 3] = Db(pr);
             AnalyzeBands(_bands); Array.Copy(_bands, 0, b, Window + Levels, Bands);
+            b[Window + Levels + Bands] = CorrByte(Correlation(_left, _right));
             _ring.Add((playAtUs + (long)(n * 1e6 / 48000.0), b));          // window ENDS at the end of this frame
             int drop = 0; while (drop < _ring.Count && _ring[drop].At < playAtUs - KeepUs) drop++;
             if (drop > 0) _ring.RemoveRange(0, drop);
@@ -90,6 +94,14 @@ public sealed class VizHub
         double s = 0, p = 0; for (int i = 0; i < x.Length; i++) { double v = x[i]; s += v * v; if (Math.Abs(v) > p) p = Math.Abs(v); }
         rms = Math.Sqrt(s / x.Length); peak = p;
     }
+    /// <summary>0.8.1: Pearson-style L/R correlation of one window (no mean removal - audio is zero-mean): +1 = identical (mono), 0 = unrelated,
+    /// -1 = one side inverted. Silence reads +1 (nothing out of phase).</summary>
+    public static double Correlation(float[] l, float[] r)
+    {
+        double lr = 0, ll = 0, rr = 0; for (int i = 0; i < l.Length; i++) { lr += l[i] * r[i]; ll += l[i] * l[i]; rr += r[i] * r[i]; }
+        return ll < 1e-9 || rr < 1e-9 ? 1 : Math.Clamp(lr / Math.Sqrt(ll * rr), -1, 1);
+    }
+    public static byte CorrByte(double c) => (byte)Math.Round(Math.Clamp((c + 1) * 127.5, 0, 255));
     public static byte Db(double amp) { double db = 20 * Math.Log10(Math.Max(1e-6, amp)); return (byte)Math.Round(Math.Clamp((db + 72) * 255 / 72, 0, 255)); }
 
     public void Clear() { lock (_l) _ring.Clear(); }

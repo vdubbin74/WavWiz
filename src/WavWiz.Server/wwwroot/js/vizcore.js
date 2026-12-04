@@ -3,10 +3,10 @@
 import { magnitudes, bands } from './vizmath.js';
 
 // 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ, see normEngine).
-export const VIZ_LIST = [['river', 'Waveform river'], ['cone', 'Speaker cone'], ['wavwiz', 'Ring'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ']];
+export const VIZ_LIST = [['river', 'Waveform river'], ['needle', 'Analog needle'], ['wavwiz', 'Ring'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ']];
 export const VIZ_BLURB = {
   river: 'Layered translucent waveforms flowing across the banner with a glowing position marker.',
-  cone: 'A hi-fi woofer that flexes with the bass and throws shockwave ripples on beats.',
+  needle: 'Two brass-rimmed analog dials: left and right level needles with their own peak lamps, and a phase (correlation) meter.',
   wavwiz: 'A 3D spectrum ring with depth, shockwave rings and sparkle on the highs.',
   spectrum: 'Smooth rounded bars in your theme colors flowing as one curve, with a glossy reflection on the floor.',
   vu: 'Two analog VU meters on the GPU: one glowing, bouncy needle each, peak LEDs and a punchy level bar.',
@@ -16,7 +16,7 @@ export const DEFAULT_ENGINE = 'geq';
 export const vizName = k => (VIZ_LIST.find(([id]) => id === k) || VIZ_LIST[0])[1];
 /** Old saved choices: 'lightning' (replaced in 0.1.3) -> Graphic EQ; 'terrain' (retired in 0.2.0) -> Spectrum; 'particles' / 'tunnel'
  * (removed in 0.8.1) and 'milkdrop' (removed in 0.0.7) -> Graphic EQ; anything unknown -> the default (Graphic EQ). */
-export const RETIRED_ENGINES = Object.freeze({ lightning: 'geq', terrain: 'spectrum', particles: 'geq', tunnel: 'geq', milkdrop: 'geq' });
+export const RETIRED_ENGINES = Object.freeze({ lightning: 'geq', terrain: 'spectrum', particles: 'geq', tunnel: 'geq', milkdrop: 'geq', cone: 'needle' });   // 0.8.1: Analog needle replaced Speaker cone
 export const normEngine = e => RETIRED_ENGINES[e] || (VIZ_LIST.some(([k]) => k === e) ? e : DEFAULT_ENGINE);
 
 /**
@@ -54,7 +54,8 @@ export const RANGES = Object.fromEntries(SHARED.map(([k, , a]) => [k, a]));
  */
 export const FX = {
   river: [['sweep', 'Color-shift sweep speed', [0, 1.1, 3], 'how fast the colors sweep left and right (0% = still)'], ['layers', 'Ribbon layers', [0.5, 1.1, 2]]],
-  cone: [['ripple', 'Ripple size', [0.3, 1.15, 2.5], 'how far beat ripples travel'], ['flex', 'Cone flex', [0.3, 1.15, 2.5], 'how far the cone moves with the bass']],
+  needle: [['needle', 'Needle speed', [0.3, 1.1, 2.5], 'how quickly the needles respond'], ['bounce', 'Needle bounce', [1.3, 0.5, 0.18], 'more = more overshoot and bounce'],
+    ['peakHold', 'Peak lamp hold', [0.2, 1, 3], 'how long a PEAK lamp stays lit']],
   wavwiz: [['spin', 'Rotation speed', [0, 1.1, 3]], ['thick', 'Ring thickness', [0.4, 1.1, 2.5]]],
   spectrum: [['bars', 'Bar count', [24, 64, 128, 'int'], 'how many bars'], ['height', 'Height (sensitivity)', [0.4, 1.1, 2]], ['smooth', 'Smoothing', [0, 0.5, 1], 'flowing curve and calmer motion'],
     ['reflect', 'Reflection', [0, 0.5, 1]], ['glow', 'Glow', [0, 0.6, 1.5]], ['direction', 'Gradient direction', null, [['ltr', 'Main → Second'], ['rtl', 'Second → Main'], ['center', 'Mirrored from the center']], 'ltr']],

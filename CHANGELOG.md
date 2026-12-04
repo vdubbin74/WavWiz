@@ -18,6 +18,11 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Settings > Appearance > Reset this section** resets only the sub-tab you are on (Theme, Visualizer, EQ or Now Playing), and its
   Undo button can be clicked while Settings is open.
 
+- **Analog needle visualizer replaces Speaker cone:** a brass level meter with left and right needles (theme colors) and peak lamps,
+  plus a phase meter that shows how mono-safe the stereo mix is. On a tall phone screen the phase meter becomes a strip under the
+  level dial. It is drawn without WebGL, so it runs the same on a Pi, a TV or an old phone. Anyone who had Speaker cone picked gets
+  Analog needle. The visualizer feed adds one left/right correlation byte (older servers simply show the phase meter at center).
+
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
   station between songs) or when the next song starts.
@@ -26,7 +31,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Removed
 - **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,
-  Speaker cone, Ring, Spectrum, VU meters and Graphic EQ. Without WebGL the plain 2D fallback is the Ring.
+  Analog needle, Ring, Spectrum, VU meters and Graphic EQ. Without WebGL the plain 2D fallback is the Ring.
 
 ## [0.8.0] - in progress (beta)
 

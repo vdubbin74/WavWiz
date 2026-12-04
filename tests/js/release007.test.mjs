@@ -50,17 +50,17 @@ const memStore = () => { const m = new Map(); return { getItem: k => m.get(k) ??
 const tone = (amp, f = 60) => Uint8Array.from({ length: 1024 }, (_, i) => Math.max(0, Math.min(255, Math.round(128 + 127 * amp * Math.sin(2 * Math.PI * f * i / 48000)))));
 
 test('0.0.7 viz list: Waveform river, Speaker cone, Ring first (0.8.1: Particle burst removed); milkdrop maps to Graphic EQ', () => {
-  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k).slice(0, 3), ['river', 'cone', 'wavwiz']);
-  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t).slice(0, 3), ['Waveform river', 'Speaker cone', 'Ring']);
-  assert.equal(vc.normEngine('milkdrop'), 'geq'); assert.equal(vc.normEngine('cone'), 'cone'); assert.equal(vc.normEngine(undefined), 'geq');   // 0.8.1: default Graphic EQ
+  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k).slice(0, 3), ['river', 'needle', 'wavwiz']);   // 0.8.1: Analog needle replaced Speaker cone
+  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t).slice(0, 3), ['Waveform river', 'Analog needle', 'Ring']);
+  assert.equal(vc.normEngine('milkdrop'), 'geq'); assert.equal(vc.normEngine('cone'), 'needle'); assert.equal(vc.normEngine(undefined), 'geq');   // 0.8.1: default Graphic EQ
 });
 
 test('0.0.7 viz settings: per-look, clamped, saved separately; theme vs custom palette', () => {
   const st = memStore();
   vc.saveSettings('river', { colorMode: 'custom', primary: '#00ff00', intensity: 900, speed: -1, density: 60, shake: false }, st);     // 0.1.3: 0-100 %
-  const r = vc.loadSettings('river', st), p = vc.loadSettings('cone', st);
+  const r = vc.loadSettings('river', st), p = vc.loadSettings('needle', st);
   assert.equal(r.colorMode, 'custom'); assert.equal(r.primary, '#00FF00'); assert.equal(r.intensity, 100); assert.equal(r.speed, 0); assert.equal(r.density, 60); assert.equal(r.shake, 0);
-  assert.deepEqual(p, vc.cleanSettings({}, 'cone'));   // 0.0.8: settings carry the look's own effect controls
+  assert.deepEqual(p, vc.cleanSettings({}, 'needle'));   // 0.0.8: settings carry the look's own effect controls
   assert.deepEqual(vc.palette(r, { accent: '#FF3C00', accent2: '#19C3B1' }).p, [0, 1, 0]);
   const t = vc.palette(p, { accent: '#FF0000', accent2: '#0000FF' }); assert.deepEqual(t.p, [1, 0, 0]); assert.deepEqual(t.s, [0, 0, 1]);
   vc.resetSettings('river', st); assert.equal(vc.loadSettings('river', st).colorMode, 'theme');
@@ -88,8 +88,8 @@ test('0.0.7 WebGL looks: WebGL 1 (iOS), additive glow, trails, shockwaves, no ev
   const g = src('vizgl.js');
   assert.match(g, /getContext\('webgl'/); assert.match(g, /'webgl2'/);      // 0.1.3: WebGL 2 first, WebGL 1 fallback (older iPhones)
   assert.match(g, /blendFunc\(gl\.ONE, gl\.ONE\)/); assert.match(g, /preserveDrawingBuffer: false/);   // 0.0.8: one shared context renders into per-view framebuffers
-  for (const c of ['RiverScene', 'ConeScene', 'RingScene']) assert.match(g, new RegExp('class ' + c));
-  assert.doesNotMatch(g, /class (WarpScene|TunnelScene)|STAR_VS/);   // 0.8.1: Particle burst + Neon tunnel removed
+  for (const c of ['RiverScene', 'RingScene']) assert.match(g, new RegExp('class ' + c));
+  assert.doesNotMatch(g, /class (WarpScene|TunnelScene|ConeScene)|STAR_VS/);   // 0.8.1: Speaker cone -> Analog needle (Canvas 2D)   // 0.8.1: Particle burst + Neon tunnel removed
   for (const f of ['vizgl.js', 'viz.js', 'vizcore.js', 'vizpage.js']) assert.doesNotMatch(src(f), /new Function|eval\(/);
   const cs = readFileSync(new URL('../../src/WavWiz.Server/Host/WavWizServer.cs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(cs, /'unsafe-eval'/);

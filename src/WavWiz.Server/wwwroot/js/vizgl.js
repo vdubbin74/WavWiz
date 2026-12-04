@@ -1,4 +1,4 @@
-// WavWiz WebGL visualizers: Waveform river, Speaker cone, Ring, Spectrum (0.2.0, replaced Terrain), Graphic EQ (+ VU meters in vizvu.js).
+// WavWiz WebGL visualizers: Waveform river, Ring, Spectrum (0.2.0, replaced Terrain), Graphic EQ (+ VU meters in vizvu.js).
 // 0.8.1: Particle burst (3D warp) and Neon tunnel were removed; saved choices move to Graphic EQ (vizcore normEngine).
 // 0.0.8 crash fix: ONE WebGL context per page, shared by the banner, full screen and every preview card. Each view renders into its own framebuffer
 // (so trails persist per view) and the result is composited onto the view's plain 2D canvas (dark from the first frame, never white).
@@ -87,38 +87,6 @@ void main(){
   vec3 col = r2 > 0.92 ? mix(u_a, vec3(1.0), 0.3) : (a_seed.w < 0.5 ? u_p : u_s);
   emit(tail, head, (0.8 + r3 * 1.4) * u_size, col, life * min(1.2, u_b.w), 0.02);
 }`;
-const CONE = `precision mediump float; varying vec2 v_p; uniform vec2 u_res; uniform vec2 u_shake; uniform float u_t; uniform float u_exc; uniform float u_glow; uniform float u_level; uniform float u_flash;
-uniform vec3 u_p; uniform vec3 u_s; uniform vec3 u_a; uniform vec4 u_rip[6]; uniform float u_idle;
-float ring(float r, float a, float w){ float d = (r - a) / w; return exp(-d * d); }
-void main(){
-  vec2 uv = (v_p * u_res - 0.5 * u_res - u_shake) / u_res.y;
-  float r = length(uv); float R = 0.36 * (1.0 + 0.05 * u_exc);
-  vec3 col = mix(vec3(0.035, 0.045, 0.06), vec3(0.012, 0.016, 0.022), clamp(r * 1.4, 0.0, 1.0));
-  // ambient rings around the speaker (mockup), louder music = brighter, drifting outward
-  float amb = 0.5 + 0.5 * cos((r - u_t * 0.06) * 70.0);
-  float outside = smoothstep(R * 1.02, R * 1.15, r) * exp(-(r - R) * 2.2);
-  col += u_s * amb * amb * outside * (0.10 + 0.55 * u_level) * (1.0 - 0.5 * u_idle);
-  for (int i = 0; i < 6; i++) { vec4 q = u_rip[i]; if (q.y > 0.0) col += mix(u_s, u_a, 0.25) * ring(r, q.x, 0.012 + 0.02 * q.x) * q.y * 1.4 * smoothstep(R, R * 1.08, r); }
-  if (r < R) {
-    float sp = 0.0;
-    if (r > R * 0.92) { float k = (r - R * 0.92) / (R * 0.08); col = mix(vec3(0.10, 0.11, 0.12), vec3(0.03), k) + 0.12 * pow(max(0.0, dot(normalize(uv), vec2(-0.6, 0.7))), 6.0);
-      vec2 au = abs(uv); float sc = length(vec2(au.x, au.y) - vec2(R * 0.678, R * 0.678)); col += vec3(0.25) * smoothstep(R * 0.035, R * 0.015, sc); }
-    else if (r > R * 0.78) { float k = (r - R * 0.78) / (R * 0.14); float h = sin(3.14159 * k); vec2 n2 = normalize(uv);
-      float lit = 0.5 + 0.5 * dot(n2, vec2(-0.55, 0.65)) * cos(3.14159 * k); col = vec3(0.04 + 0.12 * h * lit) * (1.0 + 0.25 * u_exc); }
-    else {
-      float rc = R * 0.31 * (1.0 + 0.09 * u_exc);
-      if (r > rc) { float k = (r - rc) / (R * 0.78 - rc); float ridge = 0.5 + 0.5 * cos(k * 40.0); vec2 n2 = normalize(uv);
-        float lit = 0.5 + 0.5 * dot(n2, vec2(-0.5, 0.7)); col = vec3(0.025 + 0.06 * (1.0 - k)) + vec3(0.02) * ridge + vec3(0.07) * lit * (0.6 + 0.6 * u_exc) * (1.0 - k);
-        col += u_p * 0.12 * u_glow * (1.0 - k); }
-      else { float k = r / rc; float n = sqrt(max(0.0, 1.0 - k * k)); vec2 l = uv / rc - vec2(-0.35, 0.4); float spec = exp(-dot(l, l) * 6.0);
-        col = u_p * (0.25 + 0.85 * n) + vec3(1.0) * spec * 0.55 + u_p * u_glow * 0.6; }
-    }
-  }
-  float halo = exp(-pow(r / (R * 0.4), 2.0) * 1.5) * (0.12 + 0.6 * u_glow) * (1.0 - smoothstep(R * 0.3, R * 0.45, r) * 0.0);
-  col += u_p * halo * smoothstep(R * 0.30, R * 0.34, r) * 0.6;
-  col += mix(u_p, u_a, 0.5) * u_flash * 0.18 * exp(-r * 2.0);
-  gl_FragColor = vec4(col, 1.0);
-}`;
 
 
 function compile(gl, type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s)); return s; }
@@ -157,7 +125,7 @@ export class GL {
     const gl = this.gl, A = ['a_pos', 'a_col', 'a_uv'];
     this.soft = program(gl, VS, FS, A); this.softOver = program(gl, VS, FS_OVER, A); this.fadeP = program(gl, QVS, FADE, ['a_p']); this.glowP = program(gl, QVS, GLOW, ['a_p']);
     this.downP = program(gl, QVS, DOWN, ['a_p']); this.blurP = program(gl, QVS, BLUR, ['a_p']); this.streakP = program(gl, QVS, STREAK, ['a_p']); this.compP = program(gl, QVS, COMP, ['a_p']);
-    this.imgP = program(gl, IMG_VS, IMG_FS, ['a_p']); this.coneP = null; this.burstP = null;
+    this.imgP = program(gl, IMG_VS, IMG_FS, ['a_p']); this.burstP = null;
     this.buf = gl.createBuffer(); this.qbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.qbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.cornerBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.seedBuf = null; this.seedN = 0;
@@ -296,11 +264,6 @@ export class GL {
     if (i <= 0.003) return; const gl = this.gl; gl.useProgram(this.glowP.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.uniform2f(this.glowP.u.u_res, this.w, this.h); gl.uniform2f(this.glowP.u.u_c, cx + this.shake[0], cy + this.shake[1]); gl.uniform1f(this.glowP.u.u_r, Math.max(1, r)); gl.uniform3f(this.glowP.u.u_col, c[0], c[1], c[2]); gl.uniform1f(this.glowP.u.u_i, i); this.quadDraw(this.glowP);
   }
-  cone(u) {
-    const gl = this.gl; if (!this.coneP) this.coneP = program(gl, QVS, CONE, ['a_p']); const P = this.coneP; gl.useProgram(P.p); gl.disable(gl.BLEND);
-    gl.uniform2f(P.u.u_res, this.w, this.h); gl.uniform2f(P.u.u_shake ?? null, this.shake[0], -this.shake[1]); for (const k of ['u_t', 'u_exc', 'u_glow', 'u_level', 'u_flash', 'u_idle']) gl.uniform1f(P.u[k] ?? null, u[k]);
-    gl.uniform3fv(P.u.u_p ?? null, u.u_p); gl.uniform3fv(P.u.u_s ?? null, u.u_s); gl.uniform3fv(P.u.u_a ?? null, u.u_a); gl.uniform4fv(P.u.u_rip ?? null, u.u_rip); this.quadDraw(P);
-  }
   /** A texture from a canvas (re-uploads into `tex` when given). */
   texture(canvas, tex = null) {
     const gl = this.gl; tex = tex || gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -418,27 +381,6 @@ export class RiverScene extends Scene {
     g.flush();
     g.glow(mx, cy, h * (0.35 + 0.3 * f.flash), P.p, (0.18 + 0.6 * f.flash) * I);
     g.glow(w * 0.5, cy, w * 0.6, mixc(P.p, P.s, 0.5), f.flash * 0.25 * I);
-  }
-}
-
-/** Speaker cone: a woofer drawn in a fragment shader; the cone flexes with the bass, shockwave ripples expand on beats. */
-export class ConeScene extends Scene {
-  constructor(gl, opts) { super(gl, opts); this.rips = []; this.exc = 0; this.vel = 0; this.rip = new Float32Array(24); }
-  draw(dt, f) {
-    const g = this.g, s = this.settings, P = this.pal, I = s.intensity, ds = dt / 1000; this.t += ds;
-    const [sx, sy] = this.cam(f); g.begin(sx, sy, 1);
-    const flex = this.fxv('flex', 1), ripple = this.fxv('ripple', 1);
-    const target = f.idle ? 0.15 * Math.sin(this.t * 2.2) : Math.min(2.4, (f.bass * 1.6 + f.surge * 1.0 + f.beat * 0.4 + (f.punch || 0) * 0.8) * I * flex) * (0.75 + 0.25 * Math.sin(this.t * 40 * s.speed));
-    this.vel += (target - this.exc) * 0.5; this.vel *= 0.55; this.exc += this.vel;                     // a springy cone, not a jumpy one
-    if (f.kick && !f.idle) this.rips.push({ r: 0.37, life: 1 });
-    else if (f.groove) this.rips.push({ r: 0.37, life: 0.6 });   // 0.6.8-#17: the groove keeps rippling between detected kicks
-    if (this.rips.length > 6) this.rips.shift();
-    this.rips = this.rips.filter(q => (q.life -= ds * 0.7 / Math.max(0.5, s.speed) / ripple) > 0);
-    this.rip.fill(0); this.rips.forEach((q, i) => { q.r += ds * (0.45 + 0.3 * q.life) * s.speed * ripple; this.rip[i * 4] = q.r; this.rip[i * 4 + 1] = q.life * I; });
-    g.cone({ u_t: this.t * s.speed, u_exc: this.exc, u_glow: f.idle ? 0.15 + 0.1 * Math.sin(this.t * 1.5) : 0.25 + f.flash * I + f.bass * 0.4, u_level: Math.min(1, f.energy * 1.2 * I), u_flash: f.flash * I, u_idle: f.idle ? 1 : 0,
-      u_p: P.p, u_s: P.s, u_a: P.a, u_rip: this.rip });
-    // dust in the air on the highs, drawn on top
-    if (!f.idle && f.high > 0.2) { const h = g.h, w = g.w; for (let i = 0; i < 30 * s.density; i++) { const a = this.r() * Math.PI * 2, rr = h * (0.42 + this.r() * 0.5); g.sprite(w / 2 + Math.cos(a) * rr, h / 2 + Math.sin(a) * rr, 1.6 * Math.max(1, h / 300), this.r() < 0.6 ? P.s : P.a, f.high * 0.8); } g.flush(); }
   }
 }
 
@@ -563,4 +505,4 @@ export class GeqScene extends Scene {
   }
 }
 
-export const SCENES = { river: RiverScene, cone: ConeScene, wavwiz: RingScene, spectrum: SpectrumScene, geq: GeqScene };   // 0.8.1: Particle burst + Neon tunnel removed
+export const SCENES = { river: RiverScene, wavwiz: RingScene, spectrum: SpectrumScene, geq: GeqScene };   // 0.8.1: Particle burst + Neon tunnel removed; Speaker cone replaced by the Analog needle (vizneedle.js, Canvas 2D)
