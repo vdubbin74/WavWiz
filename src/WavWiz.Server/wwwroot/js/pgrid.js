@@ -2,8 +2,8 @@
 // Click a card to select it (theme border + check); options sit below the grid. Live previews run only while their card is on screen.
 import { h } from './util.js';
 
-/** Cards per row and the card width cap for each Appearance grid (1200 px Settings window). */
-export const GRID_COLS = Object.freeze({ theme: 5, viz: 4, eq: 3, np: 2, npseek: 4, npbtn: 4, npart: 4, display: 3 });
+/** Cards per row and the card width cap for each Appearance grid (1200 px Settings window). 0.8.1: EQ style is two per row (four styles = a clean 2 x 2) and Visualizer is four per row (eight looks = two full rows). */
+export const GRID_COLS = Object.freeze({ theme: 5, viz: 4, eq: 2, np: 2, npseek: 4, npbtn: 4, npart: 4, display: 3 });
 export const GRID_MAX = Object.freeze({ theme: 200, viz: 270, eq: 272, np: 272, npseek: 200, npbtn: 200, npart: 200, display: 272 });
 export const CARD_RATIO = 16 / 10, CARD_MAX_H = 170, GRID_GAP = 12;
 

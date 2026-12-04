@@ -102,7 +102,7 @@ test('B10/B11/B12: Settings shell - reset in a fixed slot of the sub-tab bar, pi
 });
 test('B13-B16: one Appearance grid - per-row counts, 16:10 cards up to 170 px, 12 px gaps, check + theme border; live previews pause off screen', async () => {
   const G = await imp('pgrid');
-  assert.deepEqual(G.GRID_COLS, { theme: 5, viz: 4, eq: 3, np: 2, npseek: 4, npbtn: 4, npart: 4, display: 3 });
+  assert.deepEqual(G.GRID_COLS, { theme: 5, viz: 4, eq: 2, np: 2, npseek: 4, npbtn: 4, npart: 4, display: 3 });
   assert.equal(G.CARD_MAX_H, 170); assert.equal(G.GRID_GAP, 12); assert.equal(G.CARD_RATIO, 1.6);
   const c = rule('.pgcard'); assert.match(c, /aspect-ratio:16\/10;max-height:170px/); assert.match(c, /border-radius:3px/);
   assert.match(rule('.pgcard.on'), /border-color:var\(--accent\)/); assert.match(css, /\.pgcard\.on \.pg-check\{display:grid\}/);

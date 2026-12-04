@@ -1,5 +1,5 @@
-// Visualizers. Six looks (0.8.1): Waveform river, Analog needle (replaced Speaker cone), Ring, Spectrum (replaced Terrain), VU meters and Graphic EQ (default; replaced Lightning).
-// 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ); all WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback.
+// Visualizers. Eight looks (0.8.1): Waveform river, Analog needle (replaced Speaker cone), Ring, Spectrum (replaced Terrain), VU meters, Graphic EQ (default; replaced Lightning), Octave EQ and Phosphor scope.
+// 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ); the GPU looks are WebGL 2 with WebGL 1 fallback (iPhone Safari included), with a plain 2D fallback. Analog needle, Octave EQ and Phosphor scope are Canvas 2D only.
 // 0.1.3 Quality (Auto / Low / High / Ultra): Auto picks by device (phones Low, strong desktop GPUs Ultra) and a frame-time governor steps it down when
 // frames miss their budget, so a phone never stutters. The visualizer only READS the server's analysis feed; it is never on the audio path. Every look is fed by the SERVER over /ws/viz (1024 samples + stereo levels,
 // ~30 per second, timed to what is audible now) - local files, internet radio and network streams alike, because the feed is tapped from the house stream
@@ -16,6 +16,9 @@ const toast = (...a) => { import('./util.js').then(m => m.toast(...a)).catch(() 
 import { SCENES, webglOk, sharedGL, sharedGen, sharedInfo } from './vizgl.js';
 import { VuScene, VuGLScene } from './vizvu.js';
 import { NeedleScene, corrOf } from './vizneedle.js';   // 0.8.1: Analog needle (Canvas 2D, no WebGL needed)
+import { OctaveEqScene } from './vizdeck.js';   // 0.8.1: Octave EQ (Canvas 2D)
+import { ScopeScene } from './vizscope.js';   // 0.8.1: Phosphor scope (Canvas 2D)
+const SCENES_2D = { oeq: OctaveEqScene, scope: ScopeScene };
 const KEY = 'wavwiz.viz.v1';
 /** 0.6.8-#5: a real phone / tablet by device (UA + touch), never by window width - phone-only restrictions key off this, so a narrow PC
  *  window keeps desktop features (Visualizer settings, pop-out, full-quality viz). */
@@ -167,6 +170,7 @@ export class Viz {
   buildScene() {
     const settings = effectiveSettings(this.engine), theme = themeColors();       // 0.1.1: scaled by the global Mood
     if (this.engine === 'needle') { this.freeTarget(); this.scene = new NeedleScene({ settings: { ...settings, noGlow: this.q === QUALITY.low }, theme, preview: this.preview }); this.mode = '2d-native'; return; }   // 0.8.1: always Canvas 2D
+    if (SCENES_2D[this.engine]) { this.freeTarget(); this.scene = new SCENES_2D[this.engine]({ settings: { ...settings, noGlow: isLight(this.tier) }, theme, q: this.q, preview: this.preview }); this.mode = '2d-native'; return; }   // 0.8.1: Octave EQ + Phosphor scope, always Canvas 2D
     const g = sharedGL(); if (!g) { if (sharedInfo().failed) { if (this.engine === 'vu') { this.freeTarget(); this.scene = new VuScene({ settings, theme, preview: this.preview }); this.mode = '2d-native'; } else this.useFallback(sharedInfo().error || 'no WebGL'); } else { this.scene = null; this.mode = 'waiting'; } return; }
     this.freeTarget(); this.target = g.makeTarget(this.canvas.width, this.canvas.height, this.q.hdr && !this.preview); g.use(this.target);
     const Cls = this.engine === 'vu' ? VuGLScene : SCENES[this.engine];

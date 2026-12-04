@@ -9,6 +9,7 @@ export const WHATS_NEW = [
   // 0.8.1
   ['Stereo pair', 'Each speaker has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels.'],
   ['Visualizers on the phone', 'On phone Now Playing, tap the album art to swap it for your visualizer, drawn in the same square. Tap again for the cover.'],
+  ['Two more visualizers', 'Octave EQ is a hi-fi deck style graphic EQ with ten octave columns, peak-hold blocks and frequency labels. Phosphor scope is an oscilloscope with a glowing trace and phosphor afterglow. Pick them in Settings > Appearance > Visualizer.'],
   ['New looks', 'The Analog needle visualizer replaces Speaker cone, Analog dials is a fourth EQ look, and Record replaces the Jacket album art. Panels and buttons get a soft lacquered look with rounded buttons.'],
   ['Calmer defaults', 'Volume leveling (ReplayGain) is now Off by default, so files play exactly as they are. A mode you already picked stays.'],
   ['Fixes', 'The CD ripper list no longer jumps to the top while a rip runs, the phone mini player no longer jumps, and the phone Library menu stays pinned while you scroll.'],

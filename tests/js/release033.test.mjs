@@ -24,7 +24,7 @@ test('G2/G2b: previews at true width, scaled down, one per row, clipped', async 
   const ts = eval(src('nppreview.js').match(/export const thumbScale = (\([^\n]*\));/)[1].replace(/;$/, '')); assert.equal(ts(1100, 550), 0.5); assert.equal(ts(400, 800), 1, 'never scaled up');
   assert.match(src('nppreview.js'), /w = trueNpWidth\(\), s = thumbScale\(w, sw\)/); assert.match(src('nppreview.js'), /transform = s < 1 \? `scale\(\$\{s\}\)`/);
   assert.match(css, /\.pgrid-np\{grid-template-columns:minmax\(0,1fr\) !important\}/); assert.match(css, /\.pgrid-np \.npthumb\{overflow:hidden/);
-  assert.match(css, /\.pgrid-theme\{grid-template-columns:repeat\(5/); assert.match(css, /vizgrid\{grid-template-columns:repeat\(4/); assert.match(css, /pgrid-eq\{grid-template-columns:repeat\(3/);
+  assert.match(css, /\.pgrid-theme\{grid-template-columns:repeat\(5/); assert.match(css, /vizgrid\{grid-template-columns:repeat\(4/); assert.match(css, /pgrid-eq\{grid-template-columns:repeat\(2/);
 });
 test('G3: Settings v2 colors - highlight tabs / Admin / focus, secondary headings + left line, primary on-state', () => {
   assert.match(css, /\.settings-dlg \.settings-nav button\.on\{color:var\(--hl/); assert.match(css, /\.settings-dlg \.admintag\{color:var\(--hl/);

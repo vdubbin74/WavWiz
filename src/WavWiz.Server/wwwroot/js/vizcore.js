@@ -3,7 +3,8 @@
 import { magnitudes, bands } from './vizmath.js';
 
 // 0.8.1: Particle burst and Neon tunnel were removed (saved choices load Graphic EQ, see normEngine).
-export const VIZ_LIST = [['river', 'Waveform river'], ['needle', 'Analog needle'], ['wavwiz', 'Ring'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ']];
+export const VIZ_LIST = [['river', 'Waveform river'], ['needle', 'Analog needle'], ['wavwiz', 'Ring'], ['spectrum', 'Spectrum'], ['vu', 'VU meters'], ['geq', 'Graphic EQ'], ['oeq', 'Octave EQ'], ['scope', 'Phosphor scope']];
+// 0.8.1: Octave EQ and Phosphor scope were added so the Visualizer grid is two full rows of four (both are Canvas 2D: vizdeck.js, vizscope.js).
 export const VIZ_BLURB = {
   river: 'Layered translucent waveforms flowing across the banner with a glowing position marker.',
   needle: 'Two brass-rimmed analog dials: left and right level needles with their own peak lamps, and a phase (correlation) meter.',
@@ -11,6 +12,8 @@ export const VIZ_BLURB = {
   spectrum: 'Smooth rounded bars in your theme colors flowing as one curve, with a glossy reflection on the floor.',
   vu: 'Two analog VU meters on the GPU: one glowing, bouncy needle each, peak LEDs and a punchy level bar.',
   geq: 'A classic graphic equalizer: glowing LED bars in your theme colors with falling peak caps.',
+  oeq: 'A hi-fi deck analyzer: ten chunky octave columns of LED blocks with peak-hold blocks, a dB scale and the frequency under every column.',
+  scope: 'An oscilloscope screen: one steady glowing trace of the waveform over a graticule, with phosphor afterglow that follows the beat.',
 };
 export const DEFAULT_ENGINE = 'geq';
 export const vizName = k => (VIZ_LIST.find(([id]) => id === k) || VIZ_LIST[0])[1];
@@ -64,6 +67,9 @@ export const FX = {
     ['style', 'Meter style', null, [['classic', 'Classic (warm backlight)'], ['dark', 'Dark studio'], ['neon', 'Neon (theme colors)']], 'classic']],
   geq: [['bands', 'Bars', [10, 31, 64, 'int'], 'how many frequency bars'], ['segments', 'LED segments', [0, 0.5, 1], '0% = smooth solid bars'],
     ['caps', 'Peak caps', [0, 0.5, 1], 'how long the caps float before falling (0% = off)'], ['reflect', 'Floor reflection', [0, 0.45, 1]]],
+  oeq: [['gain', 'Height (sensitivity)', [0.5, 1, 1.8]], ['segs', 'Block size', [10, 16, 28, 'int'], 'fewer = chunkier blocks (the setting counts blocks per column)'], ['caps', 'Peak-hold blocks', [0, 0.5, 1], 'how long the block floats before falling (0% = off)'],
+    ['glow', 'Glow', [0, 0.6, 1.5]], ['labels', 'Labels', null, [['full', 'Frequency and dB scale'], ['freq', 'Frequency only'], ['none', 'None']], 'full']],
+  scope: [['height', 'Trace height', [0.5, 1, 1.8]], ['persist', 'Phosphor afterglow', [8, 70, 240], 'how long the trace lingers (0% = crisp, no afterglow)'], ['glow', 'Beam glow', [0, 0.6, 1.5]], ['grid', 'Grid brightness', [0, 0.5, 1], '0% = no graticule']],
 };
 /** 0.1.2 defaults (raw values): a saved value equal to these was never touched, so it moves to the new 50 % default instead of being carried over. */
 const OLD_DEFAULTS = { intensity: 1, speed: 1, density: 1, warp: 1, trail: 0.5, sweep: 1, layers: 1, ripple: 1, flex: 1, spin: 1, thick: 1, fly: 1, twist: 0.25, rings: 1,
@@ -376,7 +382,7 @@ export class Features {
     this.punch = 0; this.bassSlow = 0; this.groove = false; this.bpm = 0; this.phase = 0; this.beatConf = 0; this.clock?.reset(); }
   /** extra (optional): 4 bytes after the waveform from /ws/viz = dBFS rms L, rms R, peak L, peak R as (dB + 72) * 255 / 72. */
   push(wave, dtMs = 16.7, extra = null) {
-    const M = moodAt(this.mood);
+    const M = moodAt(this.mood); this.win = wave && wave.length >= 1024 ? wave : null;   // 0.8.1: the raw 1024-byte window (Phosphor scope)
     const dt = Math.min(100, Math.max(1, dtMs)), k = dt / 16.7, sens = this.sensitivity * M.sens; this.t += dt; this.kick = false; this.snare = false;
     this.kickOn.lockMs = M.lock + 10; this.snareOn.lockMs = M.lock - 30;
     if (wave && wave.length >= 1024) {

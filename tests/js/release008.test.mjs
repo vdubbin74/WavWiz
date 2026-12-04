@@ -16,10 +16,10 @@ const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ?
 const tone = (a, hz = 60) => { const w = new Uint8Array(1024); for (let i = 0; i < 1024; i++) w[i] = Math.round(128 + 127 * a * Math.sin(2 * Math.PI * hz * i / 48000)); return w; };
 
 // ---- item 16: looks list (Pepecoin viz removed in 0.1.2 overlay rebuild)
-test('0.0.8 item 16: six looks (0.8.1: Particle burst + Neon tunnel removed), Graphic EQ default, looks registered', () => {
+test('0.0.8 item 16: eight looks (0.8.1: Particle burst + Neon tunnel removed, Octave EQ + Phosphor scope added), Graphic EQ default, looks registered', () => {
   // 0.1.3: Graphic EQ replaced Lightning
-  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k), ['river', 'needle', 'wavwiz', 'spectrum', 'vu', 'geq']);   // 0.8.1: Analog needle replaced Speaker cone   // 0.2.0 item 17: Spectrum replaced Terrain
-  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t), ['Waveform river', 'Analog needle', 'Ring', 'Spectrum', 'VU meters', 'Graphic EQ']);
+  assert.deepEqual(vc.VIZ_LIST.map(([k]) => k), ['river', 'needle', 'wavwiz', 'spectrum', 'vu', 'geq', 'oeq', 'scope']);   // 0.8.1: + Octave EQ and Phosphor scope (two full rows of four)   // 0.8.1: Analog needle replaced Speaker cone   // 0.2.0 item 17: Spectrum replaced Terrain
+  assert.deepEqual(vc.VIZ_LIST.map(([, t]) => t), ['Waveform river', 'Analog needle', 'Ring', 'Spectrum', 'VU meters', 'Graphic EQ', 'Octave EQ', 'Phosphor scope']);
   assert.equal(vc.DEFAULT_ENGINE, 'geq');   // 0.8.1: first-run default is Graphic EQ
   for (const k of ['spectrum', 'vu', 'geq']) assert.ok(vc.VIZ_BLURB[k], k);
   assert.ok(!vc.VIZ_BLURB.particles && !vc.VIZ_BLURB.tunnel && !vc.FX.particles && !vc.FX.tunnel);

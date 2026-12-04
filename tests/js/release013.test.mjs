@@ -11,8 +11,8 @@ globalThis.Element ??= class {};
 const vc = await imp('vizcore'), vu = await imp('vizvu');
 const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 
-test('0.1.3 Graphic EQ replaces Lightning: six looks (0.8.1), saved Lightning -> Graphic EQ, no Lightning anywhere', () => {
-  assert.equal(vc.VIZ_LIST.length, 6);   // 0.8.1: Particle burst + Neon tunnel removed assert.ok(vc.VIZ_LIST.some(([k, t]) => k === 'geq' && t === 'Graphic EQ'));
+test('0.1.3 Graphic EQ replaces Lightning: eight looks (0.8.1), saved Lightning -> Graphic EQ, no Lightning anywhere', () => {
+  assert.equal(vc.VIZ_LIST.length, 8);   // 0.8.1: Particle burst + Neon tunnel removed assert.ok(vc.VIZ_LIST.some(([k, t]) => k === 'geq' && t === 'Graphic EQ'));
   assert.ok(!vc.VIZ_LIST.some(([k]) => k === 'lightning')); assert.ok(!vc.FX.lightning); assert.ok(vc.FX.geq.length >= 2);
   assert.equal(vc.normEngine('lightning'), 'geq'); assert.equal(vc.normEngine('nope'), 'geq');
   for (const f of ['vizgl.js', 'vizpage.js', 'viz.js']) assert.doesNotMatch(src(f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /LightningScene|lightning:/, f);

@@ -1831,6 +1831,10 @@ html:not(.phonelook){
 .pgcard.on .pg-check{display:grid}
 .pgrid .vp-host{position:absolute;inset:0} .pgrid .vizcard .badge-active{display:none}
 .pgrid-eq .pg-prev .eqarea{zoom:.36;height:calc(100% / .36)} .pgrid-eq .pg-prev{background:var(--panel)}
+/* 0.8.1: EQ style is two per row (a clean 2 x 2): on a desktop-layout window the cards fill their column (wide preview) instead of sitting 272 px wide with a gap; a phone-look window under 1101 px keeps its 16:10 two-up cards */
+html:not(.phonelook) .pgrid-eq>[role=radio]{aspect-ratio:auto;max-height:none}
+html:not(.phonelook) .pgrid-eq .pg-prev{flex:none;aspect-ratio:16/6}
+@media (min-width:1101px){ .pgrid-eq>[role=radio]{aspect-ratio:auto;max-height:none} .pgrid-eq .pg-prev{flex:none;aspect-ratio:16/6} }   /* a TV (phone-look layout at 1920 px) fills its columns too */
 .npthumb{position:absolute;inset:0;overflow:hidden} .npthumb>*{position:absolute;left:0;top:0;pointer-events:none}
 .appsub .pgrid-theme{grid-template-columns:repeat(5,minmax(0,200px));gap:12px}
 .pgrid-theme .themecard{aspect-ratio:16/10;max-height:170px;border-radius:3px;padding:6px;gap:4px;min-width:0;overflow:hidden}
@@ -1926,7 +1930,7 @@ html:not(.phonelook){
   dialog.settings-dlg,dialog.page,dialog.eqdialog,dialog.gsdlg{width:min(var(--centerw,1140px),calc(calc(100vw / var(--z,1)) - 32px));max-width:none;box-sizing:border-box}
   dialog.settings-dlg:not(.ss-edit){height:min(860px,calc(calc(100vh / var(--z,1)) - 32px))}
   .appsub .pgrid-theme{grid-template-columns:repeat(5,minmax(0,1fr))} .appsub .pgrid.vizgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .appsub .pgrid-eq{grid-template-columns:repeat(3,minmax(0,1fr))} .appsub .pgrid-np{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .appsub .pgrid-eq{grid-template-columns:repeat(2,minmax(0,1fr))} .appsub .pgrid-np{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pgrid{grid-auto-flow:row}
 }
 /* 0.8.0 t2590u: mirror of the block above for a desktop-layout window at <=1100 CSS px */
@@ -1934,7 +1938,7 @@ html:not(.phonelook){
   html:not(.phonelook) dialog.settings-dlg,html:not(.phonelook) dialog.page,html:not(.phonelook) dialog.eqdialog,html:not(.phonelook) dialog.gsdlg{width:min(var(--centerw,1140px),calc(calc(100vw / var(--z,1)) - 32px));max-width:none;box-sizing:border-box}
   html:not(.phonelook) dialog.settings-dlg:not(.ss-edit){height:min(860px,calc(calc(100vh / var(--z,1)) - 32px))}
   html:not(.phonelook) .appsub .pgrid-theme{grid-template-columns:repeat(5,minmax(0,1fr))} html:not(.phonelook) .appsub .pgrid.vizgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  html:not(.phonelook) .appsub .pgrid-eq{grid-template-columns:repeat(3,minmax(0,1fr))} html:not(.phonelook) .appsub .pgrid-np{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html:not(.phonelook) .appsub .pgrid-eq{grid-template-columns:repeat(2,minmax(0,1fr))} html:not(.phonelook) .appsub .pgrid-np{grid-template-columns:repeat(2,minmax(0,1fr))}
   html:not(.phonelook) .pgrid{grid-auto-flow:row}
 }
 /* F9: the Settings search is pinned in the fixed header; the result count has a reserved slot, so typing never moves anything */

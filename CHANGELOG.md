@@ -12,9 +12,18 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Added
 
+- **Two new visualizers: Octave EQ and Phosphor scope.** Octave EQ is a second Graphic EQ in the style of a hi-fi deck's analyzer: ten wide
+  octave columns (31 Hz to 16 kHz, the same bands as the EQ sliders) of chunky LED blocks that light in three zones, a peak-hold block on every
+  column, a dB scale and the frequency under each column. Phosphor scope is an oscilloscope screen: one steady glowing trace of the waveform
+  (held still by a rising-edge trigger) over a graticule, with phosphor afterglow and a brighter beam on every kick. Both follow the theme
+  colors unless you switch them to Custom, keep their own settings on each device (every level 0-100%, 50% default; Octave EQ also has a
+  Labels choice), show on the Settings cards and in Now Playing on a computer, a phone (tap the album art), a TV and the full-screen view,
+  and need no WebGL, so they also run on a Raspberry Pi and older TVs.
 - **Stereo pair.** Each speaker now has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels. Works on the Windows player, the Pi/Linux player and the web speaker. The channel is applied first, before EQ, room correction and delay. It is not applied while Bit-perfect is on, or on AirPlay, Cast or DLNA outputs. Master volume is unchanged.
 
 ### Changed
+- **Settings > Appearance grids.** EQ style shows its four looks two per row (a clean 2 x 2 with wider previews, no lone card on the second row),
+  and Visualizer shows its eight looks four per row (two full rows). Phones, narrow windows and the 300% display size keep their layouts.
 - **One button style everywhere.** Buttons now share one shape on every screen and theme (Lacquer included), on phones, PCs, TV and the mini player: text buttons are pills, small icon buttons are circles, and switches and segmented controls (OFF / ON, Library tabs and filters, EQ pickers) have rounded ends. The outlined tags (PLAYING, CAP, LEFT and so on) keep their square corners. Sizes, colors and tap targets are unchanged. If you picked Square buttons for Now Playing (Appearance > Now Playing), they stay square.
 - **Zone OFF / ON switch and link button are round.** In Devices, the zone's OFF / ON switch is a pill and the link button is a circle, like the zone count pill.
 - **Announce is one pill.** Announce (hold to talk) and its arrow are one rounded control with a thin divider. The arrow still opens This zone / Everywhere, and holding works as before.
@@ -70,8 +79,9 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   keeps its scroll position, tab, search and open album when you go to another tab or panel and come back (until the app restarts).
 
 ### Removed
-- **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Six looks remain: Waveform river,
-  Analog needle, Ring, Spectrum, VU meters and Graphic EQ. Without WebGL the plain 2D fallback is the Ring.
+- **Particle burst and Neon tunnel visualizers.** Anyone who had one picked now gets Graphic EQ. Eight looks remain: Waveform river,
+  Analog needle, Ring, Spectrum, VU meters, Graphic EQ, Octave EQ and Phosphor scope. Without WebGL the plain 2D fallback is the Ring
+  (Analog needle, Octave EQ and Phosphor scope never need WebGL).
 
 ## [0.8.0] - in progress (beta)
 
