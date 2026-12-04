@@ -435,10 +435,11 @@ export function streamQualityCard(settings, admin) {
 /** F164: Subsonic / OpenSubsonic servers (Navidrome, Airsonic, Gonic…). WavWiz is the client; the password is stored encrypted (Windows DPAPI on Windows, a server key file on Linux). */
 function remoteCard() {
   const box = h('div', { class: 'card naslist', id: 'sec-remote-libs' }), list = h('div');
-  const url = h('input', { type: 'text', placeholder: 'http://192.168.1.20:4533', 'aria-label': 'Server address', style: 'min-width:200px' });
+  // 0.8.1: the form is address (own line), user name + password (one line), label (own line), then the button - on every layout
+  const url = h('input', { type: 'text', class: 'nl-full', placeholder: 'http://192.168.1.20:4533', 'aria-label': 'Server address' });
   const user = h('input', { type: 'text', placeholder: 'User name', autocomplete: 'off', 'aria-label': 'User name' });
   const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'new-password', 'aria-label': 'Password' });
-  const label = h('input', { type: 'text', placeholder: 'Label (optional)', 'aria-label': 'Label' });
+  const label = h('input', { type: 'text', class: 'nl-full', placeholder: 'Label (optional)', 'aria-label': 'Label' });
   async function load() {
     let r; try { r = await api('/remote/servers'); } catch (e) { list.replaceChildren(h('p', { class: 'small err' }, e.message)); return; }
     if (!r.available) list.replaceChildren(h('p', { class: 'small dim' }, 'Saved remote library logins need the server to run on Windows.'));
@@ -467,7 +468,8 @@ function linuxShareCard() {
 
 function nasCard() {
   const box = h('div', { class: 'card naslist', id: 'sec-nas' }), list = h('div');
-  const share = h('input', { type: 'text', placeholder: '\\\\NAS\\Music', 'aria-label': 'Network share', style: 'min-width:180px' });
+  // 0.8.1: the form is share address (own line), user name + password (one line), then the button - on every layout
+  const share = h('input', { type: 'text', class: 'nl-full', placeholder: '\\\\NAS\\Music', 'aria-label': 'Network share' });
   const user = h('input', { type: 'text', placeholder: 'User name', autocomplete: 'off', 'aria-label': 'User name' });
   const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'new-password', 'aria-label': 'Password' });
   async function load() {

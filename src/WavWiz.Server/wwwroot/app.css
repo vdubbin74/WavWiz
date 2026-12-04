@@ -332,7 +332,7 @@ dialog.page>.body{padding:12px 16px}
   dialog>header{padding:calc(10px + var(--safe-t)) 14px 10px;min-height:52px;position:sticky;top:0;background:var(--panel);z-index:2}
   dialog>.body{padding:12px 14px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
   dialog>footer{padding:10px 14px calc(10px + var(--safe-b));position:sticky;bottom:0;background:var(--panel);flex-wrap:wrap}
-  dialog .btn,dialog .iconbtn,dialog .chip,dialog select,dialog input[type=text],dialog input[type=number]{min-height:46px}
+  dialog .btn,dialog .iconbtn,dialog .chip,dialog select,dialog input[type=text],dialog input[type=number],dialog input[type=password]{min-height:46px}
   dialog footer .btn{flex:1 1 40%}
   dialog input[type=checkbox],dialog input[type=radio]{width:22px;height:22px}
   dialog label.row{min-height:44px}
@@ -4589,6 +4589,7 @@ dialog>footer{border-top:0}
 .settings-sec .card.naslist .row.wrap.nl-add{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .settings-sec .card.naslist .row.wrap.nl-add>input{width:100%;min-width:0!important;max-width:none!important;margin:0;box-sizing:border-box}
 .settings-sec .card.naslist .row.wrap.nl-add>.btn{grid-column:1/-1;width:100%;margin:0}
+.settings-sec .card.naslist .row.wrap.nl-add>.nl-full{grid-column:1/-1}   /* 0.8.1: address and label on their own lines; user name + password share one */
 
 /* Queue Source column: the pill alone in its cell, truncated to the column */
 .qtable td.qsrccell .qsrcpill{max-width:100%;margin-right:0;vertical-align:middle}
