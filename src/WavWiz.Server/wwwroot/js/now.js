@@ -10,7 +10,7 @@ import { mixerButton } from './mixer.js';
 import { shortcutsRow, shortcutsSide } from './shortcuts.js';
 import { canControl, thisDevice, repeatClickNext, repeatChrome, wireRepeatOne } from './ui.js';
 import { loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses } from './npstyle.js';
-import { npArtBox } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
+import { npArtBox, recordEl } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
 import { heartBtn } from './fav.js';
 import { loadCenter, saveCenter, toggleLabel, centerEq } from './centerview.js';
 import { kioskOpen } from './jukebox-kiosk.js';
@@ -101,7 +101,7 @@ export function createNow(S, ctl) {
   const npHeart = h('span', { class: 'np-heartslot' }), barHeart = h('span', { class: 'np-heartslot' });   // 0.2.0 item 14: heart the playing song
   const idleHeart = () => { const b = h('button', { type: 'button', class: 'heart tbtn ico', disabled: true, 'aria-label': 'Favorite (nothing playing)', title: 'Nothing playing' }); b.innerHTML = iconSvg('heart'); return b; };
   const xHeart = h('span', { class: 'np-heartslot np-xheart' }, idleHeart());   // 0.2.1 F10: Classic shows the heart as a round button left of Shuffle
-  const pnArt = h('div', { class: 'pn-art' }, pnDisc, pnCass, pnCover, pnRing, ringDot, pnRefl);   // F96: ring (square) / spinning cover (disc) / sliding vinyl (sleeve) per pn-art-*; reflection stays off
+  const pnArt = h('div', { class: 'pn-art' }, pnDisc, pnCass, pnCover, pnRing, ringDot, pnRefl, recordEl());   // F96: ring (square) / spinning cover (disc) / turntable (record, 0.8.1) per pn-art-*; reflection stays off
   const pillElv = h('span', { class: 'pn-pel' }, '--:--'), pillDur = h('span', { class: 'pn-pdur' }, '-:--');
   const pnPill = h('div', { class: 'pn-pill' }, h('i', { 'aria-hidden': 'true' }), pillElv, h('span', { class: 'dim' }, ' / '), pillDur);
   const waveBase = h('div', { class: 'pn-wbars' }), waveTop = h('div', { class: 'pn-wbars on' }), waveClip = h('div', { class: 'pn-wclip' }, waveTop);
@@ -219,7 +219,7 @@ export function createNow(S, ctl) {
     h('div', { class: 'pane-h' }, h('span', { class: 'np-ctltitle' }, 'NOW PLAYING'), ctlNow, ctlStrip, h('span', { class: 'grow' }), scSide.toggle, h('span', { class: 'row listcolwrap' }, ctlColBtn)), ctlBody, scSide.strip);
   function applyNpStyle() {
     const p = loadNpPrefs();
-    applyNpClasses(ctlPanel, p);   // F95: pn-seek-<line|wave|led|eq> + pn-btn-<round|soft|square|ring> + pn-art-<square|disc|sleeve>
+    applyNpClasses(ctlPanel, p);   // F95: pn-seek-<line|wave|led|eq> + pn-btn-<round|soft|square|ring> + pn-art-<square|disc|record|cassette>
     for (const [k, v] of Object.entries(npVars(p))) ctlPanel.style.setProperty(k, v);
   }
   panelTpl = ctlPanel;
@@ -250,13 +250,17 @@ export function createNow(S, ctl) {
     ctlPanel, upnext, strip, checklist);
   // F250-P5: a presentation of this persistent Now instance, not a second
   // player/clock. Full phone view deliberately maps saved NP looks to square
-  // art + a line seek; preferences remain untouched for desktop/mini previews.
+  // art + a line seek; preferences remain untouched for desktop/mini previews. (0.8.1: except the Record art, see phoneRec.)
   let songMenu = null;
   const closePhone = () => { songMenu?.close(); songMenu = null; E.zoneVol.cancel(); };
   const phoneCollapse = h('button', { type: 'button', class: 'np-phone-collapse', 'aria-label': 'Collapse Now Playing', onclick: () => ctl.go('now:collapse') }, icon('chevD'));   // 0.6.8-#11b: centered square chevron
   const phoneMore = h('button', { type: 'button', class: 'np-phone-more', 'aria-label': 'Current song actions', 'aria-haspopup': 'menu', disabled: true,
     onclick: () => { songMenu?.close(); songMenu = openNowSongMenu(S, ctl, phoneMore); } }, '⋯');
   const phoneArt = h('div', { class: 'np-phone-art' });
+  // 0.8.1 render 4: the one saved look the full phone view keeps is the Record (approved render): the turntable sits over the square cover.
+  const phoneRec = recordEl(); phoneArt.append(phoneRec);
+  const paintPhoneArt = () => phoneArt.classList.toggle('pn-art-record', loadNpPrefs().art === 'record');
+  paintPhoneArt(); window.addEventListener('wavwiz:npstyle', paintPhoneArt); window.addEventListener('storage', ev => { if (ev.key === 'wavwiz.npstyle.v1') paintPhoneArt(); });
   const phoneTitle = h('h1', {}, 'Nothing playing'), phoneArtist = h('div', { class: 'np-phone-artist' }), phoneHeart = h('span', { class: 'np-phone-heart' }, idleHeart());
   const phoneFill = h('i'), phoneElapsed = h('span', {}, '--:--'), phoneDuration = h('span', {}, '--:--');
   const canSeekPhone = () => canControl(S) && !!S.now?.item && !isLive(S.now.item) && Number.isFinite(S.now.durationMs) && S.now.durationMs > 0;
@@ -474,13 +478,13 @@ export function createNow(S, ctl) {
     if (coverHolder.dataset.src !== npk) {
       coverHolder.dataset.src = npk;
       const nowcol = ctlPanel.closest('.nowcol');
-      pnArt.style.setProperty('--np-cover', 'none'); nowcol?.style.setProperty('--np-bloom', 'none');   // F123: only a loaded track picture feeds bloom / jacket
-      const realMd = u => { if (coverHolder.dataset.src === npk) pnArt.style.setProperty('--np-cover', `url("${u}")`); };   // F104: Jacket vinyl center label = cover crop
+      pnArt.style.setProperty('--np-cover', 'none'); phoneArt.style.setProperty('--np-cover', 'none'); nowcol?.style.setProperty('--np-bloom', 'none');   // F123: only a loaded track picture feeds bloom / jacket
+      const realMd = u => { if (coverHolder.dataset.src === npk) { pnArt.style.setProperty('--np-cover', `url("${u}")`); phoneArt.style.setProperty('--np-cover', `url("${u}")`); } };   // F104: Jacket vinyl center label = cover crop
       const realSm = u => { if (coverHolder.dataset.src === npk) nowcol?.style.setProperty('--np-bloom', `url("${u}")`); };   // F102: phone cover bloom
       coverHolder.replaceChildren(npCover(ait, 768, ''));
       art.replaceChildren(npCover(ait, 384, 'md', realMd));
       miniArtB.setCover(npCover(ait, 96, 'sm', realSm));
-      phoneArt.replaceChildren(npCover(ait, 768, ''));
+      phoneArt.replaceChildren(npCover(ait, 768, ''), phoneRec);
       pnCover.replaceChildren(npCover(ait, 384, 'md')); pnRefl.replaceChildren(npCover(ait, 384, 'md'));
       sArtB.setCover(npCover(ait, 96, 'sm'));
     }
@@ -493,7 +497,7 @@ export function createNow(S, ctl) {
       for (const box of [sEqBase, sEqTop]) box.replaceChildren(...es2.map(v => h('i', { style: `height:${Math.round(v * 100)}%` })));
     }
     trackNo.textContent = 'TRACK ' + (it?.trackNo || it?.track ? String(it.trackNo || it.track).padStart(2, '0') : (n.index >= 0 ? String(n.index + 1).padStart(2, '0') : '--'));
-    ctlPanel.classList.toggle('playing', n.state === 'playing'); for (const b of [sArtB, miniArtB, barArtB]) b.setPlaying(n.state === 'playing');
+    ctlPanel.classList.toggle('playing', n.state === 'playing'); phoneArt.classList.toggle('playing', n.state === 'playing'); for (const b of [sArtB, miniArtB, barArtB]) b.setPlaying(n.state === 'playing');
     const favId = it?.kind === 'track' && !isReceiver(it) ? it.refId : null;
     if (npHeart.dataset.id !== String(favId ?? '')) { npHeart.dataset.id = barHeart.dataset.id = String(favId ?? ''); npHeart.replaceChildren(...(favId ? [heartBtn(S, 'track', favId, it.title)] : [])); xHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); sHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); barHeart.replaceChildren(...(favId ? [heartBtn(S, 'track', favId, it.title)] : [])); }
     if (phoneHeart.dataset.id !== String(favId ?? '')) { phoneHeart.dataset.id = String(favId ?? ''); phoneHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); }
@@ -555,7 +559,7 @@ export function createNow(S, ctl) {
     phoneSeek.setAttribute('aria-valuenow', String(Math.round(frac * 100))); phoneSeek.setAttribute('aria-valuetext', phoneElapsed.textContent + ' of ' + phoneDuration.textContent);
     pillElv.textContent = clockVal.textContent = elv.textContent; lcdRev.textContent = rev.textContent;
     pillDur.textContent = !n.item ? '-:--' : live ? 'LIVE' : fmtTime(dur || 0);
-    ringVal.style.strokeDashoffset = String(100 - frac * 100); ctlPanel.style.setProperty('--np-frac', frac.toFixed(4)); for (const b of [sArtB, miniArtB, barArtB]) b.setFrac(frac);   // F96: sleeve vinyl
+    ringVal.style.strokeDashoffset = String(100 - frac * 100); ctlPanel.style.setProperty('--np-frac', frac.toFixed(4)); phoneArt.style.setProperty('--np-frac', frac.toFixed(4)); for (const b of [sArtB, miniArtB, barArtB]) b.setFrac(frac);   // F96: sleeve vinyl
     ledFill.style.width = frac * 100 + '%';
     waveClip.style.clipPath = eqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`;
     for (const s of [pnWave, pnLed, pnEq]) s.setAttribute('aria-valuenow', String(Math.round(frac * 100)));

@@ -7134,6 +7134,43 @@ html.handset .wncard .wn-h>button{box-sizing:border-box;white-space:nowrap;min-h
 html.handset .wncard .wn-h>.ww-close{width:44px;min-width:44px;padding:0}
 
 
+/* 0.8.1 render 4: Record (Album art) - a turntable replaces Jacket. Fixed square box (the cover keeps the size, hidden), record spins at
+   33 1/3 rpm (1.8 s per turn, the label only) while playing; the tonearm follows track time from the outer to the inner groove. Animation
+   only - never draggable. Paused / stopped: the record stops and the arm lifts and swings out. Theme accent for the label fallback and lamp. */
+.pn-rec{display:none}
+.pn-art-record .pn-rec{display:block!important;position:absolute;inset:0;z-index:4;border-radius:inherit;overflow:hidden;container-type:size;pointer-events:none;
+  background:radial-gradient(120% 90% at 30% 20%,#2e343b 0,#1d2227 55%,#14181c 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.5)}
+.pn-art-record .pn-cover{visibility:hidden}
+.pn-art-record .pn-art{overflow:hidden}
+.pr-plat{position:absolute;left:3%;top:9%;width:82%;height:82%;border-radius:50%;
+  background:radial-gradient(circle,transparent 0 30%,rgba(255,255,255,.05) 30.5% 31%,transparent 31.5%),
+    repeating-radial-gradient(circle,#0c0d0f 0 1.1%,#17191c 1.1% 1.6%);box-shadow:0 0 0 2px #050607,0 0 0 4px #2a2f35,0 6px 18px rgba(0,0,0,.6)}
+.pr-plat::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 30deg,rgba(255,255,255,.07) 50deg,transparent 75deg 200deg,rgba(255,255,255,.05) 225deg,transparent 250deg)}
+.pr-lbl{position:absolute;inset:32%;border-radius:50%;background:var(--np-cover,none) center/cover,linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 0 1px #000}
+.pr-hole{position:absolute;left:50%;top:50%;width:4%;height:4%;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle at 35% 35%,#f4f4f4,#8c8c8c);box-shadow:0 0 0 1px #000}
+.pn-art-record.playing .pr-lbl{animation:pnspin 1.8s linear infinite}
+.pr-base{position:absolute;left:78%;top:6%;width:16%;height:16%;border-radius:50%;background:radial-gradient(circle,#d9b45f 0 18%,#2a2f35 19% 30%,#c9cdd2 31% 46%,#6d7379 60%,#3a3f45 100%);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+.pr-arm{position:absolute;left:84%;top:14%;width:4%;height:50%;transform-origin:50% 0;rotate:calc(1.6deg + 21.4deg * var(--np-frac,0));
+  transition:rotate .6s ease,filter .4s ease;filter:drop-shadow(1px 3px 2px rgba(0,0,0,.55));z-index:1}
+.pn-art-record.playing .pr-arm{rotate:calc(8.6deg + 21.4deg * var(--np-frac,0));filter:drop-shadow(1px 1px 1px rgba(0,0,0,.6))}
+.pr-rod{position:absolute;left:35%;width:30%;min-width:1px;top:0;height:92%;border-radius:2px;background:linear-gradient(90deg,#7c8288,#e4e7ea 45%,#8d9399)}
+.pr-head{position:absolute;left:-40%;bottom:-4%;width:180%;height:13%;border-radius:2px;rotate:-14deg;background:linear-gradient(135deg,#f0d48a,#b88a33);box-shadow:0 0 0 1px #3d2e10}
+.pr-head::after{content:'';position:absolute;left:30%;top:30%;width:40%;height:40%;background:#1a1a1a;border-radius:1px}
+.pr-wt{position:absolute;left:-55%;top:-30%;width:210%;height:16%;border-radius:3px;background:linear-gradient(90deg,#8a6a2a,#e8c87a 50%,#8a6a2a)}
+.pr-rpm,.pr-st{position:absolute;bottom:3.5%;font:700 3.2cqw/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;color:var(--dim);white-space:nowrap}
+.pr-rpm{left:5%} .pr-rpm::before{content:'';display:inline-block;width:1em;height:1em;margin-right:.5em;vertical-align:-.1em;border-radius:50%;background:color-mix(in srgb,var(--accent) 35%,#222)}
+.pn-art-record.playing .pr-rpm::before{background:var(--accent);box-shadow:0 0 .6em var(--accent)}
+.pr-st{right:5%} .pr-st::after{content:'ARM LIFTED'} .pn-art-record.playing .pr-st::after{content:'STYLUS DOWN'}
+@container (max-width:150px){ .pr-rpm,.pr-st{display:none} }
+.np-phone-art.pn-art-record{position:relative;overflow:hidden;border-radius:14px} .np-phone-art.pn-art-record>.cover{visibility:hidden}
+@container (max-width:70px){ .pr-base,.pr-arm{display:none} .pr-plat{left:4%;top:4%;width:92%;height:92%;box-shadow:0 0 0 1px #000} }
+html.tv .pr-arm,html.tv .pn-art-record.playing .pr-arm{filter:none}
+@media (prefers-reduced-motion:reduce){ .pn-art-record.playing .pr-lbl{animation:none} .pr-arm{transition:none} }
+/* Settings > Appearance thumbnail */
+.npm-rec{position:absolute;inset:0;border-radius:5px;background:#1d2227}
+.npm-rec .npm-recl{position:absolute;left:4%;top:10%;width:78%;height:78%;border-radius:50%;background:radial-gradient(circle,var(--accent) 0 30%,#000 31% 33%,transparent 34%),repeating-radial-gradient(circle,#0c0d0f 0 2px,#1b1d20 2px 3px);box-shadow:0 0 0 1px #000}
+.npm-rec .npm-arm{position:absolute;left:82%;top:10%;width:2px;height:52%;background:#c9cdd2;transform-origin:50% 0;rotate:calc(8.6deg + 21.4deg * var(--np-frac,0))}
+
 /* 0.8.0 phone mini bar: album art fills the left side of the banner with a 6px inset
    and its own rounded corners (not flush in the card corner); title, artist
    and on-zone stay in one text column to the right (ellipsis, never under the art).

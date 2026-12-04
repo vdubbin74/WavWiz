@@ -26,6 +26,11 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   the theme accent for a boost and left in the second accent for a cut, with a small response graph under the dials. Drag a dial up or
   down, scroll, or use the keys; double-click puts a band back at 0 dB. Five dials per row on a phone. Lock EQ dims the dials, shows a
   padlock and ignores the wheel and dragging. LED bars stays the default.
+- **Record replaces the Jacket album art** (Settings > Appearance > Now Playing > Album art): a turntable whose record label (the album
+  cover) spins at 33⅓ rpm while playing, with a tonearm that follows the song from the outer groove to the inner groove. The arm is
+  only an animation (it can't be dragged). When paused the record stops and the arm lifts and swings out. The box keeps its size, so
+  nothing moves around it. It also shows in the phone's full Now Playing view. Anyone who had Jacket picked gets Record. Reduced motion
+  keeps the record still.
 
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio

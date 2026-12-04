@@ -19,10 +19,12 @@ export const NP_BUTTONS = [
 export const NP_ARTS = [
   ['square', 'Square', 'Outline follows track time.'],
   ['disc', 'Disc', 'Spins while playing.'],
-  ['sleeve', 'Jacket', 'Vinyl slides out of the jacket with progress.'],
+  ['record', 'Record', 'Spins on a turntable; the tonearm follows track time.'],   // 0.8.1 render 4: replaced Jacket (sleeve)
   ['cassette', 'Tape', 'Matte tape · wheels spin, tape winds across.'],   // 0.5.0 F97
 ];
 /** Old package id -> { seek, buttons } (F95 migration). */
+/** 0.8.1: retired Album art ids -> their replacement (saved Jacket users get the Record). */
+export const NP_ART_RETIRED = Object.freeze({ sleeve: 'record' });
 export const NP_LEGACY = Object.freeze({ classic: ['line', 'round'], center: ['wave', 'soft'], stack: ['led', 'square'], horizon: ['line', 'ring'] });
 export const NP_EFFECTS = [['glow', 'Glow'], ['motion', 'Motion'], ['reflect', 'Reflection']];
 export const NP_KEY = 'wavwiz.npstyle.v1';
@@ -36,7 +38,7 @@ export function normNpPrefs(p) {
   p = p && typeof p === 'object' ? p : {};
   const leg = NP_LEGACY[p.style] || [NP_DEFAULT.seek, NP_DEFAULT.buttons];   // F95: migrate an old `style`; it is not written back. 0.8.1: unset -> first-run default (Soft buttons, Disc art); saved choices kept
   const pick = (list, v, d) => list.some(([id]) => id === v) ? v : d;
-  const out = { seek: pick(NP_SEEKS, p.seek, leg[0]), buttons: pick(NP_BUTTONS, p.buttons, leg[1]), art: pick(NP_ARTS, p.art, NP_DEFAULT.art), fx: pct(p.fx, NP_DEFAULT.fx), color: normNpColor(p.color) };
+  const out = { seek: pick(NP_SEEKS, p.seek, leg[0]), buttons: pick(NP_BUTTONS, p.buttons, leg[1]), art: pick(NP_ARTS, NP_ART_RETIRED[p.art] || p.art, NP_DEFAULT.art), fx: pct(p.fx, NP_DEFAULT.fx), color: normNpColor(p.color) };
   for (const [k] of NP_EFFECTS) out[k] = pct(p[k], NP_DEFAULT[k]);
   return out;
 }
@@ -60,7 +62,7 @@ export function waveBars(seed, n = 72) {
   return out;
 }
 /** F95: panel classes for a prefs object - one pn-seek-<id> and one pn-btn-<id>. */
-export const npClasses = p => { const n = normNpPrefs(p); return ['pn-seek-' + n.seek, 'pn-btn-' + n.buttons, 'pn-art-' + n.art]; };   // F96: + pn-art-<square|disc|sleeve>
+export const npClasses = p => { const n = normNpPrefs(p); return ['pn-seek-' + n.seek, 'pn-btn-' + n.buttons, 'pn-art-' + n.art]; };   // F96: + pn-art-<square|disc|record|cassette>
 /** F95: put the seek + buttons classes (and data-seek / data-buttons) on an element, clearing any other seek/button/legacy package class. */
 export function applyNpClasses(el, p) {
   if (!el?.classList) return; const n = normNpPrefs(p), want = npClasses(n);

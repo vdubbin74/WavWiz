@@ -48,24 +48,25 @@ test('F95: no package classes remain; EQ seek is its own slider; Appearance has 
 // ---- 0.5.0 F96: Album art axis (square | disc | sleeve) ----
 test('F96: art defaults to square, clamps, never forced from legacy style; classes + data-art', async () => {
   const m = await import(path.join(J, 'npstyle.js'));
-  assert.deepEqual(m.NP_ARTS.map(a => a[0]), ['square', 'disc', 'sleeve', 'cassette']); assert.equal(m.NP_DEFAULT.art, 'disc');   // 0.8.1: first-run default Disc
+  assert.deepEqual(m.NP_ARTS.map(a => a[0]), ['square', 'disc', 'record', 'cassette']);   // 0.8.1: Record replaced Jacket (sleeve) assert.equal(m.NP_DEFAULT.art, 'disc');   // 0.8.1: first-run default Disc
   assert.equal(m.normNpPrefs(null).art, 'disc'); assert.equal(m.normNpPrefs({ art: 'blob' }).art, 'disc');
   for (const s of ['classic', 'center', 'stack', 'horizon']) assert.equal(m.normNpPrefs({ style: s }).art, 'disc', s);
-  for (const a of ['square', 'disc', 'sleeve']) assert.equal(m.normNpPrefs({ art: a }).art, a);
-  assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring', art: 'sleeve' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-sleeve']);
+  for (const a of ['square', 'disc', 'record']) assert.equal(m.normNpPrefs({ art: a }).art, a);
+  assert.equal(m.normNpPrefs({ art: 'sleeve' }).art, 'record');   // 0.8.1: saved Jacket users move to the Record
+  assert.deepEqual(m.npClasses({ seek: 'eq', buttons: 'ring', art: 'record' }), ['pn-seek-eq', 'pn-btn-ring', 'pn-art-record']);
   const cl = new Set(['pn-art-disc', 'pn-center', 'x']), el = { classList: { [Symbol.iterator]: () => cl.values(), remove: c => cl.delete(c), add: (...c) => c.forEach(x => cl.add(x)) }, dataset: {} };
-  m.applyNpClasses(el, { art: 'sleeve' }); assert.ok(cl.has('pn-art-sleeve') && !cl.has('pn-art-disc') && !cl.has('pn-center') && cl.has('x')); assert.equal(el.dataset.art, 'sleeve');
+  m.applyNpClasses(el, { art: 'record' }); assert.ok(cl.has('pn-art-record') && !cl.has('pn-art-disc') && !cl.has('pn-center') && cl.has('x')); assert.equal(el.dataset.art, 'record');
 });
 test('F96: CSS per art mode, phone keeps art, Appearance Album art row between Buttons and Color', () => {
   const css = fs.readFileSync(path.join(J, '..', 'app.css'), 'utf8'), a = fs.readFileSync(path.join(J, 'appearance.js'), 'utf8'), n = fs.readFileSync(path.join(J, 'now.js'), 'utf8');
   assert.match(css, /\.pn-art-square \.pn-ring\{display:block/); assert.match(css, /\.pn-art-disc\.playing \.pn-cover\{animation:pnspin calc\(6s \/ \(0\.2 \+ var\(--fx-motion/);
-  assert.match(css, /\.pn-art-sleeve \.pn-disc\{display:block[^}]*--np-frac/s); assert.match(css, /prefers-reduced-motion:reduce\)\{ \.pn-art-disc\.playing \.pn-cover\{animation:none/);
+  assert.match(css, /\.pn-art-record \.pn-rec\{display:block!important/);   // 0.8.1: Record replaced the sliding Jacket vinyl assert.match(css, /prefers-reduced-motion:reduce\)\{ \.pn-art-disc\.playing \.pn-cover\{animation:none/);
   assert.doesNotMatch(css, /:is\(\.pn-ring,\.pn-ringdot,\.pn-disc,\.pn-clock,\.pn-lcdrow\)\{display:none!important/);
   assert.match(n, /setProperty\('--np-frac'/);
   const iB = a.indexOf("'Buttons'), pick("), iA = a.indexOf("'Album art'), pick("), iC = a.indexOf("'Color intensity'),");
   assert.ok(iB > 0 && iA > iB && iC > iA, 'order'); assert.ok(a.includes('album art and color intensity'));
   const s = fs.readFileSync(path.join(J, 'npstyle.js'), 'utf8');
-  for (const t of ['Outline follows track time.', 'Spins while playing.', 'Vinyl slides out of the jacket with progress.' /* 0.7.0 item 5c: F104 Jacket wording */]) assert.ok(s.includes(t), t);
+  for (const t of ['Outline follows track time.', 'Spins while playing.', 'Spins on a turntable; the tonearm follows track time.' /* 0.8.1: Record replaced Jacket */]) assert.ok(s.includes(t), t);
 });
 
 // ---- 0.5.0 F97: Album art Cassette ----

@@ -1,13 +1,20 @@
 // 0.5.0 F98: the Album art shell (Settings > Appearance > Now Playing > Album art) as a small reusable piece, so the condensed + standalone mini
-// players and the compact Now Playing strips show the same square ring / spinning disc / sliding sleeve / cassette as the panel.
+// players and the compact Now Playing strips show the same square ring / spinning disc / turntable record (0.8.1) / cassette as the panel.
 // Markup matches the panel (.pn-art > .pn-disc, .pn-cass, .pn-cover, .pn-ring) so the shared .pn-art-<id> rules in app.css apply; the box
 // carries its own pn-art-<id> + .playing + --np-frac, so it works outside .np-ctlpanel too.
 import { h } from './util.js';
 import { loadNpPrefs, normNpPrefs, NP_KEY } from './npstyle.js';
 
-const ARTS = ['square', 'disc', 'sleeve', 'cassette'];
+const ARTS = ['square', 'disc', 'record', 'cassette'];   // 0.8.1: record replaced sleeve (Jacket)
+/** 0.8.1 render 4: the turntable for the Record art - plinth, black grooved record whose label (the cover, --np-cover) spins at 33 1/3 rpm
+ * while playing, and a tonearm that follows track time (--np-frac: outer groove -> inner groove). Animation only: the arm is never draggable.
+ * Paused / stopped: the record stops and the arm lifts and swings out. Fixed square box, so nothing reflows. */
+export const recordEl = () => h('div', { class: 'pn-rec', 'aria-hidden': 'true' },
+  h('div', { class: 'pr-plat' }, h('i', { class: 'pr-lbl' }), h('i', { class: 'pr-hole' })),
+  h('div', { class: 'pr-arm' }, h('i', { class: 'pr-rod' }), h('i', { class: 'pr-head' }), h('i', { class: 'pr-wt' })),
+  h('i', { class: 'pr-base' }), h('span', { class: 'pr-rpm' }, '33⅓ RPM'), h('span', { class: 'pr-st' }));
 /** pure: the class list for an art box (one pn-art-<id>, plus playing). */
-export const npArtBoxClass = (art, playing = false, extra = '') => ['npa-box', 'pn-art-' + (ARTS.includes(art) ? art : 'square'), playing ? 'playing' : '', extra].filter(Boolean).join(' ');
+export const npArtBoxClass = (art, playing = false, extra = '') => ['npa-box', 'pn-art-' + (ARTS.includes(art) ? art : art === 'sleeve' ? 'record' : 'square'), playing ? 'playing' : '', extra].filter(Boolean).join(' ');
 
 export function npArtBox({ cls = '', cover = null, live = true } = {}) {
   const spool = s => h('span', { class: 'pc-sp pc-' + s }, h('i', { class: 'pc-tape' }), h('i', { class: 'pc-hub' }));
@@ -18,7 +25,7 @@ export function npArtBox({ cls = '', cover = null, live = true } = {}) {
   const ring = h('span', { class: 'pn-ring', 'aria-hidden': 'true' });
   ring.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect class="trk" x="1.5" y="1.5" width="97" height="97" rx="9" pathLength="100"/><rect class="val" x="1.5" y="1.5" width="97" height="97" rx="9" pathLength="100"/></svg>';
   const val = ring.querySelector('.val');
-  const art = h('div', { class: 'pn-art' }, disc, cass, coverBox, ring);
+  const art = h('div', { class: 'pn-art' }, disc, cass, coverBox, ring, recordEl());
   const el = h('div', { class: npArtBoxClass('square', false, cls) }, art);
   let a = 'square', playing = false;
   const paint = () => { el.className = npArtBoxClass(a, playing, cls); el.dataset.art = a; };

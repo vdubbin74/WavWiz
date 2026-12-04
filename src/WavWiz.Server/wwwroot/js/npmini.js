@@ -16,14 +16,14 @@ export function npBtnMini(id) {
   const b = (n, cls = '') => { const x = h('span', { class: 'npm-b ' + cls }); x.innerHTML = iconSvg(n); return x; };
   return h('div', { class: 'npmini npmini-btn npm-btn-' + id, 'data-buttons': id }, b('shuffle'), b('prev'), b('pause', 'play'), b('next'), b('repeat'));
 }
-/** 0.5.0 F96: tiny Album art thumbnails (square outline at ~42 %, spinning disc, sleeve with the vinyl peeking out). */
+/** 0.5.0 F96: tiny Album art thumbnails (square outline at ~42 %, spinning disc, turntable record (0.8.1)). */
 export function npArtMini(id) {
   const f = 0.42, cov = () => h('div', { class: 'npm-cov' }, h('span', null, '\u266a'));
   const ring = h('span', { class: 'npm-ring' }); ring.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect class="trk" x="2" y="2" width="96" height="96" rx="10" pathLength="100"/><rect class="val" x="2" y="2" width="96" height="96" rx="10" pathLength="100" style="stroke-dashoffset:${100 - f * 100}"/></svg>`;
   const cass = () => { const sp = (s, t) => h('span', { class: 'npm-sp npm-sp-' + s }, h('i', { class: 'npm-tape', style: `--t:${t}` }), h('i', { class: 'npm-hub npm-spin' }));
     return [h('div', { class: 'npm-cass' }, h('div', { class: 'npm-clab' }), h('div', { class: 'npm-cwell' }, sp('l', 1 - f), sp('r', f)))]; };   // 0.5.0 F97
   const body = id === 'cassette' ? cass() : id === 'disc' ? [h('div', { class: 'npm-cov npm-spin' }, h('span', null, '\u266a'), h('i'))]
-    : id === 'sleeve' ? [h('div', { class: 'npm-vinyl', style: `--np-frac:${f}` }, h('i')), cov()]
+    : id === 'record' ? [h('div', { class: 'npm-rec' }, h('i', { class: 'npm-recl npm-spin' }), h('b', { class: 'npm-arm', style: `--np-frac:${f}` }))]   // 0.8.1: replaced the Jacket thumbnail
     : [cov(), ring];
   return h('div', { class: 'npmini npmini-art npm-art-' + id, 'data-art': id }, h('div', { class: 'npm-a' }, ...body));
 }
