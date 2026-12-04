@@ -2,10 +2,16 @@ import { h, dialog } from './util.js';
 import { wordmark } from './brand.js';
 import { LOGO, emblem } from './logo.js';   // 0.7.0 item 4
 
-export const WHATS_NEW_VERSION = '0.8.0';
+export const WHATS_NEW_VERSION = '0.8.1';
 // 0.2.0 item 25: shown once after the update (keyed on this version per browser) so nobody thinks something broke.
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
+  // 0.8.1
+  ['Stereo pair', 'Each speaker has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels.'],
+  ['Visualizers on the phone', 'On phone Now Playing, tap the album art to swap it for your visualizer, drawn in the same square. Tap again for the cover.'],
+  ['New looks', 'The Analog needle visualizer replaces Speaker cone, Analog dials is a fourth EQ look, and Record replaces the Jacket album art. Panels and buttons get a soft lacquered look with rounded buttons.'],
+  ['Calmer defaults', 'Volume leveling (ReplayGain) is now Off by default, so files play exactly as they are. A mode you already picked stays.'],
+  ['Fixes', 'The CD ripper list no longer jumps to the top while a rip runs, the phone mini player no longer jumps, and the phone Library menu stays pinned while you scroll.'],
   // 0.8.0
   ['Linux and Raspberry Pi speakers', 'WavWiz Player now runs on Linux and on a Raspberry Pi (Pi 3/4/5, 64-bit OS). Pair it and that PC or Pi becomes a synced speaker through its jack, HDMI or a USB DAC, with volume, delay, calibration and EQ from the server. Tested on a Raspberry Pi 4 (4 GB).'],
   ['AirPlay and Spotify on Linux', 'A Linux or Raspberry Pi server can now receive AirPlay (AirPlay 1) and Spotify Connect, like a Windows server. Tested on a Raspberry Pi 4 (4 GB).'],
