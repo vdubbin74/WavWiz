@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { moveStation, moveStationTo, moveForDrop, applyRadioOrder, sortStationIds, gridDropIndex, stationMoveItems } from '../../src/WavWiz.Server/wwwroot/js/radorder.js';
+import { moveStation, moveStationTo, moveForDrop, applyRadioOrder, sortStationIds, sortStations, isRadioFlipSort, gridDropIndex, stationMoveItems } from '../../src/WavWiz.Server/wwwroot/js/radorder.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const www = process.env.WW_WWW || join(here, '../../src/WavWiz.Server/wwwroot');
 const rd = f => readFileSync(join(www, f), 'utf8');
@@ -64,10 +64,9 @@ test('t2732u: desktop has a drag handle; phone (html.handset) and TV hide it; ev
   assert.match(t, /handlesOk/);
   assert.match(t, /contains\('handset'\)/);
   assert.match(t, /contains\('tv'\)/);
-  assert.match(t, /openSort/);
-  assert.match(t, /A to Z/);
-  assert.match(t, /Recently added/);
-  assert.match(t, /Favorites first/);
+  assert.doesNotMatch(t, /openSort|radsort/);
+  assert.match(t, /adoptMyOrder/);
+  assert.match(t, /sortStations/);
   assert.match(t, /attachStationReorder/);
   assert.match(t, /wavwiz:radio/);
   assert.match(m, /m\.type === 'radio'/);
@@ -98,4 +97,32 @@ test('t2733u: large tiles use the same saved order; the whole desktop tile is th
   assert.doesNotMatch(s, /\.radiotab2 \.tile \.radgrip\{[^}]*position:absolute/);
   assert.match(s, /html\.handset \.radiotab2 \.radgrip,html\.tv \.radiotab2 \.radgrip\{display:none\}/);
   assert.match(s, /html\.handset \.radiotab2 \.tilegrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test('HWMP-23: Radio sort options live in the Library dropdown; My stations has no Sort button', () => {
+  const t = js('radiotab.js'), l = js('libsort.js'), o = js('radorder.js'), lib = js('library.js'), s = css();
+  assert.match(l, /radio: \[\['custom', 'My order'\], \['name', 'Name'\], \['recent', 'Recently added'\], \['favorites', 'Favorites first'\]\]/);
+  assert.match(l, /radio: 'custom'/);
+  assert.match(o, /export function sortStations/);
+  assert.match(o, /export const isRadioFlipSort = key => key && key !== 'custom'/);
+  assert.doesNotMatch(t, /openSort|Sort stations|btn sm quiet radsort/);
+  assert.match(t, /adoptMyOrder/);
+  assert.match(t, /rad-libsort/);
+  assert.match(t, /RADIO_SORTS/);
+  assert.match(lib, /canFlip = sk !== 'radio' \|\| \(P\.sort\[sk\] && P\.sort\[sk\] !== 'custom'\)/);
+  assert.match(lib, /phone && st\.source === 'playlists'/);
+  assert.doesNotMatch(lib, /phone && \(st\.source === 'radio' \|\| st\.source === 'playlists'\)/);
+  assert.match(s, /html\.handset \.radiotab2 \.radsaved-acts,html\.tv \.radiotab2 \.radsaved-acts\{display:flex\}/);
+});
+
+test('HWMP-23: sortStations keeps a custom (saved) order and can display Name / Recent / Favorites, with flip', () => {
+  const custom = [{ id: 3, name: 'Mid FM', favorite: false }, { id: 1, name: 'Zebra FM', favorite: false }, { id: 2, name: 'Alpha FM', favorite: true }];
+  assert.deepEqual(sortStations(custom, 'custom').map(r => r.id), [3, 1, 2]);
+  assert.deepEqual(sortStations(custom, 'custom', true).map(r => r.id), [3, 1, 2], 'My order ignores flip');
+  assert.deepEqual(sortStations(custom, 'name').map(r => r.id), [2, 3, 1]);
+  assert.deepEqual(sortStations(custom, 'name', true).map(r => r.id), [1, 3, 2]);
+  assert.deepEqual(sortStations(custom, 'recent').map(r => r.id), [3, 2, 1], 'recent is newest / highest id first');
+  assert.deepEqual(sortStations(custom, 'favorites').map(r => r.id), [2, 3, 1]);
+  assert.equal(isRadioFlipSort('custom'), false);
+  assert.equal(isRadioFlipSort('name'), true);
 });

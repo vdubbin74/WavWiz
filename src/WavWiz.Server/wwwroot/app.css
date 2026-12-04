@@ -5192,7 +5192,13 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 .radiotab2 .radsaved .cnt{color:var(--dim);font-weight:600;margin-left:2px}
 .radiotab2 .radsaved-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .radiotab2 .radsaved-t{min-width:0}
-.radiotab2 .radsaved-acts{margin-left:auto}
+.radiotab2 .radsaved-acts{margin-left:auto;display:none;align-items:center;gap:6px}
+/* HWMP-23: the Library sort dropdown is the control on desktop / remote; the Radio page itself shows the same dropdown on a phone or TV. */
+html:not(.handset):not(.tv) .radiotab2 .radsaved-acts{display:none}
+html.handset .radiotab2 .radsaved-acts,html.tv .radiotab2 .radsaved-acts{display:flex}
+.radiotab2 .radsaved-acts .rad-libsort{flex:0 1 auto;min-width:0;max-width:170px;font-size:12px;padding:4px 8px;min-height:32px}
+.radiotab2 .radsaved-acts .rad-libflip{padding:4px 8px;font-size:12px;white-space:nowrap;min-height:32px}
+html.handset .radiotab2 .radsaved-acts .rad-libsort,html.handset .radiotab2 .radsaved-acts .rad-libflip,html.tv .radiotab2 .radsaved-acts .rad-libsort,html.tv .radiotab2 .radsaved-acts .rad-libflip{min-height:44px;padding:8px 10px}
 .radiotab2 .radsort{font-weight:600}
 /* 0.8.1 t2732u / HWMP-23: list rows keep a plain ⋮⋮ grip to reorder. Tiles have no handle — the whole tile is the grab (desktop / browser only). Hidden on a real phone (html.handset) and on TV. */
 .radiotab2 .radgrip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:36px;margin:0 2px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:13px;letter-spacing:-2px;line-height:1;cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none}

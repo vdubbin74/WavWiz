@@ -598,7 +598,7 @@ export function libraryView(S, opts = {}) {
   function drawTools(kind) {
     // Phone adapters expose their own supported controls. Do not advertise
     // a Library sort/view/filter that cannot operate their station/playlist DOM.
-    if ((phone && (st.source === 'radio' || st.source === 'playlists')) || st.source === 'inputs') { tools.replaceChildren(); return; }
+    if ((phone && st.source === 'playlists') || st.source === 'inputs') { tools.replaceChildren(); return; }
     const kids = [];
     if (st.source === 'remote' && RS.length >= 2) {
       const cur = rsById(st.rsid) || RS[0];
@@ -609,11 +609,12 @@ export function libraryView(S, opts = {}) {
     }
     const sk = kind === 'remote' && st.source === 'remote' && !st.q ? remoteSortKind(st.rmode, st.stack.length > 0) : kind;   // 0.6.9 #4
     if (sk && SORTS[sk]) {
-      const sel = ddBtn('libsort', 'Sort', (SORTS[sk].find(([v]) => v === P.sort[sk]) || SORTS[sk][0])[1], SORTS[sk], P.sort[sk], v => { P.sort[sk] = v; save(); draw(); });
-      const flip = h('button', { type: 'button', class: 'chipbtn libflip' + (P.flip[sk] ? ' on' : ''), 'aria-pressed': String(P.flip[sk]), title: P.flip[sk] ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: () => { P.flip[sk] = !P.flip[sk]; save(); draw(); } }, P.flip[sk] ? 'Z–A ↑' : 'A–Z ↓');
+      const sel = ddBtn('libsort', 'Sort', (SORTS[sk].find(([v]) => v === P.sort[sk]) || SORTS[sk][0])[1], SORTS[sk], P.sort[sk], v => { P.sort[sk] = v; if (sk === 'radio' && v === 'custom') P.flip.radio = false; save(); draw(); });
+      const canFlip = sk !== 'radio' || (P.sort[sk] && P.sort[sk] !== 'custom');
+      const flip = canFlip ? h('button', { type: 'button', class: 'chipbtn libflip' + (P.flip[sk] ? ' on' : ''), 'aria-pressed': String(P.flip[sk]), title: P.flip[sk] ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: () => { P.flip[sk] = !P.flip[sk]; save(); draw(); } }, P.flip[sk] ? 'Z–A ↑' : 'A–Z ↓') : null;
       kids.push(expanded ? h('span', { class: 'small dim' }, 'Sort:') : null, sel, flip);
     }
-    const canGrid = kind && ((expanded ? VIEW_TABS.includes(kind) : GRID_KINDS.has(kind) || kind === 'albums'));
+    const canGrid = kind && !(phone && kind === 'radio') && ((expanded ? VIEW_TABS.includes(kind) : GRID_KINDS.has(kind) || kind === 'albums'));
     if (canGrid) {
       const cur = gridOn(kind) ? 'grid' : 'list';
       kids.push(h('span', { class: 'seg libview', role: 'group', 'aria-label': 'Tiles or list' },

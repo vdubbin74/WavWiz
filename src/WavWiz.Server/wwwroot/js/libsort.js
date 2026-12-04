@@ -12,11 +12,11 @@ export const SORTS = {
   // 0.6.9 #4: Remote Artists and Remote Recently added get their own sorts (Artists used the album sorts and said "Album name")
   rartists: [['name', 'Name'], ['albums', 'Most albums'], ['server', 'Server order']],
   rrecent: [['recent', 'Recently added'], ['artist', 'Artist'], ['name', 'Album name'], ['year', 'Year (newest)']],
-  radio: [['name', 'Name']],
+  radio: [['custom', 'My order'], ['name', 'Name'], ['recent', 'Recently added'], ['favorites', 'Favorites first']],
   playlists: [['name', 'Name']],
   songs: [['track', 'Track no.'], ['title', 'Title'], ['length', 'Length'], ['added', 'Date added']],
 };
-export const DEFAULT_SORT = { artists: 'name', albums: 'artist', genres: 'name', years: 'name', recent: 'recent', folders: 'name', favorites: 'recent', remote: 'name', rartists: 'name', rrecent: 'recent', radio: 'name', playlists: 'name', songs: 'track' };
+export const DEFAULT_SORT = { artists: 'name', albums: 'artist', genres: 'name', years: 'name', recent: 'recent', folders: 'name', favorites: 'recent', remote: 'name', rartists: 'name', rrecent: 'recent', radio: 'custom', playlists: 'name', songs: 'track' };
 export const LIB_KEY = 'wavwiz.libprefs.v1';
 const coll = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 export const cmpName = (a, b) => coll.compare(String(a ?? ''), String(b ?? ''));
@@ -36,6 +36,11 @@ export function loadLibPrefs(store = globalThis.localStorage) {
   const defSort = DEF_SORTS.some(([v]) => v === p.defSort) ? p.defSort : D.defSort, remember = p.remember !== false;
   const sort = {}, flip = {}, views = {};
   for (const k of Object.keys(SORTS)) { sort[k] = SORTS[k].some(([v]) => v === p.sort?.[k]) ? p.sort[k] : (k === 'albums' ? defSort : DEFAULT_SORT[k]); flip[k] = p.flip?.[k] === true; }
+  // 0.8.1 HWMP-23: Radio's only stored option used to be 'name', but My stations always showed the saved server order. Promote that leftover to My order once.
+  if (p.radioSortV !== 2 && (p.sort?.radio == null || p.sort?.radio === 'name') && p.flip?.radio !== true) {
+    sort.radio = 'custom'; flip.radio = false;
+    try { store?.setItem(LIB_KEY, JSON.stringify({ ...p, sort: { ...(p.sort || {}), radio: 'custom' }, flip: { ...(p.flip || {}), radio: false }, radioSortV: 2 })); } catch { /* private mode */ }
+  }
   for (const k of VIEW_TABS) if (p.views?.[k] === 'grid' || p.views?.[k] === 'list') views[k] = p.views[k];
   // compactView = the narrow left panel's own album grid/list choice (0.2.0's single "view" carries over there)
   const compactView = p.compactView === 'grid' || p.compactView === 'list' ? p.compactView : p.view === 'grid' ? 'grid' : 'list';
@@ -43,7 +48,7 @@ export function loadLibPrefs(store = globalThis.localStorage) {
 }
 export function saveLibPrefs(p, store = globalThis.localStorage) {
   const { view, ...rest } = p || {};   // the 0.2.0 global "view" is gone (now compactView + per-tab views)
-  try { store?.setItem(LIB_KEY, JSON.stringify(rest)); } catch { /* private mode */ } void view; return p;
+  try { store?.setItem(LIB_KEY, JSON.stringify({ ...rest, radioSortV: 2 })); } catch { /* private mode */ } void view; return p;
 }
 /** The Expanded view (grid = tiles, list) of a tab: a session pick, else the tab's remembered pick (when Remember is on), else the default. */
 export function tabView(p, kind, session = {}) {

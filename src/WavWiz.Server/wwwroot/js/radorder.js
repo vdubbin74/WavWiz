@@ -59,3 +59,16 @@ export function stationMoveItems(i, n, { can = true, filtered = false } = {}) {
     { id: 'bottom', label: 'Move to bottom', disabled: bot, hint: bot && !blocked && i >= n - 1 ? 'Already at the bottom.' : hint },
   ];
 }
+
+/** Display-sort My stations without rewriting the saved server order. `custom` keeps the incoming (saved) order. flip reverses Name / Recently added / Favorites first. */
+export const RADIO_SORTS = [['custom', 'My order'], ['name', 'Name'], ['recent', 'Recently added'], ['favorites', 'Favorites first']];
+export const isRadioFlipSort = key => key && key !== 'custom';
+export function sortStations(stations, key, flip = false) {
+  const rows = (stations || []).slice();
+  if (key === 'custom' || !key) return rows;
+  const mode = key === 'name' ? 'az' : key;
+  const ids = sortStationIds(rows, mode);
+  const byId = new Map(rows.map(r => [r.id, r]));
+  const out = ids.map(id => byId.get(id)).filter(Boolean);
+  return flip && isRadioFlipSort(key) ? out.reverse() : out;
+}

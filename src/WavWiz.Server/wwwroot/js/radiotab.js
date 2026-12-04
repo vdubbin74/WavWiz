@@ -8,7 +8,8 @@ import { canControl } from './ui.js';
 import { openCtx } from './ctxmenu.js';
 import { radioFinderView } from './radiofinder.js';
 import { radioGridOn, savedStationTile, savedStationRow } from './radiostation.js';
-import { moveStation, moveStationTo, moveForDrop, sortStationIds, gridDropIndex } from './radorder.js';
+import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, RADIO_SORTS, gridDropIndex } from './radorder.js';
+import { loadLibPrefs, saveLibPrefs } from './libsort.js';
 
 export function radioTab(S, act) {
   const mine = h('div', { class: 'radmine' }), finder = radioFinderView(S, act, { onSaved: () => drawMine() });
@@ -44,35 +45,59 @@ export function radioTab(S, act) {
 
   const canEdit = () => canControl(S);
   let dragging = false, ignoreEv = 0;
-  const allIds = () => (S.radio || []).map(r => r.id);
+  const radioView = () => { const p = loadLibPrefs(); const key = p.sort?.radio || 'custom'; return { key, flip: isRadioFlipSort(key) && !!p.flip?.radio }; };
+  const viewRows = () => { const { key, flip } = radioView(); return sortStations(S.radio || [], key, flip); };
+  const allIds = () => viewRows().map(r => r.id);
+  function adoptMyOrder() {
+    const p = loadLibPrefs();
+    if (p.sort?.radio === 'custom' && !p.flip?.radio) return false;
+    p.sort = { ...p.sort, radio: 'custom' }; p.flip = { ...p.flip, radio: false };
+    saveLibPrefs(p);
+    return true;
+  }
   const handlesOk = () => { const c = document.documentElement.classList; return !c.contains('handset') && !c.contains('tv'); };   // 0.8.1 t2732u: no drag handles on a real phone or TV — the row menu moves stations there
   async function putOrder(ids) {
     ignoreEv = Date.now() + 1000; S.radio = ids.map(id => (S.radio || []).find(r => r.id === id)).filter(Boolean);
+    const switched = adoptMyOrder();
     drawMine(false);
     try { await api('/radio/order', { method: 'PUT', body: { order: ids } }); }
     catch (e) { toast(e.message, true); try { S.radio = await api('/radio'); } catch { /* keep */ } drawMine(false); }
+    if (switched) try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
   }
   function moveHow(i, how) { const next = moveStation(allIds(), i, how); if (next !== S.radio && next.join() !== allIds().join()) putOrder(next); }
-  function openSort(ev) {
-    ev.stopPropagation();
-    const rows = S.radio || [];
-    const go = mode => putOrder(sortStationIds(rows, mode));
-    openCtx(ev.clientX, ev.clientY, [
-      { id: 'az', label: 'A to Z', onclick: () => go('az') },
-      { id: 'recent', label: 'Recently added', onclick: () => go('recent') },
-      { id: 'fav', label: 'Favorites first', onclick: () => go('favorites') },
-    ], { label: 'Sort stations', from: ev.currentTarget });
+  function setRadioSort(v) {
+    const p = loadLibPrefs();
+    p.sort = { ...p.sort, radio: v };
+    if (v === 'custom') p.flip = { ...p.flip, radio: false };
+    saveLibPrefs(p);
+    try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
+    drawMine(false);
+  }
+  function toggleRadioFlip() {
+    const p = loadLibPrefs();
+    p.flip = { ...p.flip, radio: !p.flip?.radio };
+    saveLibPrefs(p);
+    try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
+    drawMine(false);
   }
   function paintHeader(shown, all, q) {
     const cnt = root.querySelector('.radsaved-h .cnt'); if (cnt) cnt.textContent = q ? `${shown} of ${all}` : String(all);
     const acts = root.querySelector('.radsaved-acts'); if (!acts) return;
-    const show = canEdit() && all >= 2 && !q;
-    acts.replaceChildren(show ? h('button', { type: 'button', class: 'btn sm quiet radsort', onclick: ev => openSort(ev) }, 'Sort') : '');
+    // Phone / TV Radio is its own page (no Library sort bar). Desktop already has the Name ▾ control in .libtools.
+    const { key, flip } = radioView();
+    const lab = (RADIO_SORTS.find(([v]) => v === key) || RADIO_SORTS[0])[1];
+    const sel = h('button', { type: 'button', class: 'wwdd libsort rad-libsort', 'aria-label': 'Sort', 'aria-haspopup': 'menu', title: 'Sort' },
+      h('span', { class: 'wwdd-t' }, lab), h('span', { class: 'wwdd-c', 'aria-hidden': 'true' }, '▾'));
+    sel.onclick = ev => { ev.stopPropagation(); const r = sel.getBoundingClientRect();
+      openCtx(r.left, r.bottom + 2, RADIO_SORTS.map(([v, t]) => ({ id: 'dd:' + v, label: (v === key ? '✓ ' : '') + t, onclick: () => setRadioSort(v) })), { label: 'Sort', from: sel }); };
+    const flipBtn = isRadioFlipSort(key) ? h('button', { type: 'button', class: 'chipbtn libflip rad-libflip' + (flip ? ' on' : ''), 'aria-pressed': String(flip), title: flip ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: ev => { ev.stopPropagation(); toggleRadioFlip(); } }, flip ? 'Z–A ↑' : 'A–Z ↓') : null;
+    acts.replaceChildren(sel, flipBtn || '');
   }
   async function drawMine(load = true) {
     let rows = S.radio || []; if (load) try { rows = S.radio = await api('/radio'); } catch { /* keep */ }
     const all = rows.length, q = filter.toLowerCase();
-    const shown = q ? rows.filter(r => `${r.name || ''} ${r.genre || ''} ${r.tags || ''}`.toLowerCase().includes(q)) : rows;
+    const ordered = viewRows();
+    const shown = q ? ordered.filter(r => `${r.name || ''} ${r.genre || ''} ${r.tags || ''}`.toLowerCase().includes(q)) : ordered;
     const playing = S.now?.item?.kind === 'radio' ? S.now.item.refId : null;
     paintHeader(shown.length, all, q);
     const grid = radioGridOn();
