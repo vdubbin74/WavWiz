@@ -147,7 +147,7 @@ function eqStyleCard(S) {
       onChange: (i, db) => { if (!real || locked) return; real.cur.graphicDb[i] = db; others.forEach(o => o.setGains(real.cur.graphicDb)); previewNow(); saveSoon(); } });
     if (real?.resp) prev.setResponse(real.resp);
     prev.exampleSpectrum?.(); if (shown) prev.startLive?.(spectrumTap);
-    // 0.3.1 B13: all three styles as live, display-only previews of this speaker's real EQ (no demo values once a speaker is known)
+    // 0.3.1 B13: every style (0.8.1: four) as live, display-only previews of this speaker's real EQ (no demo values once a speaker is known)
     stopLive?.(); stopLive = null;
     others = EQ_STYLES.map(([id]) => Object.assign(eqArea({ style: id, gains: gains(), glow: p.glow, interactive: false }), { id }));
     if (real?.resp) others.forEach(o => o.setResponse(real.resp));
@@ -168,7 +168,7 @@ function eqStyleCard(S) {
     // previews react to the playing music only while on screen (B15: CPU drops when they scroll away)
     stopLive = whileVisible(cards, c => { if (shown) c._area.startLive?.(spectrumTap); }, c => c._area.stopLive?.());
     box.replaceChildren(h('h3', null, 'EQ style'),
-      h('p', { class: 'dim small' }, 'Pick how the EQ looks on this device. All three set the same 10-band EQ; the previews show this speaker’s EQ with the music playing.'),
+      h('p', { class: 'dim small' }, 'Pick how the EQ looks on this device. All four set the same 10-band EQ; the previews show this speaker’s EQ with the music playing.'),
       grid,
       h('label', { class: 'row eqglowset', style: 'gap:10px;margin-top:12px' }, h('span', { style: 'min-width:8.5em' }, h('div', null, gl),   // 0.8.1: wraps so the slider keeps a real track on a phone
         h('div', { class: 'small dim' }, gh + '. 50% default, 100% max.')),

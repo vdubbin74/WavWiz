@@ -1,16 +1,16 @@
-// 0.2.1 F12: the main area of the Sound (EQ) dialog in three looks - LED bars (default), Studio faders, Spectrum curve - plus the faint live
+// 0.2.1 F12: the main area of the Sound (EQ) dialog in four looks (0.8.1: + Analog dials) - LED bars (default), Studio faders, Spectrum curve - plus the faint live
 // spectrum glow and the response-curve overlay. Used by the dialog (interactive) and by the Settings > Appearance preview (static example).
 // Every band is a real slider for keyboard / screen readers: Up/Down 0.5 dB, PageUp/PageDown 3 dB, Home/End ±12 dB, Left/Right next band;
-// drag up/down or scroll the wheel to set the gain. Only the look differs - all three drive the same 10-band DSP.
+// drag up/down or scroll the wheel to set the gain. Only the look differs - all four drive the same 10-band DSP (Analog dials: drag up/down relative to the press, double-click = 0 dB).
 import { h } from './util.js';
-import { EQ_BANDS, EQ_LABELS, dbToFrac, fracToDb, keyStep, fmtDb, logX, colX, snapDb, approxResponse, wheelGain } from './eqstyle.js';
+import { EQ_BANDS, EQ_LABELS, dbToFrac, fracToDb, keyStep, fmtDb, logX, colX, snapDb, approxResponse, wheelGain, dialDb, dialAngle } from './eqstyle.js';
 import { iconSvg } from './icons.js';
 import { magnitudes, smooth, eqBandLevels, eqBandsFromMags, EQ_HZ } from './vizmath.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 const SEGS = 24, LEDS = 34;   // 0.3.6 K11: LEDS = segments of each live level bar
-const TITLES = { led: ['10-BAND EQ', '±12 dB · 0.5 dB steps · drag a cap'], faders: ['GRAPHIC EQ', '10 bands · ±12 dB · 0.5 dB steps'], curve: ['SPECTRUM', '20 Hz to 20 kHz · ±12 dB · drag a node'] };
+const TITLES = { led: ['10-BAND EQ', '±12 dB · 0.5 dB steps · drag a cap'], faders: ['GRAPHIC EQ', '10 bands · ±12 dB · 0.5 dB steps'], curve: ['SPECTRUM', '20 Hz to 20 kHz · ±12 dB · drag a node'], dials: ['10-BAND EQ', '±12 dB · drag a dial up or down'] };
 const hzText = i => (EQ_BANDS[i] >= 1000 ? EQ_LABELS[i] : EQ_LABELS[i] + ' Hz');
 const valCls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'zero');
 /** 0.3.6 K11: LED bar colors per theme (CSS --led-lo / --led-mid / --led-hi, set in theme.js derive()); parsed once per look. */
@@ -43,6 +43,22 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
     field.append(vgrid, curve);
     EQ_BANDS.forEach((hz, i) => { const led = mkLed(i); led.style.left = logX(hz) * 100 + '%'; field.append(led); });
     EQ_BANDS.forEach((hz, i) => { const n = h('div', { class: 'eqn', ...sliderAttrs(i), style: `left:${logX(hz) * 100}%` }, String(i + 1)); bandEls.push(n); field.append(n); });
+  } else if (style === 'dials') {
+    // 0.8.1 render 3: Analog dials - one rotary dial per band, ±135° sweep. The ring fills right in the accent for a boost and left in the
+    // second accent for a cut (theme colors). A small response graph sits under the dials. Drag up/down (relative), wheel, keys; double-click = 0 dB.
+    const dials = h('div', { class: 'eqa-dials' });
+    EQ_BANDS.forEach((hz, i) => {
+      const ring = svg('svg', { class: 'eqd-ring', viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+      for (let k = 0; k <= 10; k++) { const a = (-135 + k * 27) * Math.PI / 180, r2 = k === 5 ? 49.5 : 48; ring.append(svg('line', { class: k === 5 ? 'z' : '', x1: (50 + 44 * Math.sin(a)).toFixed(2), y1: (50 - 44 * Math.cos(a)).toFixed(2), x2: (50 + r2 * Math.sin(a)).toFixed(2), y2: (50 - r2 * Math.cos(a)).toFixed(2) })); }
+      ring.append(svg('path', { class: 'eqd-arc' }), svg('circle', { class: 'eqd-tipdot', r: 2.6, cx: 50, cy: 10 }));
+      const lk = h('span', { class: 'eqd-lock', 'aria-hidden': 'true' }); lk.innerHTML = iconSvg('lock');
+      const knob = h('div', { class: 'eqd-knob', 'aria-hidden': 'true' }, ring, h('span', { class: 'eqd-body' }, h('i', { class: 'eqd-ptr' }), h('b', { class: 'eqd-cap' })), lk);
+      const col = h('div', { class: 'eqd', ...sliderAttrs(i) }, knob, h('span', { class: 'eqd-hz', title: hzText(i) }, EQ_LABELS[i]), h('span', { class: 'eqd-val' }));
+      bandEls.push(col); dials.append(col);
+    });
+    EQ_BANDS.forEach((hz, i) => field.append(h('i', { class: 'eqd-dot', 'aria-hidden': 'true', style: `left:${colX(hz) * 100}%` })));
+    field.append(curve);
+    field._dials = dials;
   } else {
     const cols = h('div', { class: 'eqa-cols' });
     EQ_BANDS.forEach((hz, i) => {
@@ -61,7 +77,7 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
   }
   field.append(tip);
   const chips = style === 'curve' ? h('div', { class: 'eqchips' }, EQ_BANDS.map((_, i) => h('button', { type: 'button', class: 'eqchip', tabindex: interactive ? 0 : -1, 'data-band': i, onclick: () => { select(i); bandEls[i].focus(); } }, h('b', null, String(i + 1)), h('span', null, EQ_LABELS[i]), h('span', { class: 'v' })))) : null;
-  const plot = h('div', { class: 'eqa-plot' }, scale, field);
+  const plot = style === 'dials' ? h('div', { class: 'eqa-plot' }, field._dials, h('div', { class: 'eqa-resp' }, h('span', { class: 'eqa-resp-h', 'aria-hidden': 'true' }, h('b', null, 'RESPONSE'), h('span', null, '+12 / 0 / −12 dB')), field)) : h('div', { class: 'eqa-plot' }, scale, field);
   const el = h('div', { class: 'eqarea', 'data-eqstyle': style }, head, plot, chips);
   if (!interactive) el.setAttribute('inert', '');
 
@@ -69,7 +85,14 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
     const v = g[i], b = bandEls[i], y = dbToFrac(v) * 100, z = dbToFrac(0) * 100;
     b.setAttribute('aria-valuenow', String(v)); b.setAttribute('aria-valuetext', `${fmtDb(v)} dB at ${hzText(i)}`);
     b.classList.toggle('sel', i === sel);
-    if (style === 'curve') {
+    if (style === 'dials') {
+      const a = dialAngle(v), r = a * Math.PI / 180, ex = (50 + 40 * Math.sin(r)).toFixed(2), ey = (50 - 40 * Math.cos(r)).toFixed(2);
+      b.style.setProperty('--a', a + 'deg'); b.dataset.dir = valCls(v);
+      b.querySelector('.eqd-arc').setAttribute('d', Math.abs(a) < 0.5 ? '' : `M50 10A40 40 0 0 ${a > 0 ? 1 : 0} ${ex} ${ey}`);
+      const td = b.querySelector('.eqd-tipdot'); td.setAttribute('cx', ex); td.setAttribute('cy', ey);
+      const val = b.querySelector('.eqd-val'); val.textContent = fmtDb(v); val.className = 'eqd-val ' + valCls(v);
+      const dot = field.querySelectorAll('.eqd-dot')[i]; if (dot) dot.style.top = y + '%';
+    } else if (style === 'curve') {
       b.style.top = y + '%';
       const c = chips.children[i]; c.classList.toggle('on', i === sel); const vs = c.querySelector('.v'); vs.textContent = fmtDb(v); vs.className = 'v ' + valCls(v);
     } else {
@@ -108,8 +131,10 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
   // --- interaction --------------------------------------------------------------------------------------------------
   if (interactive) bandEls.forEach((b, i) => {
     const at = ev => { const r = field.getBoundingClientRect(); return fracToDb((ev.clientY - r.top) / r.height); };
-    b.addEventListener('pointerdown', ev => { if (isLocked) return; ev.preventDefault(); b.focus({ preventScroll: true }); select(i); b.setPointerCapture?.(ev.pointerId); b._drag = true; set(i, at(ev)); el.classList.add('dragging'); });
-    b.addEventListener('pointermove', ev => { if (b._drag) set(i, at(ev)); });
+    // 0.8.1 dials: relative drag (0.15 dB per pixel up/down from where the press started); a press alone changes nothing
+    b.addEventListener('pointerdown', ev => { if (isLocked) return; ev.preventDefault(); b.focus({ preventScroll: true }); select(i); b.setPointerCapture?.(ev.pointerId); b._drag = true; b._y0 = ev.clientY; b._g0 = g[i]; if (style !== 'dials') set(i, at(ev)); el.classList.add('dragging'); });
+    b.addEventListener('pointermove', ev => { if (b._drag) set(i, style === 'dials' ? dialDb(b._g0, b._y0 - ev.clientY) : at(ev)); });
+    if (style === 'dials') b.addEventListener('dblclick', ev => { if (isLocked) return; ev.preventDefault(); set(i, 0); });
     const end = () => { b._drag = false; el.classList.remove('dragging'); };
     b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
     // wheel fine-adjusts by default; with Lock EQ on it is left alone, so the page scrolls instead (U9)

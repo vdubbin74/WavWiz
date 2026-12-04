@@ -7240,3 +7240,46 @@ html.phonelook #p-now .np-phone-times{
   z-index:1;
   pointer-events:none;
 }
+
+/* 0.8.1 render 3: Analog dials EQ look (4th EQ style). Theme colors only: boost ring = accent, cut ring = accent2, brass cap like the Analog needle. */
+.eqarea[data-eqstyle=dials] .eqa-plot{height:auto;padding:8px 0 0;display:flex;flex-direction:column;gap:10px}
+.eqa-dials{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:12px 4px}
+@container eqa (max-width:560px){ .eqa-dials{grid-template-columns:repeat(5,minmax(0,1fr))} }
+html.handset .eqa-dials{grid-template-columns:repeat(5,minmax(0,1fr))}
+.eqd{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;outline:none;cursor:ns-resize;touch-action:none}
+.eqd-knob{position:relative;width:min(68px,100%);aspect-ratio:1}
+.eqd-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.eqd-ring line{stroke:color-mix(in srgb,var(--hl,#e8c87a) 55%,transparent);stroke-width:2;stroke-linecap:round}
+.eqd-ring line.z{stroke:var(--ink);stroke-width:2.6}
+.eqd[data-dir=zero] .eqd-ring line.z{stroke:var(--accent)}
+.eqd-arc{fill:none;stroke:var(--accent);stroke-width:4.5;stroke-linecap:round;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent) 70%,transparent))}
+.eqd[data-dir=neg] .eqd-arc{stroke:var(--accent2);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--accent2) 70%,transparent))}
+.eqd-tipdot{fill:var(--accent)} .eqd[data-dir=neg] .eqd-tipdot{fill:var(--accent2)} .eqd[data-dir=zero] .eqd-tipdot{display:none}
+.eqd-body{position:absolute;inset:19%;border-radius:50%;transform:rotate(var(--a,0deg));
+  background:radial-gradient(circle at 50% 38%,#4a525b 0,#2a3037 55%,#181c21 100%);
+  box-shadow:0 0 0 2px #0d1013,0 0 0 3px color-mix(in srgb,var(--ink) 12%,transparent),0 4px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+.eqd-body::before{content:'';position:absolute;inset:3px;border-radius:50%;background:repeating-conic-gradient(rgba(255,255,255,.07) 0 4deg,rgba(0,0,0,.18) 4deg 8deg);
+  -webkit-mask:radial-gradient(circle,transparent 78%,#000 80%);mask:radial-gradient(circle,transparent 78%,#000 80%)}
+.eqd-ptr{position:absolute;left:50%;top:9%;width:3px;height:43%;margin-left:-1.5px;border-radius:2px;background:var(--accent);box-shadow:0 0 4px color-mix(in srgb,var(--accent) 60%,transparent)}
+.eqd-cap{position:absolute;left:50%;top:50%;width:26%;height:26%;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#fff3c4 0,#d9b45f 40%,#8a6a2a 100%);box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.eqd-lock{display:none;position:absolute;right:2%;bottom:6%;width:22%;height:22%;border-radius:50%;border:1px solid var(--accent2);color:var(--accent2);
+  background:color-mix(in srgb,var(--bg) 80%,transparent);align-items:center;justify-content:center}
+.eqd-lock svg{width:60%;height:60%}
+.eqd-hz{font-size:11px;font-weight:700;color:var(--ink);white-space:nowrap}
+.eqd-val{font:700 10px/1 ui-monospace,Consolas,monospace;padding:3px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--hl,var(--ink));white-space:nowrap}
+.eqd-val.neg{color:var(--accent2-text,var(--accent2))}
+.eqd.sel .eqd-body,.eqd:focus-visible .eqd-body{box-shadow:0 0 0 2px #0d1013,0 0 0 4px color-mix(in srgb,var(--accent) 55%,transparent),0 4px 10px rgba(0,0,0,.55)}
+.eqarea.locked .eqd{cursor:not-allowed}
+.eqarea.locked .eqd-body{filter:saturate(.2) brightness(.85)} .eqarea.locked .eqd-ptr{background:var(--dim);box-shadow:none}
+.eqarea.locked .eqd-arc{opacity:.55} .eqarea.locked .eqd-lock{display:flex}
+.eqa-resp{position:relative;display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:6px;min-height:0}
+.eqa-resp-h{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);letter-spacing:1px;margin-bottom:4px} .eqa-resp-h b{font-size:10px}
+.eqarea[data-eqstyle=dials] .eqa-field{height:110px;min-height:70px}
+.eqarea[data-eqstyle=dials] .eqa-curve path.eqa-line{stroke:var(--accent);stroke-width:2.2;opacity:1}
+.eqarea[data-eqstyle=dials] .eqa-curve path.eqa-under{fill:color-mix(in srgb,var(--accent) 16%,transparent);stroke:none}
+.eqd-dot{position:absolute;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--hl,var(--ink));pointer-events:none;z-index:1}
+.np-eqview .eqarea[data-eqstyle=dials] .eqa-plot{padding:4px 0 0}
+.np-eqview .eqarea[data-eqstyle=dials] .eqa-resp{flex:1 1 auto} .np-eqview .eqarea[data-eqstyle=dials] .eqa-field{flex:1 1 auto;height:auto}
+.eqprevbox .eqarea[data-eqstyle=dials] .eqa-plot,.eqprev-big .eqarea[data-eqstyle=dials] .eqa-plot,.appsub .eqprevbox.pinprev .eqarea[data-eqstyle=dials] .eqa-plot,.appstack .eqprevbox.pinprev .eqarea[data-eqstyle=dials] .eqa-plot{height:auto}
+.pgrid-eq .pg-prev .eqa-dials,.eqother-prev .eqa-dials{grid-template-columns:repeat(10,minmax(0,1fr))}

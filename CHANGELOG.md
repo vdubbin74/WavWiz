@@ -22,6 +22,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   plus a phase meter that shows how mono-safe the stereo mix is. On a tall phone screen the phase meter becomes a strip under the
   level dial. It is drawn without WebGL, so it runs the same on a Pi, a TV or an old phone. Anyone who had Speaker cone picked gets
   Analog needle. The visualizer feed adds one left/right correlation byte (older servers simply show the phase meter at center).
+- **Analog dials, a fourth EQ look** (Settings > Appearance > EQ): one rotary dial per band with a ±135° sweep. The ring fills right in
+  the theme accent for a boost and left in the second accent for a cut, with a small response graph under the dials. Drag a dial up or
+  down, scroll, or use the keys; double-click puts a band back at 0 dB. Five dials per row on a phone. Lock EQ dims the dials, shows a
+  padlock and ignores the wheel and dragging. LED bars stays the default.
 
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio

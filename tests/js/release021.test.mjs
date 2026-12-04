@@ -151,8 +151,8 @@ test('0.2.1 F11: the NOW PLAYING header keeps only its label (+ collapsed song l
 
 test('0.2.1 F12: three EQ looks over the same DSP; LED bars default; ±12 dB in 0.5 dB steps; keys/drag/wheel; glow 50 % default; Save asks a name', async () => {
   const m = await imp('eqstyle');
-  assert.deepEqual(m.EQ_STYLES.map(s => s[0]), ['led', 'faders', 'curve']);
-  assert.deepEqual(m.EQ_STYLES.map(s => s[1]), ['LED bars', 'Studio faders', 'Spectrum curve']);
+  assert.deepEqual(m.EQ_STYLES.map(s => s[0]), ['led', 'faders', 'curve', 'dials']);   // 0.8.1: + Analog dials (4th look)
+  assert.deepEqual(m.EQ_STYLES.map(s => s[1]), ['LED bars', 'Studio faders', 'Spectrum curve', 'Analog dials']);
   const st = memStore();
   assert.deepEqual(m.loadEqPrefs(st), { style: 'led', glow: 50 });
   m.saveEqPrefs({ style: 'curve', glow: 140 }, st); assert.deepEqual(m.loadEqPrefs(st), { style: 'curve', glow: 100 });

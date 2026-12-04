@@ -1,4 +1,4 @@
-// Per-speaker "Sound (EQ)" dialog. 0.2.1 F12: redesigned in three looks (Settings > Appearance > EQ style): LED bars (default), Studio faders,
+// Per-speaker "Sound (EQ)" dialog. 0.2.1 F12: redesigned in three looks (0.8.1: four, + Analog dials) (Settings > Appearance > EQ style): LED bars (default), Studio faders,
 // Spectrum curve. All three drive the same real DSP (10 bands 31 Hz - 16 kHz, ±12 dB, 0.5 dB steps, per speaker); only the main EQ area
 // differs. Header (speaker + preset), Bass / Treble / Trim, the switches, Spectrum glow and the footer are shared. Changes preview live on the
 // picked speaker; Save asks for a name when it makes a new preset (no name box in the footer).

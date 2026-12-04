@@ -4,6 +4,7 @@ export const EQ_STYLES = [
   ['led', 'LED bars', 'Glowing LED-segment bars with a draggable cap (default)'],
   ['faders', 'Studio faders', 'A hardware-style fader per band with a small live LED meter'],
   ['curve', 'Spectrum curve', 'Drag numbered nodes on the response line over the live-music fill'],
+  ['dials', 'Analog dials', 'A rotary dial per band: the ring fills right for a boost and left for a cut (0.8.1)'],
 ];
 export const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 export const EQ_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
@@ -28,6 +29,9 @@ export function saveEqPrefs(p, store = globalThis.localStorage) {
 export const snapDb = v => { const n = Math.round((Number(v) || 0) / EQ_STEP) * EQ_STEP; return Math.min(EQ_MAX, Math.max(EQ_MIN, Object.is(n, -0) ? 0 : n)); };
 /** Vertical mapping: +12 dB at the top (0), -12 dB at the bottom (1). */
 export const dbToFrac = db => (EQ_MAX - Math.min(EQ_MAX, Math.max(EQ_MIN, db))) / (EQ_MAX - EQ_MIN);
+/** 0.8.1 Analog dials: pointer angle (±135° at ±12 dB) and the gain after dragging dy px up (negative = down) from a press at g0 dB. */
+export const dialAngle = db => Math.max(-1, Math.min(1, (Number(db) || 0) / EQ_MAX)) * 135;
+export const dialDb = (g0, dy) => snapDb((Number(g0) || 0) + (Number(dy) || 0) * 0.15);
 export const fracToDb = f => snapDb(EQ_MAX - Math.min(1, Math.max(0, f)) * (EQ_MAX - EQ_MIN));
 /** Keyboard / wheel step for a band: arrows 0.5 dB, Page keys 3 dB, Home/End to the ends. */
 export function keyStep(key, db) {
