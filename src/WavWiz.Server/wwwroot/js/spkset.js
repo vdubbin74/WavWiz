@@ -105,16 +105,20 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     volFlight.push(p); p.finally(() => { volFlight = volFlight.filter(x => x !== p); });
     await p;
   };
-  const putVol = v => { z.volume = v; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); putVolRaw(v); };
+  // 0.8.1: the speaker's locked max volume is a marker on its Volume line (the zone line's style) and the slider can't pass it
+  const lockedCap = () => (z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null);
+  const putVol = v => { const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); putVolRaw(v); };
   const vol = slider({ label: 'Volume', min: 0, max: 100, value: Math.round(z.volume), fmt: v => v + '%', onInput: putVol, ok: can, hint: 'Your access is view-only.', cls: 'spk-vol' });
   // 0.4.4 F25: mute / unmute this speaker, right of the Volume bar (same round button as the PC card)
   const muteB = h('button', { type: 'button', class: 'mutebtn spk-mute', onclick: () => { z.muted = !z.muted; ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}`, { muted: z.muted }, 'PATCH'); paintMute(); } });
   const paintMute = () => { muteB.classList.toggle('on', !!z.muted); muteB.setAttribute('aria-pressed', String(!!z.muted)); muteB.setAttribute('aria-label', (z.muted ? 'Unmute ' : 'Mute ') + z.name); muteB.title = z.muted ? 'Unmute' : 'Mute'; muteB.replaceChildren(icon(z.muted ? 'mute' : 'volume')); muteB.dataset.icon = z.muted ? 'mute' : 'volume'; };
   paintMute(); if (!can) ro(muteB, false, 'Your access is view-only.');
-  { const line = h('div', { class: 'spk-volline' }); vol._input.replaceWith(line); line.append(vol._input, muteB); }
+  const volBar = h('div', { class: 'vbar spk-vbar' });
+  const paintCap = () => { const c = lockedCap(); volBar.classList.toggle('capped', c != null); if (c != null) volBar.style.setProperty('--cap', c + '%'); else volBar.style.removeProperty('--cap'); vol._input.setAttribute('aria-valuemax', String(c ?? 100)); };
+  { const line = h('div', { class: 'spk-volline' }); vol._input.replaceWith(line); volBar.append(vol._input); line.append(volBar, muteB); paintCap(); }
   const capVal = () => z.volCap ?? 100;
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
-    onChange: v => { const lock = v < 100; z.volCap = v; ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT'); toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`); } });
+    onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT'); toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`); } });
   const capTitle = () => capRow.querySelector('.spk-l span').textContent = 'Max volume';
   const delayRow = () => { const o = cur(); return slider({ label: 'Delay / sync offset', min: 0, max: 600, step: 1, value: Math.round(o?.latencyMs ?? 0), fmt: v => `${v >= 0 ? '+' : ''}${v} ms`, ok: !!o && tune, hint: 'Only this device’s own owner or an admin can change the delay.',
     onChange: v => { const c = cur(); if (c) { c.latencyMs = v; ctlDirty = true; paintDirty(); api(`/outputs/${encodeURIComponent(c.deviceId)}/latency`, { method: 'PUT', body: { latencyMs: v, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.()).catch(e => toast(e.message, true)); } } }); };

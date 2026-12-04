@@ -49,8 +49,11 @@ export function mixVol(S, z) {
   const off = !z.connected, pct = h('span', { class: 'mx-pct' }, off ? '—' : Math.round(z.volume) + '%');
   const r = h('input', { type: 'range', class: 'mx-r', min: 0, max: 100, step: 1, value: Math.round(z.volume), 'aria-label': `${z.name} volume`, disabled: off || !canControl(S) || undefined });
   fill(r);
-  r.addEventListener('input', () => { const v = +r.value; fill(r); pct.textContent = v + '%'; z.volume = v; sendVol(z.id, v); });
-  return h('span', { class: 'mx-vol', 'data-mx-id': z.id }, r, pct);
+  // 0.8.1: a locked max volume is the zone line's cap marker on this bar too, and the slider stops there
+  const cap = z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null;
+  const bar = h('span', { class: 'vbar mx-vbar' + (cap != null ? ' capped' : ''), style: cap != null ? `--cap:${cap}%` : null }, r);
+  r.addEventListener('input', () => { if (cap != null && +r.value > cap) r.value = String(cap); const v = +r.value; fill(r); pct.textContent = v + '%'; z.volume = v; sendVol(z.id, v); });
+  return h('span', { class: 'mx-vol', 'data-mx-id': z.id }, bar, pct);
 }
 export function mixChev(z, drawer) {
   const open = isDrawerOpen(z.id), off = !z.connected;

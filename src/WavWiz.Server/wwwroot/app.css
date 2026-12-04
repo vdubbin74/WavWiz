@@ -2268,9 +2268,13 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 .vbar{position:relative;flex:1;min-width:0;display:flex;align-items:center;--v:0%}
 .vbar input[type=range]{flex:1;width:100%;min-width:0}
 .vbar.capped::after{content:"";position:absolute;left:var(--cap);right:0;top:50%;height:6px;transform:translateY(-50%);pointer-events:none;border-radius:0 3px 3px 0;
-  background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--accent2) 60%,transparent) 0 2px,transparent 2px 6px)}
-.vbar.capped::before{content:"";position:absolute;left:var(--cap);top:50%;width:2px;height:16px;transform:translate(-1px,-50%);background:var(--accent2);pointer-events:none;z-index:1}
-.dc3 .vbar.capped + .pct{color:var(--accent2-text,var(--accent2));font-weight:700}
+  background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--accent) 60%,transparent) 0 2px,transparent 2px 6px)}
+.vbar.capped::before{content:"";position:absolute;left:var(--cap);top:50%;width:2px;height:16px;transform:translate(-1px,-50%);background:var(--accent);pointer-events:none;z-index:1}
+.dc3 .vbar.capped + .pct{color:var(--accent-text,var(--accent));font-weight:700}
+/* 0.8.1: ONE cap marker everywhere - zone line, speaker bars, the Volume mixer and the speaker settings Volume line - in the theme accent
+   (was the second theme color); the bar itself keeps its normal track and thumb. The CAP n% tags keep their own style. */
+.vbar.spk-vbar,.vbar.mx-vbar{flex:1 1 auto;min-width:0}
+.spk-volline>.vbar.spk-vbar>input[type=range],.mx-vol>.vbar.mx-vbar>input[type=range]{flex:1;width:100%;min-width:0}
 .dc3 .dhide{font-size:11px;color:var(--accent-text,var(--accent));white-space:nowrap}
 .dc3 .dexpand .dexp-l{display:none}
 .dc3.dset{border-color:var(--accent)}
@@ -2304,9 +2308,6 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 .ss-inline .ss-day.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 
 .dc3.muted .vbar,.dc3.off .vbar,.dc3.gone .vbar{--voltrack:linear-gradient(color-mix(in srgb,var(--accent) 40%,var(--panel2)),color-mix(in srgb,var(--accent) 40%,var(--panel2)))}
-.dc3 .vbar.capped{--voltrack:linear-gradient(var(--accent2),var(--accent2))}
-.dc3 .vbar.capped input[type=range]::-webkit-slider-thumb{background:var(--accent2)!important;border-color:var(--accent2)}
-.dc3 .vbar.capped input[type=range]::-moz-range-thumb{background:var(--accent2)!important}
 .dc3 .dc3l1 .dname{flex:0 1 auto}
 /* J9 #13: Jukebox host panel under the "Jukebox on" chip */
 .jbpanel{position:fixed;z-index:300;width:min(430px,calc(100vw / var(--z,1) - 16px));max-height:calc(70vh / var(--z,1));overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:3px;padding:10px 12px;box-shadow:0 10px 26px rgba(0,0,0,.45)}

@@ -176,7 +176,7 @@ test('F25 per-speaker mute toggle: tree rows (right of the %), speaker page (rig
   const t = src('tree42'), s = src('spkset'), d = src('devices');
   assert.match(t, /`\$\{Math\.round\(z\.volume\)\}%`\),\s*\/\/ 0\.4\.4 F25[^\n]*\n\s*ro\(\(\(\) => \{ const mb = h\('button', \{ type: 'button', class: 'mutebtn sp42-mute'/);   // 0.7.0 item 5c: the button now repaints itself in place
   assert.match(t, /const next = !cur\.muted;[^\n]*ctl\.act\(`\/zones\/\$\{z\.id\}`, \{ muted: next \}, 'PATCH'\)/);
-  assert.match(s, /class: 'mutebtn spk-mute'/); assert.match(s, /line\.append\(vol\._input, muteB\)/); assert.match(s, /vol\._set\(Math\.round\(z\.volume\)\); paintMute\(\);/);
+  assert.match(s, /class: 'mutebtn spk-mute'/); assert.match(s, /volBar\.append\(vol\._input\); line\.append\(volBar, muteB\)/);   /* 0.8.1: the Volume bar sits in a .vbar for the cap marker */ assert.match(s, /vol\._set\(Math\.round\(z\.volume\)\); paintMute\(\);/);
   assert.match(d, /muted: 'Unmute' \};/); assert.match(d, /if \(tag\.dataset\.tagAct === 'muted'\) \{[^\n]*\{ muted: false \}/);
   assert.match(css(), /\.spk-volline\{display:flex/);
 });
