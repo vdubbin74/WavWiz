@@ -3,7 +3,7 @@
 // "Queue: <Leader> · IN SYNC". The Controlling zone's whole box (card + speakers) gets a thick accent edge; the selected speaker row gets its own highlight.
 import { inlineDraft, inlineName } from './popover.js';   // 0.7.1 t2033u: names are typed in place, not in a centered pop-up
 import { h, api, toast } from './util.js';
-import { icon, setIcon, setChev } from './icons.js';
+import { icon, setIcon, setChev, iconSvg, chevName } from './icons.js';
 import { phoneZoneMembers, phoneZoneLevel, phoneZoneVolWriter, uniqueMembers } from './mixer-core.js';   // F250-P8: phone Devices max-based (desktop average untouched)
 import { startPointerDrag, pointerDropTarget, scrollParentOf } from './pdrag.js';
 import * as Z from './zones40.js';
@@ -94,10 +94,10 @@ export function treeEl(S, ctl, kit, st) {
   const isFolded = box => { const k = boxKey(box); if (mx) { if (MX_FOLD.has(k)) return MX_FOLD.get(k); if (boxActive(box)) return false; } return folds.has(k); };
   const setFolded = (box, v) => { const k = boxKey(box); if (mx) { MX_FOLD.set(k, !!v); try { window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } catch { /* node */ } return; } if (v) folds.add(k); else folds.delete(k); saveZoneFolds(folds); try { window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } catch { /* node */ } };
   const foldBtn = (box, folded, name) => {
-    const b = h('button', { type: 'button', class: 'plus chv zfold42-t' + (folded ? '' : ' open'), 'data-act': 'zfold', 'aria-expanded': String(!folded),
-      'aria-label': folded ? `Expand ${name}` : `Collapse ${name} to one row`, title: folded ? 'Expand this zone' : 'Collapse this zone to one row',
+    const n = (box?.zones || []).reduce((k, g) => k + zoneMembers(S.zones, g).length, 0);
+    const b = countPill('zfold42-t', !folded, n, { 'data-act': 'zfold', 'aria-expanded': String(!folded),
+      'aria-label': (folded ? `Expand ${name}` : `Collapse ${name} to one row`) + (n ? ` (${n} speaker${n === 1 ? '' : 's'})` : ''), title: folded ? 'Expand this zone' : 'Collapse this zone to one row',
       onclick: ev => { ev.stopPropagation(); ev.preventDefault(); setFolded(box, !folded); } });
-    setChev(b, folded ? 'r' : 'd');
     return b;
   };
   // control a zone: make it the Controlling one and show Now Playing (phone: the remote; desktop: Now Playing in view / focused, else go there)
@@ -425,8 +425,8 @@ export function treeEl(S, ctl, kit, st) {
     const jbCollapsed = jbIdle && !isOpen(jbBoxObj, jbIdle);
     const jbList = h('div', { class: 'zsp42', role: 'list', 'aria-label': 'Speakers in the Jukebox' }, jbMs.flatMap(z => spRows(z, JB)));
     if (jbCollapsed) { jbList.hidden = true; jbList.classList.add('zsp42-collapsed'); }
-    const jbExpand = jbIdle ? (() => { const b = h('button', { type: 'button', class: 'plus chv qb42-exp' + (jbCollapsed ? '' : ' open'), 'aria-expanded': String(!jbCollapsed), 'aria-label': jbCollapsed ? `Show ${jbMs.length} speakers` : 'Hide speakers', title: jbCollapsed ? `Show speakers (${jbMs.length})` : 'Hide speakers',
-      onclick: ev => { ev.stopPropagation(); setOpen(jbBoxObj, jbCollapsed); window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } }); setChev(b, jbCollapsed ? 'r' : 'd'); return b; })() : null;
+    const jbExpand = jbIdle ? countPill('qb42-exp', !jbCollapsed, jbMs.length, { 'aria-expanded': String(!jbCollapsed), 'aria-label': jbCollapsed ? `Show ${jbMs.length} speakers` : 'Hide speakers', title: jbCollapsed ? `Show speakers (${jbMs.length})` : 'Hide speakers',
+      onclick: ev => { ev.stopPropagation(); setOpen(jbBoxObj, jbCollapsed); window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } }) : null;
     const wrap = h('div', { class: 'zwrap42' + (sel ? ' ctl' : '') + (st.zone === JB ? ' picked' : ''), 'data-group-id': JB, 'data-zone': 'Jukebox', 'data-playback-id': jb.zoneId || 'jukebox' }, card, jbList);
     const el = h('section', { class: 'qb42 solo jb42' + (sel ? ' ctl' : '') + (jbIdle ? ' idle' : '') + (now?.state === 'playing' ? ' playing' : '') + (jbCollapsed ? ' qb42-folded' : ''), 'data-box': 'solo', 'data-leader-id': JB, 'aria-label': 'Jukebox' },
       h('div', { class: 'qb42-head' }, h('div', { class: 'qb42-trow' }, title, jbExpand), Z.wireNowMenu(Z.nowLine(now, { at: S._groupsAt || Date.now(), onSelect: pick, selected: sel }), S, ctl, { id: 'jukebox', name: 'Jukebox' }, { jb: true, name: 'Jukebox', can }), h('div', { class: 'dvol qb42-vol' }, bar.wrap, bar.pct, mute)), wrap);
@@ -539,6 +539,14 @@ const devScroller = root => scrollParentOf(root);
 // 0.4.6 F30: same pointer engine and feedback as the speaker drag (F26) - mouse 5 px, touch / pen a short hold, Esc cancels, the ghost is a copy of the
 // grabbed card / title pinned at the grab point, the other boxes outlined in the accent and the one under the pointer solid with an insertion line.
 // A linked set moves as one box. The order is kept on this device (wavwiz.devorder.v1 .g - the 0.3.8 L40 card order the whole Devices UI uses).
+/** 0.8.1 render 5 (X2 Count pill): the zone expand button tells what is inside before you open it - [speaker icon n | chevron].
+ * Closed: chevron down; open: chevron up and the pill fills with the accent. No speakers: just the chevron. Same classes as before (+ xpill). */
+export function countPill(cls, open, n, attrs = {}) {
+  const cv = h('span', { class: 'xp-cv', 'aria-hidden': 'true' }); cv.innerHTML = iconSvg(chevName(open ? 'u' : 'd'));
+  const b = h('button', { type: 'button', class: `xpill ${cls}` + (open ? ' open' : ''), 'data-count': String(n || 0), 'data-dir': open ? 'u' : 'd', ...attrs },
+    n ? h('span', { class: 'xp-n', 'aria-hidden': 'true' }, icon('devices'), h('b', null, String(n))) : null, n ? h('i', { class: 'xp-sep', 'aria-hidden': 'true' }) : null, cv);
+  return b;
+}
 const BOXSKIP = 'button,input,select,textarea,a[href],[role="slider"],[role="switch"],.qb42-vol,.zcard42,.zsp42,.dgrip,.dgrip42,.ctxmenu';
 const ZSKIP = 'button:not(.zname),input,select,textarea,a[href],[role="slider"],.qb42-vol,.zacts,.zgut42,.zl-now,.tagact,.dgrip42,.zsp42';
 // 0.6.9 #12: every top-level card is a drag source and a target - zone boxes (by their left-edge trim), the Jukebox, Unassigned and the

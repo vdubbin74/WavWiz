@@ -31,6 +31,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   only an animation (it can't be dragged). When paused the record stops and the arm lifts and swings out. The box keeps its size, so
   nothing moves around it. It also shows in the phone's full Now Playing view. Anyone who had Jacket picked gets Record. Reduced motion
   keeps the record still.
+- **Devices panel refresh:** each zone's expand button is now a count pill showing how many speakers are inside next to the arrow
+  (down = closed, up = open, theme accent when open). A collapsed zone no longer repeats the count beside its name. The rows above
+  the zones (Zones · Speakers, Link all, New zone / Add speaker / Announce) sit tighter, so the zones start about 20–30 px higher on
+  PC, the narrow Player window and phones.
 
 ### Fixed
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio

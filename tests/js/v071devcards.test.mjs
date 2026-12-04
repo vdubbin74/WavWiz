@@ -27,7 +27,7 @@ test('0.7.1: drag handles have no ⋮ glyph; trim / chevron / themed now-line CS
   assert.doesNotMatch(tree, /class: 'dgrip42'[\s\S]{0,200}'⋮'/);
   assert.doesNotMatch(tree, /class: 'zgut42'[\s\S]{0,400}'⋮'/);
   assert.doesNotMatch(tree, /'cgrip69'[\s\S]{0,280}'⋮'/);
-  assert.match(tree, /setChev\(b, folded \? 'r' : 'd'\)/);
+  assert.match(tree, /countPill\('zfold42-t', !folded, n, /);   // 0.8.1 render 5: X2 Count pill replaced the chevron box (down closed, up open)
   assert.match(tree, /qb42-trow' \}, title, expand\)/);
   assert.match(ap, /setChev\(fold, open \? 'd' : 'r'\)/);
   assert.match(cs, /setChev\(fold, open \? 'd' : 'r'\)/);
