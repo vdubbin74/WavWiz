@@ -74,6 +74,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   or a Raspberry Pi; Off gives solid surfaces on any slow device.
 
 ### Fixed
+- **Playing-zone edge wave:** on an expanded zone card (especially on an iPhone), the teal playing wave hung outside the left border, showed visible steps where its tiles met, a faint ghost copy to the right, and an orange glow bleeding past the rounded corner, and it ran over the speaker-row drag handle. The wave is now one seamless path (a 40 px tile whose ends meet) clipped inside the card's left stripe, the same from top to bottom whether the card is collapsed or expanded, with no glow outside the border.
 - **Announce on the phone (iPhone Home Screen app):** the microphone stayed on and the "Talking to ..." pill would not go away after an
   announcement, most often on the second one. On a phone, Announce is now tap to start and tap to stop (a mouse or keyboard still holds),
   and the pill has its own Stop button (tapping the pill stops too). One talker serves the whole page, so a Devices redraw can no longer
