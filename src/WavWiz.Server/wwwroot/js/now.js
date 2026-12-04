@@ -273,6 +273,35 @@ export function createNow(S, ctl) {
   wireRepeatOne(phoneRepeat, () => { if (canControl(S)) oneRepeat(); });
   const phoneZone = h('span', { class: 'np-phone-zone-name' });
   const phoneLookOn = () => document.documentElement.classList.contains('phonelook');
+  // 0.8.1 phone viz (option A, t2701 approved): on a real phone (html.handset - never a narrow PC window, phonelook stays look-only) a tap on
+  // the art square swaps cover art / Record <-> the chosen visualizer drawn in the square. Default = cover art (first run unchanged); the choice
+  // lasts for this tab session. The Viz exists ONLY while the visualizer side is on screen: cover art, another view, a hidden page or the
+  // Jukebox screen destroy it (no rAF / analyser / GL work). Quality follows Settings > Visualizer (Auto = light on phones).
+  const PV_KEY = 'wavwiz.phoneviz';
+  const handsetOn = () => { const c = document.documentElement.classList; return c.contains('handset') && !c.contains('tv'); };   // an Android TV browser can carry handset; TV is html.tv
+  let phoneVizOn = false; try { phoneVizOn = sessionStorage.getItem(PV_KEY) === '1'; } catch { /* private mode */ }
+  let pviz = null;
+  const phoneVizHost = h('div', { class: 'np-phone-viz', 'aria-hidden': 'true' });
+  phoneArt.append(phoneVizHost);
+  function ensurePhoneViz() {
+    const hs = handsetOn(), showViz = hs && phoneVizOn;
+    phoneArt.classList.toggle('pn-art-viz', showViz);
+    if (hs) { phoneArt.setAttribute('role', 'button'); phoneArt.tabIndex = 0; phoneArt.setAttribute('aria-pressed', String(showViz)); phoneArt.setAttribute('aria-label', showViz ? 'Show album art' : 'Show visualizer'); }
+    const want = showViz && phoneLookOn() && phoneArt.isConnected && phoneArt.offsetWidth > 0 && !document.hidden && !kioskOpen() && !vizPrefs().forced;
+    if (!want) { if (pviz) { pviz.destroy(); pviz = null; } return; }
+    if (!pviz) { pviz = new Viz(phoneVizHost); pviz.start(); }
+  }
+  function togglePhoneViz() {
+    if (!handsetOn()) return;
+    phoneVizOn = !phoneVizOn; try { sessionStorage.setItem(PV_KEY, phoneVizOn ? '1' : '0'); } catch { /* ok */ }
+    ensurePhoneViz();
+  }
+  phoneArt.addEventListener('click', ev => { if (ev.target.closest?.('a,button,input')) return; togglePhoneViz(); });
+  phoneArt.addEventListener('keydown', ev => { if (handsetOn() && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); togglePhoneViz(); } });
+  try { new ResizeObserver(() => ensurePhoneViz()).observe(phoneArt); } catch { /* old browser */ }
+  document.addEventListener('visibilitychange', () => ensurePhoneViz());
+  window.addEventListener('wavwiz:kiosk', () => ensurePhoneViz());
+  window.addEventListener('wavwiz:viz', () => { if (pviz) { const p = vizPrefs(); pviz.setLight(); if (pviz.engine !== p.engine) pviz.useEngine(p.engine); } ensurePhoneViz(); });
   const phoneFull = h('section', { class: 'np-phone-full', hidden: !phoneLookOn(), 'aria-label': 'Full Now Playing' },
     // 0.7.3 fix073d (t2266u): the "on <zone> ▾" pill sits on the title line, right after "Now Playing" (like the Queue's "QUEUE" + pill);
     // its old row goes to the album art
@@ -286,7 +315,7 @@ export function createNow(S, ctl) {
       // buttons; no Home, and a Sleep / Master volume pin is not drawn again (the row already has them). Phones keep their 0.6.8 row.
       : h('div', { class: 'row np-phone-xrow np-xrow-pc' }, mkSleepIc(), mkSoundX(), mkMix(), shortcutsRow({ run: id => ctl.runShortcut?.(id), home: false, cls: 'np-phone-shortcuts np-xpins', exclude: ['sleep', 'mixer'], fit: 'siblings', btnW: 52 }).el))));   // 0.6.8-#11a/d: phones drop the extra mixer (Sound + the volume row cover it), Home and pins
   el.prepend(phoneFull);
-  const syncPhoneFull = () => { const on = phoneLookOn(); phoneFull.hidden = !on; if (!on) closePhone(); };
+  const syncPhoneFull = () => { const on = phoneLookOn(); phoneFull.hidden = !on; if (!on) closePhone(); ensurePhoneViz(); };
   window.addEventListener('wavwiz:phonelook', syncPhoneFull);
   // 0.6.8-#4: zonesync fires on every zones refresh (poll / ws); close the song menu only when its song/zone context really changed
   window.addEventListener('wavwiz:zonesync', () => { if (songMenu && !songMenu.valid?.()) { songMenu.close(); songMenu = null; } phoneMore.disabled = !currentSongContext(S); const zc = currentZone(); phoneZone.textContent = zc?.name || 'No zone selected'; phoneZone.hidden = !!zc; });   // fix073d: the title-line pill and "No zone selected" never show together
@@ -405,7 +434,8 @@ export function createNow(S, ctl) {
   function ensureViz() {
     const p = vizPrefs();
     // 0.3.0 §3: the EQ view lives only while shown; the visualizer renders ONLY while selected (no rAF, analyser or GL work when hidden or under the Jukebox screen)
-    const covered = listCovers();   // 0.3.3 G5: Now Playing slid up over the EQ / visualizer - nothing renders underneath
+    const covered = listCovers()   // 0.3.3 G5: Now Playing slid up over the EQ / visualizer - nothing renders underneath
+      || (document.documentElement.classList.contains('handset') && !document.documentElement.classList.contains('tv'));   // 0.8.1 phone viz: a phone never shows this stage (the art square has its own Viz)
     if (center === 'eq' && !kioskOpen() && !covered) { if (!eqv) eqv = centerEq(S, eqHost); else eqv.refresh(); } else if (eqv) { eqv.destroy(); eqv = null; }
     if (!p.on || center !== 'viz' || kioskOpen() || document.hidden || covered) { if (viz) { viz.destroy(); viz = null; } vizState = { audible: false, error: null, preset: '' }; paintStage(); return; }
     // Start even when idle so every look can show its calm idle animation.
@@ -484,7 +514,7 @@ export function createNow(S, ctl) {
       coverHolder.replaceChildren(npCover(ait, 768, ''));
       art.replaceChildren(npCover(ait, 384, 'md', realMd));
       miniArtB.setCover(npCover(ait, 96, 'sm', realSm));
-      phoneArt.replaceChildren(npCover(ait, 768, ''), phoneRec);
+      phoneArt.replaceChildren(npCover(ait, 768, ''), phoneRec, phoneVizHost);   // 0.8.1: the art-square visualizer layer stays
       pnCover.replaceChildren(npCover(ait, 384, 'md')); pnRefl.replaceChildren(npCover(ait, 384, 'md'));
       sArtB.setCover(npCover(ait, 96, 'sm'));
     }

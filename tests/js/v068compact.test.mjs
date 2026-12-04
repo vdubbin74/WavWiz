@@ -63,7 +63,7 @@ test('0.6.8-#5 phone-only restrictions use the device (isRealPhone), not the vie
   assert.match(js('viz.js'), /export const isRealPhone = \(\) =>/);
   assert.match(js('appearance.js'), /isRealPhone as isPhone \} from '\.\/viz\.js'/);
   assert.match(js('now.js'), /popout: !inDesktopPlayer\(\) && !isRealPhone\(\)/);
-  assert.match(js('main.js'), /\(k === 'themes' \|\| isRealPhone\(\)\) \? 'theme' : 'viz'/);
+  assert.match(js('main.js'), /openSettings\(S, refreshAll, go, k === 'themes' \? 'theme' : 'viz'\)/);   // 0.8.1 phone viz: phones have Appearance > Visualizer again
 });
 test('0.6.8-#5 compact PC: one scroller', () => {
   const s = css();

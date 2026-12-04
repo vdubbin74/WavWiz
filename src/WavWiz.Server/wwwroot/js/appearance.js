@@ -226,10 +226,11 @@ function displaySizeCard() {
 // 0.3.5 J2: Display size is part of the theme - it sits on the Theme page (no Display size sub-tab any more)
 export const APP_SUBS = [['theme', 'Theme'], ['viz', 'Visualizer'], ['eq', 'EQ'], ['np', 'Now Playing']];
 const SUB_KEY = 'wavwiz.appsub';
-/** 0.5.0 F125: phone Settings has no Appearance > Visualizer (phone Now Playing shows no visualizer); desktop keeps it. */
-export const appSubsFor = (phone = isPhone()) => phone ? APP_SUBS.filter(([id]) => id !== 'viz') : APP_SUBS;
-/** F125: on phone a 'viz' request (looks / section / saved sub) opens Theme instead. */
-export const appSubFor = (id, phone = isPhone()) => (phone && id === 'viz') ? 'theme' : id;
+/** 0.8.1 phone viz (option A): F125 is undone - phones draw the chosen visualizer in the Now Playing art square (tap the art), so every
+ *  device has Appearance > Visualizer again. The `phone` argument stays for callers; it no longer filters anything. */
+export const appSubsFor = (phone = isPhone()) => (void phone, APP_SUBS);
+/** 0.8.1: a 'viz' request (looks / section / saved sub) opens Visualizer on every device. */
+export const appSubFor = (id, phone = isPhone()) => (void phone, id);
 /** The Appearance pane (0.2.2 T2; 0.2.5 C: sub-tabs on top): one sub-section at a time. `opts.section` opens a sub-section (the visualizer
  *  panel's Looks button opens Visualizer); otherwise the last one used in this session, else Theme. `opts.preview` builds the F9 strip. */
 export function appearancePane(opts = {}) {
@@ -240,14 +241,13 @@ export function appearancePane(opts = {}) {
   let saved = null; try { saved = sessionStorage.getItem(SUB_KEY); } catch { /* ignore */ }
   let cur = opts.looks ? 'viz' : (pages[opts.section] ? opts.section : (pages[saved] ? saved : 'theme'));
   const phone = isPhone(); cur = appSubFor(cur, phone);
-  if (phone && saved === 'viz') { try { sessionStorage.setItem(SUB_KEY, 'theme'); } catch { /* ignore */ } }
   const wantDisplay = cur === 'display'; if (cur === 'display') cur = 'theme';
   // 0.2.5 C: a row of sub-tabs right under the main Settings tabs (was a left column), so the content uses the full Settings width
   const nav = h('nav', { class: 'appnav subtabs', 'aria-label': 'Appearance sections' },
     appSubsFor(phone).map(([id, label]) => h('button', { type: 'button', 'data-sub': id, 'aria-current': String(id === cur), onclick: () => select(id) }, label)));
   const host = h('div', { class: 'appsub' });
   function select(id) {
-    id = appSubFor(id, phone); if (!pages[id]) return;   // F125: no Visualizer sub on phone
+    id = appSubFor(id, phone); if (!pages[id]) return;
     if (pages[cur] !== pages[id]) pages[cur].hide?.();
     cur = id; try { sessionStorage.setItem(SUB_KEY, id); } catch { /* ignore */ }
     nav.querySelectorAll('button').forEach(b => { const on = b.dataset.sub === id; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
@@ -261,7 +261,7 @@ export function appearancePane(opts = {}) {
   const el = h('div', { class: 'appearance appstack' }, nav, host);
   /** Stop every live preview (Settings closed or another tab); `resume` restarts the visible one. */
   const hide = () => { viz.hide(); eqs.hide(); np.hide?.(); };
-  const resume = () => { if (cur === 'viz' && !phone) viz.reload(); else if (cur === 'eq') eqs.reload(); };
+  const resume = () => { if (cur === 'viz') viz.reload(); else if (cur === 'eq') eqs.reload(); };
   return { el, hide, resume, select, current: () => cur, theme, viz: { ...viz, reload: resume }, np, eqs, disp };
 }
 

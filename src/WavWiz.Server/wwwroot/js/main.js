@@ -673,7 +673,7 @@ export function go(k, force) {
   if (k === 'diag' || k === 'remote' || k === 'about') return openSettings(S, refreshAll, go, k);
   if (k === 'sleep') return nowc.openSleep?.();       // 0.3.5 J8: Now Playing > Sleep
   // 0.2.1 F8: Theme and Visualizer live on Settings > Appearance (one home)
-  if (k === 'themes' || k === 'visualizer') return openSettings(S, refreshAll, go, (k === 'themes' || isRealPhone()) ? 'theme' : 'viz');   // F125: phone has no Visualizer sub (0.6.8-#5: a real phone, not a narrow PC window)
+  if (k === 'themes' || k === 'visualizer') return openSettings(S, refreshAll, go, k === 'themes' ? 'theme' : 'viz');   // 0.8.1 phone viz: phones have Appearance > Visualizer again (F125 undone)
   if (k === 'finder') k = 'radio';
   if (wide()) {                               // desktop layout: Now Playing, Library, Devices & Playlist are always on screen
     if (k === 'now') return;

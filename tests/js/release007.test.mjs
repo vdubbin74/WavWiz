@@ -102,7 +102,8 @@ test('0.0.7 pages: View > Theme… / Visualizer… open pages (desktop + phone);
   assert.doesNotMatch(m, /'Theme…'|'Visualizer…'/);
   assert.match(st, /appearancePane\(/); assert.match(src('appearance.js'), /themeCard\(\), viz = vizCard\(\)/);   // 0.2.2 T2: sub-sections
   // 0.7.0 item 5c: F125 / 0.6.8-#5 - a real phone has no Visualizer sub-tab, so Visualizer… opens Appearance > Theme there
-  assert.match(main, /if \(k === 'themes' \|\| k === 'visualizer'\) return openSettings\(S, refreshAll, go, \(k === 'themes' \|\| isRealPhone\(\)\) \? 'theme' : 'viz'\)/);
+  // 0.8.1 phone viz (option A): F125 undone - Visualizer… opens Appearance > Visualizer on phones too
+  assert.match(main, /if \(k === 'themes' \|\| k === 'visualizer'\) return openSettings\(S, refreshAll, go, k === 'themes' \? 'theme' : 'viz'\)/);
 });
 
 test('0.0.7 transport: SVG icon set, no emoji transport glyphs; themed zone Add', () => {

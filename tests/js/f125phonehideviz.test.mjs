@@ -7,17 +7,17 @@ const subs = app.match(/export const APP_SUBS = (\[.*\]);/)[1];
 const APP_SUBS = eval(subs);
 const forSrc = app.match(/export const appSubsFor = (.*);/)[1], subSrc = app.match(/export const appSubFor = (.*);/)[1];
 const appSubsFor = eval(forSrc.replace('phone = isPhone()', 'phone')), appSubFor = eval(subSrc.replace('phone = isPhone()', 'phone'));
-assert.ok(!appSubsFor(true).some(([, l]) => l === 'Visualizer'), 'phone excludes Visualizer');
-assert.deepEqual(appSubsFor(true).map(x => x[1]), ['Theme', 'EQ', 'Now Playing']);
+// 0.8.1 phone viz (option A) supersedes F125: phones have Appearance > Visualizer again
+assert.deepEqual(appSubsFor(true).map(x => x[1]), ['Theme', 'Visualizer', 'EQ', 'Now Playing'], 'phone has Visualizer again');
 assert.ok(appSubsFor(false).some(([, l]) => l === 'Visualizer'), 'desktop keeps Visualizer');
-assert.equal(appSubFor('viz', true), 'theme'); assert.equal(appSubFor('viz', false), 'viz'); assert.equal(appSubFor('eq', true), 'eq');
+assert.equal(appSubFor('viz', true), 'viz'); assert.equal(appSubFor('viz', false), 'viz'); assert.equal(appSubFor('eq', true), 'eq');
 // init / select / resume / nav wiring
 assert.match(app, /import \{[^}]*isPhone[^}]*\} from '\.\/viz\.js'/);
 assert.match(app, /cur = appSubFor\(cur, phone\)/);
 assert.match(app, /appSubsFor\(phone\)\.map/);
 assert.match(app, /function select\(id\) \{\n\s*id = appSubFor\(id, phone\)/);
-assert.match(app, /cur === 'viz' && !phone\) viz\.reload/);
-assert.match(main, /\(k === 'themes' \|\| (?:isPhone|isRealPhone)\(\)\) \? 'theme' : 'viz'/);
+assert.match(app, /const resume = \(\) => \{ if \(cur === 'viz'\) viz\.reload\(\)/);
+assert.match(main, /openSettings\(S, refreshAll, go, k === 'themes' \? 'theme' : 'viz'\)/);
 // not a CSS-only hide
 assert.ok(!/\.appnav \[data-sub=["']?viz/.test(css), 'no CSS hide of viz sub-tab');
 console.log('f125 ok');

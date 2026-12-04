@@ -11,6 +11,11 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 ## [0.8.1] - in progress (beta)
 
 ### Changed
+- **Visualizers on the phone:** on phone Now Playing, tap the album art to swap it for the visualizer you picked, drawn in the same
+  square (tap again for the cover). It works with the Record art too, and with Graphic EQ, Analog needle and the other looks. Cover art
+  is the default, and the choice lasts until you close the tab. The visualizer only runs while it is on screen (not on cover art,
+  another page or a hidden tab) and follows your Quality setting (Auto stays light on phones). Settings > Appearance > Visualizer
+  and View > Visualizer open on phones again. Narrow PC windows are unchanged.
 - **First-run defaults** (new installs and browsers with nothing saved): Graphic EQ visualizer; Now Playing Soft buttons and Disc art
   (Classic line track bar, Spicy color and Midnight Neon stay). Saved picks are kept.
 - **Volume leveling (ReplayGain) is Off by default**, so files play exactly as they are. A mode you already picked (Automatic, Song or

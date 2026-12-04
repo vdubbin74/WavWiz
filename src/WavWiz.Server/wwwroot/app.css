@@ -7171,6 +7171,17 @@ html.tv .pr-arm,html.tv .pn-art-record.playing .pr-arm{filter:none}
 .npm-rec .npm-recl{position:absolute;left:4%;top:10%;width:78%;height:78%;border-radius:50%;background:radial-gradient(circle,var(--accent) 0 30%,#000 31% 33%,transparent 34%),repeating-radial-gradient(circle,#0c0d0f 0 2px,#1b1d20 2px 3px);box-shadow:0 0 0 1px #000}
 .npm-rec .npm-arm{position:absolute;left:82%;top:10%;width:2px;height:52%;background:#c9cdd2;transform-origin:50% 0;rotate:calc(8.6deg + 21.4deg * var(--np-frac,0))}
 
+/* 0.8.1 phone viz (option A): html.handset only - a tap on the Now Playing art square swaps cover / Record <-> the chosen visualizer,
+   drawn in the same square (same size, so Now Playing still fits). Narrow PC windows (phonelook) never get the layer. */
+.np-phone-viz{display:none}
+html.handset .np-phone-art{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html.handset .np-phone-art.pn-art-viz{position:relative;overflow:hidden;border-radius:14px;background:#05070a}
+html.handset .np-phone-art.pn-art-viz>.np-phone-viz{display:block;position:absolute;inset:0;visibility:visible;pointer-events:none}
+html.handset .np-phone-art.pn-art-viz>:not(.np-phone-viz){visibility:hidden}
+html.handset .np-phone-viz>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+html.handset .np-phone-art:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+html.handset .appnav.subtabs{flex-wrap:wrap;overflow-x:visible;row-gap:6px}   /* four Appearance sub-tabs again: wrap, never a hidden scroller */
+
 /* 0.8.0 phone mini bar: album art fills the left side of the banner with a 6px inset
    and its own rounded corners (not flush in the card corner); title, artist
    and on-zone stay in one text column to the right (ellipsis, never under the art).

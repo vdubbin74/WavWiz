@@ -36,7 +36,7 @@ test('0.8.1 record: the full phone view keeps the Record (only that look); label
   const n = src('now.js');
   assert.match(n, /const phoneRec = recordEl\(\); phoneArt\.append\(phoneRec\)/);
   assert.match(n, /phoneArt\.classList\.toggle\('pn-art-record', loadNpPrefs\(\)\.art === 'record'\)/);
-  assert.match(n, /phoneArt\.replaceChildren\(npCover\(ait, 768, ''\), phoneRec\)/);
+  assert.match(n, /phoneArt\.replaceChildren\(npCover\(ait, 768, ''\), phoneRec(, phoneVizHost)?\)/);   // 0.8.1 phone viz keeps its layer
   assert.match(n, /phoneArt\.classList\.toggle\('playing', n\.state === 'playing'\)/);
   assert.match(n, /phoneArt\.style\.setProperty\('--np-frac', frac\.toFixed\(4\)\)/);
 });
