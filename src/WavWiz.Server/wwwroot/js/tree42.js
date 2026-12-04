@@ -34,6 +34,11 @@ export const countsText = m => `ZONES ${m.counts.zones} · SPEAKERS ${m.counts.s
 /** "Queue: Patio · PLAYING" / "Queue: Patio · IDLE" / "Queue: Patio · IN SYNC". */
 /** F266: folded zone boxes (leader ids), saved per browser. */
 export const FOLD_KEY = 'wavwiz.zfold';
+/** 0.8.1: fold choices made while the Volume mixer is on (leader id -> folded); forgotten when the mixer closes. */
+const MX_FOLD = new Map();
+try { window.addEventListener('wavwiz:mixermode', e => { if (!e.detail?.on) MX_FOLD.clear(); }); } catch { /* node */ }
+/** 0.8.1: where a zone line's thumb must stop = the highest locked cap when EVERY on speaker is capped, else null (pure). */
+export const loudestCap = ms => { const c = (ms || []).map(z => (z && z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null)); return c.length && c.every(x => x != null) ? Math.max(...c) : null; };
 export function loadZoneFolds(store = globalThis.localStorage) { try { const a = JSON.parse(store.getItem(FOLD_KEY) || '[]'); return new Set(Array.isArray(a) ? a.map(String) : []); } catch { return new Set(); } }
 export function saveZoneFolds(set, store = globalThis.localStorage) { try { store.setItem(FOLD_KEY, JSON.stringify([...set])); } catch { /* private mode */ } }
 // 0.7.2 t2149u: a linked box names every zone in it ("Queue: Living Room + Kitchen · IN SYNC"), as the folded / empty linked rows and the 0.4.1 shared box did
@@ -83,8 +88,11 @@ export function treeEl(S, ctl, kit, st) {
   const setOpen = (box, v) => { const k = boxKey(box); if (v) openBoxes.add(k); else openBoxes.delete(k); saveOpen(openBoxes); };
   // F266: every zone box (playing or idle) folds to one compact row; saved per zone in localStorage (replaces the idle "▸ n / ▾" speakers toggle)
   const folds = loadZoneFolds();
-  const isFolded = box => folds.has(boxKey(box));
-  const setFolded = (box, v) => { const k = boxKey(box); if (v) folds.add(k); else folds.delete(k); saveZoneFolds(folds); try { window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } catch { /* node */ } };
+  // 0.8.1: in the Volume mixer every ACTIVE zone (a speaker on and online, or playing) opens by itself; folding / opening in the mixer is
+  // remembered only until the mixer closes, then each zone is back to the fold it had before (the saved folds are never changed by the mixer)
+  const boxActive = box => box.leader?.now?.state === 'playing' || (box.zones || []).some(g => zoneMembers(S.zones, g).some(z => z.enabled !== false && z.connected));
+  const isFolded = box => { const k = boxKey(box); if (mx) { if (MX_FOLD.has(k)) return MX_FOLD.get(k); if (boxActive(box)) return false; } return folds.has(k); };
+  const setFolded = (box, v) => { const k = boxKey(box); if (mx) { MX_FOLD.set(k, !!v); try { window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } catch { /* node */ } return; } if (v) folds.add(k); else folds.delete(k); saveZoneFolds(folds); try { window.dispatchEvent(new CustomEvent('wavwiz:devredraw')); } catch { /* node */ } };
   const foldBtn = (box, folded, name) => {
     const b = h('button', { type: 'button', class: 'plus chv zfold42-t' + (folded ? '' : ' open'), 'data-act': 'zfold', 'aria-expanded': String(!folded),
       'aria-label': folded ? `Expand ${name}` : `Collapse ${name} to one row`, title: folded ? 'Expand this zone' : 'Collapse this zone to one row',
@@ -244,7 +252,8 @@ export function treeEl(S, ctl, kit, st) {
       keyOf: phoneKey,
     }) : null;
     // P8-R1: phone max bars must NOT use average zoneCap clamp; NP/scaleTo apply per-member caps.
-    const phoneCap = phoneMaxBars ? null : (linked ? null : zoneCap(S.zones, lead));
+    // 0.8.1: the zone line shows a cap marker where its loudest speaker must stop (every speaker capped: the highest cap); one uncapped speaker = no marker
+    const phoneCap = phoneMaxBars ? loudestCap(phoneMs) : (linked ? null : zoneCap(S.zones, lead));
     let gestureKey = null;
     const bar = capBar(linked ? 'Shared volume' : `${lead.name} zone volume`, lvl, phoneCap, can,
       phoneMaxBars
@@ -596,7 +605,7 @@ export function zonePane(S, ctl, kit, g, st) {
   }) : null;
   let paneGesture = null;
   // P8-R1: no average zoneCap on phone max pane
-  const bar = capBar(`${g.name} zone volume`, phoneMax ? phoneZoneLevel(paneMs) : zoneLevel(S.zones, g), phoneMax ? null : zoneCap(S.zones, g), can,
+  const bar = capBar(`${g.name} zone volume`, phoneMax ? phoneZoneLevel(paneMs) : zoneLevel(S.zones, g), phoneMax ? loudestCap(paneMs) : zoneCap(S.zones, g), can,
     phoneMax
       ? v => {
           if (!bar.vol.isConnected) return;
