@@ -1,6 +1,6 @@
 import { wsel } from './wwselect.js';
 import { isWindowsServer, isLinuxServer } from './serveros.js';
-import { h, api, toast, dialog, ask } from './util.js';
+import { h, api, toast, dialog, ask, chipIntoView } from './util.js';
 import { confirmNear } from './popover.js';   // 0.7.1 t2035u
 import { adminOnly, ADMIN_HINT } from './ui.js';
 import { jbFlushAll } from './jbcfg.js';
@@ -274,6 +274,7 @@ export async function openSettings(S, refresh, nav, section) {
     function paint() {
       navEl.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.g === active); b.setAttribute('aria-selected', String(b.dataset.g === active)); b.tabIndex = b.dataset.g === active ? 0 : -1; });
       body.querySelectorAll('.devsub button').forEach(b => { b.classList.toggle('on', b.dataset.sub === devSub); b.setAttribute('aria-selected', String(b.dataset.sub === devSub)); });
+      requestAnimationFrame(() => chipIntoView(body.querySelector('.devsub button.on')));   // t2722u
       body.querySelectorAll('.devsubsec').forEach(x => { x.hidden = x.dataset.sub !== devSub; });
       body.querySelectorAll('.settings-sec').forEach(s => s.classList.toggle('on', s.dataset.g === active));
       if (active !== 'appearance') app?.hide?.(); else app?.resume?.();     // live visualizer previews run only while Appearance is shown

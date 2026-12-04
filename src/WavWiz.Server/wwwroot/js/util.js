@@ -121,3 +121,12 @@ export function friendlyError(err, { what = 'That didn’t work.', next = 'Check
     retry ? h('button', { class: 'btn', type: 'button', onclick: retry }, 'Retry') : null,
     err ? h('details', null, h('summary', null, 'Details'), h('pre', { class: 'small mono' }, String(err.message || err))) : null);
 }
+
+/** 0.8.1 t2722u: on a real phone (html.handset) a sub-tab row swipes sideways - bring the selected chip fully into view (no page scroll). */
+export function chipIntoView(btn) {
+  if (typeof document === 'undefined' || !document.documentElement?.classList?.contains('handset')) return;
+  const row = btn?.parentElement; if (!row || row.scrollWidth <= row.clientWidth + 1) return;
+  const pad = 14, l = btn.offsetLeft - row.offsetLeft, r = l + btn.offsetWidth;
+  const left = l - pad < row.scrollLeft ? l - pad : (r + pad > row.scrollLeft + row.clientWidth ? r + pad - row.clientWidth : null);
+  if (left != null) row.scrollTo?.({ left: Math.max(0, left), behavior: 'smooth' });
+}

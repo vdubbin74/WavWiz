@@ -1,7 +1,7 @@
 // Settings > Appearance. 0.2.1 F8 folded the View menu, Themes page and Visualizer page in here. 0.2.2 T2: one page was too crowded, so
 // Appearance now has a left sub-nav - Theme, Visualizer, EQ, Now Playing, Display size - each its own page with a live preview of what it
 // changes. Theme and Visualizer are the 0.2.0 dedicated-page layouts again. Everything is saved on this device only.
-import { h, api, toast, debounce } from './util.js';
+import { h, api, toast, debounce, chipIntoView } from './util.js';
 import { SCALES, loadScale, applyScale, scaleFactor } from './uiscale.js';
 import { LAYOUTS, loadLayout, saveLayout } from './panels.js';
 import { SLIDER_STYLES, loadSlider, applySlider } from './sliderstyle.js';
@@ -251,6 +251,7 @@ export function appearancePane(opts = {}) {
     if (pages[cur] !== pages[id]) pages[cur].hide?.();
     cur = id; try { sessionStorage.setItem(SUB_KEY, id); } catch { /* ignore */ }
     nav.querySelectorAll('button').forEach(b => { const on = b.dataset.sub === id; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+    requestAnimationFrame(() => chipIntoView(nav.querySelector('button.on')));   // t2722u: the phone row swipes; keep the chosen chip in view
     host.replaceChildren(pages[id].el, h('p', { class: 'small dim setfoot' }, 'Changes save automatically and apply to this device only.'));
     if (id === 'viz') requestAnimationFrame(() => { if (cur === 'viz' && host.isConnected) viz.reload(); });   // live previews need the page on screen
     else pages[id].reload?.();

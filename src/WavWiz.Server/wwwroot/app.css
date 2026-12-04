@@ -7202,7 +7202,15 @@ html.handset .np-phone-art.pn-art-viz>.np-phone-viz{display:block;position:absol
 html.handset .np-phone-art.pn-art-viz>:not(.np-phone-viz){visibility:hidden}
 html.handset .np-phone-viz>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 html.handset .np-phone-art:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-html.handset .appnav.subtabs{flex-wrap:wrap;overflow-x:visible;row-gap:6px}   /* four Appearance sub-tabs again: wrap, never a hidden scroller */
+/* 0.8.1 t2722u (supersedes the wrap): on a real phone every Settings sub-tab row (Appearance, Devices) is ONE row that swipes sideways like
+   the main Settings tabs, no visible scroll bar (the selected chip scrolls into view, util.js chipIntoView). "Reset this section" gets its own
+   line below, right-aligned. PC, narrow windows and 300% keep tabs + Reset on one row (they fit). */
+html.handset .appnav.subtabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;row-gap:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+html.handset .appnav.subtabs::-webkit-scrollbar{display:none}
+html.handset .appnav.subtabs>button{flex:none}
+html.handset .subbar{flex-wrap:wrap;row-gap:8px}
+html.handset .subbar>.subtabs{flex:1 0 100%}
+html.handset .subbar-slot{flex:1 0 100%;justify-content:flex-end}
 
 /* 0.8.0 phone mini bar: album art fills the left side of the banner with a 6px inset
    and its own rounded corners (not flush in the card corner); title, artist
