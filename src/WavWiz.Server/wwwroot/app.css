@@ -5172,6 +5172,21 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 .radiotab2 .radcol{min-width:0}
 .radiotab2 .radsaved>.sec:first-child{margin-top:4px;font-size:14px;font-weight:800;letter-spacing:1.2px}
 .radiotab2 .radsaved .cnt{color:var(--dim);font-weight:600;margin-left:2px}
+.radiotab2 .radsaved-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.radiotab2 .radsaved-t{min-width:0}
+.radiotab2 .radsaved-acts{margin-left:auto}
+.radiotab2 .radsort{font-weight:600}
+/* 0.8.1 t2732u: desktop drag handle to reorder My stations. Hidden on a real phone (html.handset) and on TV. */
+.radiotab2 .radgrip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:36px;margin:0 2px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:13px;letter-spacing:-2px;line-height:1;cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.radiotab2 .tile.radtile{position:relative}
+.radiotab2 .tile .radgrip{position:absolute;top:4px;left:4px;z-index:2;width:28px;height:28px;opacity:0;background:color-mix(in srgb,var(--panel,#111) 82%,transparent)}
+.radiotab2 .tile:hover .radgrip,.radiotab2 .tile:focus-within .radgrip,.radiotab2 .list .item:hover .radgrip,.radiotab2 .list .item:focus-within .radgrip{opacity:1}
+.radiotab2 .radgrip:focus-visible{opacity:1;outline:2px solid var(--accent);outline-offset:-2px}
+.radiotab2 .rad-dragging{opacity:.55}
+.rad-ins{position:fixed;z-index:80;height:3px;margin-top:-1.5px;background:var(--accent);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.rad-ins.noop{opacity:.35}
+.rad-ghost{position:fixed;z-index:90;pointer-events:none}
+html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .radiotab2 .radtile-acts{gap:4px;margin-top:4px}
 /* Clear space between the tiles and the Add area */
 .radiotab2 .radadd{margin-top:20px}
@@ -5953,7 +5968,7 @@ html.wtb.wtb-maxed .wtb-ctl{align-self:stretch;height:auto}
 /* list rows: one compact height for every station, playing or not (the highlight never grows the row) */
 .radiotab2 .list .item.radrow,.radiotab2 .radfind-row{height:62px;min-height:62px;box-sizing:border-box;padding-top:6px;padding-bottom:6px;align-items:center;overflow:hidden;flex-wrap:nowrap}
 .radiotab2 .list .item.radrow>.t,.radiotab2 .radfind-row>.grow{min-width:0;flex:1 1 auto}
-.radiotab2 .list .item.radrow>.tag,.radiotab2 .list .item.radrow>.btn,.radiotab2 .radfind-row>.btn,.radiotab2 .list .item.radrow>.cover,.radiotab2 .radfind-row>.cover{flex:none}
+.radiotab2 .list .item.radrow>.tag,.radiotab2 .list .item.radrow>.btn,.radiotab2 .radfind-row>.btn,.radiotab2 .list .item.radrow>.cover,.radiotab2 .radfind-row>.cover,.radiotab2 .list .item.radrow>.radgrip{flex:none}
 .radiotab2 .list .item.radrow .rad-t1 .rad-favmark{vertical-align:-1px}
 /* 0.6.9 #25 (t1875): folded zone with speakers - the speaker-count chip sits right after the name; only on that row the name may shrink (ellipsis)
    so a long name never pushes the chip out. Rows without the chip (empty zones, open zones) are unchanged. */

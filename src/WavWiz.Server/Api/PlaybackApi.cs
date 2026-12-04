@@ -323,8 +323,19 @@ public static class PlaybackApi
         g.MapPost("/lastfm/disconnect", () => { s.History.LastFm.Disconnect(); return Results.Json(s.History.LastFm.Status()); }).Req(Role.Admin);
 
         // ---- radio ----
-        g.MapGet("/radio", () => Results.Json(s.Db.Query("SELECT id,name,url,genre,favorite,logo_url FROM radio_station ORDER BY favorite DESC, name COLLATE NOCASE",
-            r => new { id = r.GetInt64(0), name = r.GetString(1), url = r.GetString(2), genre = r.IsDBNull(3) ? null : r.GetString(3), favorite = r.GetInt32(4) != 0, logoUrl = r.IsDBNull(5) ? null : r.GetString(5) }))).Req(Role.View);
+        // 0.8.1 t2732u: My stations can be reordered; the saved id list lives on the server (same for every client, survives a restart).
+        // With no list yet, the original order is used (favorites first, then A–Z).
+        g.MapGet("/radio", () => Results.Json(ListRadio(s))).Req(Role.View);
+        g.MapGet("/radio/order", () => Results.Json(new { order = Features.RadioOrder.Load(s.Db) })).Req(Role.View);
+        g.MapPut("/radio/order", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body();
+            if (b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("order", out var o)) return Ext.Bad("expected { order: [station ids] }");
+            var list = Features.RadioOrder.Normalize(o, Features.RadioOrder.KnownIds(s.Db));
+            if (list == null) return Ext.Bad($"order must be a list of up to {Features.RadioOrder.MaxEntries} station ids");
+            Features.RadioOrder.Save(s.Db, list); s.Events.Publish("radio");
+            return Results.Json(new { ok = true, order = list });
+        }).Req(Role.Control);
 
         g.MapPost("/radio", async (HttpContext c) =>
         {
@@ -344,6 +355,13 @@ public static class PlaybackApi
         }).Req(Role.Control);
 
         g.MapDelete("/radio/{id:long}", (long id) => { s.Db.Exec("DELETE FROM playlist_item WHERE radio_id=$i", ("$i", id)); s.Db.Exec("DELETE FROM radio_station WHERE id=$i", ("$i", id)); return Results.Json(new { ok = true }); }).Req(Role.Control);
+    }
+
+    private static object ListRadio(Services s)
+    {
+        var rows = s.Db.Query("SELECT id,name,url,genre,favorite,logo_url FROM radio_station ORDER BY favorite DESC, name COLLATE NOCASE, id",
+            r => new { id = r.GetInt64(0), name = r.GetString(1), url = r.GetString(2), genre = r.IsDBNull(3) ? null : r.GetString(3), favorite = r.GetInt32(4) != 0, logoUrl = r.IsDBNull(5) ? null : r.GetString(5) });
+        return Features.RadioOrder.Apply(rows, Features.RadioOrder.Load(s.Db), r => r.id);
     }
 
     private static List<(string Kind, long? Ref)> PlaylistRefs(Services s, long id) => s.Db.Query("SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position",

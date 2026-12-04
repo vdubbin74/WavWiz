@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { canControl, dragInfo, playNext, addToQueue, MIME } from './ui.js';
 import { dndMode, pointerDragSource } from './pdrag.js';
 import { attachCtx } from './ctxmenu.js';
+import { stationMoveItems } from './radorder.js';
 import { loadLibPrefs, tabView } from './libsort.js';
 import { radioBlockedNow, RADIO_JB_TIP } from './zones40.js';
 
@@ -43,6 +44,12 @@ export function favMark() {
   return h('span', { class: 'rad-favmark', title: 'Favorite', 'aria-hidden': 'true' }, icon('heartOn'));
 }
 
+
+/** Desktop / browser only: a drag handle to reorder My stations. Hidden on a real phone (html.handset) and on TV — those use the row menu. */
+export function radGrip(r) {
+  return h('button', { type: 'button', class: 'radgrip', 'aria-label': 'Drag to reorder ' + (r.name || 'station'), title: 'Drag to reorder', tabindex: -1 }, '⋮⋮');
+}
+
 export function stationArt(r, size, cls) {
   // Saved stations always use /art/radio/{id} (server fetches logo_url and caches it).
   // Raw logoUrl / favicon are off-origin Radio Browser URLs; CSP is img-src 'self' data:,
@@ -60,11 +67,14 @@ async function ensureSavedId(r) {
   return id;
 }
 
-export function stationMenuItems(r, { S, act, onChange, saved }) {
+export function stationMenuItems(r, { S, act, onChange, saved, index = -1, count = 0, filtered = false, onMove }) {
   const can = canControl(S);
   // 0.6.9 #27 (t1877u): Play / Play next / Add to queue are greyed out (with the reason) while the picked zone is the Jukebox's queue
   const jbNo = radioBlockedNow(), qok = can && !jbNo, qhint = jbNo ? RADIO_JB_TIP : null;
   if (saved) {
+    const moves = count >= 2 || filtered ? stationMoveItems(index, count, { can, filtered }).map(m => ({
+      ...m, onclick: () => onMove?.(m.id),
+    })) : [];
     return [
       { id: 'play', ic: 'play', label: 'Play', disabled: !qok, hint: qhint, onclick: () => act('/stream/play', { kind: 'radio', id: r.id }) },
       { id: 'next', ic: 'queue', label: 'Play next', disabled: !qok, hint: qhint, onclick: () => playNext(savedRef(r)) },
@@ -72,6 +82,7 @@ export function stationMenuItems(r, { S, act, onChange, saved }) {
       { sep: true },
       { id: 'fav', label: r.favorite ? 'Remove from favorites' : 'Add to favorites', disabled: !can,
         onclick: () => act(`/radio/${r.id}`, { favorite: !r.favorite }, 'PUT').then(onChange) },
+      ...(moves.length ? [{ sep: true }, ...moves] : []),
       { sep: true },
       { id: 'remove', ic: 'del', label: 'Remove', danger: true, disabled: !can,
         onclick: async () => {
@@ -118,6 +129,7 @@ export function wireStationDrag(el, ref, title, kind = 'Radio') {
   if (mode === 'pointer') return;
   el.draggable = true;
   el.addEventListener('dragstart', ev => {
+    if (ev.target.closest?.('.radgrip')) { ev.preventDefault(); return; }
     ev.dataTransfer.setData(MIME, JSON.stringify(ref));
     ev.dataTransfer.setData('text/plain', title);
     ev.dataTransfer.effectAllowed = 'copy';
@@ -135,12 +147,13 @@ export function wireStationChrome(el, r, { S, act, onChange, saved }) {
   const can = canControl(S);
   const ref = saved ? savedRef(r) : (r.url ? finderRef(r) : null);
   if (can && ref) wireStationDrag(el, ref, r.name || 'Station');
-  attachCtx(el, () => stationMenuItems(r, { S, act, onChange, saved }), r.name || 'Station');
+  attachCtx(el, () => stationMenuItems(r, { S, act, onChange, saved, index: r._i, count: r._n, filtered: r._filtered, onMove: r._onMove }), r.name || 'Station');
 }
 
 export function savedStationTile(r, playing, { S, act, onChange }) {
   const can = canControl(S), on = playing === r.id;
-  const el = h('li', { class: 'tile radtile' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), title: stationTip(r) },
+  const el = h('li', { class: 'tile radtile' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), 'data-i': r._i != null ? String(r._i) : undefined, title: stationTip(r) },
+    r._grip ? radGrip(r) : null,
     h('div', { class: 'tileart' }, stationArt(r, 384, 'lg'),
       on ? h('span', { class: 'tilebadge' }, '▮▮▮ Playing') : null,
       r.favorite ? favMark() : null,
@@ -153,7 +166,8 @@ export function savedStationTile(r, playing, { S, act, onChange }) {
 
 export function savedStationRow(r, playing, { S, act, onChange }) {
   const can = canControl(S), on = playing === r.id;
-  const el = h('li', { class: 'item radrow' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), title: stationTip(r) },
+  const el = h('li', { class: 'item radrow' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), 'data-i': r._i != null ? String(r._i) : undefined, title: stationTip(r) },
+    r._grip ? radGrip(r) : null,
     stationArt(r, 96, 'sm'),
     h('div', { class: 't', style: 'min-width:0' },
       h('div', { class: 't1 ell rad-t1' }, r.name, r.favorite ? favMark() : null),
