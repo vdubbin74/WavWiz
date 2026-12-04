@@ -67,13 +67,13 @@ export function dragFromKey(groups, devId) {
 export const isControlling = (g, cur) => !!cur && cur.kind === 'zone' && cur.id === g.id;
 
 // ---------------------------------------------------------------- the tree
-/** Link all (every zone plays the controlling zone's music). t2720u: on a real phone (html.handset, not a TV) it sits in the master
- *  All off / All on row (devices.js masterRow) instead of the ZONES / SPEAKERS header; PC, narrow, phone look and TV keep it on the header. */
+/** Link all (every zone plays the controlling zone's music). HWMP-20: sits in the master All off / All on row
+ *  on every surface (phone, desktop Full / Roomy / medium, TV and remote) so the six actions are two rows of three. */
 export function linkAllButton(S, ctl, can, ro, cls = '') {
   return (S.groups || []).length < 2 ? null : ro(h('button', { type: 'button', class: 'btn sm linkall tree42-linkall' + cls, 'data-act': 'linkall', disabled: Z.allLinked(S.groups) ? '' : null, title: Z.allLinked(S.groups) ? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling', 'aria-label': 'Link all zones', onclick: ev => { ev.stopPropagation(); Z.linkAll(Z.selectedGroupId(), ctl.refreshAll); } }, icon('link'), h('span', { class: 'tree42-linkall-lbl' }, 'Link all')), can, 'Your access is view-only.');
 }
-/** t2720u: Link all moves to the master row on a real phone only (never width alone; a TV browser keeps the header). */
-export const linkAllInMaster = (doc = typeof document !== 'undefined' ? document : null) => { const c = doc?.documentElement?.classList; return !!c && c.contains('handset') && !c.contains('tv'); };
+/** HWMP-20: Link all always joins All off / All on in the master row (the ZONES header keeps the counts only). */
+export const linkAllInMaster = () => true;
 /** kit = helpers from devices.js; st = { zone, spk, onZone(id), onSpk(id), busy() }. Returns the tree element (rebuilt on each draw). */
 export const JB = 'jukebox';   // 0.4.9 F76: the Jukebox zone's id in the tree / settings pane
 export function treeEl(S, ctl, kit, st) {
@@ -114,7 +114,7 @@ export function treeEl(S, ctl, kit, st) {
   // t1954u: the zone NAME opens settings (stopPropagation so it does not also select); the rest of the box / card selects the zone
   const zoneName = (id, label) => h('button', { type: 'button', class: 'dname zname ell', title: `${label} - open the zone settings`, onclick: ev => { ev.stopPropagation(); st.onZone(id); }, 'data-zname': id }, label);
   // t2033u: + puts a draft zone card at the top of the tree with its name focused (no centered pop-up)
-  const draftBefore = () => root.querySelector('.tree42-add')?.nextSibling ?? root.querySelector('.tree42-h')?.nextSibling;
+  const draftBefore = () => root.querySelector('.tree42-h')?.nextSibling ?? root.querySelector('.tree42-add')?.nextSibling;
   const create = ev => { inlineDraft(root, { before: draftBefore(), cls: 'zdraft42', label: 'New zone name', placeholder: 'Name the new zone, e.g. Downstairs', opener: ev?.currentTarget || null, save: async v => { await createZone(v, []); done(); } }); };
   // 0.4.3 #9: the counts are plain text inside the accent caps title, as in the render
   const addZoneBtn = ro(h('button', { type: 'button', class: 'btn sm mall zadd-new', 'aria-label': 'New zone', title: 'New zone', onclick: create },
@@ -122,11 +122,10 @@ export function treeEl(S, ctl, kit, st) {
   const addSpkBtn = ro(h('button', { type: 'button', class: 'btn sm mall zadd-spk', 'aria-label': 'Add speaker', title: 'Add speaker',
     onclick: ev => { ev.stopPropagation(); import('./addspeaker.js').then(m => m.openAddSpeaker(S, ctl)).catch(e => toast(e.message, true)); } },
     icon('volume'), h('span', { class: 'zadd-lbl' }, 'Add speaker')), admin);
-  // 0.8.0: counts + Link all (original tooltip, Z.linkAll, canControl gating) on the header right edge;
-  // + New zone, Add speaker and Announce share one equal-width mallrow (same edges/gap/height as All off / All on).
+  // HWMP-20: two rows of three (All off / All on / Link all sit in the master mallrow; this row is New zone / Add speaker / Announce), then the counts.
   const linkAllBtn = linkAllInMaster() ? null : linkAllButton(S, ctl, can, ro);
-  root.append(h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn),
-    h('div', { class: 'tree42-add mallrow' }, addZoneBtn, addSpkBtn, announceButton(S)));
+  root.append(h('div', { class: 'tree42-add mallrow' }, addZoneBtn, addSpkBtn, announceButton(S)),
+    h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn));
 
   const move = async (z, toId) => {
     // F269: optimistic - the speaker lands in its new zone at once (S.groups updated locally, tree redrawn); the server answer then confirms, a failure re-reads.

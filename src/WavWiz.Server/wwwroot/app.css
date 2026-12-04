@@ -2898,8 +2898,14 @@ html:not(.phonelook){
 .zlinkbtn{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .zlinkbtn svg,.linkall svg{width:13px;height:13px}
 .mallrow .linkall{margin-left:auto}
-/* 0.8.0: Link all is on the counts header everywhere; the master row is All off / All on only */
+/* 0.8.0: leftover Link all in a 2-button mallrow stays hidden. HWMP-20: mall3 (All off / All on / Link all) is visible on every surface. */
 .dmaster .mallrow .linkall,#p-zones .mallrow .linkall,.phonepage .mallrow .linkall{display:none}
+.dmaster .mallrow.mall3,#p-zones .mallrow.mall3,.phonepage .mallrow.mall3{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:stretch;gap:6px}
+.dmaster .mallrow.mall3>.mall,#p-zones .mallrow.mall3>.mall,.phonepage .mallrow.mall3>.mall{flex:unset;width:auto;min-width:0;white-space:nowrap}
+.dmaster .mallrow.mall3 .linkall,#p-zones .mallrow.mall3 .linkall,.phonepage .mallrow.mall3 .linkall{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:0;flex:unset;min-width:0;color:var(--accent-text,var(--accent))}
+.dmaster .mallrow.mall3 .linkall :is(svg,.ic),#p-zones .mallrow.mall3 .linkall :is(svg,.ic),.phonepage .mallrow.mall3 .linkall :is(svg,.ic){width:14px;height:14px;flex:none}
+.dmaster .mallrow.mall3 .linkall:disabled,#p-zones .mallrow.mall3 .linkall:disabled,.phonepage .mallrow.mall3 .linkall:disabled{opacity:.55}
+.devpanel.expanded .dexp-top .dmaster .mallrow.mall3{flex:1 1 100%;width:100%;margin:6px 0 0}
 .zlinkmenu .zm-head:first-child{font-weight:700;color:var(--ink)}
 /* Jukebox zone card + speaker picker */
 .jbpick .jblist{margin-top:6px;max-height:min(calc(220px / var(--z,1)), calc(40vh / var(--z,1)));overflow:auto;border:1px solid var(--line);border-radius:3px;background:var(--bg,var(--panel2));padding:4px}
@@ -7433,10 +7439,10 @@ html.handset .eqa-dials{grid-template-columns:repeat(5,minmax(0,1fr))}
 .tree42 .zfold42 .ze42-row>.zfold42-n{display:none}   /* the pill now shows the speaker count */
 html.handset .xpill,html.phonelook .xpill,html.tv .xpill{height:30px;padding:0 9px;font-size:13px}
 html.tv .xpill:focus-visible{outline-width:3px}
-/* tighter header: zones start closer to the top (PC, narrow Player window, remote, phone, TV) */
-.tree42>.tree42-h,:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.pane-h.dsec-h.tree42-h{margin-top:2px!important;padding-top:0!important;padding-bottom:0!important;min-height:0}
-.tree42>.tree42-add,:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.tree42-add.mallrow{margin-top:-4px}
-.tree42>.tree42-add+*{margin-top:-2px}
+/* HWMP-20: the New zone row sits tight under All off / All on / Link all; counts sit below the two rows of three. */
+.tree42>.tree42-add,:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.tree42-add.mallrow{margin-top:6px}
+.tree42>.tree42-h,:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .tree42>.pane-h.dsec-h.tree42-h{margin-top:10px!important;padding-top:0!important;padding-bottom:0!important;min-height:0}
+.tree42>.tree42-add+*{margin-top:10px}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{padding-top:4px;padding-bottom:2px}
 html.handset .dmaster,html.phonelook .dmaster{padding-top:4px;margin-bottom:0}
 

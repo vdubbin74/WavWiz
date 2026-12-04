@@ -13,7 +13,7 @@ const tree = rd('js/tree42.js');
 const menu = rd('js/menu.js');
 const css = rd('app.css');
 
-test('0.8.0: Devices header is the counts plus Link all; New zone, Add speaker and Announce share one action row', () => {
+test('0.8.0 / HWMP-20: New zone, Add speaker and Announce share one action row; counts (and Link all if shown) sit below', () => {
   assert.match(tree, /h\('span', \{ class: 'zadd-plus', 'aria-hidden': 'true' \}, '\+'\), h\('span', \{ class: 'zadd-lbl' \}, 'New zone'\)/);
   assert.match(tree, /icon\('volume'\), h\('span', \{ class: 'zadd-lbl' \}, 'Add speaker'\)/);
   assert.doesNotMatch(tree, /annBtn\.classList\.add\('mall'\)/);
@@ -24,14 +24,17 @@ test('0.8.0: Devices header is the counts plus Link all; New zone, Add speaker a
   assert.match(tree, /class: 'btn sm linkall tree42-linkall'/);
   assert.match(tree, /Z\.linkAll\(Z\.selectedGroupId\(\), ctl\.refreshAll\)/);
   assert.match(tree, /'aria-label': 'Link all zones'/);
-  const hdr = tree.slice(tree.indexOf("class: 'pane-h dsec-h tree42-h'"), tree.indexOf("class: 'tree42-add mallrow'"));
+  const addAt = tree.indexOf("class: 'tree42-add mallrow'");
+  const hdrAt = tree.indexOf("class: 'pane-h dsec-h tree42-h'");
+  assert.ok(addAt > 0 && hdrAt > addAt, 'the New zone row is appended before the counts header');
+  const hdr = tree.slice(hdrAt, hdrAt + 400);
   assert.match(hdr, /tree42-n/);
   assert.match(hdr, /linkAllBtn/);
   assert.doesNotMatch(hdr, /announceButton|addZoneBtn|addSpkBtn/);
 });
 
 test('0.8.0: Link all on the counts header keeps the original tooltip, disabled-when-linked and canControl gating', () => {
-  // t2720u: the button is built by linkAllButton(); the counts header uses it everywhere except a real phone (master row there)
+  // HWMP-20: the button is built by linkAllButton(); the counts header uses it only when linkAllInMaster() is false (it is now always true)
   assert.match(tree, /return \(S\.groups \|\| \[\]\)\.length < 2 \? null : ro\(h\('button', \{ type: 'button', class: 'btn sm linkall tree42-linkall' \+ cls/);
   assert.match(tree, /const linkAllBtn = linkAllInMaster\(\) \? null : linkAllButton\(S, ctl, can, ro\);/);
   assert.match(tree, /title: Z\.allLinked\(S\.groups\) \? 'Every zone already plays the same music' : 'Make every zone play the music of the zone you are controlling'/);
@@ -40,7 +43,7 @@ test('0.8.0: Link all on the counts header keeps the original tooltip, disabled-
   assert.doesNotMatch(tree, /h\('div', \{ class: 'tree42-add mallrow' \}[^\n]*linkAllBtn/);
 });
 
-test('0.8.0: the master mallrow is All off / All on only (t2720u: + Link all on a real phone only)', () => {
+test('0.8.0 / HWMP-20: the master mallrow is All off / All on / Link all when linkAllInMaster() is true', () => {
   const dev = rd('js/devices.js');
   assert.match(dev, /const link = linkAllInMaster\(\) \? linkAllButton\(S, ctl, canControl\(S\), ro, ' mall mall-link'\) : null;/);
   assert.match(dev, /h\('div', \{ class: 'mallrow' \+ \(link \? ' mall3' : ''\) \}, allOff, allOn, link\)/);
@@ -48,8 +51,8 @@ test('0.8.0: the master mallrow is All off / All on only (t2720u: + Link all on 
   assert.match(css, /\.dmaster \.mallrow \.linkall,#p-zones \.mallrow \.linkall,\.phonepage \.mallrow \.linkall\{display:none\}/);
 });
 
-test('0.8.0: New zone draft lands under the action row, not between the header and the buttons', () => {
-  assert.match(tree, /const draftBefore = \(\) => root\.querySelector\('\.tree42-add'\)\?\.nextSibling \?\? root\.querySelector\('\.tree42-h'\)\?\.nextSibling;/);
+test('0.8.0 / HWMP-20: New zone draft lands under the counts (below the two action rows), not between the rows', () => {
+  assert.match(tree, /const draftBefore = \(\) => root\.querySelector\('\.tree42-h'\)\?\.nextSibling \?\? root\.querySelector\('\.tree42-add'\)\?\.nextSibling;/);
   assert.match(tree, /inlineDraft\(root, \{ before: draftBefore\(\)/);
 });
 

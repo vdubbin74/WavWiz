@@ -289,12 +289,11 @@ function masterRow(S, ctl) {
   const allOff = h('button', { type: 'button', class: 'btn sm mall alloff', 'data-act': 'alloff', title: 'Switch every speaker off', onclick: () => setAll(false) }, 'All off');
   const allOn = h('button', { type: 'button', class: 'btn sm mall allon', 'data-act': 'allon', title: 'Switch every speaker on', onclick: () => setAll(true) }, 'All on');
   ro(allOff, canControl(S), 'Your access is view-only.'); ro(allOn, canControl(S), 'Your access is view-only.');
-  // 0.8.0: Link all sits on the ZONES/SPEAKERS header (same column as Announce). The master mallrow is All off / All on only, 50/50.
-  // t2720u: except on a real phone, where Link all joins this row (All off / All on / Link all).
+  // HWMP-20: Link all joins All off / All on in this row on every surface (two rows of three with New zone / Add speaker / Announce below).
   return h('div', { class: 'dmaster' }, h('div', { class: 'dlbl' }, 'MASTER', h('span', { class: 'mvword' }, ' VOLUME')),
     h('div', { class: 'dvol dvol-master' }, Z.zoneChip('zs-master'), sl, pct, masterMuteButton(S, ctl), mixerButton('mutebtn dmixbtn')), phoneMall(S, ctl, allOff, allOn));
 }
-/** t2720u: All off / All on, plus Link all on a real phone (3 equal pills; PC, narrow, phone look and TV keep 2 - Link all stays on the ZONES header). */
+/** HWMP-20: All off / All on / Link all — three equal pills on every surface (phone, desktop Full / Roomy / medium, TV, remote). */
 function phoneMall(S, ctl, allOff, allOn) {
   const link = linkAllInMaster() ? linkAllButton(S, ctl, canControl(S), ro, ' mall mall-link') : null;
   return h('div', { class: 'mallrow' + (link ? ' mall3' : '') }, allOff, allOn, link);

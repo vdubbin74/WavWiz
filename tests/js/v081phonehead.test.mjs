@@ -1,5 +1,5 @@
 // 0.8.1 t2720u: on a real phone the Devices and Library page titles use the full app's panel header look, and Link all joins the
-// All off / All on row. Gated on html.handset (not width), TV excluded; PC, narrow, phone look and TV unchanged.
+// All off / All on row (t2720u on the phone; HWMP-20 extends that 2x3 to desktop Full / Roomy / medium, TV and remote).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,11 +18,11 @@ test('t2720u: phone headers match the PC .pane-h title (11px / 800 / 1.6px, acce
   assert.doesNotMatch(blk, /@media|max-width:\d|min-width:\d+px/, 'never width');
 });
 
-test('t2720u: Link all joins All off / All on on a real phone only; ZONES header keeps it elsewhere', () => {
-  assert.match(tree, /export const linkAllInMaster = [^\n]*c\.contains\('handset'\) && !c\.contains\('tv'\)/);
+test('t2720u / HWMP-20: Link all joins All off / All on on every surface; ZONES header is counts only', () => {
+  assert.match(tree, /export const linkAllInMaster = \(\) => true/);
   assert.match(tree, /const linkAllBtn = linkAllInMaster\(\) \? null : linkAllButton\(S, ctl, can, ro\);/);
   assert.match(dev, /h\('div', \{ class: 'mallrow' \+ \(link \? ' mall3' : ''\) \}, allOff, allOn, link\)/);
-  assert.match(blk, /html\.handset:not\(\.tv\) #p-zones \.mallrow\.mall3 \.linkall\.mall\{display:inline-flex;[^}]*flex:1 1 0;min-width:0/, 'beats the old hide rule, equal thirds');
-  assert.match(blk, /html\.handset:not\(\.tv\) #p-zones \.mallrow\.mall3>\.mall\{flex:1 1 0;min-width:0;white-space:nowrap\}/);
-  assert.doesNotMatch(blk, /border-radius/, 'shared pill style, no new radius');
+  assert.match(css, /\.dmaster \.mallrow\.mall3 \.linkall,#p-zones \.mallrow\.mall3 \.linkall,\.phonepage \.mallrow\.mall3 \.linkall\{display:inline-flex/);
+  assert.match(css, /\.dmaster \.mallrow\.mall3,#p-zones \.mallrow\.mall3,\.phonepage \.mallrow\.mall3\{display:grid;grid-template-columns:1fr 1fr 1fr/);
+  assert.doesNotMatch(css, /\.dmaster \.mallrow\.mall3[^{]*\{[^}]*border-radius/, 'shape stays the shared pill style');
 });
