@@ -5188,11 +5188,12 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 .radiotab2 .radsaved-t{min-width:0}
 .radiotab2 .radsaved-acts{margin-left:auto}
 .radiotab2 .radsort{font-weight:600}
-/* 0.8.1 t2732u: desktop drag handle to reorder My stations. Hidden on a real phone (html.handset) and on TV. */
+/* 0.8.1 t2732u / HWMP-23: list rows keep a plain ⋮⋮ grip to reorder. Tiles have no handle — the whole tile is the grab (desktop / browser only). Hidden on a real phone (html.handset) and on TV. */
 .radiotab2 .radgrip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:36px;margin:0 2px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:13px;letter-spacing:-2px;line-height:1;cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none}
 .radiotab2 .tile.radtile{position:relative}
-/* t2733u: tile handles stay visible on the desktop (they used to appear only on hover, so large tiles looked like they had no reorder control). */
-.radiotab2 .tile .radgrip{position:absolute;top:6px;left:6px;z-index:3;width:32px;height:32px;opacity:1;background:color-mix(in srgb,var(--panel,#111) 86%,transparent);box-shadow:0 1px 4px #0006}
+.radiotab2 .rad-ord .tile.radtile{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.radiotab2 .rad-ord .tile.radtile .tileplay{cursor:pointer}
+.radiotab2 .rad-ord .tile.radtile.rad-dragging{cursor:grabbing;opacity:.55}
 .radiotab2 .radgrip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* Phone Radio page is not inside .lib, so the Library large-tile 2-column rule would not apply; keep My stations tiles large there too. */
 html.handset .radiotab2 .tilegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}

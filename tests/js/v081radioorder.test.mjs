@@ -79,18 +79,23 @@ test('t2732u: desktop has a drag handle; phone (html.handset) and TV hide it; ev
   assert.match(api, /Req\(Role\.Control\)/);
 });
 
-test('t2733u: large tiles use the same saved order, a visible desktop drag handle, and the Move menu (no handle on phone or TV)', () => {
+test('t2733u: large tiles use the same saved order; the whole desktop tile is the grab (no art overlay handle); list rows keep a grip; Move menu stays', () => {
   const t = js('radiotab.js'), r = js('radiostation.js'), s = css();
   const tile = r.slice(r.indexOf('export function savedStationTile('), r.indexOf('export function savedStationRow('));
-  assert.match(tile, /r\._grip \? radGrip\(r\)/, 'a saved tile can show the drag handle');
+  const row = r.slice(r.indexOf('export function savedStationRow('));
+  assert.doesNotMatch(tile, /radGrip\(r\)/, 'saved tiles have no ⋮⋮ handle on the art');
+  assert.match(row, /r\._grip \? radGrip\(r\)/, 'list rows keep a plain row grip');
   assert.match(tile, /data-station': String\(r\.id\)/);
   assert.match(tile, /data-i': r\._i/);
   assert.match(t, /grid \? savedStationTile\(rec, playing, opts\) : savedStationRow\(rec, playing, opts\)/, 'tiles and rows share the same ordered records');
   assert.match(t, /tilegrid tg-radio/);
   assert.match(t, /gridDropIndex/);
+  assert.match(t, /ev\.target\.closest\('\.radtile\[data-station\]'\)/, 'reorder drag starts from the tile');
+  assert.match(t, /ev\.target\.closest\('\.radgrip'\)/, 'list reorder still starts from the grip');
   assert.match(r, /attachCtx\(el, \(\) => stationMenuItems\(r,/);
-  assert.match(s, /\.radiotab2 \.tile \.radgrip\{[^}]*opacity:1/);
-  assert.doesNotMatch(s, /\.radiotab2 \.tile \.radgrip\{[^}]*opacity:0/);
+  assert.match(r, /tileReorder/);
+  assert.match(s, /\.radiotab2 \.rad-ord \.tile\.radtile\{cursor:grab/);
+  assert.doesNotMatch(s, /\.radiotab2 \.tile \.radgrip\{[^}]*position:absolute/);
   assert.match(s, /html\.handset \.radiotab2 \.radgrip,html\.tv \.radiotab2 \.radgrip\{display:none\}/);
   assert.match(s, /html\.handset \.radiotab2 \.tilegrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

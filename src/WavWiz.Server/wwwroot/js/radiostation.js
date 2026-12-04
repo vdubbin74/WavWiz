@@ -45,7 +45,7 @@ export function favMark() {
 }
 
 
-/** Desktop / browser only: a drag handle to reorder My stations. Hidden on a real phone (html.handset) and on TV — those use the row menu. */
+/** Desktop / browser only: a list-row drag handle to reorder My stations. Tiles have no handle (the whole tile is the grab). Hidden on a real phone (html.handset) and on TV — those use the row menu. */
 export function radGrip(r) {
   return h('button', { type: 'button', class: 'radgrip', 'aria-label': 'Drag to reorder ' + (r.name || 'station'), title: 'Drag to reorder', tabindex: -1 }, '⋮⋮');
 }
@@ -146,14 +146,15 @@ export function wireStationDrag(el, ref, title, kind = 'Radio') {
 export function wireStationChrome(el, r, { S, act, onChange, saved }) {
   const can = canControl(S);
   const ref = saved ? savedRef(r) : (r.url ? finderRef(r) : null);
-  if (can && ref) wireStationDrag(el, ref, r.name || 'Station');
+  // 0.8.1 HWMP-23: a saved tile in a reorderable grid uses the whole tile to rearrange; do not also wire drag-to-queue on it.
+  const tileReorder = saved && r._grip && el.classList.contains('radtile');
+  if (can && ref && !tileReorder) wireStationDrag(el, ref, r.name || 'Station');
   attachCtx(el, () => stationMenuItems(r, { S, act, onChange, saved, index: r._i, count: r._n, filtered: r._filtered, onMove: r._onMove }), r.name || 'Station');
 }
 
 export function savedStationTile(r, playing, { S, act, onChange }) {
   const can = canControl(S), on = playing === r.id;
   const el = h('li', { class: 'tile radtile' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), 'data-i': r._i != null ? String(r._i) : undefined, title: stationTip(r) },
-    r._grip ? radGrip(r) : null,
     h('div', { class: 'tileart' }, stationArt(r, 384, 'lg'),
       on ? h('span', { class: 'tilebadge' }, '▮▮▮ Playing') : null,
       r.favorite ? favMark() : null,

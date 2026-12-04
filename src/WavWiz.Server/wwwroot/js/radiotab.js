@@ -89,12 +89,21 @@ export function radioTab(S, act) {
     drawAdds();
     finder.setSavedUrls?.(new Set(rows.map(r => r.url).filter(Boolean)));
   }
-  // Desktop / browser: pointer drag on the ⋮⋮ handle (the rest of the row still drags to the queue). Hidden on phone and TV via CSS.
+  // Desktop / browser: on tiles, drag the whole tile to reorder (a click still plays via ▶). On list rows, drag the ⋮⋮ handle (the rest of the row still drags to the queue). Phone and TV use the Move menu.
   function attachStationReorder(list) {
     list.addEventListener('pointerdown', ev => {
-      const grip = ev.target.closest('.radgrip'); if (!grip || ev.button > 0 || dragging || !canEdit() || filter) return;
-      const row = grip.closest('[data-station]'); if (!row || !list.contains(row)) return;
-      ev.preventDefault(); ev.stopPropagation();
+      if (ev.button > 0 || dragging || !canEdit() || filter) return;
+      const grid = list.classList.contains('tilegrid') || list.classList.contains('tg-radio');
+      let row, handle;
+      if (grid) {
+        if (ev.target.closest('button, a, .tileplay')) return;
+        row = ev.target.closest('.radtile[data-station]'); handle = row;
+      } else {
+        const grip = ev.target.closest('.radgrip'); if (!grip) return;
+        row = grip.closest('[data-station]'); handle = grip;
+        ev.preventDefault(); ev.stopPropagation();
+      }
+      if (!row || !handle || !list.contains(row)) return;
       const startX = ev.clientX, startY = ev.clientY, pid = ev.pointerId;
       const items = () => [...list.querySelectorAll(':scope > [data-station]')];
       const from = items().indexOf(row); if (from < 0) return;
@@ -114,7 +123,7 @@ export function radioTab(S, act) {
         if (!moved && Math.hypot(x - startX, y - startY) < 5) return;
         if (!moved) {
           moved = dragging = true; row.classList.add('rad-dragging');
-          try { grip.setPointerCapture(pid); } catch { /* */ }
+          try { handle.setPointerCapture(pid); } catch { /* */ }
           const title = row.querySelector('.rad-t1')?.textContent || 'Station';
           ghost = h('div', { class: 'dragghost rad-ghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, title)));
           document.body.append(ghost);
@@ -126,7 +135,7 @@ export function radioTab(S, act) {
       const end = ev2 => {
         if (ev2 && ev2.pointerId !== pid) return;
         removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
-        try { grip.releasePointerCapture(pid); } catch { /* */ }
+        try { handle.releasePointerCapture(pid); } catch { /* */ }
         ghost?.remove(); line?.remove(); row.classList.remove('rad-dragging'); dragging = false;
         if (moved && dest) putOrder(moveStationTo(allIds(), dest.from, dest.to));
       };
