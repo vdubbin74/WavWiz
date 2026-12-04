@@ -81,3 +81,16 @@ export function ringFrac(cx, cy, x, y) { let a = Math.atan2(x - cx, cy - y); if 
 export function applyNpColor(p, root = globalThis.document?.documentElement) {
   const c = normNpColor(p?.color); if (root?.dataset) root.dataset.npcolor = c; return c;
 }
+/** 0.8.1 t2730u: record label with no cover - 1-2 initials from the artist, else the title, else a note. */
+export function recInitials(artist, title) {
+  const words = s => String(s || '').replace(/^\s*the\s+/i, '').split(/[\s\-_/&+,.]+/).map(w => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).filter(Boolean);
+  const a = words(artist); if (a.length) return (a[0] + (a[1] || '')).toUpperCase();
+  const t = words(title); if (t.length) return (t[0] + (t[1] || '')).toUpperCase();
+  return '\u266A';
+}
+/** pure: the curved name (upper-case, cut to 26 characters) and its SVG font size so a long name still fits the arc. */
+export function recArcText(artist) {
+  let s = String(artist || '').trim().toUpperCase(); if (s.length > 26) s = s.slice(0, 25).trimEnd() + '\u2026';
+  // fit: the arc (~220 deg, 138 units) holds ~16 characters at full spacing; longer names are squeezed to it (SVG textLength)
+  return { text: s, size: s.length <= 12 ? 10 : s.length <= 18 ? 8.5 : s.length <= 22 ? 7.5 : 6.5, fit: s.length > 16 ? Math.min(124, Math.round(s.length * 5.2)) : 0 };
+}

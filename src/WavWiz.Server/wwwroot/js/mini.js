@@ -13,7 +13,7 @@ import { repeatClickNext, repeatChrome, wireRepeatOne } from './ui.js';
 import { itemArtUrl, setArtCv } from './art.js';
 import { fmtTime } from './util.js';
 import { loadNpPrefs, waveBars, eqBars, NP_KEY, applyNpClasses, applyNpColor } from './npstyle.js';   // 0.4.9 F85b
-import { npArtBox } from './npart.js';   // 0.5.0 F98: Album art axis in the mini players
+import { npArtBox, setRecordText } from './npart.js';   // 0.5.0 F98: Album art axis in the mini players
 import { shortcutsSide, sendToMain, writePending } from './shortcuts.js';
 import { installHotkeys } from './hotkeys.js';
 import { OPACITY_MIN, clampOpacity, loadOpacity, saveOpacity, fitText } from './minifit.js';
@@ -229,6 +229,7 @@ export function mountMini(root, { embedded = false, run = null, home = null, rep
       setIcon(play, now?.state === 'playing' ? 'pause' : 'play');
       if (shufB) { shufB.classList.toggle('on', !!now?.shuffle); shufB.setAttribute('aria-pressed', String(!!now?.shuffle)); }
       if (repB) { const c = repeatChrome(now?.repeat); repB.classList.toggle('on', c.on); repB.classList.toggle('rep-one', c.one); repB.setAttribute('aria-pressed', String(c.on)); repB.setAttribute('aria-label', c.aria); repB.title = c.title; setIcon(repB, c.icon); }
+      setRecordText(artBox.el, it?.artist || '', it?.title || '');   // t2730u: no-art record label
       artBox.setPlaying(now?.state === 'playing'); artBox.setFrac(now?.durationMs ? (now.positionMs || 0) / now.durationMs : 0); root.classList.toggle('playing', now?.state === 'playing');
       paintNpl(now); pos.textContent = fmtTime(now?.positionMs || 0); dur.textContent = fmtTime(now?.durationMs || 0);
       if (!dragging && now?.durationMs) seek.value = String(Math.round((now.positionMs || 0) / now.durationMs * 1000));

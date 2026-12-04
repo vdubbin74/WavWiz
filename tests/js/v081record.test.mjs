@@ -25,7 +25,7 @@ test('0.8.1 record: the panel and every compact art box carry the turntable; a s
 });
 test('0.8.1 record: 33 1/3 rpm label spin while playing; the arm maps track time to the groove; lifts when paused; reduced motion stops it', () => {
   const c = css(), t = c.slice(c.indexOf('0.8.1 render 4: Record'));
-  assert.match(t, /\.pn-art-record\.playing \.pr-lbl\{animation:pnspin 1\.8s linear infinite\}/);
+  assert.match(t, /\.pn-art-record \.pr-lbl\{animation:pnspin 1\.8s linear infinite paused\} \.pn-art-record\.playing \.pr-lbl\{animation-play-state:running\}/);   // t2730u: pause freezes in place
   assert.match(t, /\.pn-art-record\.playing \.pr-arm\{rotate:calc\(8\.6deg \+ 21\.4deg \* var\(--np-frac,0\)\)/);
   assert.match(t, /\.pr-arm\{[^}]*rotate:calc\(1\.6deg \+ 21\.4deg \* var\(--np-frac,0\)\)/);
   assert.match(t, /prefers-reduced-motion:reduce\)\{ \.pn-art-record\.playing \.pr-lbl\{animation:none\}/);

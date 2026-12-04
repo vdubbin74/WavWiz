@@ -10,7 +10,7 @@ import { mixerButton } from './mixer.js';
 import { shortcutsRow, shortcutsSide } from './shortcuts.js';
 import { canControl, thisDevice, repeatClickNext, repeatChrome, wireRepeatOne } from './ui.js';
 import { loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses } from './npstyle.js';
-import { npArtBox, recordEl } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
+import { npArtBox, recordEl, watchCover, setRecordText } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
 import { heartBtn } from './fav.js';
 import { loadCenter, saveCenter, toggleLabel, centerEq } from './centerview.js';
 import { kioskOpen } from './jukebox-kiosk.js';
@@ -526,8 +526,14 @@ export function createNow(S, ctl) {
       miniArtB.setCover(npCover(ait, 96, 'sm', realSm));
       phoneArt.replaceChildren(npCover(ait, 768, ''), phoneRec, phoneVizHost);   // 0.8.1: the art-square visualizer layer stays
       pnCover.replaceChildren(npCover(ait, 384, 'md')); pnRefl.replaceChildren(npCover(ait, 384, 'md'));
+      // t2731u: each Record label follows the cover in its OWN box (the one laid out at that size; the hidden 'md' cover above is lazy and may
+      // never load there), including the artist-photo fallback the Queue shows. Nothing loaded = the initials label (t2730u).
+      const realLoaded = host => (host.style.getPropertyValue('--np-cover') || 'none') !== 'none';
+      const recCov = (box, host) => watchCover(box.firstChild, u => { if (coverHolder.dataset.src === npk && (u || !realLoaded(host))) host.style.setProperty('--np-cover', u ? `url("${u}")` : 'none'); });
+      recCov(phoneArt, phoneArt); recCov(pnCover, pnArt);
       sArtB.setCover(npCover(ait, 96, 'sm'));
     }
+    { const ra = it ? (radio && n.liveArtist) || it.artist || '' : '', rt = it ? (radio && (n.liveSong || n.liveTitle)) || it.title || '' : ''; for (const r of [pnArt, phoneArt, sArtB.el, miniArtB.el, barArtB.el]) setRecordText(r, ra, rt); }   // t2730u: no-art record label
     const wseed = it ? (it.id ?? it.title ?? '') + '' : '';
     if (pnWave.dataset.seed !== wseed) {
       pnWave.dataset.seed = wseed; const hs = waveBars(wseed || 'idle');

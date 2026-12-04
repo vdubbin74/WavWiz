@@ -7146,9 +7146,15 @@ html.handset .wncard .wn-h>.ww-close{width:44px;min-width:44px;padding:0}
   background:radial-gradient(circle,transparent 0 30%,rgba(255,255,255,.05) 30.5% 31%,transparent 31.5%),
     repeating-radial-gradient(circle,#0c0d0f 0 1.1%,#17191c 1.1% 1.6%);box-shadow:0 0 0 2px #050607,0 0 0 4px #2a2f35,0 6px 18px rgba(0,0,0,.6)}
 .pr-plat::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 30deg,rgba(255,255,255,.07) 50deg,transparent 75deg 200deg,rgba(255,255,255,.05) 225deg,transparent 250deg)}
-.pr-lbl{position:absolute;inset:32%;border-radius:50%;background:var(--np-cover,none) center/cover,linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 0 1px #000}
+.pr-lbl{position:absolute;inset:32%;border-radius:50%;background:radial-gradient(circle,transparent 0 62%,color-mix(in srgb,#000 14%,transparent) 63% 64%,transparent 65%),var(--accent);box-shadow:0 0 0 1px #000;overflow:hidden}
+/* t2730u: the cover sits on its own layer above the no-art label (initials, curved artist name, off-center mark), so real art hides them */
+.pr-lbl::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--np-cover,none) center/cover}
+.pr-lsvg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;fill:var(--accent-ink,#fff)}
+.pr-ini{font:800 30px/1 var(--font,system-ui),system-ui,sans-serif;letter-spacing:-.02em}
+.pr-arc{font:700 9px var(--font,system-ui),system-ui,sans-serif;letter-spacing:.12em;opacity:.85}
+.pr-mark{opacity:.9}
 .pr-hole{position:absolute;left:50%;top:50%;width:4%;height:4%;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle at 35% 35%,#f4f4f4,#8c8c8c);box-shadow:0 0 0 1px #000}
-.pn-art-record.playing .pr-lbl{animation:pnspin 1.8s linear infinite}
+.pn-art-record .pr-lbl{animation:pnspin 1.8s linear infinite paused} .pn-art-record.playing .pr-lbl{animation-play-state:running}   /* t2730u: pause freezes the label where it is (no snap back) */
 .pr-base{position:absolute;left:78%;top:6%;width:16%;height:16%;border-radius:50%;background:radial-gradient(circle,#d9b45f 0 18%,#2a2f35 19% 30%,#c9cdd2 31% 46%,#6d7379 60%,#3a3f45 100%);box-shadow:0 3px 8px rgba(0,0,0,.6)}
 .pr-arm{position:absolute;left:84%;top:14%;width:4%;height:50%;transform-origin:50% 0;rotate:calc(1.6deg + 21.4deg * var(--np-frac,0));
   transition:rotate .6s ease,filter .4s ease;filter:drop-shadow(1px 3px 2px rgba(0,0,0,.55));z-index:1}
@@ -7166,6 +7172,10 @@ html.handset .wncard .wn-h>.ww-close{width:44px;min-width:44px;padding:0}
 @container (max-width:70px){ .pr-base,.pr-arm{display:none} .pr-plat{left:4%;top:4%;width:92%;height:92%;box-shadow:0 0 0 1px #000} }
 html.tv .pr-arm,html.tv .pn-art-record.playing .pr-arm{filter:none}
 @media (prefers-reduced-motion:reduce){ .pn-art-record.playing .pr-lbl{animation:none} .pr-arm{transition:none} }
+/* t2730u / t2731u: small records (mini players, compact strips) drop the curved name; the initials and the off-center mark grow so the spin
+   still shows. Real covers hide all of it (the ::after layer). */
+@container (max-width:150px){ .pr-arc{display:none} .pr-ini{font-size:40px;translate:0 -8px} .pr-mark{transform-box:fill-box;transform-origin:center;scale:1.9} }
+@container (max-width:70px){ .pr-ini{font-size:42px;translate:0 -10px} .pr-mark{scale:2.4} }
 /* Settings > Appearance thumbnail */
 .npm-rec{position:absolute;inset:0;border-radius:5px;background:#1d2227}
 .npm-rec .npm-recl{position:absolute;left:4%;top:10%;width:78%;height:78%;border-radius:50%;background:radial-gradient(circle,var(--accent) 0 30%,#000 31% 33%,transparent 34%),repeating-radial-gradient(circle,#0c0d0f 0 2px,#1b1d20 2px 3px);box-shadow:0 0 0 1px #000}

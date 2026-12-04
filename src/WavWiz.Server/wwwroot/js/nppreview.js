@@ -5,6 +5,7 @@ import { h } from './util.js';
 import { iconSvg } from './icons.js';
 import { NP_SEEKS, NP_BUTTONS, NP_ARTS, loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses, normNpPrefs } from './npstyle.js';
 import { npPanelTemplate } from './now.js';
+import { reidRecords, setRecordText } from './npart.js';   // t2730u: the Record label in the preview
 import { loadTheme, PRESETS } from './theme.js';
 
 export const PREVIEW_SAMPLE = Object.freeze({ title: 'Glass Harbor', artist: 'Lumen', elapsed: '0:14', remain: '-3:06', total: '3:20', frac: 0.07, track: 'TRACK 03' });
@@ -16,6 +17,7 @@ export function fillSample(panel, p = loadNpPrefs(), { keepSong = false } = {}) 
   panel.classList.remove('collapsed'); panel.classList.add('playing', 'npprev-panel');
   applyNpClasses(panel, p);   // F95
   for (const [k, v] of Object.entries(npVars(p))) panel.style.setProperty(k, v);
+  reidRecords(panel);   // t2730u: ids were just stripped - the curved name needs its own arc path
   if (keepSong) { panel.style.setProperty('--npprev', '1'); return panel; }   // 0.3.1 B14: the clone already shows the playing song
   set('.np-tabletitles .t1', S0.title); set('.np-tabletitles .t2', S0.artist); set('.np-ctlnow', '');
   set('.np-elv,.pn-pel,.pn-cval', S0.elapsed); set('.np-rev,.pn-lrev', S0.remain); set('.pn-pdur', S0.total); set('.pn-trk', S0.track);
@@ -25,6 +27,7 @@ export function fillSample(panel, p = loadNpPrefs(), { keepSong = false } = {}) 
   q('.pn-wclip').forEach(e => { e.style.clipPath = `inset(0 ${100 - S0.frac * 100}% 0 0)`; });
   const eb = eqBars(S0.title); q('.np-tablemeta .pn-eqbars').forEach(b => b.replaceChildren(...eb.map(v => h('i', { style: `height:${Math.round(v * 100)}%` }))));
   const bars = waveBars(S0.title); q('.pn-wbars').forEach(b => b.replaceChildren(...bars.map(v => h('i', { style: `height:${Math.round(v * 100)}%` }))));
+  q('.pn-art').forEach(a => a.style.setProperty('--np-cover', 'none')); setRecordText(panel, S0.artist, S0.title);   // t2730u: the sample has no cover -> initials label
   q('.pn-cover,.pn-refl').forEach(c => c.replaceChildren(h('div', { class: 'cover md npprev-art', 'aria-hidden': 'true' }, h('span', null, '♪'))));
   q('.np-heartslot').forEach(s => { const b = h('button', { class: s.classList.contains('np-xheart') ? 'heart tbtn ico' : 'heart', tabindex: -1, 'aria-hidden': 'true' }); if (b.classList.contains('ico')) b.innerHTML = iconSvg('heart'); else b.textContent = '♡'; s.replaceChildren(b); });
   q('.np-volpop').forEach(e => { e.hidden = true; });
