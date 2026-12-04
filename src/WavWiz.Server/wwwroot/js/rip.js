@@ -180,6 +180,25 @@ export function recentJobs(list, act = {}) {
     })));
 }
 
+/** 0.8.1 (t2704u): the ripper page is rebuilt on every job poll (1 s while a rip runs) and every rip event. A rebuild used to throw away
+ *  the scroll position of the Recent jobs list (and, while it re-laid out, the pane), so scrolling down a long list jumped back to the
+ *  top, and a field being typed in lost focus. keepView() remembers every scroller (the page, its scrolling ancestors and the inner
+ *  lists, matched by class + position) and the focused field (with its caret), runs the rebuild, then puts them back. */
+export const KEEP_SCROLL = '.rip-page,.rip-jlist,.rip-tracks,.rip-layout,.rip-trackcard';
+const keyOf = (root, el) => { const c = (el.className && String(el.className).split(/\s+/)[0]) || el.tagName; const all = [...root.querySelectorAll('.' + c)]; return [c, all.indexOf(el)]; };
+export function keepView(root, rebuild) {
+  const anc = []; for (let el = root; el && el.nodeType === 1; el = el.parentElement) if (el.scrollTop) anc.push([el, el.scrollTop, el.scrollLeft]);
+  const se = typeof document !== 'undefined' ? document.scrollingElement : null, seTop = se ? se.scrollTop : 0;
+  const inner = [...root.querySelectorAll(KEEP_SCROLL)].filter(el => el.scrollTop).map(el => [keyOf(root, el), el.scrollTop]);
+  const act = typeof document !== 'undefined' ? document.activeElement : null;
+  const foc = act && act !== root && root.contains(act) && act.className ? { key: keyOf(root, act), s: act.selectionStart, e: act.selectionEnd } : null;
+  rebuild();
+  for (const [[c, i], top] of inner) { const el = root.querySelectorAll('.' + c)[i]; if (el) el.scrollTop = top; }
+  for (const [el, top, left] of anc) { if (el.scrollTop !== top) el.scrollTop = top; if (el.scrollLeft !== left) el.scrollLeft = left; }
+  if (se && se.scrollTop !== seTop) se.scrollTop = seTop;
+  if (foc) { const el = root.querySelectorAll('.' + foc.key[0])[foc.key[1]]; if (el && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); if (foc.s != null && el.setSelectionRange) el.setSelectionRange(foc.s, foc.e); } catch { /* not a text field */ } } }
+}
+
 export function ripView(S) {
   const root = h('div', { class: 'rip-page' });
   const state = {
@@ -248,7 +267,7 @@ export function ripView(S) {
     const live = (state.jobs || []).find(isLiveJob);
     if (live) state.followJobId = live.id;
     state.job = featuredJob(state.jobs, { followId: state.followJobId, dismissedIds: state.dismissedJobIds });
-    root.replaceChildren(ripPage(state, acts));
+    keepView(root, () => root.replaceChildren(ripPage(state, acts)));   // 0.8.1 (t2704u): a poll / event rebuild keeps scroll + focus
   }
 
   async function loadJobs() {

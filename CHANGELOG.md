@@ -46,6 +46,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
   or a Raspberry Pi; Off gives solid surfaces on any slow device.
 
 ### Fixed
+- **CD ripper (server PC):** while a rip runs, the page refreshes every second. That refresh no longer jumps the Recent jobs list
+  or the page back to the top while you scroll, and a field you are typing in keeps its focus.
 - **Phone mini player:** the album art and the song text no longer jump when the artist line is empty (Nothing playing, a radio
   station between songs) or when the next song starts.
 - **Library:** on a phone the top menu (sources, search, categories, sort and view) stays pinned while the list scrolls. The Library
