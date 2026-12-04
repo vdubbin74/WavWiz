@@ -169,7 +169,7 @@ test('0.2.3 U11: a revoked or forgotten device leaves the Devices list live - no
   assert.match(m, /m\.type === 'zones'\) \{ refreshZones\(\);/);
   // 0.7.0 item 5c: later releases added the jukebox / Cast reads (F78), the optimistic-move guard (F269) and an idle redraw; the rule is unchanged:
   // fresh /zones + /groups, then BOTH views redraw (at once when the ids changed, else when idle, never under a drag)
-  const rz = m.match(/async function refreshZones\(\) \{[^\n]*/)?.[0] || '';
+  const rz = m.match(/async function refreshZonesRun\(\) \{[^\n]*/)?.[0] || '';
   assert.match(rz, /await Promise\.all\(\[api\('\/zones'\), api\('\/groups'\)/); assert.match(rz, /S\.zones = z; S\.groups = g;/);
   assert.match(rz, /if \(isDevDragging\(\)\) \{[^}]*\} else if \(idsChanged\) \{ devv\.draw\(\); devp\.draw\(\); \} else whenIdle\(\(\) => \{ devv\.draw\(\); devp\.draw\(\); \}/);
   // a browser speaker told "unauthorized" (forgotten / revoked) stops instead of reconnecting straight back onto the list

@@ -9,6 +9,7 @@ import { h, api, toast } from './util.js';
 import { icon, setChev } from './icons.js';
 import { canControl, canTune, isAdmin } from './ui.js';
 import { clamp } from './mixer-core.js';
+import { sendLatest } from './latest.js';   // 0.8.1 HWMP-31
 
 let on = false, ctlKey = null;
 const openDr = new Set();
@@ -42,7 +43,7 @@ export function mixerBar() {
 
 // ---- one speaker row's mixer parts: volume (+ %), chevron and the Max volume / Delay drawer
 const sendT = new Map();
-const sendVol = (id, v) => { clearTimeout(sendT.get(id)); sendT.set(id, setTimeout(() => { sendT.delete(id); api(`/zones/${id}`, { method: 'PATCH', body: { volume: v } }).catch(e => toast(e.message, true)); }, 90)); };
+const sendVol = (id, v) => { clearTimeout(sendT.get(id)); sendT.set(id, setTimeout(() => { sendT.delete(id); sendLatest(`PATCH /zones/${id}`, () => api(`/zones/${id}`, { method: 'PATCH', body: { volume: v } }), e => toast(e.message, true)); }, 90)); };   // HWMP-31: one in flight per speaker, the newest level follows
 const fill = r => r.style.setProperty('--v', (+r.value - +(r.min || 0)) / ((+r.max || 100) - +(r.min || 0)) * 100 + '%');
 /** z = the live S.zones object (the value is set on it at once, so a redraw right after the drag shows the new level). */
 export function mixVol(S, z) {
@@ -56,33 +57,50 @@ export function mixVol(S, z) {
   return h('span', { class: 'mx-vol', 'data-mx-id': z.id }, bar, pct);
 }
 export function mixChev(z, drawer) {
-  const open = isDrawerOpen(z.id), off = !z.connected;
-  const b = h('button', { type: 'button', class: 'plus chv zfold42-t mx-chev' + (open ? ' open' : ''), 'data-act': 'mx-drawer', 'aria-expanded': String(open), 'aria-label': `Delay and max volume for ${z.name}`, title: 'Delay and max volume', disabled: off || undefined,
-    onclick: ev => { ev.stopPropagation(); ev.preventDefault(); const o = !openDr.has(String(z.id)); o ? openDr.add(String(z.id)) : openDr.delete(String(z.id)); b.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o)); setChev(b, o ? 'u' : 'd'); drawer.hidden = !o; } });
+  const open = isDrawerOpen(z.id);
+  // HWMP-31: the chevron is always live (a dead '—' speaker still has a Max volume), and it toggles the drawer that is IN THE PAGE now:
+  // a state push can swap this row for a fresh one whose drawer was never inserted, so the build-time `drawer` may be a detached copy.
+  const b = h('button', { type: 'button', class: 'plus chv zfold42-t mx-chev' + (open ? ' open' : ''), 'data-act': 'mx-drawer', 'aria-expanded': String(open), 'aria-label': `Delay and max volume for ${z.name}`, title: 'Delay and max volume',
+    onclick: ev => { ev.stopPropagation(); ev.preventDefault(); const o = !openDr.has(String(z.id)); o ? openDr.add(String(z.id)) : openDr.delete(String(z.id)); paintDrawer(b, o, drawer); } });
   setChev(b, open ? 'u' : 'd');
   return b;
+}
+/** The drawer that follows a mixer speaker row in the page (the row and its drawer are siblings). */
+const liveDrawer = (row, id) => { const d = row?.nextElementSibling; return d && d.classList?.contains('mx-drawer') && String(d.dataset.id) === String(id) ? d : null; };
+function paintDrawer(b, o, fallback) {
+  b.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o)); setChev(b, o ? 'u' : 'd');
+  const d = liveDrawer(b.closest?.('.sp42'), b.closest?.('.sp42')?.dataset.deviceId) || fallback; if (d) d.hidden = !o;
+}
+/** HWMP-31: after any redraw / in-place patch, every mixer speaker's chevron and drawer show the remembered open state. Cheap and idempotent. */
+export function syncMixerDrawers(root) {
+  if (!on || !root?.querySelectorAll) return;
+  for (const row of root.querySelectorAll('.sp42.mx-sp')) {
+    const id = row.dataset.deviceId, o = openDr.has(String(id)), b = row.querySelector('.mx-chev'), d = liveDrawer(row, id);
+    if (b && b.classList.contains('open') !== o) { b.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o)); setChev(b, o ? 'u' : 'd'); }
+    if (d && d.hidden === o) d.hidden = !o;
+  }
 }
 /** Max volume first (matches Speaker settings / Devices), then Delay (length free). Same API calls as the F49 window drawer. */
 export function mixDrawer(S, ctl, z) {
   const o = (z.outputs || []).find(x => x.active) || (z.outputs || []).find(x => x.deviceId === z.chosenDeviceId) || (z.outputs || [])[0], tune = !!o && canTune(S, z), admin = isAdmin(S);
   const lat = Math.round(o?.latencyMs ?? 0), cap = z.volCap ?? 100;
-  const dRange = h('input', { type: 'range', class: 'mv-s mv-delay', min: 0, max: 600, step: 1, value: lat, 'aria-label': `${z.name} delay`, disabled: !tune || undefined }); fill(dRange);
-  const num = h('input', { type: 'text', class: 'spk-num mono mv-dnum', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', 'aria-label': `${z.name} delay in milliseconds`, value: String(lat), disabled: !tune || undefined });
-  let t = 0; const send = v => { clearTimeout(t); t = setTimeout(() => { const c = (z.outputs || []).find(x => x.deviceId === o.deviceId) || o; api(`/outputs/${encodeURIComponent(c.deviceId)}/latency`, { method: 'PUT', body: { latencyMs: v, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.()).catch(e => toast(e.message, true)); }, 300); };
+  const dRange = h('input', { type: 'range', class: 'mv-s mv-delay', min: 0, max: 600, step: 1, value: lat, 'aria-label': `${z.name} delay`, disabled: !tune || !z.connected || undefined }); fill(dRange);
+  const num = h('input', { type: 'text', class: 'spk-num mono mv-dnum', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', 'aria-label': `${z.name} delay in milliseconds`, value: String(lat), disabled: !tune || !z.connected || undefined });
+  let t = 0; const send = v => { clearTimeout(t); t = setTimeout(() => { const c = (z.outputs || []).find(x => x.deviceId === o.deviceId) || o; sendLatest(`PUT latency ${c.deviceId}`, () => api(`/outputs/${encodeURIComponent(c.deviceId)}/latency`, { method: 'PUT', body: { latencyMs: v, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.()), e => toast(e.message, true)); }, 300); };
   const setD = (v, from) => { v = Math.round(clamp(v, 0, 600)); if (from !== dRange) dRange.value = String(v); fill(dRange); if (from !== num) num.value = String(v); if (o) o.latencyMs = v; send(v); };
   dRange.addEventListener('input', () => setD(+dRange.value, dRange));
   const apply = () => { const v = parseInt(num.value, 10); if (Number.isFinite(v)) setD(v, null); else num.value = dRange.value; };
   num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); apply(); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); setD(+dRange.value + (ev.key === 'ArrowUp' ? 1 : -1), null); } });
   num.addEventListener('blur', apply);
-  const fine = (d, txt) => h('button', { type: 'button', class: 'spk-fine', 'data-fine': d > 0 ? 'up' : 'down', 'aria-label': `Delay 1 ms ${d > 0 ? 'more' : 'less'}`, disabled: !tune || undefined, onclick: () => setD(+dRange.value + d, null) }, txt);
+  const fine = (d, txt) => h('button', { type: 'button', class: 'spk-fine', 'data-fine': d > 0 ? 'up' : 'down', 'aria-label': `Delay 1 ms ${d > 0 ? 'more' : 'less'}`, disabled: !tune || !z.connected || undefined, onclick: () => setD(+dRange.value + d, null) }, txt);
   const cPct = h('span', { class: 'mv-pct' }, cap + '%');
   const cRange = h('input', { type: 'range', class: 'mv-s mv-cap', min: 0, max: 100, step: 1, value: cap, 'aria-label': `${z.name} max volume`, disabled: !admin || undefined }); fill(cRange);
-  cRange.addEventListener('input', () => { const v = +cRange.value; fill(cRange); cPct.textContent = v + '%'; clearTimeout(cRange._t); cRange._t = setTimeout(() => api(`/zones/${z.id}/volcap`, { method: 'PUT', body: { cap: v, locked: v < 100 } }).then(() => ctl.refreshAll?.()).catch(e => toast(e.message, true)), 250); });
+  cRange.addEventListener('input', () => { const v = +cRange.value; fill(cRange); cPct.textContent = v + '%'; clearTimeout(cRange._t); cRange._t = setTimeout(() => sendLatest(`PUT /zones/${z.id}/volcap`, () => api(`/zones/${z.id}/volcap`, { method: 'PUT', body: { cap: v, locked: v < 100 } }).then(() => ctl.refreshAll?.()), e => toast(e.message, true)), 250); });
   const dr = h('div', { class: 'mv-drawer mx-drawer', 'data-id': z.id },
     h('div', { class: 'mv-drow mv-caprow' }, h('span', { class: 'n' }, 'Max volume'), cRange, cPct),
     h('div', { class: 'mv-drow mv-delayrow' }, h('span', { class: 'n' }, 'Delay / sync offset'), dRange, h('span', { class: 'mv-numw' }, fine(-1, '−'), num, h('span', { class: 'small dim' }, 'ms'), fine(1, '+'))),
     h('div', { class: 'small dim' }, 'Same settings as Speaker settings.'));
-  dr.hidden = !isDrawerOpen(z.id) || !z.connected;
+  dr.hidden = !isDrawerOpen(z.id);
   return dr;
 }
 

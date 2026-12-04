@@ -64,6 +64,7 @@ import { isDevDragging, setCardOrder, cardOrderChangedAt } from './devorder.js';
 import { newKindForKey, isTypingTarget } from './menusub.js';
 import { installHotkeys } from './hotkeys.js';
 import { toggleAppFull, installAppFull } from './fullscreen.js';   // 0.5.0 F120
+import { sendLatest, coalesced, levelKey } from './latest.js';   // 0.8.1 HWMP-31
 import { isMixerOpen, setMixer } from './mixer.js';   // 0.4.8 F49; 0.7.2: the Volume Mixer is a Devices mode (the window is gone)
 import { attachQueueMenu } from './queuemenu.js';
 import { queuePaintSkip } from './qpaint.js';   // 0.7.3 fix073d
@@ -622,6 +623,7 @@ export function openMixerMode() {
   if (wide()) {
     if (desk?.classList.contains('tight') && !P6.exp) { if (!desk.classList.contains('devopen')) devOpen(true); }
     else if (P6.dev === 'rail' && P6.exp !== 'dev') setDevSize('standard');
+    else if (desk?.classList.contains('roomy') && !desk.classList.contains('roomyopen') && P6.exp !== 'dev') setDevSize('standard');   // HWMP-31: Roomy keeps Devices on its bar whatever the saved size says - the mixer slides it out, it did nothing
   } else if (S.view !== 'devices') go('devices');
   setMixer(true);
 }
@@ -748,12 +750,15 @@ async function refreshNow() { try { const responseZone = globalThis.__wavwizZone
     const at = performance.now(), rec = reconcileSmoothPosition(S._smooth, r.now, r.now?.positionMs, at);
     S._smooth = rec; S.localPos = rec.posMs; S.localAt = rec.at;
     whenIdle(() => { nowc.draw(); listt.draw(); }, 'now'); drawStatus(); if (S.view === 'queue') drawQueue(); } catch (e) { handleErr(e); } }
-async function refreshZones() { const t0 = Date.now(); try { let [z, g, jb, cast, ord] = await Promise.all([api('/zones'), api('/groups').catch(() => S.groups), api('/jukebox/zone').catch(() => S.jb), api('/cast').catch(() => S.cast), api('/zones/order').catch(() => undefined)]); S.jb = jb; S.cast = cast; if (ord !== undefined && t0 >= cardOrderChangedAt()) setCardOrder(ord?.order);   /* 0.6.9 #12: the shared Devices card order */   /* 0.4.9 F78 */ if ((S._optAt || 0) >= t0) g = S.groups;   /* F269: a read that started before an optimistic move must not put the speaker back */ S._groupsAt = Date.now(); const idsChanged = (S.zones || []).map(x => x.id).join() !== z.map(x => x.id).join(); S.zones = z; S.groups = g; Z.sync(); window.dispatchEvent(new CustomEvent('wavwiz:zonesdata'));   /* 0.4.8 F49: the mixer repaints live */ if (isDevDragging()) { /* redrawn when the drop lands */ } else if (idsChanged) { devv.draw(); devp.draw(); } else whenIdle(() => { devv.draw(); devp.draw(); }, 'zones');   // 0.3.0 §9: never re-render under a dragged slider (a removed device still redraws at once)
+// 0.8.1 HWMP-31: every "zones" / "tick" push used to start 5 fetches at once (7 with status) - a volume drag sent hundreds, filling the browser's 6 connections so the PATCH and every click waited behind them. One run at a time, one trailing run.
+var _rz, _rs; function refreshZones() { return (_rz ||= coalesced(refreshZonesRun))(); } function refreshStatus() { return (_rs ||= coalesced(refreshStatusRun))(); }
+async function refreshZonesRun() { const t0 = Date.now(); try { let [z, g, jb, cast, ord] = await Promise.all([api('/zones'), api('/groups').catch(() => S.groups), api('/jukebox/zone').catch(() => S.jb), api('/cast').catch(() => S.cast), api('/zones/order').catch(() => undefined)]); S.jb = jb; S.cast = cast; if (ord !== undefined && t0 >= cardOrderChangedAt()) setCardOrder(ord?.order);   /* 0.6.9 #12: the shared Devices card order */   /* 0.4.9 F78 */ if ((S._optAt || 0) >= t0) g = S.groups;   /* F269: a read that started before an optimistic move must not put the speaker back */ S._groupsAt = Date.now(); const idsChanged = (S.zones || []).map(x => x.id).join() !== z.map(x => x.id).join(); S.zones = z; S.groups = g; Z.sync(); window.dispatchEvent(new CustomEvent('wavwiz:zonesdata'));   /* 0.4.8 F49: the mixer repaints live */ if (isDevDragging()) { /* redrawn when the drop lands */ } else if (idsChanged) { devv.draw(); devp.draw(); } else whenIdle(() => { devv.draw(); devp.draw(); }, 'zones');   // 0.3.0 §9: never re-render under a dragged slider (a removed device still redraws at once)
   nowc.drawStrip(); drawStatus(); } catch (e) { handleErr(e); } }
-async function refreshStatus() { try { S.status = await api('/status'); } catch (e) { handleErr(e); } try { const c = await api('/checklist'); S.setupLeft = c.dismissed || checklistDismissedLocal() ? 0 : c.remaining; S.netPublic = c.items?.some(i => i.id === 'network' && i.state === 'public'); } catch { S.setupLeft = 0; } drawStatus(); }
+async function refreshStatusRun() { try { S.status = await api('/status'); } catch (e) { handleErr(e); } try { const c = await api('/checklist'); S.setupLeft = c.dismissed || checklistDismissedLocal() ? 0 : c.remaining; S.netPublic = c.items?.some(i => i.id === 'network' && i.state === 'public'); } catch { S.setupLeft = 0; } drawStatus(); }
 async function refreshRadio() { try { S.radio = await api('/radio'); } catch (e) { handleErr(e); } }
 function handleErr(e) { if (e instanceof ApiError && e.status === 401) location.reload(); else if (e.status !== 0) toast(e.message, true); }
-async function act(path, body, method = 'POST') { try { await api(path, { method, body }); } catch (e) { toast(e.message, true); } }
+// 0.8.1 HWMP-31: an absolute level write (zone / speaker / master volume, max volume) is latest-wins and never awaited by the caller: one in flight per target, the newest value follows
+async function act(path, body, method = 'POST') { const lk = levelKey(path, method, body); if (lk) { sendLatest(lk, () => api(path, { method, body }), e => toast(e.message, true)); return; } try { await api(path, { method, body }); } catch (e) { toast(e.message, true); } }
 
 let wsTries = 0;
 /** 0.0.7: ticket-authenticated, self-healing UI event socket (keepalive + watchdog + backoff; see wsconn.js). */

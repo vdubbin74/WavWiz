@@ -126,7 +126,7 @@ public sealed class CastOutputs : IAsyncDisposable
     {
         var o = Get(key); if (o == null) return false;
         o.Volume = Math.Clamp(volume, 0, 100);
-        try { await o.Client.SetVolumeAsync(o.Volume / 100.0); return true; } catch (Exception e) { o.Error = e.Message; return false; }
+        try { if (await LatestWins.WithinAsync(o.Client.SetVolumeAsync(o.Volume / 100.0), TimeSpan.FromSeconds(3))) return true; o.Error = "volume: no answer"; return false; } catch (Exception e) { o.Error = e.Message; return false; }   // HWMP-31: 3 s limit
     }
     public void SetEnabled(string key, bool on)
     {

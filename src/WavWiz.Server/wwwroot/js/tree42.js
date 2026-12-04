@@ -37,6 +37,8 @@ export const FOLD_KEY = 'wavwiz.zfold';
 /** 0.8.1: fold choices made while the Volume mixer is on (leader id -> folded); forgotten when the mixer closes. */
 const MX_FOLD = new Map();
 try { window.addEventListener('wavwiz:mixermode', e => { if (!e.detail?.on) MX_FOLD.clear(); }); } catch { /* node */ }
+/** HWMP-31: the mixer's own zone folds are part of what the tree shows. They were not in any signature, so a collapse / expand in the mixer redrew nothing until the next 10 s position tick. Pure. */
+export const mxFoldSig = () => [...MX_FOLD].map(([k, v]) => k + (v ? 'F' : 'O')).join(',');
 /** 0.8.1: where a zone line's thumb must stop = the highest locked cap when EVERY on speaker is capped, else null (pure). */
 export const loudestCap = ms => { const c = (ms || []).map(z => (z && z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null)); return c.length && c.every(x => x != null) ? Math.max(...c) : null; };
 export function loadZoneFolds(store = globalThis.localStorage) { try { const a = JSON.parse(store.getItem(FOLD_KEY) || '[]'); return new Set(Array.isArray(a) ? a.map(String) : []); } catch { return new Set(); } }

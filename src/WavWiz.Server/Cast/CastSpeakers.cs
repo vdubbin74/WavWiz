@@ -33,7 +33,7 @@ public static class CastSpeakers
             }
             return test?.Invoke(pid) == true;
         };
-        z.ExternalPatched = pid => { if (KeyOf(pid) != null) _ = Push(s, pid); else patched?.Invoke(pid); };
+        z.ExternalPatched = pid => { if (KeyOf(pid) != null) LatestWins.Shared.Run("cast-push:" + pid, () => Push(s, pid), e => log?.Invoke($"cast {pid}: push {e.Message}")); else patched?.Invoke(pid); };   // HWMP-31: per speaker, latest wins, off the request
         z.ExternalRemoved = pid =>
         {
             if (KeyOf(pid) is not string k) { removed?.Invoke(pid); return; }

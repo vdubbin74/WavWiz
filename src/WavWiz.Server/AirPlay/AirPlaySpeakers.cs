@@ -30,7 +30,7 @@ public static class AirPlaySpeakers
             _ = s.AirPlayOut.TestToneAsync(k);
             return true;
         };
-        z.ExternalPatched = pid => { if (KeyOf(pid) != null) _ = Push(s, pid); };
+        z.ExternalPatched = pid => { if (KeyOf(pid) != null) LatestWins.Shared.Run("airplay-push:" + pid, () => Push(s, pid), e => log?.Invoke($"airplay {pid}: push {e.Message}")); };   // HWMP-31: per speaker, latest wins, off the request
         z.ExternalRemoved = pid =>
         {
             if (KeyOf(pid) is not string k) return;

@@ -129,11 +129,13 @@ public sealed class AirPlayOutputs : IAsyncDisposable
         return true;
     }
 
+    public static readonly TimeSpan VolumeTimeout = TimeSpan.FromSeconds(3);
+    static bool Fail(Out o, string msg) { o.Error = msg; return false; }
     public async Task<bool> SetVolumeAsync(string key, int volume)
     {
         if (!_outs.TryGetValue(key, out var o)) return false;
         o.Volume = Math.Clamp(volume, 0, 100);
-        try { await o.Volumer(o.Volume); return true; }
+        try { return await LatestWins.WithinAsync(o.Volumer(o.Volume), VolumeTimeout) || Fail(o, "volume: no answer"); }   // HWMP-31: a speaker that does not answer is skipped after 3 s
         catch (Exception e) { o.Error = e.Message; return false; }
     }
 

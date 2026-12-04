@@ -687,12 +687,16 @@ public sealed class ZoneManager
         else if (scale != null && double.IsFinite(scale.Value)) target = loud * Math.Max(0, scale.Value);
         else if (set != null && double.IsFinite(set.Value)) target = set.Value;
         target = Math.Clamp(target, 0, 100);
-        foreach (var z in on)
+        ZonesBatch(() =>   // 0.8.1 HWMP-31: ONE "zones" event for the whole move (it was one per speaker: every open UI then refetched N times per slider tick)
         {
-            double v = loud <= 0.0001 ? target : z.Volume * (target / loud);
-            v = Math.Round(Math.Clamp(v, 0, 100), 2);
-            if (Math.Abs(v - z.Volume) > 0.001) Patch(z.Id, null, v, null, null);   // muted: null = never touched
-        }
+            foreach (var z in on)
+            {
+                double v = loud <= 0.0001 ? target : z.Volume * (target / loud);
+                v = Math.Round(Math.Clamp(v, 0, 100), 2);
+                if (Math.Abs(v - z.Volume) > 0.001) Patch(z.Id, null, v, null, null);   // muted: null = never touched
+            }
+            return 0;
+        });
         return target;
     }
 
@@ -835,7 +839,7 @@ public sealed class ZoneManager
         var virt = _zoneVirt.TryGetValue(groupId, out var m) && m.Ids.SequenceEqual(ids) && ZoneVolume.Valid(m.Virt, actual) ? m.Virt : actual.ToArray();
         var nv = ZoneVolume.Shift(virt, target); var real = ZoneVolume.Real(nv);
         _zoneVirt[groupId] = (ids, nv);
-        for (int i = 0; i < ids.Length; i++) if (Math.Abs(real[i] - actual[i]) > 0.001) Patch(ids[i], null, real[i], null, null);
+        ZonesBatch(() => { for (int i = 0; i < ids.Length; i++) if (Math.Abs(real[i] - actual[i]) > 0.001) Patch(ids[i], null, real[i], null, null); return 0; });   // 0.8.1 HWMP-31: one "zones" event per move, not one per speaker
         return (ZoneVolume.Level(real), null);
     }
     /// <summary>0.3.2 F4: zone mute = every member muted / un-muted. 0.6.9 t1894: works like the master mute (MuteAll), scoped to the zone:

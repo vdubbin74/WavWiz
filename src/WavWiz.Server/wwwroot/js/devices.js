@@ -12,7 +12,7 @@ import { whenIdle } from './slider.js';
 import { scenesColumn } from './scenesched.js';
 import { undoToast } from './settingsui.js';
 import { speakerSettings } from './spkset.js';
-import { mixerButton, mixerBar, isMixerOpen, setMixer } from './mixer.js';   // 0.4.8 F49; 0.7.2: the Volume Mixer is a Devices mode
+import { mixerButton, mixerBar, isMixerOpen, setMixer, syncMixerDrawers } from './mixer.js';   // 0.4.8 F49; 0.7.2: the Volume Mixer is a Devices mode
 import { pulse } from './motion.js';
 import { lockBody, unlockBody } from './sheetlock.js';   // F262-fix-B: real iOS body lock under the sheet
 import { itemArtUrl } from './art.js';
@@ -21,7 +21,7 @@ import * as Z from './zones40.js';
 import { attachCtx, closeCtx, speakerMenuItems, zoneMenuItems } from './ctxmenu.js';
 import { swapQuestion, offerSwap } from './zoneref.js';   // 0.6.8-#15
 import { speakerRefSec } from './refrec.js';   // 0.7.1: recommended reference
-import { treeEl, zonePane, crumb, HINT42, movePlan, isControlling, createZone, linkAllButton, linkAllInMaster } from './tree42.js';
+import { treeEl, mxFoldSig, zonePane, crumb, HINT42, movePlan, isControlling, createZone, linkAllButton, linkAllInMaster } from './tree42.js';
 import { nowLines } from './livemeta.js';   // 0.7.0 radio now-playing
 import { jbSaved, jbHint, jbAutosave, jbFlushAll, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19; 0.7.1 t2040u: saved on each change
 
@@ -963,7 +963,7 @@ function tree42Kit(S, ctl, X) {
   // an AirPlay session sends those all the time (metadata, progress, the phone's volume) and each used to rebuild the whole tree
   const live42 = () => JSON.stringify([S.cast?.active ? [S.cast.kind, S.cast.zones, S.cast.name] : 0, (S.zones || []).map(z => Math.round(z.volume)),
     (S.groups || []).map(g => [g.now?.state, g.now?.title, g.now?.artist, g.now?.durationMs, Math.floor((g.now?.positionMs || 0) / 10000), (g.now?.positionMs || 0) > 0]), S.jb?.own ? [S.jb.now?.title, S.jb.now?.state] : null]);
-  const openSig42 = () => { let a = '', b = ''; try { a = sessionStorage.getItem('wavwiz.qb42.open') || ''; } catch { /* */ } try { b = localStorage.getItem('wavwiz.zfold') || ''; } catch { /* */ } return a + '|' + b; };   // F266: zone folds rebuild the tree   // DIG-R1: idle expand preference participates in cache
+  const openSig42 = () => { let a = '', b = ''; try { a = sessionStorage.getItem('wavwiz.qb42.open') || ''; } catch { /* */ } try { b = localStorage.getItem('wavwiz.zfold') || ''; } catch { /* */ } return a + '|' + b + '|' + mxFoldSig(); };   // F266: zone folds rebuild the tree; HWMP-31: the mixer's folds too   // DIG-R1: idle expand preference participates in cache
   const sig42 = () => JSON.stringify([!!S.cast?.active, (S.zones || []).map(z => [z.id, z.name, z.enabled, z.connected, z.muted, z.volLocked, z.volCap, z.room?.state, z.reference, chosenOutput(z)?.notCalibrated, z.outputs?.length]),
     (S.groups || []).map(g => [g.id, g.name, g.deviceIds, g.playbackId, g.linked, g.online, g.referenceId, g.refNote, g.recommendedId, g.refFlag?.kind, g.houseOffsetMs]), Z.current()?.key, X.spk, X.zsel, isAdmin(S), canControl(S), S.jb?.deviceIds, S.jb?.own, S.jb?.showInDevices, S.jb?.running, orderedGroups(S.groups || []).map(g => g.id), getCardOrder(), openSig42(), isMixerOpen()]);   // 0.6.9 #12: the shared card order (Jukebox / Unassigned / AirPlay moves too) rebuilds   // 0.4.6 F30 + DIG-R1 open pref
   const st42 = { get spk() { return X.spk; }, get zone() { return X.zsel; },
@@ -1188,6 +1188,7 @@ export function devicesPanel(S, ctl) {
       const tn = treeNode(force === true), hadTree = tcol.contains(tn);
       reconcile(tcol, [keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), mxBar(tcol), tn].filter(Boolean));
       if (!hadTree) restoreScroll(tcol);
+      syncMixerDrawers(tcol);   // HWMP-31
       reconcile(emain, [sscol, dcol, tcol]);
       reconcile(body, [etop, emain]);
       if (busy.v) later();
@@ -1200,6 +1201,7 @@ export function devicesPanel(S, ctl) {
     const tn = treeNode(force === true), hadTree = tcol.contains(tn);
     reconcile(tcol, [castBar(S, ctl, tcol), keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), mxBar(tcol), btHint(S, ctl), keepMic(kid(tcol, 'dmicline'), S), tn, ssCompact(S, ctl)].filter(Boolean));
     if (!hadTree) restoreScroll(tcol);
+    syncMixerDrawers(tcol);   // HWMP-31
     reconcile(body, [tcol]);
     alignMasterSoon(body);
     // 0.3.8 L46 (option A): with few devices the cards grow and show what is playing in each; many devices stay compact
@@ -1383,6 +1385,7 @@ export function devicesView(S, ctl) {
     document.documentElement.classList.toggle('pd42-open', sel42);
     // F246: portal sheet to body (true viewport modal above .mini/.tabbar). Keep the same wrap node (F23).
     reconcile(list, [T.treeNode(false)].filter(Boolean));
+    syncMixerDrawers(list);   // HWMP-31
     if (sel42) {
       if (pwrap.parentNode !== document.body) document.body.append(pwrap);
       if (opening) {

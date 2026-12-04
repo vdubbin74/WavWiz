@@ -91,10 +91,16 @@ public static class DlnaSpeakers
         z.ExternalPatched = pid =>
         {
             if (KeyOf(pid) is not string k) { patched?.Invoke(pid); return; }
-            _ = Push(s, pid);
-            var row = s.Zones.Zones().FirstOrDefault(x => x.PlayerId == pid);
-            if (row != null && row.Enabled && !IsParked(s, k) && s.DlnaOut?.IsConnected(k) != true)
-                _ = ConnectNowAsync(s, log, k);
+            // HWMP-31: the volume PATCH answers first. The push to the renderer (4 s SetVolume limit) and the reconnect attempt run per speaker,
+            // latest wins: a dead Onkyo / TV holds only its own slot, and a slider drag cannot start a reconnect per tick.
+            LatestWins.Shared.Run("dlna-push:" + pid, () => Push(s, pid), e => log?.Invoke($"dlna {k}: push {e.Message}"));
+            LatestWins.Shared.Run("dlna-conn:" + k, async () =>
+            {
+                var row = s.Zones.Zones().FirstOrDefault(x => x.PlayerId == pid);
+                if (row == null || !row.Enabled || IsParked(s, k) || s.DlnaOut?.IsConnected(k) == true) return;
+                if (LatestWins.Shared.TooSoon("dlna-conn-try:" + k, TimeSpan.FromSeconds(10))) return;
+                await ConnectNowAsync(s, log, k);
+            }, e => log?.Invoke($"dlna {k}: connect-now {e.Message}"));
         };
         z.ExternalRemoved = pid =>
         {
