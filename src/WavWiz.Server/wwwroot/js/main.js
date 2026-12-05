@@ -65,7 +65,9 @@ import { newKindForKey, isTypingTarget } from './menusub.js';
 import { installHotkeys } from './hotkeys.js';
 import { toggleAppFull, installAppFull } from './fullscreen.js';   // 0.5.0 F120
 import { sendLatest, coalesced, levelKey } from './latest.js';   // 0.8.1 HWMP-31
-import { isMixerOpen, setMixer } from './mixer.js';   // 0.4.8 F49; 0.7.2: the Volume Mixer is a Devices mode (the window is gone)
+import { isMixerOpen, setMixer } from './mixer.js';
+import { bindVol, reconcile as reconcileVol, paintVolumes } from './volstore.js';
+import { installCtxGuard } from './ctxguard.js';   // 0.8.1 HWMP-35: no browser right-click menu outside text fields   // 0.8.1 HWMP-35: one client volume store   // 0.4.8 F49; 0.7.2: the Volume Mixer is a Devices mode (the window is gone)
 import { attachQueueMenu } from './queuemenu.js';
 import { queuePaintSkip } from './qpaint.js';   // 0.7.3 fix073d
 import { installMedia } from './media.js';
@@ -81,6 +83,7 @@ installPhoneLook(isRealPhone());   // 0.7.3 t2225u: html.phonelook - a narrow PC
 installTvMode();                  // 0.2.0 item 1: TVs and ?lite get the lightweight, remote-friendly Now Playing
 
 export const S = { auth: null, now: null, queue: [], zones: [], groups: [], radio: [], status: null, view: null, ws: null, localPos: 0, localAt: 0 };
+bindVol(S);   // HWMP-35
 const app = document.getElementById('app');
 const VERSION_LABEL = () => `BETA ${S.auth?.appVersion ?? ''}`.trim();
 /** 0.4.6: every version label on the page has data-wwv="<template with {v}>" and is painted from ONE value - the running server's build version
@@ -373,6 +376,7 @@ async function startMain() {
   addTitlePins(); window.addEventListener('wavwiz:pins', paintTitlePins);
   window.addEventListener('storage', ev => { if (!ev.key || ev.key === 'wavwiz.pins.v1') paintTitlePins(); });   // F145: pins changed in another window (mini player / second tab)
   new MutationObserver(() => addTitlePins()).observe(desk, { childList: true, subtree: true });
+  installCtxGuard();   // HWMP-35 (t2788u): runs after every WavWiz menu; blocks only the browser's own menu, never in a text field
   document.addEventListener('contextmenu', ev => {
     const t = ev.target.closest?.('.libpanel .pane-h, .devpanel .pane-h, .listpanel .pane-h, .np-stage'); if (!t || ev.target.closest('input,textarea,.plpicker')) return;
     const id = titleId(t); if (id === 'queue' && ev.target.closest('th')) return;
@@ -752,7 +756,7 @@ async function refreshNow() { try { const responseZone = globalThis.__wavwizZone
     whenIdle(() => { nowc.draw(); listt.draw(); }, 'now'); drawStatus(); if (S.view === 'queue') drawQueue(); } catch (e) { handleErr(e); } }
 // 0.8.1 HWMP-31: every "zones" / "tick" push used to start 5 fetches at once (7 with status) - a volume drag sent hundreds, filling the browser's 6 connections so the PATCH and every click waited behind them. One run at a time, one trailing run.
 var _rz, _rs; function refreshZones() { return (_rz ||= coalesced(refreshZonesRun))(); } function refreshStatus() { return (_rs ||= coalesced(refreshStatusRun))(); }
-async function refreshZonesRun() { const t0 = Date.now(); try { let [z, g, jb, cast, ord] = await Promise.all([api('/zones'), api('/groups').catch(() => S.groups), api('/jukebox/zone').catch(() => S.jb), api('/cast').catch(() => S.cast), api('/zones/order').catch(() => undefined)]); S.jb = jb; S.cast = cast; if (ord !== undefined && t0 >= cardOrderChangedAt()) setCardOrder(ord?.order);   /* 0.6.9 #12: the shared Devices card order */   /* 0.4.9 F78 */ if ((S._optAt || 0) >= t0) g = S.groups;   /* F269: a read that started before an optimistic move must not put the speaker back */ S._groupsAt = Date.now(); const idsChanged = (S.zones || []).map(x => x.id).join() !== z.map(x => x.id).join(); S.zones = z; S.groups = g; Z.sync(); window.dispatchEvent(new CustomEvent('wavwiz:zonesdata'));   /* 0.4.8 F49: the mixer repaints live */ if (isDevDragging()) { /* redrawn when the drop lands */ } else if (idsChanged) { devv.draw(); devp.draw(); } else whenIdle(() => { devv.draw(); devp.draw(); }, 'zones');   // 0.3.0 §9: never re-render under a dragged slider (a removed device still redraws at once)
+async function refreshZonesRun() { const t0 = Date.now(); try { let [z, g, jb, cast, ord] = await Promise.all([api('/zones'), api('/groups').catch(() => S.groups), api('/jukebox/zone').catch(() => S.jb), api('/cast').catch(() => S.cast), api('/zones/order').catch(() => undefined)]); S.jb = jb; S.cast = cast; if (ord !== undefined && t0 >= cardOrderChangedAt()) setCardOrder(ord?.order);   /* 0.6.9 #12: the shared Devices card order */   /* 0.4.9 F78 */ if ((S._optAt || 0) >= t0) g = S.groups;   /* F269: a read that started before an optimistic move must not put the speaker back */ S._groupsAt = Date.now(); const idsChanged = (S.zones || []).map(x => x.id).join() !== z.map(x => x.id).join(); reconcileVol(z); S.zones = z; S.groups = g; Z.sync(); window.dispatchEvent(new CustomEvent('wavwiz:zonesdata'));   /* 0.4.8 F49: the mixer repaints live */ paintVolumes();   /* HWMP-35: every volume bar patched in place now (a hovered zone kept its old bars until the mixer was reopened); a level moved here in the last 1.5 s is not put back by an older read */ if (isDevDragging()) { /* redrawn when the drop lands */ } else if (idsChanged) { devv.draw(); devp.draw(); } else whenIdle(() => { devv.draw(); devp.draw(); }, 'zones');   // 0.3.0 §9: never re-render under a dragged slider (a removed device still redraws at once)
   nowc.drawStrip(); drawStatus(); } catch (e) { handleErr(e); } }
 async function refreshStatusRun() { try { S.status = await api('/status'); } catch (e) { handleErr(e); } try { const c = await api('/checklist'); S.setupLeft = c.dismissed || checklistDismissedLocal() ? 0 : c.remaining; S.netPublic = c.items?.some(i => i.id === 'network' && i.state === 'public'); } catch { S.setupLeft = 0; } drawStatus(); }
 async function refreshRadio() { try { S.radio = await api('/radio'); } catch (e) { handleErr(e); } }

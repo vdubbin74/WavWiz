@@ -9,6 +9,7 @@ import { openCalibration, calHelpLink } from './calibrate.js';
 import { canControl, isAdmin, canTune, ADMIN_HINT, thisDevice } from './ui.js';
 import { icon, setIcon, iconSvg, setChev } from './icons.js';
 import { whenIdle } from './slider.js';
+import { previewMaster, masterNow, watchVol, markBusy, isBusy } from './volstore.js';   // 0.8.1 HWMP-35: one client volume store
 import { scenesColumn } from './scenesched.js';
 import { undoToast } from './settingsui.js';
 import { speakerSettings } from './spkset.js';
@@ -280,8 +281,9 @@ function castBar0(S, ctl) {
 function masterRow(S, ctl) {
   const lvl = Math.round(masterLevel(S.zones)), pct = h('span', { class: 'pct' }, lvl + '%');
   const sl = h('input', { type: 'range', min: 0, max: 100, value: lvl, 'aria-label': 'Master volume', title: 'Raises or lowers every speaker that is on by the same factor (keeps the balance between rooms; never un-mutes)',
-    oninput: ev => { pct.textContent = ev.target.value + '%'; clearTimeout(sl._t); sl._t = setTimeout(() => ctl.act('/zones/master', { set: +ev.target.value }), 120); } });
+    oninput: ev => { markBusy(sl); pct.textContent = ev.target.value + '%'; previewMaster(+ev.target.value); clearTimeout(sl._t); sl._t = setTimeout(() => ctl.act('/zones/master', { set: +ev.target.value }), 120); } });   // HWMP-35: every speaker bar follows at once
   ro(sl, canControl(S), 'Your access is view-only.');
+  watchVol(sl, () => { const v = masterNow(); if (+sl.value !== v) sl.value = String(v); pct.textContent = v + '%'; }, () => isBusy(sl));   // HWMP-35: repainted in place from any move
   // 0.3.1 B7: the same track / thumb / length / % position as every device row (.dvol: slider, %, round Mute button) so the bars line up.
   // 0.3.2 F5 (supersedes B8): the slot right of the master bar is the same round mute icon button as the device rows; it mutes everything.
   // 0.3.8 L46: the master row also has All off / All on (every speaker; a view-only user sees them disabled)
@@ -1355,7 +1357,8 @@ export function devicesView(S, ctl) {
     const sp = sheetSp();
     if (sp) { try { sp._discardSession?.(); } catch { /* */ } try { sp._teardownLive?.(); } catch { /* */ } try { sp._destroy?.(); } catch { /* */ } }
     spk = null; zsel = null; wasSel = false; opener = null; lastTrigger = null;
-    pinMxBar(root, true); if (isMixerOpen() && window.innerWidth <= NARROW_MAX) setMixer(false);   // 0.7.2: leaving the phone Devices page ends the Volume Mixer
+    pinMxBar(root, true);   // HWMP-35: hide() no longer ends the Volume Mixer. It runs on EVERY zones refresh while this phone page is not the shown view - in a
+    // window <= NARROW_MAX the mixer lives in the Devices panel, so the first refresh (~0.5 s after opening) closed it. Only Done / Esc / the button end it.
     try { sessionStorage.removeItem('wavwiz.spk.phone'); } catch { /* private mode */ }
     if (history.state?.pd42) { const { pd42, ...rest } = history.state; try { history.replaceState(rest, ''); } catch { /* sandboxed */ } }
     unlock();

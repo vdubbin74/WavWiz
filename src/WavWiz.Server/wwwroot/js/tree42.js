@@ -14,6 +14,7 @@ import { attachCtx, openCtx, closeCtx, zoneMenu42, speakerMenu42, unassignedMenu
 import { jbSaved, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19
 import { announceButton } from './announce.js';   // 0.7.2 hold-to-talk
 import { isMixerOpen, mixerCtlKey, mixVol, mixChev, mixDrawer } from './mixer.js';   // 0.7.2 t2148u: the Volume Mixer is a mode of this tree
+import { previewZone, touched, watchVol, markBusy, isBusy } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
 
 // ---------------------------------------------------------------- pure parts (unit-tested)
 /** The tree's shape: boxes (a solo zone, or a linked set sharing one queue), the unassigned speakers and the header counts. */
@@ -270,11 +271,19 @@ export function treeEl(S, ctl, kit, st) {
         ? v => {
             if (!bar.vol.isConnected) return;   // P8-R2: detached after hide/redraw
             if (gestureKey != null && gestureKey !== phoneKey()) { cancelPhone(); return; }   // P8-R3: membership replaced
-            phoneWriter.apply(livePhoneMs(), v);
+            const lm = livePhoneMs(); phoneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35: the speaker bars follow
           }
         : v => { for (const g of all) ctl.act(`/groups/${g.id}/volume`, { set: v }); },
       linked ? 'Moves every linked zone together' : 'Moves every speaker in this zone together (keeps their balance)');
     const cancelPhone = () => { bar.cancelSend?.(); phoneWriter?.cancel(); gestureKey = null; };
+    // HWMP-35: the volume store owns the zone level. A move previews every speaker of the zone at once with the server's math (desktop average
+    // ZoneVolume.Shift; the phone max writer already sets its members), and any change - here, a speaker, Master, another device - repaints this bar in place.
+    const boxLevel = () => { if (phoneMaxBars) return phoneZoneLevel(livePhoneMs()); const lm = liveGroups().flatMap(g => zoneMembers(S.zones, g)); return lm.length ? Math.round(lm.reduce((a, z) => a + z.volume, 0) / lm.length) : 0; };
+    // every layout uses the max writer since c469ee1 (per-speaker PATCH, scaleTo): run it on EACH input so the speaker bars move with the finger (it
+    // debounces its own sends); it ran only from capBar's 100 ms trailing send before. Same membership guard as that send.
+    bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMaxBars) { previewZone(liveGroups(), +bar.vol.value); return; }
+      if (!bar.vol.isConnected || (gestureKey != null && gestureKey !== phoneKey())) return; const lm = livePhoneMs(); phoneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
+    watchVol(bar.wrap, () => bar.patch(boxLevel(), phoneCap), () => isBusy(bar.vol));
     if (phoneWriter) {
       bar.vol._p8cancel = cancelPhone;
       bar.vol.addEventListener('pointerdown', () => { gestureKey = phoneKey(); phoneWriter.resetBase(); });
@@ -444,7 +453,12 @@ export function treeEl(S, ctl, kit, st) {
     return el;
   };
   // 0.6.9 #12: every top-level card has a key; the default order is the old one (ranks), a saved server order replaces it exactly
-  const boxEls = model.boxes.map(b => [rank(b), rank(b) === 2 ? (b.kind === 'linked' ? linkedEmptyBox(b) : emptyBox(b.leader, false, b)) : queueBox(b), { key: 'g:' + b.leader.id, keys: b.zones.map(z => 'g:' + z.id) }]);   // F205: offline-with-speakers (rank 1) = full queueBox chrome; compact row only for 0 speakers
+  // HWMP-35 (t2788u-t2790u): EVERY zone box opens its zone menu on right-click / a still long-press anywhere in it - the "Queue: <Zone>" header,
+  // the gaps and the padding, for zones with speakers, folded, offline, empty and linked-empty boxes alike. a53c022 wired only the inner zone card
+  // (and the inner row of empty zones), so the header of every zone WITH speakers showed the browser's own menu on a PC and did nothing on a phone.
+  // Inner menus (speaker rows, the zone card, a linked member, the now-playing line) still answer first: attachCtx stops the event there.
+  const boxCtx = (b, el) => { zoneCtx(b.leader, el); return el; };
+  const boxEls = model.boxes.map(b => [rank(b), boxCtx(b, rank(b) === 2 ? (b.kind === 'linked' ? linkedEmptyBox(b) : emptyBox(b.leader, false, b)) : queueBox(b)), { key: 'g:' + b.leader.id, keys: b.zones.map(z => 'g:' + z.id) }]);   // F205: offline-with-speakers (rank 1) = full queueBox chrome; compact row only for 0 speakers
   if (jbRank >= 0) { const r = jbRank, at = boxEls.findIndex(x => x[0] > r); boxEls.splice(at < 0 ? boxEls.length : at, 0, [r, jbBox(), { key: 'jukebox', keys: ['jukebox'] }]); }
   const cardList = boxEls.map(([, el, c]) => ({ ...c, el }));
   // 0.7.1 t2078u: a fresh setup has no zone (no automatic "Everywhere"), so the first thing a new user sees here says what to do: make a zone
@@ -628,10 +642,15 @@ export function zonePane(S, ctl, kit, g, st) {
       ? v => {
           if (!bar.vol.isConnected) return;
           if (paneGesture != null && paneGesture !== paneKey()) { cancelPane(); return; }
-          paneWriter.apply(phoneZoneMembers(S.zones, paneIds()), v);
+          const lm = phoneZoneMembers(S.zones, paneIds()); paneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35
         }
       : v => ctl.act(`/groups/${g.id}/volume`, { set: v }));
   const cancelPane = () => { bar.cancelSend?.(); paneWriter?.cancel(); paneGesture = null; };
+  // HWMP-35: same store wiring as the tree's zone bar (instant preview on every speaker; repainted in place from any change)
+  const liveG = () => (S.groups || []).filter(x => x.id === gid), paneLevel = () => { if (phoneMax) return phoneZoneLevel(phoneZoneMembers(S.zones, paneIds())); const lg = liveG()[0]; return lg ? zoneLevel(S.zones, lg) : 0; };
+  bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMax) { previewZone(liveG(), +bar.vol.value); return; }
+    if (!bar.vol.isConnected || (paneGesture != null && paneGesture !== paneKey())) return; const lm = phoneZoneMembers(S.zones, paneIds()); paneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
+  watchVol(bar.wrap, () => bar.patch(paneLevel(), phoneMax ? loudestCap(phoneZoneMembers(S.zones, paneIds())) : zoneCap(S.zones, liveG()[0] || g)), () => isBusy(bar.vol));
   if (paneWriter) {
     bar.vol._p8cancel = cancelPane;
     bar.vol.addEventListener('pointerdown', () => { paneGesture = paneKey(); paneWriter.resetBase(); });

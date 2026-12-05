@@ -68,7 +68,7 @@ test('wiring: act() sends levels latest-wins without awaiting; zone / status ref
   assert.match(main, /const lk = levelKey\(path, method, body\); if \(lk\) \{ sendLatest\(lk, \(\) => api\(path, \{ method, body \}\)[^\n]*return; \}/);
   assert.match(main, /function refreshZones\(\) \{ return \(_rz \|\|= coalesced\(refreshZonesRun\)\)\(\); \}/);
   assert.match(main, /function refreshStatus\(\) \{ return \(_rs \|\|= coalesced\(refreshStatusRun\)\)\(\); \}/);
-  assert.match(mixer, /sendLatest\(`PATCH \/zones\/\$\{id\}`/);
+  assert.match(mixer, /volSpeaker\(z\.id, v\)/); assert.match(readFileSync(join(js, 'volstore.js'), 'utf8'), /sendLatest\(`PATCH \/zones\/\$\{id\}`/);   // HWMP-35: the mixer slider sends through the volume store (same latest-wins key)
   assert.match(mixer, /sendLatest\(`PUT latency/); assert.match(mixer, /sendLatest\(`PUT \/zones\/\$\{z\.id\}\/volcap`/);
 });
 

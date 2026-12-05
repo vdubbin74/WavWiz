@@ -194,7 +194,8 @@ export function attachCtx(card, build, label) {
     try { card.dataset.justmenu = '1'; setTimeout(() => { try { delete card.dataset.justmenu; } catch { /* gone */ } }, 400); } catch { /* no dataset */ }
   };
   card.addEventListener('contextmenu', ev => { if (ev.target.closest('input,textarea')) return; ev.preventDefault(); ev.stopPropagation(); show(ev.clientX, ev.clientY); });
-  card.addEventListener('keydown', ev => { if ((ev.key === 'F10' && ev.shiftKey) || ev.key === 'ContextMenu') { ev.preventDefault(); const t = (document.activeElement && card.contains(document.activeElement)) ? document.activeElement : card; const r = t.getBoundingClientRect(); show(r.left, r.top); } });
+  card.addEventListener('keydown', ev => { if ((ev.key === 'F10' && ev.shiftKey) || ev.key === 'ContextMenu') { if (ev._ctxDone) return; ev._ctxDone = true; ev.preventDefault();   // HWMP-35: the innermost card answers (a zone box no longer re-opens over a member's menu)
+    const t = (document.activeElement && card.contains(document.activeElement)) ? document.activeElement : card; const r = t.getBoundingClientRect(); show(r.left, r.top); } });
   card.addEventListener('click', ev => { if (card.dataset.justmenu) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
   let t = 0, sx = 0, sy = 0;
   // 0.7.1: a press on the edge-trim drag handle starts a drag, not a menu
