@@ -3,6 +3,7 @@ using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using WavWiz.Core.Clock;
 using WavWiz.PlayerCore;
+using Fmt = WavWiz.Player.ExclusiveFormats.Fmt;
 namespace WavWiz.Player;
 
 /// <summary>
@@ -26,26 +27,7 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
     public bool HasHardwareVolume { get; }
     public event Action<string>? Faulted;
 
-    /// <summary>Container bits, valid bits, channels - in the order tried.</summary>
-    public readonly record struct Fmt(int Container, int Valid, int Channels);
-    public static IEnumerable<Fmt> Candidates(int channels)
-    {
-        foreach (var ch in channels > 2 ? new[] { 2, channels } : new[] { 2 })
-            foreach (var (c, v) in new[] { (32, 24), (24, 24), (32, 32), (16, 16) }) yield return new Fmt(c, v, ch);
-    }
-
-    /// <summary>WAVE_FORMAT_EXTENSIBLE PCM with a valid-bits field (NAudio's own class always sets valid = container).</summary>
-    [StructLayout(LayoutKind.Sequential, Pack = 2)]
-    private sealed class ExtensiblePcm : WaveFormat
-    {
-        private readonly short wValidBitsPerSample; private readonly int dwChannelMask; private readonly Guid subFormat;
-        public ExtensiblePcm(int rate, Fmt f)
-        {
-            waveFormatTag = WaveFormatEncoding.Extensible; channels = (short)f.Channels; sampleRate = rate; bitsPerSample = (short)f.Container;
-            blockAlign = (short)(f.Channels * f.Container / 8); averageBytesPerSecond = rate * blockAlign; extraSize = 22;
-            wValidBitsPerSample = (short)f.Valid; dwChannelMask = f.Channels == 2 ? 3 : (1 << f.Channels) - 1; subFormat = new Guid("00000001-0000-0010-8000-00aa00389b71");
-        }
-    }
+    public static IEnumerable<Fmt> Candidates(int channels) => ExclusiveFormats.Candidates(channels);
 
     public WasapiExclusiveSink(string endpointId, int rate, SinkRender render, IMonotonicClock clock)
     {
@@ -54,10 +36,13 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
         _dev = en.GetDevice(endpointId);
         _client = _dev.CreateAudioClient();
         int devCh = Math.Max(2, _client.MixFormat.Channels);
-        Fmt? pick = null;
-        foreach (var f in Candidates(devCh)) { try { if (_client.IsFormatSupported(AudioClientShareMode.Exclusive, new ExtensiblePcm(rate, f))) { pick = f; break; } } catch (COMException) { } }
-        if (pick == null) { _client.Dispose(); _dev.Dispose(); throw new BitPerfectUnavailableException($"this DAC can't play {rate / 1000.0:0.#} kHz in exclusive mode"); }
-        _fmt = pick.Value; var wf = new ExtensiblePcm(rate, _fmt);
+        Fmt? pick = FindFormat(_client, rate, devCh);
+        if (pick == null)
+        {   // refused at the track's rate in every format: say which rates this DAC does take (a fresh client per rate - an exclusive probe never opens a stream)
+            var accepted = ProbeRates(devCh, rate);
+            _client.Dispose(); _dev.Dispose(); throw new BitPerfectUnavailableException(ExclusiveFormats.UnsupportedRate(rate, accepted));
+        }
+        _fmt = pick.Value; var wf = ExclusiveFormats.Build(rate, _fmt);
         long period = _client.DefaultDevicePeriod;
         try { Init(period, wf); }
         catch (COMException e) when (e.HResult == E_NOT_ALIGNED)
@@ -79,12 +64,32 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
         catch { HasHardwareVolume = false; }
         _thread = new Thread(Loop) { IsBackground = true, Name = "wavwiz-wasapi-excl", Priority = ThreadPriority.Highest };
     }
+    /// <summary>The first candidate format the DAC takes in exclusive mode at <paramref name="rate"/> (null = none).</summary>
+    private static Fmt? FindFormat(AudioClient client, int rate, int devCh)
+    {
+        foreach (var f in ExclusiveFormats.Candidates(devCh))
+        {
+            try { if (client.IsFormatSupported(AudioClientShareMode.Exclusive, ExclusiveFormats.Build(rate, f))) return f; }
+            catch (COMException) { }
+        }
+        return null;
+    }
+    /// <summary>The standard rates (other than the refused one) this device takes in exclusive mode - for the status line.</summary>
+    private List<int> ProbeRates(int devCh, int refused)
+    {
+        var ok = new List<int>();
+        foreach (var r in ExclusiveFormats.ProbeRates.Where(r => r != refused))
+        {
+            try { using var c = _dev.CreateAudioClient(); if (FindFormat(c, r, devCh) != null) ok.Add(r); } catch { }
+        }
+        return ok;
+    }
     private void Init(long period, WaveFormat wf) => _client.Initialize(AudioClientShareMode.Exclusive, AudioClientStreamFlags.EventCallback, period, period, wf, Guid.Empty);
     public static string Reason(int hr, int rate) => hr switch
     {
         E_IN_USE => "another app is using this DAC in exclusive mode",
         E_NOT_ALLOWED => "Windows doesn't allow exclusive mode for this device (Sound settings > the device > Advanced > Allow applications to take exclusive control)",
-        E_UNSUPPORTED => $"this DAC can't play {rate / 1000.0:0.#} kHz in exclusive mode",
+        E_UNSUPPORTED => $"this DAC can't play {ExclusiveFormats.KHz(rate)} kHz in exclusive mode",
         _ => $"the DAC could not be opened exclusively (0x{hr:X8})",
     };
 

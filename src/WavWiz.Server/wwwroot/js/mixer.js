@@ -10,7 +10,8 @@ import { icon, setChev } from './icons.js';
 import { canControl, canTune, isAdmin } from './ui.js';
 import { clamp } from './mixer-core.js';
 import { sendLatest } from './latest.js';   // 0.8.1 HWMP-31
-import { volSpeaker, watchVol, markBusy, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35: one volume store; bars repaint in place
+import { zoneBpLocked } from './bitperfect.js';   // HWMP-36
+import { volSpeaker, watchVol, markBusy, isBusy, speaker, shownLevel } from './volstore.js';   // 0.8.1 HWMP-35: one volume store; bars repaint in place
 
 let on = false, ctlKey = null;
 const openDr = new Set();
@@ -46,8 +47,8 @@ export function mixerBar() {
 const fill = r => r.style.setProperty('--v', (+r.value - +(r.min || 0)) / ((+r.max || 100) - +(r.min || 0)) * 100 + '%');
 /** z = the live S.zones object (the value is set on it at once, so a redraw right after the drag shows the new level). */
 export function mixVol(S, z) {
-  const off = !z.connected, pct = h('span', { class: 'mx-pct' }, off ? '—' : Math.round(z.volume) + '%');
-  const r = h('input', { type: 'range', class: 'mx-r', min: 0, max: 100, step: 1, value: Math.round(z.volume), 'aria-label': `${z.name} volume`, disabled: off || !canControl(S) || undefined });
+  const off = !z.connected, pct = h('span', { class: 'mx-pct' }, off ? '—' : shownLevel(z) + '%');
+  const r = h('input', { type: 'range', class: 'mx-r', min: 0, max: 100, step: 1, value: shownLevel(z), 'aria-label': `${z.name} volume`, disabled: off || !canControl(S) || zoneBpLocked(z) || undefined });   // HWMP-36: fixed 100 % bit-perfect shows 100 and is locked
   fill(r);
   // 0.8.1: a locked max volume is the zone line's cap marker on this bar too, and the slider stops there
   const cap = z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null;
@@ -56,7 +57,7 @@ export function mixVol(S, z) {
   r.addEventListener('input', () => { markBusy(r); if (cap != null && +r.value > cap) r.value = String(cap); const v = +r.value; fill(r); pct.textContent = v + '%'; z.volume = v; volSpeaker(z.id, v); });
   const wrap = h('span', { class: 'mx-vol', 'data-mx-id': z.id }, bar, pct);
   // HWMP-35: a zone / Master move (here or on another device) repaints this bar in place - hovering the zone no longer freezes it until the mixer is reopened
-  return watchVol(wrap, () => { const lz = speaker(z.id) || z, v = Math.round(lz.volume); if (+r.value !== v) r.value = String(v); fill(r); pct.textContent = lz.connected ? v + '%' : '—'; }, () => isBusy(r));
+  return watchVol(wrap, () => { const lz = speaker(z.id) || z, v = shownLevel(lz), lock = zoneBpLocked(lz); r.disabled = !lz.connected || !canControl(S) || lock; if (+r.value !== v) r.value = String(v); fill(r); pct.textContent = lz.connected ? v + '%' : '—'; }, () => isBusy(r));
 }
 export function mixChev(z, drawer) {
   const open = isDrawerOpen(z.id);

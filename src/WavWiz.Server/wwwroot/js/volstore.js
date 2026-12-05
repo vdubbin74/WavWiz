@@ -8,6 +8,7 @@
 import { api, toast } from './util.js';
 import { sendLatest } from './latest.js';
 import { isDragging } from './slider.js';
+import { zoneBpLocked } from './bitperfect.js';   // 0.8.1 HWMP-36: a fixed 100 % bit-perfect speaker is not scaled (server: ZoneManager.IsFixedBitPerfect)
 
 export const HOLD_MS = 1500, BUSY_MS = 700, GESTURE_MS = 1200;
 let S = null;
@@ -22,7 +23,9 @@ const r2 = v => Math.round(v * 100) / 100;
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, +v || 0));
 export const avgLevel = vols => (vols.length ? Math.round(vols.reduce((a, v) => a + v, 0) / vols.length) : 0);
 export const maxLevel = vols => (vols.length ? Math.round(Math.max(...vols)) : 0);
-export const masterNow = () => maxLevel(zonesNow().filter(z => z.enabled).map(z => z.volume));
+/** The level a speaker's bar shows: 100 while it plays bit-perfect at a fixed 100 % (its saved level is kept underneath), else its own level. */
+export const shownLevel = z => (zoneBpLocked(z) ? 100 : Math.round(z.volume));
+export const masterNow = () => maxLevel(zonesNow().filter(z => z.enabled && !zoneBpLocked(z)).map(z => z.volume));
 
 /** Server mirror (pure): DevicesVolume. prevVirt is reused only while every real level still equals its clamped virtual one (ZoneVolume.Valid). */
 export function shiftZone(actual, target, caps = [], prevVirt = null) {
@@ -40,7 +43,7 @@ export function scaleMaster(vols, target, caps = []) {
 
 /** Optimistic local levels {id: v}: the live rows take them now, stale reads keep them for HOLD_MS, every subscribed control repaints. */
 export function setLocal(map, now = Date.now()) {
-  for (const [id, v] of Object.entries(map || {})) { const z = speaker(id); if (z) z.volume = v; held.set(String(id), { v, until: now + HOLD_MS }); }
+  for (const [id, v] of Object.entries(map || {})) { const z = speaker(id); if (z && zoneBpLocked(z)) continue; if (z) z.volume = v; held.set(String(id), { v, until: now + HOLD_MS }); }
   paintVolumes();
 }
 /** Levels already written onto the live rows by a caller (the phone max writer): hold + repaint them. */
@@ -57,7 +60,7 @@ export const heldIds = (now = Date.now()) => [...held].filter(([, hv]) => now < 
 export function previewZone(groups, target) {
   const out = {};
   for (const g of groups || []) {
-    const ids = (g?.deviceIds || []).filter(id => speaker(id)); if (!ids.length) continue;
+    const ids = (g?.deviceIds || []).filter(id => speaker(id) && !zoneBpLocked(speaker(id))); if (!ids.length) continue;
     const zs = ids.map(speaker), m = virt.get(String(g.id));
     const r = shiftZone(zs.map(z => +z.volume || 0), target, zs.map(capOf), m && m.ids.join() === ids.join() ? m.virt : null);
     virt.set(String(g.id), { ids, virt: r.virt }); ids.forEach((id, i) => { out[id] = r.real[i]; });
@@ -67,14 +70,15 @@ export function previewZone(groups, target) {
 /** Master (bar, mini, media keys) - optimistic only; the caller sends. One gesture scales from the levels it started on (no rounding drift). */
 let mBase = null;
 export function previewMaster(target, now = Date.now()) {
-  if (!mBase || now - mBase.at > GESTURE_MS) { const on = zonesNow().filter(z => z.enabled); mBase = { ids: on.map(z => z.id), vols: on.map(z => +z.volume || 0), caps: on.map(capOf) }; }
+  if (!mBase || now - mBase.at > GESTURE_MS) { const on = zonesNow().filter(z => z.enabled && !zoneBpLocked(z)); mBase = { ids: on.map(z => z.id), vols: on.map(z => +z.volume || 0), caps: on.map(capOf) }; }
   mBase.at = now; const nv = scaleMaster(mBase.vols, target, mBase.caps), out = {};
   mBase.ids.forEach((id, i) => { out[id] = nv[i]; }); setLocal(out, now); return out;
 }
 /** One speaker: optimistic + a latest-wins PATCH (one in flight per speaker, the newest level follows). */
 const tmr = new Map();
 export function volSpeaker(id, v, delay = 90) {
-  v = Math.round(Math.min(clamp(v), capOf(speaker(id)))); setLocal({ [id]: v });
+  const z = speaker(id); if (zoneBpLocked(z)) return shownLevel(z);   // HWMP-36: a locked speaker takes no move and sends no PATCH
+  v = Math.round(Math.min(clamp(v), capOf(z))); setLocal({ [id]: v });
   clearTimeout(tmr.get(id)); tmr.set(id, setTimeout(() => { tmr.delete(id); sendLatest(`PATCH /zones/${id}`, () => api(`/zones/${id}`, { method: 'PATCH', body: { volume: v } }), e => { try { toast(e.message, true); } catch { /* node */ } }); }, delay));
   return v;
 }
@@ -87,7 +91,7 @@ export function paintVolumes(root = typeof document !== 'undefined' ? document :
   let n = 0;
   if (root?.querySelectorAll) for (const el of root.querySelectorAll('[data-volw]')) { try { if (el._volBusy?.()) continue; el._volPaint?.(); n++; } catch (e) { console.error(e); } }
   // the plain % on a Devices speaker row (no slider): its row carries the speaker id
-  if (root?.querySelectorAll) for (const el of root.querySelectorAll('.sp42-v')) { let r = el.parentNode; while (r && !(r.getAttribute && r.getAttribute('data-device-id') != null)) r = r.parentNode; const z = r && speaker(r.getAttribute('data-device-id')); if (z) { const t = Math.round(z.volume) + '%'; if (el.textContent !== t) el.textContent = t; n++; } }
+  if (root?.querySelectorAll) for (const el of root.querySelectorAll('.sp42-v')) { let r = el.parentNode; while (r && !(r.getAttribute && r.getAttribute('data-device-id') != null)) r = r.parentNode; const z = r && speaker(r.getAttribute('data-device-id')); if (z) { const t = shownLevel(z) + '%'; if (el.textContent !== t) el.textContent = t; n++; } }
   try { window.dispatchEvent(new CustomEvent('wavwiz:vol')); } catch { /* node */ }
   return n;
 }

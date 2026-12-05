@@ -19,6 +19,17 @@ export function bpLine(o) {
   const fixed = /no volume control: fixed at 100 %/.test(s);
   return { cls: 'ok', text: '● ' + s.replace(/, this DAC has no volume control: fixed at 100 %/, ''), note: fixed ? 'This DAC has no volume control, so it plays at 100 %. Use your amplifier’s volume.' : '' };
 }
+/** 0.8.1 HWMP-36: true while this output really plays bit-perfect at a FIXED 100 % (the "Fixed 100 %" choice, or a DAC with no volume control). Its Volume then
+ *  shows 100 % and is locked; the saved level is kept and comes back when bit-perfect goes off. A refused device ("Bit-perfect not active ...") plays normally, so
+ *  its slider stays live. Pure. o = the output (OutputDto). Mirrors ZoneManager.IsFixedBitPerfect on the server. */
+export function bpVolumeLocked(o) {
+  if (!o || !o.bitPerfect || o.bitPerfectCannot || o.active === false) return false;
+  const s = o.bitPerfectState; if (!s || /^Bit-perfect not active/.test(s)) return false;
+  return o.bitPerfectVolume === 'fixed' || /no volume control: fixed at 100 %/.test(s);
+}
+/** The same for a speaker row (zone) of /zones: its active output. */
+export const zoneBpLocked = z => bpVolumeLocked((z?.outputs || []).find(o => o.active));
+
 /** The chips shown while on (like Direct's). Pure. */
 export function bpChips(o) {
   if (!o?.bitPerfect || o.bitPerfectCannot) return [];

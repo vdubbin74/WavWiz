@@ -14,7 +14,7 @@ import { attachCtx, openCtx, closeCtx, zoneMenu42, speakerMenu42, unassignedMenu
 import { jbSaved, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19
 import { announceButton } from './announce.js';   // 0.7.2 hold-to-talk
 import { isMixerOpen, mixerCtlKey, mixVol, mixChev, mixDrawer } from './mixer.js';   // 0.7.2 t2148u: the Volume Mixer is a mode of this tree
-import { previewZone, touched, watchVol, markBusy, isBusy } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
+import { previewZone, touched, watchVol, markBusy, isBusy, shownLevel } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
 
 // ---------------------------------------------------------------- pure parts (unit-tested)
 /** The tree's shape: boxes (a solo zone, or a linked set sharing one queue), the unassigned speakers and the header counts. */
@@ -182,7 +182,7 @@ export function treeEl(S, ctl, kit, st) {
       h('span', { class: 'sp42-nt' }, h('button', { type: 'button', class: 'dname sp42-n ell', title: `${z.name} - open its settings`, onclick: () => st.onSpk(z.id) }, z.name),
         h('span', { class: 'dtagrow sp42-tags' }, tagEls3(tags))),
       // tags on their own line under the name (sp42-nt stacks them; 0.4.3 #9 had them inline)
-      h('span', { class: 'sp42-v small', title: 'Volume' }, `${Math.round(z.volume)}%`),
+      h('span', { class: 'sp42-v small', title: 'Volume' }, `${shownLevel(z)}%`),   // HWMP-36: 100 while bit-perfect is fixed at 100 %
       // 0.4.4 F25: per-speaker mute / unmute, right of the % (amber while muted)
       ro((() => { const mb = h('button', { type: 'button', class: 'mutebtn sp42-mute' + (z.muted ? ' on' : ''), 'aria-pressed': String(!!z.muted), 'aria-label': (z.muted ? 'Unmute ' : 'Mute ') + z.name, title: z.muted ? 'Unmute' : 'Mute', 'data-icon': z.muted ? 'mute' : 'volume',
         onclick: ev => { ev.stopPropagation(); const cur = (S.zones || []).find(x => x.id === z.id) || z; const next = !cur.muted; cur.muted = next; z.muted = next; ctl.act(`/zones/${z.id}`, { muted: next }, 'PATCH');

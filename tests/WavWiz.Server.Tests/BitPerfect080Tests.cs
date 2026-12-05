@@ -92,7 +92,7 @@ public class BitPerfect080Tests
     }
 
     // ---------------- player side ----------------
-    private sealed class ExactSink(SinkRender r, IMonotonicClock c, int rate, bool hw) : IAudioSink, IExactSink
+    internal sealed class ExactSink(SinkRender r, IMonotonicClock c, int rate, bool hw) : IAudioSink, IExactSink
     {
         private readonly CaptureSink _inner = new(r, c, rate);
         public int MixRate => rate; public double ReportedLatencyMs => 5; public string How => "test-exclusive"; public bool HasHardwareVolume => hw;
@@ -101,7 +101,7 @@ public class BitPerfect080Tests
         public void Start() => _inner.Start(); public void Dispose() => _inner.Dispose();
         public event Action<string>? Faulted { add { } remove { } }
     }
-    private sealed class ExactOutputs(bool hw, string? refuse = null) : IOutputProvider, IExactOutputs
+    internal sealed class ExactOutputs(bool hw, string? refuse = null) : IOutputProvider, IExactOutputs
     {
         private readonly CaptureOutputProvider _cap = new();
         public List<OutputInfo> Outputs => _cap.Outputs; public ExactSink? Last; public List<int> Rates = new();

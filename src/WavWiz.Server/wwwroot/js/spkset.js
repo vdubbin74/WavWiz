@@ -11,7 +11,7 @@ import { loadEqPrefs, ownEqName, loadEqLock, saveEqLock } from './eqstyle.js';
 import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
-import { bitPerfectCard } from './bitperfect.js';   // 0.8.0
+import { bitPerfectCard, bpVolumeLocked } from './bitperfect.js';   // 0.8.0
 import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
 
 /** "Center" / "Left 20" / "Right 35". Pure. */
@@ -107,6 +107,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     await p;
   };
   // 0.8.1: the speaker's locked max volume is a marker on its Volume line (the zone line's style) and the slider can't pass it
+  let volLocked = false;   // 0.8.1 HWMP-36: fixed 100 % bit-perfect locks the Volume bar (see paintVolLock); the max-volume marker is hidden meanwhile
   const lockedCap = () => (z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null);
   const putVol = v => { const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); putVolRaw(v); };
   const vol = slider({ label: 'Volume', min: 0, max: 100, value: Math.round(z.volume), fmt: v => v + '%', onInput: putVol, ok: can, hint: 'Your access is view-only.', cls: 'spk-vol' });
@@ -115,7 +116,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const paintMute = () => { muteB.classList.toggle('on', !!z.muted); muteB.setAttribute('aria-pressed', String(!!z.muted)); muteB.setAttribute('aria-label', (z.muted ? 'Unmute ' : 'Mute ') + z.name); muteB.title = z.muted ? 'Unmute' : 'Mute'; muteB.replaceChildren(icon(z.muted ? 'mute' : 'volume')); muteB.dataset.icon = z.muted ? 'mute' : 'volume'; };
   paintMute(); if (!can) ro(muteB, false, 'Your access is view-only.');
   const volBar = h('div', { class: 'vbar spk-vbar' });
-  const paintCap = () => { const c = lockedCap(); volBar.classList.toggle('capped', c != null); if (c != null) volBar.style.setProperty('--cap', c + '%'); else volBar.style.removeProperty('--cap'); vol._input.setAttribute('aria-valuemax', String(c ?? 100)); };
+  const paintCap = () => { const c = volLocked ? null : lockedCap(); volBar.classList.toggle('capped', c != null); if (c != null) volBar.style.setProperty('--cap', c + '%'); else volBar.style.removeProperty('--cap'); vol._input.setAttribute('aria-valuemax', String(c ?? 100)); };
   { const line = h('div', { class: 'spk-volline' }); vol._input.replaceWith(line); volBar.append(vol._input); line.append(volBar, muteB); paintCap(); }
   const capVal = () => z.volCap ?? 100;
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
@@ -407,6 +408,12 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const bpCard = bitPerfectCard({ cur, tune: mayTune, onChange: () => { paintDirect(); parts.onBitPerfect?.(z); } });   // 0.8.0 per-output bit-perfect
   const directNote = h('div', { class: 'small dim spk-direct-note' }, 'EQ, Bass / Treble, Balance, Trim, Loudness, Auto pre-gain and Limiter are off while Direct is on. Your settings are kept.');
   const volNote = h('div', { class: 'small spk-direct-vol' });
+  // 0.8.1 HWMP-36: lock / unlock the Volume bar for fixed 100 % bit-perfect. z.volume (the saved level) is never touched, so unlocking puts it back.
+  function paintVolLock(on) {
+    const r = vol._input; if (!r) return;
+    if (on) { volLocked = true; r.value = '100'; vol.querySelector('.spk-v').textContent = '100%'; r.disabled = true; r.setAttribute('aria-disabled', 'true'); r.dataset.bpLocked = '1'; r.title = 'Bit-perfect, fixed 100 %: use your amplifier’s volume.'; volBar.classList.add('bp-locked'); paintCap(); }
+    else if (volLocked) { volLocked = false; r.value = String(Math.round(z.volume)); vol.querySelector('.spk-v').textContent = Math.round(z.volume) + '%'; delete r.dataset.bpLocked; r.title = ''; volBar.classList.remove('bp-locked'); paintCap(); if (can) { r.disabled = false; r.removeAttribute('aria-disabled'); } }
+  }
   function paintDirect() {
     bpCard._paint(); const bp = bpCard._on(); root.classList.toggle('spk-bp-on', bp);   // 0.8.0: bit-perfect bypasses the processing like Direct
     const dOn = !!real?.cur?.direct, on = dOn || bp;
@@ -416,6 +423,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     directSub.textContent = dOn ? 'All sound processing is off for this speaker: EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain and the limiter. Your settings are kept and come back when you turn this off.'
       : 'Turn off all sound processing (EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain, limiter) and play the music as decoded.';
     directChips.replaceChildren(...(dOn ? directChipList(z) : []).map(([k, t, tip]) => h('span', { class: 'spk-chip ' + k, title: tip || '' }, t)));
+    paintVolLock(bpVolumeLocked(cur()));   // 0.8.1 HWMP-36: fixed 100 % bit-perfect - the Volume bar shows 100 % and is locked; the saved level is kept
     const v = Math.round(z.volume ?? 100); volNote.hidden = !on || (!bp && v >= 100);
     volNote.textContent = bp ? (cur()?.bitPerfectVolume === 'fixed' ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
   }

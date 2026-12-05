@@ -51,7 +51,7 @@ test('kept behaviours: Max before Delay, admin cap / canTune delay, wheel gate',
 test('t2155u: normal Devices speaker rows stay as they were (no slider; % + mute + tags); only the dot moves beside the name', () => {
   const row = tree.slice(tree.indexOf('const spRow = (z, gid) => {'), tree.indexOf('if (mx) {   // 0.7.2 Volume Mixer'));
   assert.doesNotMatch(row, /type: 'range'|mixVol|mx-l2/, 'no slider outside the mixer');
-  assert.match(row, /h\('span', \{ class: 'sp42-v small', title: 'Volume' \}, `\$\{Math\.round\(z\.volume\)\}%`\)/);
+  assert.match(row, /h\('span', \{ class: 'sp42-v small', title: 'Volume' \}, `\$\{(?:Math\.round\(z\.volume\)|shownLevel\(z\))\}%`\)/);
   assert.match(row, /h\('span', \{ class: 'dtagrow sp42-tags' \}, tagEls3\(tags\)\)/);
   assert.match(css, /\.tree42 \.sp42>\.dot\{align-self:flex-start;margin-top:7px\}/);
   assert.match(css, /\.tree42\.mx-on \.sp42\.mx-sp>\.dot\{align-self:center;margin-top:0\}/);

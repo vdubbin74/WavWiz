@@ -272,6 +272,17 @@ public sealed class ZoneManager
         if (key == null || BitPerfect.CannotReason(info?.Kind ?? "", s.Id, true) != null) return null;
         return BitPerfectPrefs().TryGetValue(key, out var p) ? p : null;
     }
+    /// <summary>0.8.1 HWMP-36: true while this player plays bit-perfect at a FIXED 100 % (the "Fixed 100 %" choice, or a DAC with no volume control): its saved
+    /// level means nothing to the sound, so zone / group / Master moves leave it alone (the level is kept and comes back when bit-perfect goes off).
+    /// Only when the player reports it is really playing exclusive ("on:..."): a refused device plays normally and is scaled like any speaker.</summary>
+    public bool IsFixedBitPerfect(string playerId)
+    {
+        var s = _host.Get(playerId); if (s == null) return false;
+        var st = s.Status?.BitPerfect; if (string.IsNullOrEmpty(st) || !st.StartsWith("on:", StringComparison.Ordinal)) return false;
+        var pref = BitPerfectFor(s, s.Outputs.FirstOrDefault(o => o.Active)?.EndpointId);
+        return pref != null && (pref.Volume == "fixed" || st.Contains("fixed at 100 %", StringComparison.Ordinal));
+    }
+
     /// <summary>Turn bit-perfect on / off for an output (deviceId = output_device id) and push it to every player that has it.</summary>
     public string? SetBitPerfect(string deviceId, bool on, string? volume)
     {
@@ -680,7 +691,7 @@ public sealed class ZoneManager
     /// </summary>
     public double? Master(double? delta, double? scale, double? set)
     {
-        var on = Zones().Where(z => z.Enabled).ToList();
+        var on = Zones().Where(z => z.Enabled && !IsFixedBitPerfect(z.PlayerId)).ToList();   // 0.8.1 HWMP-36: a fixed 100 % bit-perfect speaker is not scaled
         if (on.Count == 0) return null;
         double loud = on.Max(z => z.Volume), target = loud;
         if (delta != null && double.IsFinite(delta.Value)) target = loud + delta.Value;
@@ -724,7 +735,7 @@ public sealed class ZoneManager
     private HashSet<long> MutedByAll() { try { return JsonSerializer.Deserialize<List<long>>(_db.Setting("zones.mutedByAll") ?? "[]")?.ToHashSet() ?? new(); } catch { return new(); } }
 
     /// <summary>The level the master slider shows: the loudest speaker that is on (0 when none).</summary>
-    public double MasterLevel() { var on = Zones().Where(z => z.Enabled).ToList(); return on.Count == 0 ? 0 : on.Max(z => z.Volume); }
+    public double MasterLevel() { var on = Zones().Where(z => z.Enabled && !IsFixedBitPerfect(z.PlayerId)).ToList(); return on.Count == 0 ? 0 : on.Max(z => z.Volume); }
 
     public string? SetActiveOutput(long zoneId, long endpointDbId)
     {
@@ -811,10 +822,11 @@ public sealed class ZoneManager
             // ACTIVE = exactly this group's devices are switched on (every other device is off)
             bool active = ids.Count > 0 && on == ids.Count && devs.Values.Count(d => d.On) == ids.Count;
             var vols = _db.Query("SELECT id,volume,muted FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1), M: r.GetInt32(2) != 0)).Where(x => ids.Contains(x.Id)).ToList();
+            var levelVols = vols.Where(x => !IsFixedBitPerfect(devs[x.Id].Player)).ToList();   // 0.8.1 HWMP-36: the zone slider ignores a fixed 100 % bit-perfect speaker (all of them: 100)
             long? rid = zref.TryGetValue(g.Id, out var rf) ? rf : null; notes.TryGetValue(g.Id, out var note);
             var rec = ZoneRefs.Recommend(ids.Select(RefCand));   // 0.7.1: best-ranked online speaker (with an offline reference: the next best)
             var flag = FlagOf(g.Id, ids, rid, note, nameOf, rec, outs);
-            res.Add(new ZoneGroupDto(g.Id, g.Name, ids, ids.Count, online, on, active, ZoneVolume.Level(vols.Select(x => x.V).ToList()), vols.Count > 0 && vols.All(x => x.M),
+            res.Add(new ZoneGroupDto(g.Id, g.Name, ids, ids.Count, online, on, active, (levelVols.Count == 0 && vols.Count > 0 ? 100 : ZoneVolume.Level(levelVols.Select(x => x.V).ToList())), vols.Count > 0 && vols.All(x => x.M),
                 rid, note != null ? (flag?.Text ?? RefNoteText) : null, rec?.Id, rec == null ? null : ZoneRefs.Reason(rec), rec != null && ZoneRefs.Warn(rec), flag,
                 hoff.GetValueOrDefault(g.Id)));
         }
@@ -834,8 +846,11 @@ public sealed class ZoneManager
     {
         if (!double.IsFinite(target)) return (null, "volume must be a number"); long groupId = key;
         var ids = deviceIds.ToArray(); if (ids.Length == 0) return (0, null);
-        var vol = _db.Query("SELECT id,volume FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1))).ToDictionary(x => x.Id, x => x.V);
-        var actual = ids.Select(i => vol[i]).ToList();
+        var vol = _db.Query("SELECT id,volume,player_id FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1), P: r.GetString(2))).ToList();
+        var fixedBp = vol.Where(x => IsFixedBitPerfect(x.P)).Select(x => x.Id).ToHashSet();   // 0.8.1 HWMP-36: fixed 100 % bit-perfect speakers keep their saved level
+        ids = ids.Where(i => !fixedBp.Contains(i)).ToArray(); if (ids.Length == 0) return (100, null);
+        var volById = vol.ToDictionary(x => x.Id, x => x.V);
+        var actual = ids.Select(i => volById[i]).ToList();
         var virt = _zoneVirt.TryGetValue(groupId, out var m) && m.Ids.SequenceEqual(ids) && ZoneVolume.Valid(m.Virt, actual) ? m.Virt : actual.ToArray();
         var nv = ZoneVolume.Shift(virt, target); var real = ZoneVolume.Real(nv);
         _zoneVirt[groupId] = (ids, nv);
