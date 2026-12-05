@@ -4,11 +4,12 @@
 // toggles (forms stay collapsed until asked), then the full-width finder (search + genre + country) below.
 // RADIO-2: Find stations follows the same tiles/list toggle; right-click / long-press menu (no star/X buttons); drag to queue.
 import { h, api, toast } from './util.js';
-import { canControl } from './ui.js';
+import { canControl, MIME, dragInfo } from './ui.js';
 import { openCtx } from './ctxmenu.js';
+import { pointerDropTarget } from './pdrag.js';
 import { radioFinderView } from './radiofinder.js';
 import { radioGridOn, savedStationTile, savedStationRow } from './radiostation.js';
-import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, RADIO_SORTS, gridDropIndex } from './radorder.js';
+import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, RADIO_SORTS, gridDropIndex, dropLineRect } from './radorder.js';
 import { loadLibPrefs, saveLibPrefs } from './libsort.js';
 
 export function radioTab(S, act) {
@@ -44,7 +45,7 @@ export function radioTab(S, act) {
   }
 
   const canEdit = () => canControl(S);
-  let dragging = false, ignoreEv = 0;
+  let dragging = false, ignoreEv = 0, dropOff = null;
   const radioView = () => { const p = loadLibPrefs(); const key = p.sort?.radio || 'custom'; return { key, flip: isRadioFlipSort(key) && !!p.flip?.radio }; };
   const viewRows = () => { const { key, flip } = radioView(); return sortStations(S.radio || [], key, flip); };
   const allIds = () => viewRows().map(r => r.id);
@@ -102,6 +103,7 @@ export function radioTab(S, act) {
     paintHeader(shown.length, all, q);
     const grid = radioGridOn();
     const gripOn = canEdit() && !q && all >= 2 && handlesOk();
+    const canReorder = canEdit() && !q && all >= 2;
     const opts = { S, act, onChange: () => drawMine(true) };
     const list = shown.length
       ? h('ul', { class: (grid ? 'tilegrid tg-radio' : 'list') + (gripOn ? ' rad-ord' : '') }, shown.map((r, i) => {
@@ -110,58 +112,93 @@ export function radioTab(S, act) {
         }))
       : h('p', { class: 'dim radnone' }, q && all ? `No saved station matches “${filter}”.` : 'No saved stations yet. Find one below, or add a stream address.');
     mine.replaceChildren(list);
-    if (gripOn) attachStationReorder(list);
+    dropOff?.(); dropOff = null;
+    if (canReorder) attachStationReorder(list);
     drawAdds();
     finder.setSavedUrls?.(new Set(rows.map(r => r.url).filter(Boolean)));
   }
-  // Desktop / browser: on tiles, drag the whole tile to reorder (a click still plays via ▶). On list rows, drag the ⋮⋮ handle (the rest of the row still drags to the queue). Phone and TV use the Move menu.
+  // Reorder is a drop on this list (same payload the Queue and zones already accept), so a tile drag can go either way.
+  // List rows: the ⋮⋮ handle still rearranges with a pointer drag; the rest of the row drags to the Queue or back onto the list.
+  // Phone / TV: no grip; a long-press then move uses the pointer path (a still long-press stays the Move menu).
   function attachStationReorder(list) {
+    const grid = list.classList.contains('tilegrid') || list.classList.contains('tg-radio');
+    const zoom = () => Number(getComputedStyle(document.documentElement).zoom) || 1;
+    const itemsOf = () => [...list.querySelectorAll(':scope > [data-station]')];
+    const fromId = () => { const id = dragInfo.ref?.id; return id == null ? -1 : allIds().indexOf(id); };
+    const acceptRef = ref => canEdit() && !filter && ref?.kind === 'radio' && ref.id != null && allIds().includes(ref.id);
+    let line = null;
+    const hideLine = () => { line?.remove(); line = null; };
+    const showLine = (x, y, from) => {
+      const items = itemsOf(), boxes = items.map(el => el.getBoundingClientRect());
+      const t = gridDropIndex(boxes, x, y), mv = from >= 0 ? moveForDrop(from, t, boxes.length) : null;
+      if (!line) { line = h('div', { class: 'rad-ins', 'aria-hidden': 'true' }); document.body.append(line); }
+      const rec = dropLineRect(boxes, t, { grid, x, y, list: list.getBoundingClientRect() });
+      if (!rec) { line.hidden = true; return { t, mv }; }
+      const z = zoom();
+      line.classList.toggle('vert', !!rec.vertical);
+      line.style.left = rec.left / z + 'px'; line.style.top = rec.top / z + 'px';
+      line.style.width = rec.width / z + 'px'; line.style.height = rec.height / z + 'px';
+      line.classList.toggle('noop', !mv); line.hidden = false;
+      return { t, mv };
+    };
+    const applyDrop = (x, y) => {
+      const from = fromId(); if (from < 0) { hideLine(); return; }
+      const { mv } = showLine(x, y, from); hideLine();
+      if (mv) putOrder(moveStationTo(allIds(), mv.from, mv.to));
+    };
+
+    dropOff = pointerDropTarget(list, {
+      accept: p => acceptRef(p?.ref),
+      over: (p, x, y) => showLine(x, y, fromId()),
+      leave: () => hideLine(),
+      drop: (p, x, y) => applyDrop(x, y),
+    });
+
+    list.addEventListener('dragover', ev => {
+      const ref = dragInfo.ref; if (!acceptRef(ref)) return;
+      ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
+      showLine(ev.clientX, ev.clientY, fromId());
+    });
+    list.addEventListener('dragleave', ev => { if (!list.contains(ev.relatedTarget)) hideLine(); });
+    list.addEventListener('drop', ev => {
+      const raw = ev.dataTransfer?.getData(MIME);
+      let ref = dragInfo.ref;
+      if (raw) try { ref = JSON.parse(raw); } catch { /* keep dragInfo */ }
+      if (!acceptRef(ref)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      applyDrop(ev.clientX, ev.clientY);
+    });
+    list.addEventListener('dragend', hideLine);
+
+    // Desktop list rows: drag the ⋮⋮ handle to reorder (the rest of the row is the library drag).
     list.addEventListener('pointerdown', ev => {
       if (ev.button > 0 || dragging || !canEdit() || filter) return;
-      const grid = list.classList.contains('tilegrid') || list.classList.contains('tg-radio');
-      let row, handle;
-      if (grid) {
-        if (ev.target.closest('button, a, .tileplay')) return;
-        row = ev.target.closest('.radtile[data-station]'); handle = row;
-      } else {
-        const grip = ev.target.closest('.radgrip'); if (!grip) return;
-        row = grip.closest('[data-station]'); handle = grip;
-        ev.preventDefault(); ev.stopPropagation();
-      }
-      if (!row || !handle || !list.contains(row)) return;
+      const grip = ev.target.closest('.radgrip'); if (!grip) return;
+      const row = grip.closest('[data-station]'); if (!row || !list.contains(row)) return;
+      ev.preventDefault(); ev.stopPropagation();
       const startX = ev.clientX, startY = ev.clientY, pid = ev.pointerId;
-      const items = () => [...list.querySelectorAll(':scope > [data-station]')];
-      const from = items().indexOf(row); if (from < 0) return;
-      let moved = false, dest = null, ghost = null, line = null;
-      const zoom = () => Number(getComputedStyle(document.documentElement).zoom) || 1;
-      const allBoxes = () => items().map(el => el.getBoundingClientRect());
-      const place = (x, y) => {
-        const boxes = allBoxes(), t = gridDropIndex(boxes, x, y), mv = moveForDrop(from, t, boxes.length);
-        dest = mv; if (!line) { line = h('div', { class: 'rad-ins', 'aria-hidden': 'true' }); document.body.append(line); }
-        const z = zoom(), gap = boxes[t]?.top ?? boxes.at(-1)?.bottom ?? y, lr = list.getBoundingClientRect();
-        line.style.left = Math.max(lr.left, 0) / z + 'px'; line.style.width = Math.max(0, lr.width) / z + 'px';
-        line.style.top = gap / z + 'px'; line.classList.toggle('noop', !mv); line.hidden = false;
-      };
+      const from = itemsOf().indexOf(row); if (from < 0) return;
+      let moved = false, dest = null, ghost = null;
       const move = ev2 => {
         if (ev2.pointerId !== pid) return;
         const x = ev2.clientX, y = ev2.clientY;
         if (!moved && Math.hypot(x - startX, y - startY) < 5) return;
         if (!moved) {
           moved = dragging = true; row.classList.add('rad-dragging');
-          try { handle.setPointerCapture(pid); } catch { /* */ }
+          try { grip.setPointerCapture(pid); } catch { /* */ }
           const title = row.querySelector('.rad-t1')?.textContent || 'Station';
           ghost = h('div', { class: 'dragghost rad-ghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, title)));
           document.body.append(ghost);
         }
         ev2.preventDefault();
         const z = zoom(); ghost.style.left = (x / z + 12) + 'px'; ghost.style.top = (y / z + 12) + 'px';
-        place(x, y);
+        dest = showLine(x, y, from).mv;
       };
       const end = ev2 => {
         if (ev2 && ev2.pointerId !== pid) return;
         removeEventListener('pointermove', move, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
-        try { handle.releasePointerCapture(pid); } catch { /* */ }
-        ghost?.remove(); line?.remove(); row.classList.remove('rad-dragging'); dragging = false;
+        try { grip.releasePointerCapture(pid); } catch { /* */ }
+        ghost?.remove(); hideLine(); row.classList.remove('rad-dragging'); dragging = false;
         if (moved && dest) putOrder(moveStationTo(allIds(), dest.from, dest.to));
       };
       addEventListener('pointermove', move, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);

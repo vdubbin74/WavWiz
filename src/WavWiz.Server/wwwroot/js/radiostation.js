@@ -119,6 +119,7 @@ export function stationMenuItems(r, { S, act, onChange, saved, index = -1, count
 export function wireStationDrag(el, ref, title, kind = 'Radio') {
   if (!ref) return;
   el.classList.add('ldrag');
+  el.querySelectorAll('img').forEach(im => { im.draggable = false; });
   const mode = dndMode();
   const mkGhost = () => h('div', { class: 'dragghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, title), h('span', { class: 'small dim' }, kind)));
   pointerDragSource(el, () => ({ lib: true, ref, title }), {
@@ -132,7 +133,7 @@ export function wireStationDrag(el, ref, title, kind = 'Radio') {
     if (ev.target.closest?.('.radgrip')) { ev.preventDefault(); return; }
     ev.dataTransfer.setData(MIME, JSON.stringify(ref));
     ev.dataTransfer.setData('text/plain', title);
-    ev.dataTransfer.effectAllowed = 'copy';
+    ev.dataTransfer.effectAllowed = 'copyMove';
     el.classList.add('dragging');
     dragInfo.count = 1; dragInfo.title = title; dragInfo.kind = kind; dragInfo.ref = ref;
     try {
@@ -146,9 +147,8 @@ export function wireStationDrag(el, ref, title, kind = 'Radio') {
 export function wireStationChrome(el, r, { S, act, onChange, saved }) {
   const can = canControl(S);
   const ref = saved ? savedRef(r) : (r.url ? finderRef(r) : null);
-  // 0.8.1 HWMP-23: a saved tile in a reorderable grid uses the whole tile to rearrange; do not also wire drag-to-queue on it.
-  const tileReorder = saved && r._grip && el.classList.contains('radtile');
-  if (can && ref && !tileReorder) wireStationDrag(el, ref, r.name || 'Station');
+  // 0.8.1 HWMP-23: the whole tile (and the row, aside from its grip) is a library drag source, so a drop on the Queue or a zone still works. Reorder is a drop on the My stations list itself.
+  if (can && ref) wireStationDrag(el, ref, r.name || 'Station');
   attachCtx(el, () => stationMenuItems(r, { S, act, onChange, saved, index: r._i, count: r._n, filtered: r._filtered, onMove: r._onMove }), r.name || 'Station');
 }
 

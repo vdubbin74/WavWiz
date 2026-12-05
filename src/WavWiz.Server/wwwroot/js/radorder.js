@@ -47,6 +47,37 @@ export function gridDropIndex(boxes, x, y) {
   return boxes.length;
 }
 
+/** Pixel box for the insert line at insertion index `t` (0..n).
+ *  grid: a vertical accent between tiles in a row (at a row wrap, the pointer y picks the end of the previous row or the start of the next).
+ *  otherwise: a horizontal line across the list (or across the item boxes). */
+export function dropLineRect(boxes, t, { grid = false, x = 0, y = 0, list = null } = {}) {
+  if (!boxes.length) return null;
+  const n = boxes.length;
+  const i = Math.max(0, Math.min(n, t | 0));
+  if (!grid) {
+    const left = list ? list.left : Math.min(...boxes.map(b => b.left));
+    const width = list ? list.width : (Math.max(...boxes.map(b => b.right)) - left);
+    const top = i < n ? boxes[i].top : boxes[n - 1].bottom;
+    return { left, top, width, height: 3, vertical: false };
+  }
+  let b, left;
+  if (i === 0) { b = boxes[0]; left = b.left; }
+  else if (i === n) { b = boxes[n - 1]; left = b.right; }
+  else {
+    const prev = boxes[i - 1], next = boxes[i];
+    const sameRow = next.top < prev.bottom - 4;
+    if (sameRow) {
+      left = (prev.right + next.left) / 2;
+      const top = Math.min(prev.top, next.top);
+      const bottom = Math.max(prev.bottom, next.bottom);
+      return { left, top, width: 3, height: bottom - top, vertical: true };
+    }
+    if (y < (prev.bottom + next.top) / 2) { b = prev; left = prev.right; }
+    else { b = next; left = next.left; }
+  }
+  return { left, top: b.top, width: 3, height: b.bottom - b.top, vertical: true };
+}
+
 /** Menu rows for Move up / down / top / bottom. disabled + hint when the station cannot move, or when a search filter is on. */
 export function stationMoveItems(i, n, { can = true, filtered = false } = {}) {
   const blocked = !can || filtered || n < 2;

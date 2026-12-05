@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { moveStation, moveStationTo, moveForDrop, applyRadioOrder, sortStationIds, sortStations, isRadioFlipSort, gridDropIndex, stationMoveItems } from '../../src/WavWiz.Server/wwwroot/js/radorder.js';
+import { moveStation, moveStationTo, moveForDrop, applyRadioOrder, sortStationIds, sortStations, isRadioFlipSort, gridDropIndex, dropLineRect, stationMoveItems } from '../../src/WavWiz.Server/wwwroot/js/radorder.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const www = process.env.WW_WWW || join(here, '../../src/WavWiz.Server/wwwroot');
 const rd = f => readFileSync(join(www, f), 'utf8');
@@ -89,10 +89,12 @@ test('t2733u: large tiles use the same saved order; the whole desktop tile is th
   assert.match(t, /grid \? savedStationTile\(rec, playing, opts\) : savedStationRow\(rec, playing, opts\)/, 'tiles and rows share the same ordered records');
   assert.match(t, /tilegrid tg-radio/);
   assert.match(t, /gridDropIndex/);
-  assert.match(t, /ev\.target\.closest\('\.radtile\[data-station\]'\)/, 'reorder drag starts from the tile');
+  assert.match(t, /pointerDropTarget/, 'the My stations list is a drop target, so a tile drag can reorder or go to the Queue');
+  assert.match(t, /dropLineRect/);
   assert.match(t, /ev\.target\.closest\('\.radgrip'\)/, 'list reorder still starts from the grip');
   assert.match(r, /attachCtx\(el, \(\) => stationMenuItems\(r,/);
-  assert.match(r, /tileReorder/);
+  assert.doesNotMatch(r, /tileReorder/, 'saved tiles keep the library drag payload (Queue / zone drops)');
+  assert.match(r, /if \(can && ref\) wireStationDrag\(el, ref, r\.name || 'Station'\)/);
   assert.match(s, /\.radiotab2 \.rad-ord \.tile\.radtile\{cursor:grab/);
   assert.doesNotMatch(s, /\.radiotab2 \.tile \.radgrip\{[^}]*position:absolute/);
   assert.match(s, /html\.handset \.radiotab2 \.radgrip,html\.tv \.radiotab2 \.radgrip\{display:none\}/);
@@ -125,4 +127,68 @@ test('HWMP-23: sortStations keeps a custom (saved) order and can display Name / 
   assert.deepEqual(sortStations(custom, 'favorites').map(r => r.id), [2, 3, 1]);
   assert.equal(isRadioFlipSort('custom'), false);
   assert.equal(isRadioFlipSort('name'), true);
+});
+
+test('HWMP-23: a tile drag reorders in any sort, shows a vertical or horizontal line, and still drops on the Queue', () => {
+  const t = js('radiotab.js'), r = js('radiostation.js'), s = css();
+  assert.match(r, /if \(can && ref\) wireStationDrag\(el, ref, r\.name || 'Station'\)/, 'saved tiles are library drag sources again');
+  assert.match(r, /effectAllowed = 'copyMove'/);
+  assert.match(r, /im\.draggable = false/, 'station art is not a native image drag');
+  assert.match(t, /pointerDropTarget\(list/);
+  assert.match(t, /acceptRef\(p\?\.ref\)/);
+  assert.match(t, /dropEffect = 'move'/);
+  assert.match(t, /canReorder/);
+  assert.match(t, /adoptMyOrder/);
+  assert.match(t, /const allIds = \(\) => viewRows\(\)\.map\(r => r\.id\)/, 'a drag uses the visible sort as the starting order');
+  assert.match(t, /p\.sort = \{ \.\.\.p\.sort, radio: 'custom' \}/);
+  assert.match(s, /\.rad-ins\.vert\{width:3px/);
+  assert.match(s, /-webkit-user-drag:none/);
+  assert.doesNotMatch(s, /\.radiotab2 \.tile \.radgrip\{[^}]*position:absolute/);
+});
+
+test('HWMP-23: dropLineRect is a vertical accent between tiles in a grid row, and a horizontal line in a list', () => {
+  const row = (x, y = 0) => ({ left: x, right: x + 100, top: y, bottom: y + 80 });
+  const boxes = [row(0), row(110), row(220)];
+  const a = dropLineRect(boxes, 0, { grid: true });
+  assert.equal(a.vertical, true);
+  assert.equal(a.left, 0);
+  assert.equal(a.top, 0);
+  assert.equal(a.height, 80);
+  assert.equal(a.width, 3);
+  const mid = dropLineRect(boxes, 1, { grid: true });
+  assert.equal(mid.vertical, true);
+  assert.equal(mid.left, 105, 'centered in the gap between tile 0 and tile 1');
+  assert.equal(mid.height, 80);
+  const end = dropLineRect(boxes, 3, { grid: true });
+  assert.equal(end.vertical, true);
+  assert.equal(end.left, 320, 'after the last tile in the row');
+  const list = dropLineRect(boxes, 1, { grid: false, list: { left: 0, width: 400, top: 0, bottom: 80 } });
+  assert.equal(list.vertical, false);
+  assert.equal(list.top, 0, 'horizontal line at the top of the target row');
+  assert.equal(list.left, 0);
+  assert.equal(list.width, 400);
+  assert.equal(list.height, 3);
+  const after = dropLineRect(boxes, 3, { grid: false });
+  assert.equal(after.vertical, false);
+  assert.equal(after.top, 80, 'below the last row');
+  // wrap: same insertion index, pointer y picks end of previous row or start of next
+  const wrap = [row(0, 0), row(110, 0), row(220, 0), row(0, 100), row(110, 100)];
+  const atEnd = dropLineRect(wrap, 3, { grid: true, y: 40 });
+  assert.equal(atEnd.left, 320);
+  assert.equal(atEnd.top, 0);
+  const atStart = dropLineRect(wrap, 3, { grid: true, y: 120 });
+  assert.equal(atStart.left, 0);
+  assert.equal(atStart.top, 100);
+  assert.equal(dropLineRect([], 0), null);
+});
+
+test('HWMP-23: a drag in Name order seeds My order from the visible list, then applies the drop', () => {
+  const visible = sortStations(stations, 'name').map(r => r.id); // Alpha, Mid, Zebra = 2, 3, 1
+  assert.deepEqual(visible, [2, 3, 1]);
+  // drop Zebra (index 2) before Alpha (gap 0) → Zebra, Alpha, Mid
+  const mv = moveForDrop(2, 0, visible.length);
+  assert.deepEqual(mv, { from: 2, to: 0 });
+  assert.deepEqual(moveStationTo(visible, mv.from, mv.to), [1, 2, 3]);
+  // dropping on the same gap is a no-op, so My order is not rewritten for a cancelled hover
+  assert.equal(moveForDrop(0, 1, 3), null);
 });

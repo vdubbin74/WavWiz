@@ -5210,12 +5210,15 @@ html.handset .radiotab2 .radsaved-acts .rad-libsort,html.handset .radiotab2 .rad
 .radiotab2 .tile.radtile{position:relative}
 .radiotab2 .rad-ord .tile.radtile{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
 .radiotab2 .rad-ord .tile.radtile .tileplay{cursor:pointer}
-.radiotab2 .rad-ord .tile.radtile.rad-dragging{cursor:grabbing;opacity:.55}
+.radiotab2 .rad-ord .tile.radtile.rad-dragging,.radiotab2 .rad-ord .tile.radtile.dragging{cursor:grabbing;opacity:.55}
 .radiotab2 .radgrip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Keep the browser from starting a native image drag on station art (that showed a not-allowed cursor and blocked both reorder and queue drops). */
+.radiotab2 .radtile img,.radiotab2 .radrow img,.radiotab2 .ldrag img{-webkit-user-drag:none;user-drag:none}
 /* Phone Radio page is not inside .lib, so the Library large-tile 2-column rule would not apply; keep My stations tiles large there too. */
 html.handset .radiotab2 .tilegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
 .radiotab2 .rad-dragging{opacity:.55}
-.rad-ins{position:fixed;z-index:80;height:3px;margin-top:-1.5px;background:var(--accent);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.rad-ins{position:fixed;z-index:80;height:3px;margin-top:-1.5px;margin-left:0;background:var(--accent);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.rad-ins.vert{width:3px;height:auto;margin-top:0;margin-left:-1.5px}
 .rad-ins.noop{opacity:.35}
 .rad-ghost{position:fixed;z-index:90;pointer-events:none}
 html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
