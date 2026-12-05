@@ -2596,6 +2596,10 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 .spkset{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:14px 16px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;box-sizing:border-box;animation:k-fadein var(--glide-fade) var(--glide-ease)}
 .spkset.spk-loaded{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 40%,transparent)}
 .spk-head{display:flex;align-items:center;gap:10px}
+.spk-saved{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--accent2-text,var(--accent2));white-space:nowrap;opacity:1;transition:opacity .25s}
+.spk-saved.is-err{color:var(--danger,#c44)}
+.spk-saved[hidden]{display:none!important}
+.spk-revert:disabled{opacity:.45}
 .spk-title{margin:0;font-size:14px;letter-spacing:.1em;color:var(--accent2-text,var(--accent2));font-weight:800}
 .spk-state{font-size:11px;color:var(--dim);letter-spacing:.04em;text-transform:lowercase}.spk-state.ok{color:var(--green)}.spk-state.standby{color:var(--amber);opacity:.85}
 .spk-profrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:3px}
@@ -3497,6 +3501,7 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .pd42-sheet .pd42-head .pd42-title{flex:1 1 auto;min-width:0;text-align:center;font-size:14px}
 .pd42-sheet .pd42-head .btn{border-radius:3px;flex:none}
 .pd42-sheet .pd42-head .pd42-done{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+.pd42-sheet:has(.spkset) .pd42-done{display:none}
 .pd42-sheet>.pd42{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:10px 10px calc(16px + var(--safe-b));overscroll-behavior:contain}
 html.pd42-open,html.pd42-open body{overflow:hidden}
 /* F246: block phone chrome under the portaled sheet (F241 banners stay in-flow when sheet closed) */
@@ -3517,7 +3522,7 @@ html.pd42-open .pd42-sheet{pointer-events:auto}
   line-height:1.25;
 }
 .pd42-sheet .spk-head > .grow{flex:1 1 auto;min-width:8px}
-.pd42-sheet .spk-head :is(.spk-rename,.spk-cancel,.spk-done,.spk-preview,.spk-status){
+.pd42-sheet .spk-head :is(.spk-rename,.spk-close,.spk-revert,.spk-saved,.spk-status){
   flex:0 0 auto;
   min-width:auto;
   max-width:none;
@@ -7285,8 +7290,10 @@ html.handset .setrow.sliderstyle>.seg>button,html.handset .settings-sec .card>.s
    that basis became a 240px HEIGHT. In the column the text block is just as tall as its text. */
 html.handset .setrow.edgelight>.grow{flex:0 0 auto;min-width:0}
 
-html.handset .pd42-sheet .spk-head .spk-title,html.handset .pd42-sheet .spk-head .spk-cancel,html.handset .pd42-sheet .spk-head .spk-done,html.handset .pd42-sheet .spk-head>.grow{display:none}
+html.handset .pd42-sheet .spk-head .spk-title,html.handset .pd42-sheet .spk-head .spk-close,html.handset .pd42-sheet .spk-head>.grow{display:none}
 html.handset .pd42-sheet .spk-head{flex-wrap:nowrap;align-items:center}
+html.handset .pd42-sheet .spk-head .spk-revert{min-height:44px}
+html.handset .pd42-sheet .spk-head .spk-saved{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}
 html.handset .pd42-sheet .pd42-title,html.handset .pd42-sheet .pd42-title.ell{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 html.handset .pd42-sheet .pd42-head{align-items:center;gap:8px}
 html.handset .pd42-sheet .pd42-head .btn{min-height:44px;align-self:center;white-space:nowrap;flex:none}

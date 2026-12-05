@@ -55,7 +55,7 @@ test('F264 zone move: local state + row signature update right after success (ro
   assert.equal(applyGroupOp(S, { id: 99, deviceIds: [] }), null);
   const d = src('devices.js'), t = src('spkset.js');
   assert.match(d, /zoneRow: z => zoneRow42\(z, orderedGroups\(S\.groups \|\| \[\]\)\)/, 'live groups, not the build-time snapshot');
-  assert.match(t, /z = \{ \.\.\.z, \.\.\.nz \}; paintTitle\(\); paintTags\(\); paintZoneRow\(\);/);
+  assert.match(t, /z = \{ \.\.\.z, \.\.\.nz, \.\.\.keep \};/); assert.match(t, /paintTitle\(\); paintTags\(\); paintZoneRow\(\);/);
   assert.match(t, /fresh\._zsig === zoneRowEl\._zsig\) return;/);
 });
 test('F264 phone cleanup: sheet-scoped CSS hides Rename (in More ▾), hint, SPEAKER chip, profile helper; helper kept as tooltip', () => {

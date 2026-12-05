@@ -26,7 +26,7 @@ function world(search, { clip = true } = {}) {
   new El('DIV', ['.pd42-sheet .spkset', '.spkset'], sc, 140);
   const t = {
     delayRange: new El('INPUT', ['input.spk-range[aria-label="Delay / sync offset"]'], sc, 220), delayInput: new El('INPUT', ['input.spk-num'], sc, 260),
-    balanceRange: new El('INPUT', ['input.spk-range[aria-label="Balance"]'], sc, 320), outerDone: new El('BUTTON', ['[data-act="pd-done"]'], head, 100), innerDone: new El('BUTTON', ['[data-act="spk-done"]'], sc, 380) };
+    balanceRange: new El('INPUT', ['input.spk-range[aria-label="Balance"]'], sc, 320), outerClose: new El('BUTTON', ['[data-act="pd-close"]'], head, 100), innerRevert: new El('BUTTON', ['[data-act="spk-revert"]'], sc, 380) };
   const listeners = [];
   const add = target => ({ addEventListener(type, fn, o) { counts.listeners++; listeners.push({ target, type, fn, o }); o?.signal?.addEventListener?.('abort', () => { const i = listeners.findIndex(l => l.fn === fn); if (i >= 0) listeners.splice(i, 1); }); } });
   const doc = Object.assign(add('doc'), { body, documentElement: html, visibilityState: 'visible', activeElement: body,
@@ -72,7 +72,7 @@ test('F262 privacy: export is allowlisted geometry; sentinel ids/text/values/URL
   w.fire('pointerdown', w.t.delayRange); w.fire('focusin', w.t.delayInput); w.fire('input', w.t.delayInput);
   const txt = h.text(); assert.doesNotMatch(txt, new RegExp(SECRET)); assert.doesNotMatch(txt, /diag=1|token|location/);
   const j = JSON.parse(txt); assert.equal(j.purpose, 'F262 capture tooling, not a fix');
-  const r = j.records.at(-1); assert.deepEqual(Object.keys(r.items), ['delayRange', 'delayInput', 'balanceRange', 'outerDone', 'innerDone']);
+  const r = j.records.at(-1); assert.deepEqual(Object.keys(r.items), ['delayRange', 'delayInput', 'balanceRange', 'outerClose', 'innerRevert']);
   assert.equal(r.items.delayInput.probes[0].hit, 'delayInput'); assert.equal(r.items.delayInput.probes[1].hit, 'delayRange');   // center and center-40
   assert.equal(r.active, 'other'); assert.equal(r.viewport.scale, 1); h.destroy();
 });

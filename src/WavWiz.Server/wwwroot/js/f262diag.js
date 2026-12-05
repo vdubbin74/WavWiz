@@ -5,7 +5,7 @@ const bytes = s => encoder.encode(s).length;
 const instances = new WeakMap();
 const selectors = Object.freeze({
   delayRange: 'input.spk-range[aria-label="Delay / sync offset"]', delayInput: 'input.spk-num',
-  balanceRange: 'input.spk-range[aria-label="Balance"]', outerDone: '[data-act="pd-done"]', innerDone: '[data-act="spk-done"]'
+  balanceRange: 'input.spk-range[aria-label="Balance"]', outerClose: '[data-act="pd-close"]', innerRevert: '[data-act="spk-revert"]'
 });
 const reasons = ['baseline', 'detach', 'before', 'focus', 'blur', 'input', 'change', 'composition', 'end', 'cancel', 'capturelost', 'viewport', 'scroll', 'resize', 'orientation', 'visibility', 'pagehide', 'pageshow', 'settled', 'freeze', 'manual'];
 const reasonOf = v => reasons.includes(v) ? v : 'manual';

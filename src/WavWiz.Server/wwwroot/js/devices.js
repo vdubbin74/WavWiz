@@ -777,7 +777,7 @@ function forget(ctl, z, anchor) {
 }
 
 /** Output dropdown + per-output delay of one device (Expanded card). Editable on your own device, or by an admin on any device. */
-function outputPicker(S, ctl, z) {
+function outputPicker(S, ctl, z, hooks = {}) {
   const can = canTune(S, z), hint = canControl(S) ? OWN_HINT : 'Your access is view-only.';
   const outs = z.outputs.filter(o => o.connected || o.active || o.deviceId === z.chosenDeviceId);
   const cur = chosenOutput(z);
@@ -793,7 +793,7 @@ function outputPicker(S, ctl, z) {
     el = wsel({ class: 'dsel', 'aria-label': `${z.name} output`, onchange: ev => pick(ev.target.value) }, ...outs.map(o => h('option', { value: o.endpointDbId, selected: o === cur, disabled: !o.connected }, `${outputLabel(o)}${o.connected ? '' : ' (unplugged)'}`)));
   }
   if (!el.disabled) ro(el, can, hint);
-  async function pick(id) { if (!id) return; try { await api(`/zones/${z.id}/output`, { method: 'POST', body: { endpointId: +id } }); toast('Output switched - its own delay is back'); ctl.refreshAll(); } catch (e) { toast(e.message, true); ctl.refreshAll(); } }
+  async function pick(id) { if (!id) return; try { await api(`/zones/${z.id}/output`, { method: 'POST', body: { endpointId: +id } }); toast('Output switched - its own delay is back'); hooks.onSaved?.('output'); ctl.refreshAll(); } catch (e) { toast(e.message, true); hooks.onError?.(e, 'output'); ctl.refreshAll(); } }
   return { el, patch: () => {} };
 }
 
@@ -1016,7 +1016,7 @@ function tree42Kit(S, ctl, X) {
       pnl?.firstChild?._destroy?.();
       pnl = h('div', { class: 'd42-pane', 'data-key': key });
       if (spZ) {
-        const sp = speakerSettings(S, ctl, spZ, { onDone: () => X.setSpk(null), outputPicker: zz => outputPicker(S, ctl, zz), promptName, onRename: (z, btn) => { const save = async v => { await api(`/zones/${z.id}`, { method: 'PATCH', body: { name: v } }); ctl.refreshAll?.(); };   // t2033u: the name is typed where the Rename button was
+        const sp = speakerSettings(S, ctl, spZ, { onDone: () => X.setSpk(null), outputPicker: (zz, hooks) => outputPicker(S, ctl, zz, hooks), promptName, onRename: (z, btn) => { const save = async v => { await api(`/zones/${z.id}`, { method: 'PATCH', body: { name: v } }); ctl.refreshAll?.(); };   // t2033u: the name is typed where the Rename button was
           return btn ? inlineName(btn, { value: z.name, label: `Speaker name (was ${z.name})`, setText: false, save }) : promptName(`Rename ${z.name}`, z.name, save); },
           tags: z => tagEls3(cardTags3(z)), zoneRow: z => zoneRow42(z, orderedGroups(S.groups || [])),   // F264: live groups, not the build-time snapshot
           calibrate: zz => h('button', { type: 'button', class: 'btn calbtn' + (zz.badge === 'recheck' || zz.badge === 'uncalibrated' ? ' primary' : ''), disabled: !(canTune(S, zz) && zz.connected && !zz.reference) || undefined, title: zz.reference ? 'This is the reference speaker.' : '', onclick: () => openCalibration(S, ctl.refreshAll, zz.id, { quick: true }) }, 'Calibrate'),
@@ -1265,38 +1265,36 @@ export function devicesView(S, ctl) {
   const X = { get spk() { return spk; }, set spk(v) { spk = v; }, get zsel() { return zsel; }, set zsel(v) { zsel = v; }, size: 'phone', draw: () => draw(), setSpk: id => { spk = id; if (id == null) zsel = null; try { id == null ? sessionStorage.removeItem('wavwiz.spk.phone') : sessionStorage.setItem('wavwiz.spk.phone', String(id)); } catch { /* private mode */ } draw(); } };
   tagNav.page = { spk: id => X.setSpk(id), zone: gid => { X.zsel = gid; X.spk = null; draw(); } };   // 0.4.4 F19
   const T = tree42Kit(S, ctl, X), pdet = h('div', { class: 'dcol42 pd42', 'aria-label': 'Settings of the selected zone or speaker' });
-  // 0.4.6 F41: zone / speaker settings open as a full-width sheet over the tree (header: Back + title + Done); the tree stays underneath, so closing
+  // 0.4.6 F41: zone / speaker settings open as a full-width sheet over the tree (header: Back + title); the tree stays underneath, so closing
   // always lands on it where it was. Fits 390 px.
   // 0.4.9 F69: the sheet is a history entry, so the browser / iOS back gesture closes it too
   // F246: sheet is portaled to document.body while open so fixed+z-index clears .mini/.tabbar stacking (not a 96px pad)
-  // DIG-R3: outer Back discards+tears down; outer Done commits like inner Done; F246 portal/focus ownership preserved
+  // 0.8.1 auto-save: Back / Esc / popstate flush pending speaker writes and close; they no longer discard. Done is hidden on a speaker sheet.
   const sheetSp = () => pdet.querySelector('.spkset');
   const navCloseSheet = () => { if (history.state?.pd42) { history.back(); return; } X.zsel = null; X.setSpk(null); };
-  // DIG-amend2 R3: commit failure keeps sheet open; successful Done marks baseline so popstate must not discard.
   let sheetCommitted = false;
   const endSheetSession = async (mode) => {
     const sp = sheetSp();
     if (!sp) return true;
     try {
-      if (mode === 'commit' && sp._commitSession) {
-        const ok = await sp._commitSession();
-        if (ok === false) return false;   // R3e: failed sound save — retain retryable edit
-      } else if (mode === 'discard' && sp._discardSession) await sp._discardSession();
+      if (mode === 'flush' || mode === 'commit') {
+        if (sp._flushSession) await sp._flushSession();
+        else if (sp._commitSession) await sp._commitSession();
+      }
     } catch { /* keep closing on unexpected errors */ }
     try { sp._teardownLive?.(); } catch { /* */ }
     return true;
   };
-  const closeSheetBack = async () => { sheetCommitted = false; try { pdet.querySelectorAll('.vbar input').forEach(i => i._p8cancel?.()); } catch { /* */ } await endSheetSession('discard'); navCloseSheet(); };
+  const closeSheetBack = async () => { sheetCommitted = true; try { pdet.querySelectorAll('.vbar input').forEach(i => i._p8cancel?.()); } catch { /* */ } await endSheetSession('flush'); navCloseSheet(); };
   const closeSheetDone = async () => {
-    const ok = await endSheetSession('commit');
-    if (ok === false) return;
+    await endSheetSession('flush');
     sheetCommitted = true;
     navCloseSheet();
   };
   window.addEventListener('popstate', async () => {
     if ((X.spk != null || X.zsel != null) && !history.state?.pd42) {
       if (sheetCommitted) { sheetCommitted = false; X.zsel = null; X.setSpk(null); return; }
-      await endSheetSession('discard');
+      await endSheetSession('flush');
       X.zsel = null; X.setSpk(null);
     }
   });

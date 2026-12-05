@@ -1,6 +1,6 @@
 // 0.8.1 HWMP-35 rest (t2792u): the remaining volume controls use the shared store (volstore.js).
 // Now Playing (this-device + selected-zone sliders), the Jukebox zone bar, and Speaker settings Volume
-// all move every other bar at once; Cancel / Done on Speaker settings keep their meaning; a drag in
+// all move every other bar at once; Revert on Speaker settings restores the opening level; a drag in
 // progress is not overwritten; a fixed 100 % bit-perfect speaker is never moved (HWMP-36).
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,7 +96,7 @@ test('wiring: Now Playing, Jukebox and Speaker settings go through the volume st
   assert.match(tree, /watchVol\(bar\.wrap, \(\) => bar\.patch\(jbLevel\(\), null\)/);
   assert.match(tree, /const lm = unlocked\(livePhoneMs\(\)\)/);
   assert.match(spk, /setLocal\(\{ \[z\.id\]: v \}\); putVolRaw\(v\)/);
-  assert.match(spk, /setLocal\(\{ \[z\.id\]: want\.volume \}\)/);
+  assert.match(spk, /setLocal\(\{ \[z\.id\]: z\.volume \}\)/);
   assert.match(spk, /watchVol\(vol,/);
   assert.match(spk, /if \(volLocked\) return/);
 });
@@ -127,7 +127,7 @@ test('Jukebox / zone move skips a fixed bit-perfect speaker in that zone', () =>
   p.el.remove();
 });
 
-// ---------------------------------------------------------------- Speaker settings Cancel / Done
+// ---------------------------------------------------------------- Speaker settings Revert / auto-save
 async function openSheet(S, z) {
   V.bindVol(S);
   const root = SK.speakerSettings(S, ctl, z, {});
@@ -135,23 +135,23 @@ async function openSheet(S, z) {
   await sleep(40);   // loadReal finishes and takeSnap() captures the opening level
   return root;
 }
-test('Speaker settings: a Volume drag previews every other bar live; Cancel restores the opening level everywhere', async () => {
+test('Speaker settings: a Volume drag previews every other bar live; Revert restores the opening level everywhere', async () => {
   const S = state(); M.setMixer(true); const p = panel(S);
   const root = await openSheet(S, S.zones[0]);
-  const inp = root.querySelector('input[aria-label="Volume"]'), cancel = root.querySelector('.spk-cancel');
-  assert.equal(inp.value, '40'); assert.equal(cancel.disabled, true);
+  const inp = root.querySelector('input[aria-label="Volume"]'), revert = root.querySelector('[data-act="spk-revert"]');
+  assert.equal(inp.value, '40'); assert.equal(revert.disabled, true);
   input(inp, 18);
   assert.equal(S.zones[0].volume, 18, 'live row already at the preview');
   assert.equal(mxIn(p.el, 1).value, '18', 'the mixer follows while dragging');
-  assert.equal(cancel.disabled, false, 'Cancel is live');
-  await root._discardSession();
-  assert.equal(S.zones[0].volume, 40, 'Cancel restores the saved level');
+  assert.equal(revert.disabled, false, 'Revert is live');
+  await root._revertSession();
+  assert.equal(S.zones[0].volume, 40, 'Revert restores the saved level');
   mxIn(p.el, 1)._volAt = 0; V.paintVolumes();
   assert.equal(mxIn(p.el, 1).value, '40', 'other bars snap back');
   assert.equal(inp.value, '40', 'the sheet slider snaps back');
   p.el.remove(); root.remove();
 });
-test('Speaker settings: Done keeps the new level; an external move paints the idle slider; a drag in progress is not overwritten', async () => {
+test('Speaker settings: auto-save keeps the new level; an external move paints the idle slider; a drag in progress is not overwritten', async () => {
   const S = state(); M.setMixer(true); const p = panel(S);
   const root = await openSheet(S, S.zones[0]);
   const inp = root.querySelector('input[aria-label="Volume"]');

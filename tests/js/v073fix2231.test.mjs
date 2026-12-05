@@ -29,7 +29,7 @@ test('1: while a name is typed its row is marked (wwinl-host), and the mark goes
   assert.match(block, /:is\(\.pd42-sheet,html\.phonelook\) \.spk-head\.wwinl-host>:not\(\.wwinl\)\{display:none!important\}/);
   assert.match(block, /:is\(\.pd42-sheet,html\.phonelook\) \.spk-head\.wwinl-host>\.wwinl\{flex:1 1 100%/);
   // tags right under the name (they were alone under the Zone row)
-  assert.match(src('spkset.js'), /h\('span', \{ class: 'grow' \}\), cancel, done\), tagRow, zoneHost, profRow, refHost,/);
+  assert.match(src('spkset.js'), /h\('span', \{ class: 'grow' \}\), revert, closeBtn\), tagRow, zoneHost, profRow, refHost,/);
 });
 
 test('2: Profile row - the select gets the line, Save / + New / delete never wrap their text', () => {

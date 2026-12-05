@@ -56,7 +56,7 @@ test('0.8.1 stereo pair: Devices speaker settings has a Channel row (Both / Left
   assert.doesNotMatch(s, /c\.channel = /, 'never written into the preset (presets are shared / swapped, profiles load anywhere)');
   assert.match(s, /const left = h\('div', \{ class: 'spk-left' \}, vol, capRow, delay, balance, channel, bass, treble, trim\);/);
   assert.doesNotMatch(s, /\[balance, channel/, 'Direct does not gray the side');
-  assert.match(s, /if \(nz && nz\.channel !== undefined\) \{ side = normChannel\(nz\.channel\); paintChannel\(\); \}/, 'follows a change made elsewhere');
+  assert.match(s, /if \(nz && nz\.channel !== undefined && !holds\.isHeld\('channel'\)\) \{ side = normChannel\(z\.channel\); paintChannel\(\); \}/, 'follows a change made elsewhere, unless this page is editing it');
   assert.match(s, /Not applied while Bit-perfect is on\./);
 });
 

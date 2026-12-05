@@ -25,6 +25,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Stereo pair.** Each speaker now has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels. Works on the Windows player, the Pi/Linux player and the web speaker. The channel is applied first, before EQ, room correction and delay. It is not applied while Bit-perfect is on, or on AirPlay, Cast or DLNA outputs. Master volume is unchanged.
 
 ### Changed
+- **Speaker settings save as you go.** Every field on a speaker’s settings page (name, output, delay, channel, EQ, bit-perfect, lock, volume, and the rest) is written to the server when you change it — dropdowns and switches immediately, typed numbers after a short pause or when you leave the field, sliders when you release. A small Saved ✓ appears and fades; if a write fails, the page keeps your value and shows “Couldn’t save, retry” until the next change. Done and Cancel are gone. Close (or Back / Esc on the phone) just closes, and a Revert button — off until something has changed — puts every field back to what it was when you opened the page and saves that. Volume still moves live through the shared volume store, including the bit-perfect lock.
+
 - **Settings > Appearance grids.** EQ style shows its four looks two per row (a clean 2 x 2 with wider previews, no lone card on the second row),
   and Visualizer shows its eight looks four per row (two full rows). Phones, narrow windows and the 300% display size keep their layouts.
 - **Visualizer feed carries left and right waveforms.** After the existing mono mix, stereo levels, octave bands and correlation byte, /ws/viz

@@ -38,7 +38,7 @@ export function bpChips(o) {
 }
 
 /** The card. cur() = the active output; tune = may change the sound; onChange() after a save (the caller refreshes). */
-export function bitPerfectCard({ cur, tune, onChange, hint = 'Only this device’s own owner or an admin can change the sound.' }) {
+export function bitPerfectCard({ cur, tune, onChange, onError, hint = 'Only this device’s own owner or an admin can change the sound.' }) {
   const pill = h('button', { type: 'button', class: 'onpill spk-bpon', role: 'switch', 'data-act': 'bitperfect', 'aria-label': 'Bit-perfect on or off' }, h('span', { class: 'op-off' }, 'OFF'), h('span', { class: 'op-on' }, 'ON'));
   const sub = h('div', { class: 'spk-direct-sub spk-bp-sub' }), chips = h('div', { class: 'spk-direct-chips' }), line = h('div', { class: 'small spk-bp-line' }), note = h('div', { class: 'small spk-bp-note' });
   const seg = h('div', { class: 'spk-bp-vol seg', role: 'radiogroup', 'aria-label': 'Volume while bit-perfect' });
@@ -54,7 +54,7 @@ export function bitPerfectCard({ cur, tune, onChange, hint = 'Only this device�
       o.bitPerfect = on; if (volume) o.bitPerfectVolume = volume; if (!on) o.bitPerfectState = null;
       toast(on ? `${o.name}: bit-perfect on` : `${o.name}: bit-perfect off`);
       onChange?.();
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { toast(e.message, true); onError?.(e); }
     finally { busy = false; paint(); }
   }
   pill.onclick = () => { const o = cur(); if (o) save(!o.bitPerfect); };

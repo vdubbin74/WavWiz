@@ -12,7 +12,8 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
 import { bitPerfectCard, bpVolumeLocked } from './bitperfect.js';   // 0.8.0
-import { setLocal, watchVol, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35 rest: live preview on every other bar; Cancel restores them
+import { setLocal, watchVol, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35 rest: live preview on every other bar
+import { TEXT_MS, SAVED_FADE_MS, SAVED_TEXT, FAIL_TEXT, snapSpeaker, snapDiff, speakerWriter, textDebounce, fieldHold } from './spkautosave.js';
 import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
 
 /** "Center" / "Left 20" / "Right 35". Pure. */
@@ -40,14 +41,14 @@ export function wakeLabel(z) {
 }
 
 /** 0.8.0: shown for every DLNA speaker (z.eiscpWake is boolean). Hidden when null/undefined. Pure enough for tests. */
-export function eiscpWakeRow(z, { can = true, patch } = {}) {
+export function eiscpWakeRow(z, { can = true, patch, onSaved, onError } = {}) {
   if (z?.eiscpWake == null) return null;
   const label = wakeLabel(z);
   const inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': label, disabled: !can, onchange: ev => {
     z.eiscpWake = ev.target.checked;
     const go = patch || ((body) => api(`/zones/${z.id}`, { method: 'PATCH', body }));
     const noun = z.wakeKind === 'tv' ? 'the TV' : z.wakeKind === 'speaker' ? 'the speaker' : 'the receiver';
-    Promise.resolve(go({ eiscpWake: ev.target.checked })).then(() => toast(ev.target.checked ? `Will wake ${noun} when you press Play` : `Won’t wake ${noun} automatically`)).catch(e => toast(e.message, true));
+    Promise.resolve(go({ eiscpWake: ev.target.checked })).then(() => { toast(ev.target.checked ? `Will wake ${noun} when you press Play` : `Won’t wake ${noun} automatically`); onSaved?.(); }).catch(e => { toast(e.message, true); onError?.(e); });
   } });
   inp.checked = !!z.eiscpWake; if (z.eiscpWake) inp.setAttribute('checked', ''); else inp.removeAttribute('checked');
   return h('label', { class: 'eqsw spk-wake', 'data-act': 'eiscp-wake' },
@@ -62,23 +63,19 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const ro = (el, ok, hint = ADMIN_HINT) => { if (!ok) { el.disabled = true; el.title = hint; el.classList.add('ro'); el.setAttribute('aria-disabled', 'true'); } return el; };
   const root = h('section', { class: 'spkset', 'aria-label': `Speaker settings, ${z.name}`, 'data-zone-id': z.id });
   let real = null, area = null, st = { profileId: null, modified: false }, profiles = [], naming = false, gone = false;
-  // DIG Cancel: preview-only EQ until Done; snapshot zone+DSP on open for discard
-  // DIG-R4: soundDirty (EQ/DSP) separate from ctlDirty (volume/mute/cap/delay)
-  let soundDirty = false, ctlDirty = false, previewing = false, snap = null, gen = 0;
-  let paintDirty = () => {};
-  const anyDirty = () => soundDirty || ctlDirty || previewing;
+  // 0.8.1 auto-save: every field writes as it changes; Revert restores the opening snapshot and saves it.
+  let previewing = false, gen = 0, userTouched = false;
   const deep = v => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
-  const takeSnap = () => {
-    const o = cur();
-    snap = {
-      zone: { volume: z.volume, muted: !!z.muted, volCap: z.volCap ?? 100 },
-      latencyMs: Math.round(o?.latencyMs ?? 0), deviceId: o?.deviceId || null,
-      assign: real ? { presetId: real.presets.find(x => x.source !== 'builtin' && x.name === ownEqName(z.name))?.id ?? null, bypass: !!real.cur.bypass } : null,
-      cur: real ? deep(real.cur) : null
-    };
-    soundDirty = false; ctlDirty = false; previewing = false;
-    setZoneSessionVol(z.id, z.volume);   // DIG-amend3 R3(a)
-  };
+  let openAt = snapSpeaker(z, cur(), null);
+  const holds = fieldHold();
+  let showStatus = () => {};
+  let paintRevert = () => {};
+  const writer = speakerWriter({
+    onSaved: key => { holds.clear(key); showStatus('saved'); paintRevert(); },
+    onError: () => { showStatus('error'); paintRevert(); }
+  });
+  const markEdit = key => { userTouched = true; if (key) holds.touch(key); paintRevert(); };
+  const nowSnap = () => snapSpeaker(z, cur(), real);
 
   // ---- live helpers
   const slider = ({ label, min, max, step = 1, value, fmt, onInput, onChange, ok = true, hint, cls = '' }) => {
@@ -94,27 +91,20 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   };
   // DIG-R3: cancelable volume debounce; DIG-amend2 R3a flush on Done; R3d track in-flight so Cancel can compensate late PATCH
   let volT = 0, volFlight = [], controlEpoch = readZoneControlEpoch(z.id);
-  const putVolRaw = v => { clearTimeout(volT); volT = setTimeout(() => {
-    volT = 0; if (gone) return;
-    const p = Promise.resolve(ctl.act(`/zones/${z.id}`, { volume: v }, 'PATCH')).catch(() => {});
-    volFlight.push(p); p.finally(() => { volFlight = volFlight.filter(x => x !== p); });
-  }, 90); };
+  const sendVol = v => writer.enqueue('volume', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}`, { volume: v }, 'PATCH')));
+  const putVolRaw = v => { clearTimeout(volT); volT = setTimeout(() => { volT = 0; if (gone) return; sendVol(v); }, 90); };
   putVolRaw.cancel = () => { clearTimeout(volT); volT = 0; };
   putVolRaw.flush = async () => {
-    if (!volT) return;
-    clearTimeout(volT); volT = 0; if (gone) return;
-    const p = Promise.resolve(ctl.act(`/zones/${z.id}`, { volume: z.volume }, 'PATCH')).catch(() => {});
-    volFlight.push(p); p.finally(() => { volFlight = volFlight.filter(x => x !== p); });
-    await p;
+    if (volT) { clearTimeout(volT); volT = 0; if (!gone) sendVol(z.volume); }
+    await writer.flush();
   };
   // 0.8.1: the speaker's locked max volume is a marker on its Volume line (the zone line's style) and the slider can't pass it
   let volLocked = false;   // 0.8.1 HWMP-36: fixed 100 % bit-perfect locks the Volume bar (see paintVolLock); the max-volume marker is hidden meanwhile
   const lockedCap = () => (z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null);
-  let volDirty = false;   // HWMP-35 rest: volume is being edited in this sheet (Cancel/Done); other dirty flags (mute, delay) must not freeze this bar
-  const putVol = v => { if (volLocked) return; const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; volDirty = true; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); setLocal({ [z.id]: v }); putVolRaw(v); };   // setLocal: mixer / NP / Devices follow at once; putVolRaw keeps Cancel/Done sends
+  const putVol = v => { if (volLocked) return; const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; markEdit('volume'); setZoneSessionVol(z.id, v); setLocal({ [z.id]: v }); putVolRaw(v); };
   const vol = slider({ label: 'Volume', min: 0, max: 100, value: Math.round(z.volume), fmt: v => v + '%', onInput: putVol, ok: can, hint: 'Your access is view-only.', cls: 'spk-vol' });
   // 0.4.4 F25: mute / unmute this speaker, right of the Volume bar (same round button as the PC card)
-  const muteB = h('button', { type: 'button', class: 'mutebtn spk-mute', onclick: () => { z.muted = !z.muted; ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}`, { muted: z.muted }, 'PATCH'); paintMute(); } });
+  const muteB = h('button', { type: 'button', class: 'mutebtn spk-mute', onclick: () => { z.muted = !z.muted; markEdit('mute'); paintMute(); const muted = z.muted; writer.enqueue('mute', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}`, { muted }, 'PATCH'))); } });
   const paintMute = () => { muteB.classList.toggle('on', !!z.muted); muteB.setAttribute('aria-pressed', String(!!z.muted)); muteB.setAttribute('aria-label', (z.muted ? 'Unmute ' : 'Mute ') + z.name); muteB.title = z.muted ? 'Unmute' : 'Mute'; muteB.replaceChildren(icon(z.muted ? 'mute' : 'volume')); muteB.dataset.icon = z.muted ? 'mute' : 'volume'; };
   paintMute(); if (!can) ro(muteB, false, 'Your access is view-only.');
   const volBar = h('div', { class: 'vbar spk-vbar' });
@@ -122,20 +112,20 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   { const line = h('div', { class: 'spk-volline' }); vol._input.replaceWith(line); volBar.append(vol._input); line.append(volBar, muteB); paintCap(); }
   // HWMP-35 rest: an external move (another surface, another device) paints this bar in place, but never while the user is dragging, while this sheet has an uncommitted volume edit, or while bit-perfect has it locked at 100 %
   watchVol(vol, () => {
-    if (volLocked || volDirty || isBusy(vol._input) || vol._input._drag) return;
+    if (volLocked || holds.isHeld('volume') || isBusy(vol._input) || vol._input._drag) return;
     const live = speaker(z.id); if (!live || Math.abs((z.volume ?? 0) - live.volume) < 0.05) { if (live) vol._set(Math.round(live.volume)); return; }
-    z.volume = live.volume; if (snap?.zone) snap.zone.volume = live.volume; setZoneSessionVol(z.id, live.volume); vol._set(Math.round(live.volume));
-  }, () => volLocked || volDirty || isBusy(vol._input) || !!vol._input._drag);
+    z.volume = live.volume; setZoneSessionVol(z.id, live.volume); vol._set(Math.round(live.volume));
+  }, () => volLocked || holds.isHeld('volume') || isBusy(vol._input) || !!vol._input._drag);
   const capVal = () => z.volCap ?? 100;
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
-    onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT'); toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`); } });
+    onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); markEdit('volcap'); writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT')).then(() => toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`))); } });
   const capTitle = () => capRow.querySelector('.spk-l span').textContent = 'Max volume';
   const delayRow = () => { const o = cur(); return slider({ label: 'Delay / sync offset', min: 0, max: 600, step: 1, value: Math.round(o?.latencyMs ?? 0), fmt: v => `${v >= 0 ? '+' : ''}${v} ms`, ok: !!o && tune, hint: 'Only this device’s own owner or an admin can change the delay.',
-    onChange: v => { const c = cur(); if (c) { c.latencyMs = v; ctlDirty = true; paintDirty(); api(`/outputs/${encodeURIComponent(c.deviceId)}/latency`, { method: 'PUT', body: { latencyMs: v, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.()).catch(e => toast(e.message, true)); } } }); };
+    onChange: v => { const c = cur(); if (c) { c.latencyMs = v; markEdit('delay'); const did = c.deviceId, ms = v; writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: ms, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.())); } } }); };
   // 0.4.6 F45: fine -/+ (1 ms per tap, press-and-hold repeats, accelerating) either side of the Delay value only. The wheel fine-tune stays.
   const fineDelay = row => { const r = row._input, out = row.querySelector('.spk-v'); if (!r || !out || r.disabled) return row;
     let commitT = 0, holdT = 0, n = 0;
-    let pending = false; const commit = () => { clearTimeout(commitT); pending = true; commitT = setTimeout(() => { r.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(() => { pending = false; }, 1500); }, 450); };
+    let pending = false; const commit = () => { clearTimeout(commitT); pending = true; commitT = setTimeout(() => { r.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(() => { pending = false; }, 1500); }, TEXT_MS); };
     let holding = false;
     row._cancelFine = () => { clearTimeout(commitT); clearTimeout(holdT); commitT = holdT = 0; holding = false; pending = false; };
     const nudge = d => { const v = Math.max(+r.min, Math.min(+r.max, Math.round(+r.value) + d)); if (v === +r.value) return; r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); if (!holding) commit(); };
@@ -154,6 +144,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     num.addEventListener('focus', () => { typing = true; num.select?.(); });
     num.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); apply(); num.blur(); } else if (ev.key === 'Escape') { ev.stopPropagation(); num.value = String(Math.round(+r.value)); num.blur(); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); nudge(ev.key === 'ArrowUp' ? 1 : -1); } });
     num.addEventListener('blur', () => { if (typing) { typing = false; apply(); } });
+    row._flushFine = () => { if (typing) { typing = false; apply(); } if (commitT) { clearTimeout(commitT); commitT = 0; r.dispatchEvent(new Event('change', { bubbles: true })); pending = false; } };
     r.addEventListener('input', () => { if (document.activeElement !== num) num.value = String(Math.round(+r.value)); });
     const set0 = row._set; row._set = v => { if (holding || typing || pending) return; set0(v); if (document.activeElement !== num) num.value = String(Math.round(+r.value)); };
     out.classList.add('spk-vhide');
@@ -169,34 +160,34 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
       try { if (r.out?.deviceId) await api('/dsp/revert', { method: 'POST', body: { deviceId: r.out.deviceId } }); } catch { /* */ }
       previewing = false;
     };
-    if (!mayTune()) { await revertPreview(); soundDirty = false; return true; }
+    if (!mayTune()) { await revertPreview(); return true; }
     const name = ownEqName(z.name), body = { name, preset: { ...r.cur, name } }, g = ++gen;
     try {
       const mine = r.presets.find(x => x.source !== 'builtin' && x.name === name); let id;
       if (mine) { await api(`/dsp/presets/${mine.id}`, { method: 'PUT', body }); id = mine.id; } else id = (await api('/dsp/presets', { method: 'POST', body })).id;
       // DIG-amend4 R3: invalidated old save (gone/gen) must not revert — newer same-output session may own preview
       if (gone || g !== gen) return false;
-      if (!mayTune()) { await revertPreview(); soundDirty = false; return true; }   // R3(b): cleaned abort — outer Done closes without live preview
+      if (!mayTune()) { await revertPreview(); return true; }
       await api(`/dsp/assignments/${encodeURIComponent(r.out.deviceId)}`, { method: 'PUT', body: { presetId: id, enabled: true, bypass: r.cur.bypass } });
       if (gone || g !== gen) return false;
-      if (!mayTune()) { await revertPreview(); soundDirty = false; return true; }
+      if (!mayTune()) { await revertPreview(); return true; }
       r.presets = await api('/dsp/presets'); if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('wavwiz:eqchanged', { detail: { deviceId: r.out.deviceId } })); refreshProfile();
-      soundDirty = false; previewing = false;
+      previewing = false;
       return true;
-    } catch (e) { toast(e.message, true); return false; }
+    } catch (e) { throw e; }
   };
   let previewT = 0;
   // DIG-R3c: fence preview vs discard — late preview after Cancel must revert
   const previewEq = () => { clearTimeout(previewT); previewT = setTimeout(() => {
     if (!real || gone || !mayTune()) return;
     const g = gen, did = real.out.deviceId, preset = deep(real.cur);
-    previewing = true; paintDirty();
+    previewing = true;
     api('/dsp/preview', { method: 'POST', body: { deviceId: did, preset, bypass: preset.bypass } })
       .then(() => { if (gone || g !== gen) return api('/dsp/revert', { method: 'POST', body: { deviceId: did } }); })
       .catch(() => {});
   }, 120); };
   previewEq.cancel = () => { clearTimeout(previewT); previewT = 0; };
-  const edit = fn => { if (!real || !tune) return; fn(real.cur); soundDirty = true; paintDirty(); previewEq(); };
+  const edit = fn => { if (!real || !tune) return; fn(real.cur); markEdit('eq'); previewEq(); writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); })); };
   const balance = slider({ label: 'Balance', min: -100, max: 100, value: 0, fmt: balanceLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.balance = v; }) });
   const bass = slider({ label: 'Bass', min: -12, max: 12, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.bass = { ...c.bass, gainDb: v }; }) });
   const treble = slider({ label: 'Treble', min: -12, max: 12, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.treble = { ...c.treble, gainDb: v }; }) });
@@ -213,9 +204,13 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const chanNote = h('div', { class: 'small dim spk-channote' });
   const channel = h('div', { class: 'spk-row spk-chan', 'data-act': 'spk-channel' }, h('div', { class: 'spk-l' }, h('span', null, 'Channel'), h('span', { class: 'spk-v' }, '')), chanSeg, chanNote);
   async function setSide(id) {
-    if (!tune || id === side || gone) return; const was = side; side = id; paintChannel();
-    try { const r = await api(`/zones/${z.id}/channel`, { method: 'PUT', body: { channel: id } }); side = normChannel(r?.channel ?? id); z.channel = side; }
-    catch (e) { side = was; toast(e.message, true); }
+    if (!tune || id === side || gone) return; const was = side; side = id; z.channel = side; markEdit('channel'); paintChannel();
+    try {
+      await writer.enqueue('channel', async () => {
+        const r = await api(`/zones/${z.id}/channel`, { method: 'PUT', body: { channel: id } });
+        side = normChannel(r?.channel ?? id); z.channel = side;
+      });
+    } catch (e) { side = was; z.channel = was; if (!gone) paintChannel(); }
     if (!gone) paintChannel();
   }
   function paintChannel() {
@@ -241,7 +236,9 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     } catch { if (gone || !root.isConnected) return; const now = cur(); if (!now || now.deviceId !== wantId) return; /* DIG-amend3 R3(c): stale failure must not blank newer output */ real = null; }
     if (gone || !root.isConnected) return;
     paintEq(); syncSliders(); paintPresets(); const lc = loud.querySelector('input'); if (lc) { lc.checked = !!real?.cur.loudness?.enabled; lc.disabled = !mayTune(); } const pa = preamp.querySelector('input'); if (pa) { pa.checked = !!real?.cur.autoPreamp; pa.disabled = !mayTune(); } const li = limiter.querySelector('input'); if (li) { li.checked = !!real?.cur.limiter?.enabled; li.disabled = !mayTune(); }
-    paintDirect(); takeSnap(); paintDirty();
+    paintDirect();
+    if (openAt.eq == null && real) openAt.eq = deep(real.cur);
+    paintRevert();
   }
   function syncSliders() { if (!real) return; balance._set(real.cur.balance || 0); bass._set(real.cur.bass?.gainDb || 0); treble._set(real.cur.treble?.gainDb || 0); trim._set(real.cur.trimDb || 0); }
   function paintEq() {
@@ -290,7 +287,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
 
   // ---- layout
   const o0 = () => cur();
-  const outHost = parts.outputPicker ? parts.outputPicker(z) : null;
+  const outHost = parts.outputPicker ? parts.outputPicker(z, { onSaved: () => { markEdit('output'); showStatus('saved'); }, onError: () => showStatus('error') }) : null;
   const tagRow = h('div', { class: 'dtagrow spk-tags' });
   // F264: the Zone row is re-made when the speaker's zone (or the zone list) changes, unless its select is in use
   const zoneHost = h('div', { class: 'spk-zonehost' }); let zoneRowEl = parts.zoneRow ? parts.zoneRow(z) : null; if (zoneRowEl) zoneHost.append(zoneRowEl);
@@ -302,68 +299,62 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const extOf = zz => zz.externalState === 'standby' ? 'standby' : (zz.connected || zz.externalState === 'connected') ? 'connected' : 'offline';
   const paintTitle = () => { const st = extOf(z), sg = z.name + '|' + st; if (sg === titleSig) return; titleSig = sg; title.replaceChildren(`SPEAKER SETTINGS · ${z.name.toUpperCase()} `, h('span', { class: 'spk-state' + (st === 'connected' ? ' ok' : st === 'standby' ? ' standby' : ''), title: st === 'standby' ? 'Reachable, not accepting audio yet' : undefined }, '● ' + (st === 'connected' ? 'online' : st === 'standby' ? 'standby' : 'offline'))); };
   paintTitle(); paintTags();
-  const liveTag = h('span', { class: 'small dim spk-preview', hidden: true }, 'Previewing');
-  paintDirty = () => { liveTag.hidden = !anyDirty(); cancel.disabled = !anyDirty(); cancel.classList.toggle('dim', cancel.disabled); };
-  const discard = async () => {
-    ++gen; const ep = bumpZoneControlEpoch(z.id); controlEpoch = ep; previewEq.cancel?.(); putVolRaw.cancel?.(); delay?._cancelFine?.();
-    const o = cur(), did = real?.out?.deviceId || o?.deviceId || snap?.deviceId;
-    const flights = [...volFlight];
-    const had = previewing || soundDirty || ctlDirty;
-    if (had) {
-      try { if (did && (previewing || soundDirty)) await api('/dsp/revert', { method: 'POST', body: { deviceId: did } }); } catch { /* gone */ }
-      if (snap?.cur && real) { real.cur = deep(snap.cur); }
-      if (snap?.zone) {
-        const want = snap.zone;
-        if (z.volume !== want.volume) { z.volume = want.volume; setLocal({ [z.id]: want.volume }); vol._set(Math.round(want.volume)); try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: want.volume } }); } catch { /* */ } }
-        if (!!z.muted !== !!want.muted) { z.muted = !!want.muted; try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { muted: !!want.muted } }); } catch { /* */ } }
-        if ((z.volCap ?? 100) !== want.volCap) { z.volCap = want.volCap; try { await api(`/zones/${z.id}/volcap`, { method: 'PUT', body: { cap: want.volCap, locked: want.volCap < 100 } }); } catch { /* */ } }
-      }
-      if (snap && o?.deviceId && snap.deviceId === o.deviceId && snap.latencyMs != null && Math.round(o.latencyMs ?? 0) !== snap.latencyMs) {
-        try { await api(`/outputs/${encodeURIComponent(o.deviceId)}/latency`, { method: 'PUT', body: { latencyMs: snap.latencyMs, playerId: z.playerId, live: true, method: 'manual' } }); } catch { /* */ }
-      }
+  const savedEl = h('span', { class: 'spk-saved', hidden: true, role: 'status' });
+  let statusT = 0;
+  showStatus = kind => {
+    clearTimeout(statusT);
+    if (kind === 'saved') {
+      savedEl.hidden = false; savedEl.classList.remove('is-err'); savedEl.textContent = SAVED_TEXT;
+      statusT = setTimeout(() => { savedEl.hidden = true; }, SAVED_FADE_MS);
+    } else if (kind === 'error') {
+      savedEl.hidden = false; savedEl.classList.add('is-err'); savedEl.textContent = FAIL_TEXT;
     }
-    // DIG-amend2 R3d + DIG-amend3 R3(a): after late Volume PATCH, re-assert current per-speaker session volume
-    // (discard snap if still current; newer accepted Done/edit baseline if this speaker was reopened)
-    if (snap?.zone && flights.length) {
-      setZoneSessionVol(z.id, snap.zone.volume);
-      void Promise.allSettled(flights).then(async () => {
-        const wantVol = readZoneSessionVol(z.id);
-        if (wantVol == null) return;
-        try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: wantVol } }); } catch { /* */ }
-      });
-    }
-    soundDirty = false; ctlDirty = false; previewing = false; volDirty = false;   // HWMP-35 rest
-    if (typeof window !== 'undefined' && did && had) window.dispatchEvent(new CustomEvent('wavwiz:eqchanged', { detail: { deviceId: did } }));
   };
-  // DIG-R4 + DIG-amend2 R3a/e/R4: flush Volume, recheck mayTune, failed save keeps sheet; takeSnap so later discard/popstate keep accepted baseline
-  const commitSession = async () => {
+  const flushSession = async () => {
     previewEq.cancel?.();
+    delay?._flushFine?.();
     await putVolRaw.flush?.();
-    if (soundDirty && mayTune() && real) {
-      const ok = await saveEq();
-      if (ok === false) return false;   // R3e: retain soundDirty + open sheet for retry
-    } else if (previewing && real?.out?.deviceId) {
-      try { await api('/dsp/revert', { method: 'POST', body: { deviceId: real.out.deviceId } }); } catch { /* */ }
-      previewing = false;
-    }
-    takeSnap();   // accepted baseline (volume/mute/cap/EQ) — subsequent discard must not roll back a committed Done
-    soundDirty = false; ctlDirty = false; volDirty = false;   // HWMP-35 rest: other surfaces already have the committed level from setLocal
-    // DIG-amend3 R3(a): accepted Done supersedes any prior discard's late Volume compensation for this speaker
-    controlEpoch = bumpZoneControlEpoch(z.id);
-    return true;
+    await writer.flush();
+    return !writer.failed;
   };
-  const commitAndClose = async () => {
-    if (await commitSession() === false) return;
-    root._teardownLive?.();   // DIG-amend2 R3b: inner Done shares outer teardown
+  const closePage = async () => {
+    await flushSession();
+    root._teardownLive?.();
     parts.onDone?.();
   };
-  const cancelAndClose = async () => {
-    await discard();
-    root._teardownLive?.();   // DIG-amend2 R3b: inner Cancel/Escape release meters
-    parts.onDone?.();
+  const revertAll = async () => {
+    if (gone || !openAt) return;
+    previewEq.cancel?.(); putVolRaw.cancel?.(); delay?._cancelFine?.();
+    const before = nowSnap();
+    const keys = snapDiff(before, openAt);
+    z.name = openAt.name; z.volume = openAt.volume; z.muted = openAt.muted; z.volCap = openAt.volCap; z.volLocked = openAt.volLocked; z.channel = openAt.channel;
+    if (openAt.eiscpWake != null) z.eiscpWake = openAt.eiscpWake;
+    const o = cur(); if (o) o.latencyMs = openAt.latencyMs;
+    if (real && openAt.eq) real.cur = deep(openAt.eq);
+    side = (typeof normChannel === 'function' ? normChannel(openAt.channel) : openAt.channel);
+    vol._set(Math.round(z.volume)); paintMute(); capRow._set(z.volCap ?? 100); paintCap(); capTitle();
+    delay._set(openAt.latencyMs); paintChannel(); paintTitle();
+    if (real && openAt.eq) { paintEq(); syncSliders(); paintPresets(); paintDirect(); }
+    const wakeIn = wakeRow?.querySelector?.('input[type=checkbox]'); if (wakeIn && openAt.eiscpWake != null) wakeIn.checked = !!openAt.eiscpWake;
+    setZoneSessionVol(z.id, z.volume); setLocal({ [z.id]: z.volume });
+    const want = key => keys.includes(key);
+    if (want('volume')) writer.enqueue('volume', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: openAt.volume } }));
+    if (want('muted')) writer.enqueue('mute', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { muted: openAt.muted } }));
+    if (want('volCap') || want('volLocked')) writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: openAt.volCap, locked: openAt.volCap < 100 }, 'PUT')));
+    if (want('delay') || want('latencyMs')) { const did = (cur() || {}).deviceId || openAt.deviceId; if (did) writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: openAt.latencyMs, playerId: z.playerId, live: true, method: 'manual' } })); }
+    if (want('channel')) writer.enqueue('channel', () => api(`/zones/${z.id}/channel`, { method: 'PUT', body: { channel: openAt.channel } }).then(r => { side = normChannel(r?.channel ?? openAt.channel); z.channel = side; }));
+    if (want('name')) writer.enqueue('name', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { name: openAt.name } }));
+    if ((want('eq') || keys.some(k => k === 'eq')) && real && mayTune()) writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); }));
+    if (want('eiscpWake') && openAt.eiscpWake != null) writer.enqueue('eiscpWake', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { eiscpWake: openAt.eiscpWake } }));
+    if ((want('bitPerfect') || want('bitPerfectVolume')) && openAt.deviceId) writer.enqueue('bp', () => api(`/outputs/${encodeURIComponent(openAt.deviceId)}/bitperfect`, { method: 'PUT', body: openAt.bitPerfectVolume ? { on: openAt.bitPerfect, volume: openAt.bitPerfectVolume } : { on: openAt.bitPerfect } }).then(() => { const out = cur(); if (out) { out.bitPerfect = openAt.bitPerfect; out.bitPerfectVolume = openAt.bitPerfectVolume; if (!openAt.bitPerfect) out.bitPerfectState = null; } paintDirect(); }));
+    if (want('endpointId') && openAt.endpointId) writer.enqueue('output', () => api(`/zones/${z.id}/output`, { method: 'POST', body: { endpointId: +openAt.endpointId } }).then(() => ctl.refreshAll?.()));
+    await writer.flush();
+    if (!writer.failed) userTouched = false;
+    paintRevert();
   };
-  const cancel = h('button', { type: 'button', class: 'btn sm spk-cancel', 'data-act': 'spk-cancel', disabled: true, onclick: () => cancelAndClose() }, 'Cancel');
-  const done = h('button', { type: 'button', class: 'btn sm primary spk-done', 'data-act': 'spk-done', onclick: () => commitAndClose() }, 'Done');
+  const closeBtn = h('button', { type: 'button', class: 'btn sm spk-close', 'data-act': 'spk-close', onclick: () => closePage() }, 'Close');
+  const revert = h('button', { type: 'button', class: 'btn sm spk-revert', 'data-act': 'spk-revert', disabled: true, onclick: () => revertAll() }, 'Revert');
+  paintRevert = () => { revert.disabled = !userTouched && !writer.failed; revert.classList.toggle('dim', revert.disabled); };
   const btns = h('div', { class: 'row spk-btns' },
     parts.calibrate ? parts.calibrate(z) : null, parts.calhelp ? parts.calhelp(z) : null,   // 0.4.5 F29: '? How calibration works'
     ro(h('button', { type: 'button', class: 'btn', onclick: async () => { try { await api(`/zones/${z.id}/test-sound`, { method: 'POST' }); toast('Playing a chime in ' + z.name); } catch (e) { toast(e.message, true); } } }, 'Test sound'), can && (z.connected || z.externalState === 'standby'), can ? (z.externalState === 'standby' ? 'Reachable, not accepting audio yet' : 'This device is offline.') : 'Your access is view-only.'),
@@ -413,7 +404,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   ro(directOn, tune, 'Only this device’s own owner or an admin can change the sound.');
   const directSub = h('div', { class: 'spk-direct-sub' }), directChips = h('div', { class: 'spk-direct-chips' });
   const directCard = h('div', { class: 'spk-direct', 'data-act': 'spk-direct' }, h('div', { class: 'spk-direct-h' }, h('span', { class: 'dlbl' }, 'DIRECT (NO PROCESSING)'), directOn), directSub, directChips);
-  const bpCard = bitPerfectCard({ cur, tune: mayTune, onChange: () => { paintDirect(); parts.onBitPerfect?.(z); } });   // 0.8.0 per-output bit-perfect
+  const bpCard = bitPerfectCard({ cur, tune: mayTune, onChange: () => { paintDirect(); parts.onBitPerfect?.(z); markEdit('bitPerfect'); showStatus('saved'); }, onError: () => showStatus('error') });   // 0.8.0 per-output bit-perfect
   const directNote = h('div', { class: 'small dim spk-direct-note' }, 'EQ, Bass / Treble, Balance, Trim, Loudness, Auto pre-gain and Limiter are off while Direct is on. Your settings are kept.');
   const volNote = h('div', { class: 'small spk-direct-vol' });
   // 0.8.1 HWMP-36: lock / unlock the Volume bar for fixed 100 % bit-perfect. z.volume (the saved level) is never touched, so unlocking puts it back.
@@ -436,34 +427,48 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     volNote.textContent = bp ? (cur()?.bitPerfectVolume === 'fixed' ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
   }
   const right = h('div', { class: 'spk-right' }, directNote, eqHead, presetRow, eqHost, extraSw, h('div', { class: 'dlbl' }, 'OUTPUT DEVICE'), outHost?.el || h('p', { class: 'small dim' }, 'No output yet.'), calLine, btns, parts.extra ? parts.extra(z) : null);
-  const wakeRow = eiscpWakeRow(z, { can });
-  root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, liveTag, h('span', { class: 'grow' }), cancel, done), tagRow, zoneHost, profRow, refHost, wakeRow,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
+  const wakeRow = eiscpWakeRow(z, { can, onSaved: () => { markEdit('eiscpWake'); showStatus('saved'); }, onError: () => showStatus('error') });
+  root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, savedEl, h('span', { class: 'grow' }), revert, closeBtn), tagRow, zoneHost, profRow, refHost, wakeRow,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
      h('div', { class: 'spk-body' }, directCard, bpCard, left, right));
   vol.append(volNote);
   vol._input?.addEventListener('input', () => queueMicrotask(paintDirect)); capRow._input?.addEventListener('change', () => queueMicrotask(paintDirect));   // 0.7.3: the volume chip follows the sliders
   capTitle();
-  root.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !ev.target.closest('input[type=text],select')) { ev.stopPropagation(); if (anyDirty()) cancelAndClose(); else { root._teardownLive?.(); parts.onDone?.(); } } });
+  root.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !ev.target.closest('input[type=text],select')) { ev.stopPropagation(); ev.preventDefault(); closePage(); } });
   // live values are patched in place - an open slider is never rebuilt
   root._patch = nz => {
-    z = { ...z, ...nz }; paintTitle(); paintTags(); paintZoneRow(); if (nz && nz.channel !== undefined) { side = normChannel(nz.channel); paintChannel(); } vol._set(Math.round(z.volume)); paintMute(); capRow._set(capVal()); capTitle();
-    const o = cur(); if (o && delay._input && document.activeElement !== delay._input) delay._set(Math.round(o.latencyMs ?? 0));
+    const keep = {};
+    if (holds.isHeld('volume') || isBusy(vol._input) || vol._input?._drag) keep.volume = z.volume;
+    if (holds.isHeld('mute')) keep.muted = z.muted;
+    if (holds.isHeld('volcap') || capRow._input?._drag) { keep.volCap = z.volCap; keep.volLocked = z.volLocked; }
+    if (holds.isHeld('channel')) keep.channel = z.channel;
+    if (holds.isHeld('eiscpWake')) keep.eiscpWake = z.eiscpWake;
+    z = { ...z, ...nz, ...keep };
+    paintTitle(); paintTags(); paintZoneRow();
+    if (nz && nz.channel !== undefined && !holds.isHeld('channel')) { side = normChannel(z.channel); paintChannel(); }
+    if (!holds.isHeld('volume') && !isBusy(vol._input) && !vol._input?._drag) vol._set(Math.round(z.volume));
+    if (!holds.isHeld('mute')) paintMute();
+    if (!holds.isHeld('volcap') && !capRow._input?._drag) { capRow._set(capVal()); capTitle(); }
+    const o = cur();
+    const delayBusy = holds.isHeld('delay') || delay._input?._drag || document.activeElement === delay._input || document.activeElement === delay._num;
+    if (o && delay._input && !delayBusy) delay._set(Math.round(o.latencyMs ?? 0));
     outHost?.patch?.(nz); paintDirect();
-    if (real && o && real.out.deviceId !== o.deviceId) { loadReal(); paintCal(); }
+    if (real && o && real.out.deviceId !== o.deviceId && !holds.isHeld('eq') && !holds.isHeld('output')) { loadReal(); paintCal(); }
   };
-  // DIG-R3: session helpers for phone outer Back/Done + destroy restores claimed snapshot fields
-  root._commitSession = commitSession;
-  root._discardSession = discard;
+  // 0.8.1 auto-save: flush pending writes on close; Revert restores the opening snapshot and saves it.
+  root._flushSession = flushSession;
+  root._commitSession = flushSession;
+  root._revertSession = revertAll;
   root._teardownLive = () => { area?.stopLive?.(); area?.destroy?.(); area = null; };
-  root._resumeLive = () => { if (!gone && real && !area) paintEq(); };   // DIG-amend2 R3b: paintDetail may run before sheet re-portals
+  root._resumeLive = () => { if (!gone && real && !area) paintEq(); };
   root._destroy = () => {
-    const was = anyDirty();
-    gone = true; putVolRaw.cancel?.(); previewEq.cancel?.(); delay?._cancelFine?.();
+    delay?._flushFine?.();
+    void flushSession();
+    gone = true; clearTimeout(statusT); putVolRaw.cancel?.(); previewEq.cancel?.(); delay?._cancelFine?.();
     root._teardownLive();
-    if (was) void discard();
   };
   if (typeof window !== 'undefined') { const onLock = () => { if (gone || !root.isConnected) return window.removeEventListener('wavwiz:eqlock', onLock); paintLock(); }; window.addEventListener('wavwiz:eqlock', onLock); }
   paintLock();
-  if (typeof window !== 'undefined') window.addEventListener('wavwiz:eqchanged', e => { if (!gone && e.detail?.deviceId === real?.out?.deviceId && !root.contains(document.activeElement)) loadReal(); });
+  if (typeof window !== 'undefined') window.addEventListener('wavwiz:eqchanged', e => { if (!gone && e.detail?.deviceId === real?.out?.deviceId && !root.contains(document.activeElement) && !holds.isHeld('eq')) loadReal(); });
   paintProfile(); refreshProfile(true); loadReal(); paintCal(); void o0;
   return root;
 }
