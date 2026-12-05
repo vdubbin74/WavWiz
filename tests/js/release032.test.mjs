@@ -80,7 +80,7 @@ test('F20: Button transparency sets only the overlay group; the EQ / visualizer 
   assert.equal(l.btnOpacity(0), 1); assert.equal(l.btnOpacity(80), 0.2); assert.equal(l.btnOpacity(100), 0);
   assert.doesNotMatch(css, /\.np-stage\.viz \.vizhost\{opacity:calc/); assert.doesNotMatch(css, /\.np-stage\.eqmode \.eqa-glow\{opacity:var\(--wz-ovf/);
   assert.match(css, /\.stage>\.vbtns\{opacity:var\(--ov-rest,\.5\)!important\}/);
-  assert.match(css, /\.stage>\.vbtns:hover,\.stage>\.vbtns:focus-within,\.stage>\.vbtns\.solid/);
+  assert.match(css, /\.stage>\.vbtns:focus-within,\.stage>\.vbtns\.solid/);
 });
 
 test('F3: Mini player replaces Remote mode; F10/F11: versioned art URLs; F16: (i) help; What\'s new 0.3.2', async () => {

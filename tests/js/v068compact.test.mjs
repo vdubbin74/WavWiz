@@ -28,8 +28,8 @@ test('0.6.8 narrow PC menus: flyout when ~220px free to the right, else accordio
   assert.match(m, /addEventListener\('resize', applyMode\)/);
   assert.match(m, /ResizeObserver\(applyMode\)/);
   // Flyout mode: hover still opens; accordion: hover does not
-  assert.match(m, /onmouseenter: \(\) => \{ if \(!isAcc\(\)\) openFly\(\); \}/);
-  assert.match(m, /onmouseenter: \(\) => \{ if \(!isAcc\(\) && openGroup && openGroup !== group\) toggle\(group, btn\); \}/);
+  assert.match(m, /onmouseenter: \(\) => \{ if \(canHover\(\) && !isAcc\(\)\) openFly\(\); \}/);
+  assert.match(m, /onmouseenter: \(\) => \{ if \(canHover\(\) && !isAcc\(\) && openGroup && openGroup !== group\) toggle\(group, btn\); \}/);
   // Accordion: Enter / Space / ArrowRight expand
   assert.match(m, /ev\.key === 'Enter' \|\| ev\.key === ' ' \|\| ev\.key === 'ArrowRight'/);
   assert.match(s, /\.drawer nav\.desk-menus\.desk-acc/);

@@ -102,7 +102,19 @@ public sealed class Conductor : IDisposable
             Arm();
         }
     }
-    private void StartAnnounceOnlyNoLock() { if (_announce == null) return; Engine.Play(new AnnounceCarrier(_announce), LeadMs * 1000L); _announceOnly = true; }
+    private void StartAnnounceOnlyNoLock()
+    {
+        if (_announce == null) return;
+        // 0.8.1 (t2775u): a stopped zone's voice-only stream starts at the announcement's common start time (or after the normal lead, whichever is later)
+        long lead = Math.Max(LeadMs * 1000L, _announce.StartAtUs > 0 ? _announce.StartAtUs - Clock.NowUs : 0);
+        Engine.Play(new AnnounceCarrier(_announce), lead); _announceOnly = true;
+    }
+    /// <summary>0.8.1 (t2775u): the earliest server time an announcement started now could be HEARD in this group. A playing group has already made frames up to its deepest
+    /// speaker's buffer (3 - 4.5 s ahead), so the voice can only go in after them; a stopped or paused group starts a fresh voice-only stream after its normal lead.</summary>
+    public long AnnounceEarliestUs()
+    {
+        lock (_l) return _state == PlayState.Playing && Engine.Playing ? Math.Max(Engine.NextFramePlayAtUs, Clock.NowUs + LeadMs * 1000L) : Clock.NowUs + LeadMs * 1000L;
+    }
     /// <summary>Tick: the mixer finished (music back at full level) - take it off the stream.</summary>
     private void AnnounceTickNoLock()
     {

@@ -14,7 +14,7 @@ test('0.8.1 X2 pill: zones and the Jukebox use the count pill (speaker icon + co
   assert.match(t, /'aria-expanded': String\(!folded\)/);
 });
 test('0.8.1 X2 pill CSS: theme colors only; open = accent; bigger touch target on phone / phone look / TV; header tighter', () => {
-  const c = css(), b = c.slice(c.indexOf('0.8.1 render 5: Devices panel refresh'));
+  const c = css(), b = c.slice(c.indexOf('0.8.1 render 5: Devices panel refresh')).replace(/@media \(hover:hover\) and \(pointer:fine\)\{[^{}]*\{[^{}]*\}\}/g, '');   // hover-only rules sit in a media query (0.8.1 t2776u)
   assert.match(b, /\.xpill \.xp-n\{display:inline-flex;align-items:center;gap:3px;color:var\(--accent2-text,var\(--accent2\)\)\}/);
   assert.match(b, /\.xpill\.open\{border-color:var\(--accent\)/);
   assert.match(b, /html\.handset \.xpill,html\.phonelook \.xpill,html\.tv \.xpill\{height:30px/);

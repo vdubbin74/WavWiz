@@ -96,7 +96,8 @@ test('t2237u: the Volume mixer button follows the real mode (aria-pressed), not 
   m.setMixer(false);
   assert.equal(b.getAttribute('aria-pressed'), 'false');
   const blk = css.slice(css.indexOf('/* 0.7.3 t2237u:'), css.indexOf('/* end 0.7.3 t2237u */'));
-  assert.match(blk, /\.mixbtn\[aria-pressed=true\],\.mixbtn\[aria-pressed=true\]:hover:not\(\[disabled\]\)\{background:var\(--accent\)!important;border-color:var\(--accent\)!important;color:#fff!important\}/);
+  assert.match(blk, /\.mixbtn\[aria-pressed=true\]\{background:var\(--accent\)!important;border-color:var\(--accent\)!important;color:#fff!important\}/);
+  assert.match(blk, /@media \(hover:hover\) and \(pointer:fine\)\{\.mixbtn\[aria-pressed=true\]:hover:not\(\[disabled\]\)\{background:var\(--accent\)!important;border-color:var\(--accent\)!important;color:#fff!important\}\}/);   // 0.8.1 (t2776u): hover only for a real mouse
   assert.match(blk, /\.mixbtn\[aria-pressed=true\]:focus-visible\{outline:2px solid/);
   assert.match(css, /\.mixbtn:focus-visible\{outline:1px solid var\(--accent\)/);
   assert.match(css, /@media \(hover:hover\)\{\.mixbtn:hover:not\(\[disabled\]\)\{/);   // a touch's sticky hover no longer looks like "on"

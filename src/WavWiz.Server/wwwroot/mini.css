@@ -15,7 +15,7 @@ html:has(>body.minibody),body.minibody{margin:0;height:100%;overflow:hidden;back
 .mp .mp-ctl{display:flex;flex-direction:column;gap:5px;flex:none;width:112px;justify-content:center}
 .mp .mp-tr{display:flex;gap:4px;align-items:center;justify-content:space-between}
 .mp .mp-b{width:24px;height:24px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer;font-size:12px;line-height:1}
-.mp .mp-b:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.mp .mp-b:hover{border-color:var(--accent)}}
 .mp .mp-b .ico-svg,.mp .mutebtn .ico-svg{width:13px;height:13px}
 .mp .mp-b.play{color:var(--accent-text,var(--accent));border-color:var(--accent)}
 .mp .mp-b.on{border-color:var(--accent);color:var(--accent-text,var(--accent))}
@@ -26,7 +26,7 @@ html:has(>body.minibody),body.minibody{margin:0;height:100%;overflow:hidden;back
 .mp .mutebtn{width:24px;height:24px;border-radius:50%}
 .mp .mutebtn.on{border-color:var(--amber);color:var(--amber);background:color-mix(in srgb,var(--amber) 16%,transparent)}
 .mp .mp-side{display:grid;grid-template-columns:24px 24px;gap:4px;flex:none}
-.mp .mp-x{color:var(--ink);border-radius:3px} .mp .mp-x:hover{color:var(--ink)} /* F254: ink dismiss, not dim */
+.mp .mp-x{color:var(--ink);border-radius:3px} @media (hover:hover) and (pointer:fine){.mp .mp-x:hover{color:var(--ink)}} /* F254: ink dismiss, not dim */
 /* slim 300x48: art, title, prev/play/next + mute, expand, close */
 .mp.slim{padding:4px 6px;gap:6px}
 .mp.slim .mp-art{width:38px;height:38px}
@@ -77,10 +77,10 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
 .mp:not(.embedded) .mp-side{position:absolute;top:3px;right:3px;display:flex!important;gap:2px;z-index:3;grid-template-columns:none}
 .mp:not(.embedded) .mp-side .mp-b{width:18px;height:18px;min-width:0;padding:0;border-color:transparent;background:transparent;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;font-size:10px}
 .mp:not(.embedded) .mp-side .mp-b .ic svg{width:12px;height:12px}
-.mp:not(.embedded) .mp-side .mp-b:hover{color:var(--ink);border-color:var(--line);background:var(--panel2)}
+@media (hover:hover) and (pointer:fine){.mp:not(.embedded) .mp-side .mp-b:hover{color:var(--ink);border-color:var(--line);background:var(--panel2)}}
 .mp:not(.embedded) .mp-side .mp-b:focus-visible{outline:1px solid var(--accent);outline-offset:0}
 .mp:not(.embedded) .mp-side .mp-pin.on{color:var(--accent-text,var(--accent))}
-.mp:not(.embedded) .mp-side .mp-x:hover{color:var(--ink)} /* F254: dismiss close, not destructive red */
+@media (hover:hover) and (pointer:fine){.mp:not(.embedded) .mp-side .mp-x:hover{color:var(--ink)}} /* F254: dismiss close, not destructive red */
 .mp:not(.embedded):not(.slim) .mp-t{padding-right:62px}
 .mp:not(.embedded):not(.slim) .mp-ctl{align-self:flex-end;flex:none}
 .mp.slim:not(.embedded){padding-right:66px}
@@ -277,10 +277,9 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
   border-radius:3px;
   box-sizing:border-box;
 }
-.mp .mp-x:hover,
-.mp:not(.embedded) .mp-side .mp-x:hover{
+@media (hover:hover) and (pointer:fine){.mp .mp-x:hover,.mp:not(.embedded) .mp-side .mp-x:hover{
   color:var(--ink);
-}
+}}
 .mp .mp-x:focus-visible,
 .mp:not(.embedded) .mp-side .mp-x:focus-visible{
   outline:2px solid var(--accent);
@@ -337,10 +336,10 @@ html:has(>body.minibody),body.minibody{margin:0;padding:0;height:auto;width:max-
   box-sizing:border-box;width:var(--mp-hib);height:var(--mp-hib);min-width:0;min-height:0;padding:0;margin:0;display:grid;place-items:center;
   border:1px solid transparent;border-radius:3px;background:transparent;color:var(--dim);font-size:13px;line-height:1;cursor:pointer;flex:none}
 :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) :is(.mp-sthd > .mp-b.mp-opbtn,.mp-sthd .sctoggle,.mp-side .mp-b) :is(.ic,.ic svg,.ico-svg){width:var(--mp-hii);height:var(--mp-hii)}
-:is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) :is(.mp-sthd > .mp-b.mp-opbtn,.mp-sthd .sctoggle,.mp-side .mp-b):is(:hover,:focus-visible){color:var(--accent-text,var(--accent));border-color:var(--accent);background:transparent}
+@media (hover:hover) and (pointer:fine){:is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) :is(.mp-sthd > .mp-b.mp-opbtn,.mp-sthd .sctoggle,.mp-side .mp-b):is(:hover,:focus-visible){color:var(--accent-text,var(--accent));border-color:var(--accent);background:transparent}}
 :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) :is(.mp-sthd > .mp-b.mp-opbtn,.mp-sthd .sctoggle,.mp-side .mp-b).on{color:var(--accent-text,var(--accent));border-color:var(--accent);background:var(--accent-soft,transparent)}
 :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) .mp-side .mp-b.mp-x{color:var(--ink)} /* F254: dismiss is ink, not dim/red */
-:is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) .mp-side .mp-b.mp-x:is(:hover,:focus-visible){color:var(--ink);border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){:is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) .mp-side .mp-b.mp-x:is(:hover,:focus-visible){color:var(--ink);border-color:var(--accent)}}
 :is(body.minibody,.minicol) .mp.mp-sttitle:not(.embedded) .mp-sthd .sctoggle{margin-left:2px}
 /* Shortcuts open: the strip gets the whole title bar left of its toggle (title + transparency step aside) so no pin is ever clipped;
    pinned icons stay right-aligned next to the toggle, and if a future count still overflows it scrolls sideways instead of hiding icons. */

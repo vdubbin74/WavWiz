@@ -7,7 +7,8 @@
 :root{--rail-bg:var(--panel);--rail-line:var(--line);--rail-radius:3px;--rail-ink:var(--accent-text,var(--accent));--rail-wash:color-mix(in srgb,var(--accent) 14%,var(--panel));--rail-label-top:65px}
 @media (min-width:1101px){
   .desk.tight .devtab,.libpanel.israil,.devpanel.israil{background:var(--rail-bg)!important;background-image:none!important;border:1px solid var(--rail-line)!important;border-radius:var(--rail-radius)!important;box-shadow:none!important;color:var(--rail-ink);cursor:pointer;transition:background-color var(--glide,160ms) var(--glide-ease,ease),border-color var(--glide,160ms) var(--glide-ease,ease)!important}
-  .desk.tight .devtab:hover,.desk.tight.devopen .devtab,.libpanel.israil:hover,.devpanel.israil:hover{background:var(--rail-wash)!important;border-color:var(--accent)!important;box-shadow:none!important}
+  .desk.tight.devopen .devtab{background:var(--rail-wash)!important;border-color:var(--accent)!important;box-shadow:none!important}
+@media (hover:hover) and (pointer:fine){.desk.tight .devtab:hover,.libpanel.israil:hover,.devpanel.israil:hover{background:var(--rail-wash)!important;border-color:var(--accent)!important;box-shadow:none!important}}
   .libpanel.israil::before,.devpanel.israil::before,.libpanel.israil::after,.devpanel.israil::after{content:none!important;display:none!important;box-shadow:none!important}
   /* Devices tab has no header/chevron — Library rail must match. Click on the rail still expands. */
   .israil .pane-h,.israil .pchev,.israil .devhead{display:none!important}

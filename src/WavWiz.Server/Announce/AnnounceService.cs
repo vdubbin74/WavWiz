@@ -59,12 +59,26 @@ public sealed class AnnounceService : IDisposable
             var targets = Targets(zone); if (targets.Count == 0) return (null, NoSpeakersText);
             _cur?.Mixers.ForEach(m => m.Mix.End());
             bool ch = chime ?? ChimeDefault();
-            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch))).ToList(), LastDataMs = NowMs(), StartMs = NowMs() };
+            long startAt = CommonStartUs(targets);
+            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch) { StartAtUs = startAt })).ToList(), LastDataMs = NowMs(), StartMs = NowMs() };
             foreach (var (c, m) in ses.Mixers) c.BeginAnnounce(m);
             _cur = ses;
             Publish(ses, true);
             return (ses, null);
         }
+    }
+
+    /// <summary>0.8.1 (t2775u): THE time every zone's announcement starts to be heard. A playing zone has already made its next 3 - 4.5 s of music (its deepest speaker's buffer), so
+    /// the voice can only go in behind that; a stopped zone could start in 0.6 s. Left alone, the stopped zone spoke seconds before the playing ones. Now all of them wait for
+    /// the slowest zone's earliest moment (plus a small margin for the frames made while this runs); per-speaker output delays (AirPlay / Cast / DLNA) then line the speakers up
+    /// exactly as they do for music.</summary>
+    public const long StartMarginUs = 200_000, MaxStartAheadUs = 8_000_000;
+    public static long CommonStartUs(IReadOnlyList<Conductor> targets)
+    {
+        if (targets.Count == 0) return 0;
+        long now = targets[0].Clock.NowUs, t = 0;
+        foreach (var c in targets) t = Math.Max(t, c.AnnounceEarliestUs());
+        return Math.Min(t + StartMarginUs, now + MaxStartAheadUs);
     }
 
     /// <summary>Microphone audio from the page: 16-bit mono PCM at <paramref name="rate"/>.</summary>

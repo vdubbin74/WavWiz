@@ -43,7 +43,7 @@ export function createTalker(env) {
 
   function start(mode = 'hold') {
     if (st) return st;                                   // one talker per page: a second press never opens a second microphone
-    if (sending) return null;                            // the last clip is still going out (a moment): wait for it
+    if (sending) { safe(() => env.toast('The last announcement is still being sent. One moment.')); return null; }   // the last clip is still going out (a moment): wait for it
     if (!env.secure()) { env.insecure(); return null; }
     const my = st = { id: ++seq, mode, t0: env.now(), target: env.target(), released: false, live: false, chunks: [], samples: 0, rate: 48000, miss: 0 };
     env.setButton(true);
@@ -66,6 +66,7 @@ export function createTalker(env) {
     let waitT; await Promise.race([Promise.resolve().then(() => c.ctx.resume?.()).catch(() => {}), new Promise(r => { waitT = env.setTimeout(r, RESUME_WAIT_MS); })]); env.clearTimeout(waitT);
     if (my.released) return;                             // teardown already closed my.ctx (when ours) and stopped the stream
     my.rate = my.ctx.sampleRate || 48000;
+    if (my.hiddenWhileOpening && env.isHidden?.()) { end(my, 'hidden'); return; }   // the page went away while the mic was opening and has not come back
     my.graph = env.buildGraph(my.ctx, stream, x => onBlock(my, x));
     my.live = true;
   }
@@ -166,7 +167,13 @@ export function createTalker(env) {
   }
 
   /** Page hidden / frozen / left (the iOS app switcher, a lock screen, pagehide): the microphone must not outlive the page being visible. The recording is dropped, not sent. */
-  function onHidden() { if (st) end(st, 'hidden'); }
+  function onHidden(hard = true) {
+    if (!st) return;
+    // 0.8.1 (t2775u): iOS can flip the page to "hidden" for a moment while its microphone permission sheet is up. A soft hide while the mic is still opening only marks the
+    // session; it is dropped when the mic arrives and the page is STILL hidden. A real page hide (pagehide / freeze) or a hide during recording cancels at once.
+    if (!hard && !st.live) { st.hiddenWhileOpening = true; return; }
+    end(st, 'hidden');
+  }
 
   return { start, stop, toggle, cancel, onHidden, state, get session() { return st; }, get sendPhase() { return sending; } };
 }

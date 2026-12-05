@@ -1,4 +1,5 @@
 import { openNowSongMenu, currentSongContext } from './npsongmenu.js';
+import { canHover } from './hovermode.js';
 import { holdPage } from './motion.js';
 import { h, api, toast, fmtTime, fmtDur, dialog } from './util.js';
 import { openSleep } from './scenesched.js';   // 0.3.5 J8
@@ -474,6 +475,7 @@ export function createNow(S, ctl) {
     try { overlay.requestFullscreen?.().catch(() => {}); } catch { /* optional */ }
     // 0.3.8 L47: a softly glowing button bottom right; hover floats the mini player over the visualizer (same bridge + 300 ms grace as the Devices button, L41). The button dims and the cursor hides when the mouse is idle.
     const fm = h('div', { class: 'vfmini', 'data-vf': '1' }, h('button', { type: 'button', class: 'vfbtn', 'aria-label': 'Mini player', title: 'Mini player (hover)' }, '♪'), h('div', { class: 'vfpop' }));
+    fm.querySelector('.vfbtn').addEventListener('click', () => { if (!canHover()) fm.classList.toggle('open'); });   // 0.8.1 (t2776u): touch has no hover, so a tap opens / closes the mini player
     overlay.append(fm); try { fullMini = mountMini(fm.querySelector('.vfpop'), { embedded: true, run: id => { closeFull(); ctl.runShortcut?.(id); }, home: () => { closeFull(); ctl.goHome?.(); } }); fm.querySelector('.vfpop').append(fullMini.root); } catch { /* optional */ }
     let idleT = 0; const wake = () => { overlay?.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (overlay && !fm.matches(':hover') && !fm.matches(':focus-within')) overlay.classList.add('idle'); }, 3000); };
     overlay.addEventListener('mousemove', wake); overlay.addEventListener('pointerdown', wake); wake(); overlay._idleStop = () => clearTimeout(idleT);

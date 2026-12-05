@@ -10,7 +10,8 @@ const css = fs.readFileSync(path.join(root, 'app.css'), 'utf8');
 const now = fs.readFileSync(path.join(root, 'js/now.js'), 'utf8');
 const i = css.lastIndexOf('/* 0.8.0 phone mini bar');
 assert.ok(i > 0, 'phone mini bar block present');
-const block = css.slice(i);
+const noHover = s => s.replace(/@media \(hover:hover\) and \(pointer:fine\)\{[^{}]*\{[^{}]*\}\}/g, '');   // 0.8.1 (t2776u): hover-only rules sit in a media query; the checks are about the rest
+const block = noHover(css.slice(i));
 const media = block.match(/@media[^{]+/g) || [];
 
 test('phone mini bar block uses html.handset / html.phonelook and has no width media query', () => {

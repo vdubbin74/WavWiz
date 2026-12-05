@@ -1,5 +1,6 @@
 // Theme sub-section of Settings > Appearance. 0.2.2 T2: back to the 0.2.0 Themes page layout (theme cards + Custom colors), with a live
 // app preview on top. Five colors (Background, Main, Second, Highlight, Text - 0.2.1 F14). Saved on this device.
+import { canHover } from './hovermode.js';
 import { h, toast } from './util.js';
 import { PRESETS, loadTheme, saveTheme, resetTheme, applyTheme, isHex, derive, defaultInk } from './theme.js';
 
@@ -24,7 +25,7 @@ function previewCard(id, p, current, onPick, onHover) {
         h('div', { class: 'tp-prog', style: `background:${v['--line']}` }, h('span', { style: `background:${p.accent};width:62%` })))),
     h('div', { class: 'tp-ctl' }, h('span', { class: 'tp-dot', style: `background:${v['--panel2']}` }), h('span', { class: 'tp-play', style: `background:${p.accent};box-shadow:0 0 12px ${p.accent}` }), h('span', { class: 'tp-dot', style: `background:${v['--panel2']}` })));
   return h('button', { type: 'button', class: 'themecard' + (current ? ' on' : ''), 'data-id': id, 'aria-pressed': String(current), 'aria-label': `Theme ${p.name}${current ? ' (active)' : ''}`,
-    onclick: () => onPick(id), onmouseenter: () => onHover(p), onmouseleave: () => onHover(null), onfocus: () => onHover(p), onblur: () => onHover(null) },
+    onclick: () => onPick(id), onmouseenter: () => { if (canHover()) onHover(p); }, onmouseleave: () => onHover(null), onfocus: () => onHover(p), onblur: () => onHover(null) },
     mini, h('div', { class: 'tp-name' }, h('span', { class: 'ell' }, p.name), current ? h('span', { class: 'tp-check', 'aria-hidden': 'true' }, '✓') : null));
 }
 

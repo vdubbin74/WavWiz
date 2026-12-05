@@ -13,7 +13,7 @@ button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
 :root{color-scheme:dark}
 :root[data-scheme=light]{color-scheme:light}
 :where(button){background-color:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:3px}
-:where(button:hover:not(:disabled)){border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){:where(button:hover:not(:disabled)){border-color:var(--accent)}}
 :root{--fld-h:40px;--fld-h-sm:28px;--fld-pad:9px 11px;--fld-pad-sm:2px 8px;--fld-radius:3px;--fld-fs:inherit;--fld-fs-sm:12px;--fld-bg:var(--bg);--fld-line:color-mix(in srgb,var(--line) 65%,var(--ink));--fld-ink:var(--ink);--fld-ph:color-mix(in srgb,var(--dim) 90%,transparent);--fld-focus:var(--hl,var(--accent))}   /* 0.3.8 L43: ONE field style */
 :where(input,select,textarea){background-color:var(--fld-bg);color:var(--fld-ink);border:1px solid var(--fld-line);border-radius:var(--fld-radius)}
 :where(input,textarea)::placeholder{color:var(--fld-ph);opacity:1}
@@ -44,7 +44,7 @@ a{color:var(--accent2-text,var(--accent2))}
 .topbar .beta{margin-left:2px}
 .roomname,.devicename{font-size:12px;color:var(--dim)}
 .btn,.iconbtn{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:8px 13px;cursor:pointer;min-height:38px}
-.btn:hover,.iconbtn:hover{border-color:var(--accent)} .btn:active,.iconbtn:active{transform:translateY(1px)}
+@media (hover:hover) and (pointer:fine){.btn:hover,.iconbtn:hover{border-color:var(--accent)}} .btn:active,.iconbtn:active{transform:translateY(1px)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .btn.danger{border-color:#7a2b26;color:#ffb4ac} .btn:disabled{opacity:.45;cursor:not-allowed}
 .iconbtn{padding:6px 10px;min-width:38px}
@@ -74,7 +74,7 @@ a{color:var(--accent2-text,var(--accent2))}
 .devpanel .devbody .pane-h{margin:8px -10px 4px;padding:6px 12px}
 .pane-h>span:first-child{color:var(--accent-text,var(--accent))}
 .plus{background:var(--panel2);border:1px solid var(--line);border-radius:3px;color:var(--ink);width:28px;height:26px;cursor:pointer;font-size:16px;line-height:1;padding:0}
-.plus:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.plus:hover{border-color:var(--accent)}}
 .desk.libcollapsed .libpanel .libbody,.desk.libcollapsed .libpanel .libtitle{display:none}
 .desk.libcollapsed .libpanel .pane-h{justify-content:center;padding:8px 4px}
 .devpanel .devhead{border-top:0;gap:8px}
@@ -84,7 +84,7 @@ a{color:var(--accent2-text,var(--accent2))}
 .statusbar{display:flex;align-items:center;gap:14px;padding:3px 12px;padding-bottom:calc(3px + var(--safe-b));background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--dim);min-height:26px;flex:none;white-space:nowrap;overflow:hidden}
 .statusbar .sb{display:inline-flex;align-items:center;gap:6px} .statusbar .sb.warn{color:var(--amber)}
 .statusbar .link{background:none;border:0;color:var(--accent2-text,var(--accent2));cursor:pointer;font-size:12px;padding:0}
-.statusbar .link:hover{text-decoration:underline}
+@media (hover:hover) and (pointer:fine){.statusbar .link:hover{text-decoration:underline}}
 .flash{outline:2px solid var(--accent2)}
 .phone-only{display:none}
 .nowcol .checklist{display:none}
@@ -93,7 +93,8 @@ a{color:var(--accent2-text,var(--accent2))}
 .drawer .scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
 .drawer nav{position:absolute;left:0;top:0;bottom:0;width:min(calc(82vw / var(--z,1)),320px);background:var(--panel);border-right:2px solid var(--accent);padding:calc(14px + var(--safe-t)) 10px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto}
 .drawer nav button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0;border-radius:3px;padding:13px 12px;font-size:16px;cursor:pointer}
-.drawer nav button:hover,.drawer nav button.on{background:var(--accent-soft)}
+.drawer nav button.on{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.drawer nav button:hover{background:var(--accent-soft)}}
 .drawer nav hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}
 .tabbar{display:none}
 .mini{display:none}
@@ -161,10 +162,10 @@ dialog>footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;ga
 /* lists */
 .list{list-style:none;margin:0;padding:0}
 .item{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:3px;cursor:pointer;min-width:0;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-.item:hover{background:var(--accent-soft)} .item.cur{background:var(--accent-soft);outline:1px solid var(--accent)}
+@media (hover:hover) and (pointer:fine){.item:hover{background:var(--accent-soft)}} .item.cur{background:var(--accent-soft);outline:1px solid var(--accent)}
 .item.dragover{outline:2px dashed var(--accent)} .item .t{min-width:0;flex:1} .item .t1{font-size:15px} .item .t2{font-size:12px;color:var(--dim)} .qlive{color:var(--accent2-text,var(--accent2))} /* 0.7.0 radio song in the queue */
 .item .more{flex:none;background:none;border:0;font-size:20px;line-height:1;padding:8px 10px;cursor:pointer;color:var(--dim);border-radius:8px}
-.item .more:hover{color:var(--ink);background:var(--panel)}
+@media (hover:hover) and (pointer:fine){.item .more:hover{color:var(--ink);background:var(--panel)}}
 .item .num{width:24px;text-align:right;color:var(--dim);font-size:12px;flex:none}
 .item .dur{color:var(--dim);font-size:12px;flex:none}
 .item.dragging{opacity:.4}
@@ -182,7 +183,7 @@ dialog>footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;ga
 .sheet .panel{position:relative;background:var(--panel);border-top:3px solid var(--accent);border-radius:4px 4px 0 0;width:min(520px,100%);padding:8px 8px calc(10px + var(--safe-b));max-height:calc(80vh / var(--z,1));overflow:auto}
 .sheet .panel h4{margin:8px 10px;font-size:14px;color:var(--dim);font-weight:600}
 .sheet button.act{display:block;width:100%;text-align:left;background:none;border:0;padding:14px 12px;font-size:16px;border-radius:9px;cursor:pointer}
-.sheet button.act:hover{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.sheet button.act:hover{background:var(--accent-soft)}}
 @media (min-width:1101px){.sheet{align-items:center}.sheet .panel{border-radius:4px;border:1px solid var(--line);border-top:3px solid var(--accent)}}
 
 /* now playing */
@@ -194,11 +195,12 @@ dialog>footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;ga
 .stage canvas.vizcanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* 0.3.1 B18 (viz-controls-icons): one overlay group, 28x28 icon buttons, muted Lock EQ style, theme variables only, 3px corners */
 .stage .vbtns{position:absolute;right:8px;top:8px;z-index:6;display:flex;gap:4px;padding:4px;background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--line);border-radius:3px;opacity:var(--ov-rest,.5);transition:opacity .15s}
-.stage .vbtns:hover,.stage .vbtns:focus-within,.stage .vbtns.solid,.stage .vbtns:active{opacity:1;box-shadow:0 4px 14px color-mix(in srgb,var(--bg) 70%,transparent)}
+.stage .vbtns:focus-within,.stage .vbtns.solid,.stage .vbtns:active{opacity:1;box-shadow:0 4px 14px color-mix(in srgb,var(--bg) 70%,transparent)}
+@media (hover:hover) and (pointer:fine){.stage .vbtns:hover{opacity:1;box-shadow:0 4px 14px color-mix(in srgb,var(--bg) 70%,transparent)}}
 @media (hover:none){.stage .vbtns.touched{opacity:1}}
 .stage .vbtns .ib{position:relative;width:28px;height:28px;min-height:28px;min-width:28px;padding:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;background:var(--panel2);border:1px solid var(--line);border-radius:3px;color:var(--dim);cursor:pointer;font:inherit}
 .stage .vbtns .ib svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.stage .vbtns .ib:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}
+@media (hover:hover) and (pointer:fine){.stage .vbtns .ib:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}}
 /* addendum: active = a stronger accent outline (2px inset ring) that still reads at 50 % transparency; never a filled button */
 .stage .vbtns .ib.on{color:var(--accent-text,var(--accent));border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .looks-pop{position:absolute;right:8px;top:48px;z-index:7;width:300px;max-width:calc(100% - 16px);box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:3px;box-shadow:0 10px 28px color-mix(in srgb,var(--bg) 70%,transparent);padding:10px 12px}
@@ -282,7 +284,7 @@ dialog>footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;ga
 .devbody .drow{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.05)} .devbody .drow.off{opacity:.62}
 .dtop{display:flex;align-items:center;gap:8px;min-width:0}
 .dname{background:none;border:0;color:var(--ink);font-weight:700;text-align:left;cursor:pointer;padding:2px 0;flex:1;min-width:0}
-.dname:hover{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.dname:hover{color:var(--accent-text,var(--accent))}}
 .dvol{display:flex;align-items:center;gap:8px} .dvol input{flex:1;min-height:22px}
 .pct{min-width:38px;text-align:right;font-size:12px;color:var(--dim);font-family:var(--mono)}
 .dot.off{background:#566069}
@@ -310,14 +312,15 @@ dialog>footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;ga
 .qtable th{position:sticky;top:0;z-index:1;background:var(--panel2);text-align:left;font-size:11px;letter-spacing:1.2px;color:var(--dim);padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap;user-select:none}
 .qtable th .grip{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;z-index:2;touch-action:none}
 .qtable th .grip::after{content:"";position:absolute;left:auto;right:4px;top:20%;bottom:20%;width:1px;background:var(--line)}
-.qtable th .grip:hover::after,.qtable th .grip.on::after,.qtable th .grip:focus::after{background:var(--accent);width:2px;right:3px}
+.qtable th .grip.on::after,.qtable th .grip:focus::after{background:var(--accent);width:2px;right:3px}
+@media (hover:hover) and (pointer:fine){.qtable th .grip:hover::after{background:var(--accent);width:2px;right:3px}}
 .qtable td{padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.05);cursor:pointer}
 .qtable td.num,.qtable th.num{text-align:right;padding-left:4px;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden} .qtable td.dur,.qtable th.dur{text-align:right;font-family:var(--mono)} .qtable td.dur{position:relative}
-.qtable tr:hover td{background:var(--accent-soft)} .qtable tr.cur td{background:var(--accent-soft);color:var(--ink);font-weight:700;box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
+@media (hover:hover) and (pointer:fine){.qtable tr:hover td{background:var(--accent-soft)}} .qtable tr.cur td{background:var(--accent-soft);color:var(--ink);font-weight:700;box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
 .qtable tr.cur td.num{color:var(--accent-text,var(--accent))}
 .qtable td.empty,.qtable tr.empty td{color:var(--dim);cursor:default;white-space:normal}
 .qtable .rm{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:none;background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:6px;cursor:pointer;padding:0 6px;line-height:18px}
-.qtable tr:hover .rm{display:block}
+@media (hover:hover) and (pointer:fine){.qtable tr:hover .rm{display:block}}
 dialog.page{width:min(1100px,calc(calc(100vw / var(--z,1)) - 24px))}
 dialog.page>.body{padding:12px 16px}
 .pagetitle{margin:0 0 4px}
@@ -348,9 +351,9 @@ html.phonelook .hamburger{display:inline-flex;align-items:center;justify-content
 *::-webkit-scrollbar-button{width:0;height:0;display:none}
 *::-webkit-scrollbar-track{background:transparent;margin:2px}
 *::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px;border:1px solid transparent;background-clip:padding-box;min-height:24px}
-*::-webkit-scrollbar-thumb:hover{background:var(--accent2);width:10px}
+@media (hover:hover) and (pointer:fine){*::-webkit-scrollbar-thumb:hover{background:var(--accent2);width:10px}}
 *::-webkit-scrollbar-corner{background:transparent}
-*:hover::-webkit-scrollbar{width:10px;height:10px}
+@media (hover:hover) and (pointer:fine){*:hover::-webkit-scrollbar{width:10px;height:10px}}
 .wordmark{max-width:min(220px,calc(48vw / var(--z,1)))}
 .wordmark.big{font-size:36px;max-width:min(320px,calc(85vw / var(--z,1)))}
 
@@ -359,12 +362,13 @@ html.phonelook .hamburger{display:inline-flex;align-items:center;justify-content
 .menubar{display:none;align-items:stretch;gap:0;flex:none;margin-right:4px}
 html:not(.phonelook) .menubar{display:flex} html:not(.phonelook) .navwide{display:none}
 .menubar .mtop{position:relative;background:none;border:0;border-radius:2px;padding:6px 10px;cursor:pointer;font-size:13px;color:var(--ink);min-height:32px}
-.menubar .mtop:hover,.menubar .mtop[aria-expanded=true]{background:var(--accent-soft)}
+.menubar .mtop[aria-expanded=true]{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.menubar .mtop:hover{background:var(--accent-soft)}}
 .menubar .mpanel{display:none;position:absolute;top:100%;left:0;min-width:200px;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px 0;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .menubar .mgroup.open>.mpanel,.menubar .msub.open>.mpanel{display:block}
 .menubar .mgroup{position:relative}
 .menubar .mpanel button,.menubar .mpanel .msub>button{display:flex;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--ink);align-items:center;gap:8px;min-height:32px}
-.menubar .mpanel button:hover,.menubar .mpanel .msub>button:hover{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.menubar .mpanel button:hover,.menubar .mpanel .msub>button:hover{background:var(--accent-soft)}}
 .menubar .mpanel button:disabled{opacity:.45;cursor:default}
 .menubar .mpanel hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .menubar .msub{position:relative}
@@ -412,9 +416,9 @@ html.phonelook{
   .drawer .macc .msub.open>.mpanel{display:flex;flex-direction:column}
 }
 .plus,.zbtn{background:var(--panel2);border:1px solid var(--accent);border-radius:3px;color:var(--accent-text,var(--accent));width:28px;height:26px;cursor:pointer;font-size:16px;line-height:1;padding:0;display:inline-flex;align-items:center;justify-content:center}
-.plus:hover,.zbtn:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
+@media (hover:hover) and (pointer:fine){.plus:hover,.zbtn:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}}
 .zbtn.danger{border-color:var(--red);color:var(--red);background:var(--panel2);width:28px;height:26px;font-size:14px}
-.zbtn.danger:hover{background:rgba(229,72,63,.16)}
+@media (hover:hover) and (pointer:fine){.zbtn.danger:hover{background:rgba(229,72,63,.16)}}
 /* View menu accordion (desktop): expand inside the panel, not a right flyout that goes off-screen */
 .menubar .msub>.mpanel{position:static;left:auto;top:auto;margin:0;min-width:0;box-shadow:none;border:0;border-left:2px solid var(--accent);margin-left:8px;padding:2px 0;background:transparent}
 .menubar .msub>button::after{content:"▾";margin-left:auto;color:var(--dim);font-size:11px}
@@ -458,12 +462,12 @@ html.phonelook{
 /* ---- 0.0.7 ---- */
 /* 0.0.8 item 2: zone Add / Edit / Delete buttons all themed (the panel's Edit ✎ was a bare browser-white button) */
 .zbtn.zedit{border-color:var(--accent2);color:var(--accent2-text,var(--accent2));font-size:14px}
-.zbtn.zedit:hover{background:rgba(25,195,177,.14);border-color:var(--accent);color:var(--accent-text,var(--accent))}
-.btn.zedit{border-color:var(--accent2);color:var(--accent2-text,var(--accent2))} .btn.zedit:hover{background:rgba(25,195,177,.14)}
-.btn.zdel{border-color:var(--red);color:var(--red);background:var(--panel2)} .btn.zdel:hover{background:rgba(229,72,63,.16)}
+@media (hover:hover) and (pointer:fine){.zbtn.zedit:hover{background:rgba(25,195,177,.14);border-color:var(--accent);color:var(--accent-text,var(--accent))}}
+.btn.zedit{border-color:var(--accent2);color:var(--accent2-text,var(--accent2))} @media (hover:hover) and (pointer:fine){.btn.zedit:hover{background:rgba(25,195,177,.14)}}
+.btn.zdel{border-color:var(--red);color:var(--red);background:var(--panel2)} @media (hover:hover) and (pointer:fine){.btn.zdel:hover{background:rgba(229,72,63,.16)}}
 /* item 2: every zone "Add" button follows the theme like Delete (was a plain white .btn on the Devices & zones page) */
 .btn.accent-o,.zadd{background:var(--panel2);border:1px solid var(--accent);color:var(--accent-text,var(--accent));font-weight:700}
-.btn.accent-o:hover,.zadd:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
+@media (hover:hover) and (pointer:fine){.btn.accent-o:hover,.zadd:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}}
 .devpanel .plus.zbtn{background:var(--panel2);border-color:var(--accent);color:var(--accent-text,var(--accent))}
 .phone-unlock .unlock-icon{width:84px;height:84px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;background:var(--accent);color:var(--accent-ink);box-shadow:0 0 28px var(--accent),0 0 60px var(--accent-soft)}
 
@@ -474,7 +478,7 @@ html.phonelook{
 .tbtn:active{transform:scale(.9)}
 .transport.pod{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:8px 16px;gap:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 6px 18px rgba(0,0,0,.25)}
 .transport.pod .tbtn{width:48px;height:48px;border-radius:50%;background:transparent;border:0;color:var(--ink)}
-.transport.pod .tbtn:hover{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.transport.pod .tbtn:hover{color:var(--accent-text,var(--accent))}}
 .transport.pod .tbtn .ic svg{width:24px;height:24px}
 .transport.pod .tbtn.tog{width:44px;height:44px;color:var(--dim);font-size:0;padding:0}
 .transport.pod .tbtn.tog.on{color:var(--accent-text,var(--accent));filter:drop-shadow(0 0 6px var(--accent))}
@@ -526,7 +530,7 @@ html.phonelook{
 /* item 3: Themes page */
 .themegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:10px 0 14px}
 .themecard{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left;color:var(--ink);transition:transform .1s ease,border-color .2s}
-.themecard:hover{border-color:var(--accent)} .themecard:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.themecard:hover{border-color:var(--accent)}} .themecard:active{transform:scale(.97)}
 .themecard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 0 16px var(--accent-soft)}
 .tp-mini{border:1px solid;border-radius:7px;overflow:hidden;height:104px;display:flex;flex-direction:column;pointer-events:none}
 .tp-bar{padding:4px 8px;font-size:12px;letter-spacing:.3px}
@@ -542,7 +546,7 @@ html.phonelook{
 /* item 10: Visualizer page */
 .vizgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:10px 0 14px}
 .vizcard{border:1px solid var(--line);border-radius:10px;background:var(--panel2);overflow:hidden;cursor:pointer;transition:border-color .2s,transform .1s}
-.vizcard:hover{border-color:var(--accent)} .vizcard:active{transform:scale(.985)}
+@media (hover:hover) and (pointer:fine){.vizcard:hover{border-color:var(--accent)}} .vizcard:active{transform:scale(.985)}
 .vizcard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 0 18px var(--accent-soft)}
 .vizcard.edit .vp-edit{border-color:var(--accent);color:var(--accent-text,var(--accent))}
 .vp-host{position:relative;width:100%;aspect-ratio:16/9;background:#05070b}
@@ -630,7 +634,8 @@ html.phonelook{
 .np-sdiv{width:1px;align-self:stretch;background:var(--line);flex:none;margin:-2px 0}
 .np-vol{position:relative;display:flex;align-items:center;gap:14px;flex:none;padding:0 8px}
 .np-volbtn{background:none!important;border:0!important;color:var(--accent2-text,var(--accent2));display:inline-flex;padding:4px;cursor:pointer;border-radius:4px}
-.np-volbtn .ic svg{width:26px;height:26px} .np-volbtn:hover,.np-volbtn[aria-expanded=true]{color:var(--accent-text,var(--accent))}
+.np-volbtn .ic svg{width:26px;height:26px} .np-volbtn[aria-expanded=true]{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.np-volbtn:hover{color:var(--accent-text,var(--accent))}}
 .np-dot{width:7px;height:7px;border-radius:50%;background:var(--line)} .np-dot.on{background:var(--accent2);box-shadow:0 0 6px var(--accent2)}
 .np-volpop{position:absolute;right:0;bottom:calc(100% + 12px);z-index:30;width:300px;max-width:calc(100vw / var(--z,1) - 24px);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px}
 .np-volpop[hidden]{display:none}
@@ -701,7 +706,7 @@ html:not(.phonelook){
 .np-tablemeta .np-times .np-rev{color:var(--dim);flex:none;text-align:right}
 .np-tablexport.transport{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:0;border:0;background:none;box-shadow:none;width:auto}
 .nowcol.np12 .np-tablexport.transport .tbtn{width:34px;height:34px;flex:none;color:var(--ink);background:var(--panel2);border:1px solid var(--line)}
-.nowcol.np12 .np-tablexport.transport .tbtn:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.nowcol.np12 .np-tablexport.transport .tbtn:hover{border-color:var(--accent)}}
 .nowcol.np12 .np-tablexport.transport .tbtn.tog{width:30px;height:30px;padding:0;color:var(--ink);filter:none}
 .nowcol.np12 .np-tablexport.transport .tbtn.tog.on{color:var(--accent-text,var(--accent));border-color:var(--accent)}
 .nowcol.np12 .np-tablexport.transport .tbtn.tog.on::after{display:none}
@@ -723,7 +728,7 @@ html:not(.phonelook){
 .np-statuslbl{display:none}
 .np-tablefoot .devchips,.np-statusbody .devchips{display:inline-flex;flex-wrap:wrap;justify-content:flex-start;gap:12px;border:0;margin:0;padding:0;background:none}
 .np-spk{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--ink);font-size:12px;cursor:pointer;flex:none;max-width:150px}
-.np-spk:hover{color:var(--accent-text,var(--accent));border:0}
+@media (hover:hover) and (pointer:fine){.np-spk:hover{color:var(--accent-text,var(--accent));border:0}}
 .np-spk .dot{width:7px;height:7px;border-radius:50%;flex:none}
 .np-spk .dot.ok{background:#3DDC84;box-shadow:0 0 5px #3DDC84}
 .np-spk .dot.warn{background:#F5C542;box-shadow:0 0 5px #F5C542}
@@ -772,7 +777,7 @@ html.tv *{transition:none!important;animation:none!important}
 /* 0.2.0 item 9: header status chips, "This device muted", this-device Mute (accent when on) */
 .np-ctlpanel>.pane-h{gap:10px;min-width:0}
 .np-ctlpanel>.pane-h .np-hchips{display:inline-flex;flex-wrap:nowrap;gap:10px;border:0;margin:0;padding:0;overflow:hidden;min-width:0;flex:0 1 auto}
-.np-spk{cursor:default} .np-spk:hover{color:var(--ink)}
+.np-spk{cursor:default} @media (hover:hover) and (pointer:fine){.np-spk:hover{color:var(--ink)}}
 .np-spk.me{color:var(--accent-text,var(--accent));font-weight:600} .np-spk.me::after{content:'•';margin-left:2px;color:var(--accent-text,var(--accent))}
 .np-spk.muted .ell{text-decoration:line-through;opacity:.7}
 .np-spk.more{color:var(--dim);font-size:11px}
@@ -808,7 +813,7 @@ html.tv *{transition:none!important;animation:none!important}
 .drow{padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .drow .dtop,.dcard .dtop{display:flex;align-items:center;gap:6px;min-width:0}
 .drow .dname{background:none;border:0;color:var(--ink);font-weight:600;padding:0;cursor:pointer;text-align:left;min-width:0}
-.drow .dname:hover{color:var(--accent-text,var(--accent))} .drow.mine .dname,.dcard.mine .dname{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.drow .dname:hover{color:var(--accent-text,var(--accent))}} .drow.mine .dname,.dcard.mine .dname{color:var(--accent-text,var(--accent))}
 .doutline{margin:2px 0 3px 14px} .doutline.warn{color:var(--amber,#F5A524);font-size:12px}
 .dbadge{font-size:9px;letter-spacing:.06em;border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--dim);flex:none}
 .dbadge.me{border-color:var(--accent);color:var(--accent-text,var(--accent))} .dbadge.ref{border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
@@ -831,7 +836,7 @@ html.tv *{transition:none!important;animation:none!important}
 .dmenu{position:absolute;right:10px;top:36px;z-index:30;min-width:190px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:4px;display:flex;flex-direction:column}
 .dmenu[hidden]{display:none}
 .dmenu button{background:none;border:0;color:var(--ink);text-align:left;padding:7px 10px;cursor:pointer;border-radius:4px}
-.dmenu button:hover:not([disabled]){background:color-mix(in srgb,var(--accent) 15%,transparent)} .dmenu button.err{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.dmenu button:hover:not([disabled]){background:color-mix(in srgb,var(--accent) 15%,transparent)}} .dmenu button.err{color:var(--accent-text,var(--accent))}
 .dmenu hr{border:0;border-top:1px solid var(--line);margin:3px 0}
 .adminchip{font-size:10px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--accent);color:var(--accent-text,var(--accent));border-radius:3px;padding:1px 7px;margin:0 6px}
 .adminchip[hidden]{display:none}
@@ -985,10 +990,11 @@ html.phonelook{
 .azstrip{position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;gap:0;flex:none;padding:2px 0}
 .azstrip[hidden]{display:none}
 .azstrip button{background:none;border:0;color:var(--dim);font-size:10px;line-height:1;padding:2px 3px;cursor:pointer;font-weight:600}
-.azstrip button:hover:not(:disabled){color:var(--accent-text,var(--accent))} .azstrip button.off{opacity:.3;cursor:default}
+@media (hover:hover) and (pointer:fine){.azstrip button:hover:not(:disabled){color:var(--accent-text,var(--accent))}} .azstrip button.off{opacity:.3;cursor:default}
 .heart{flex:none;background:none;border:0;color:var(--dim);font-size:16px;line-height:1;padding:2px 4px;cursor:pointer}
-.heart.on{color:var(--hl,var(--accent))} .heart:hover:not(:disabled){color:var(--hl,var(--accent))} .heart:disabled{cursor:default;opacity:.55}
-.lib.compact .item .heart:not(.on){opacity:0} .lib.compact .item:hover .heart,.lib.compact .item:focus-within .heart{opacity:1}
+.heart.on{color:var(--hl,var(--accent))} @media (hover:hover) and (pointer:fine){.heart:hover:not(:disabled){color:var(--hl,var(--accent))}} .heart:disabled{cursor:default;opacity:.55}
+.lib.compact .item .heart:not(.on){opacity:0} .lib.compact .item:focus-within .heart{opacity:1}
+@media (hover:hover) and (pointer:fine){.lib.compact .item:hover .heart{opacity:1}}
 .hero h2 .heart{font-size:20px;vertical-align:middle}
 .tilegrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:14px 12px}
 .lib.compact .tilegrid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px 8px}
@@ -999,7 +1005,8 @@ html.phonelook{
 .tile .heart{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;opacity:0;transition:opacity .15s}
 .tile .heart.on{opacity:1;background:var(--hl,var(--accent));color:var(--hl-ink,var(--accent-ink))}
 .tile .tileplay{position:absolute;right:8px;bottom:8px;width:36px;height:36px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font-size:14px;cursor:pointer;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;box-shadow:0 4px 14px rgba(0,0,0,.45)}
-.tile:hover .heart,.tile:focus-within .heart,.tile:hover .tileplay,.tile:focus-within .tileplay{opacity:1;transform:none}
+.tile:focus-within .heart,.tile:focus-within .tileplay{opacity:1;transform:none}
+@media (hover:hover) and (pointer:fine){.tile:hover .heart,.tile:hover .tileplay{opacity:1;transform:none}}
 .tile .tilebadge{position:absolute;left:6px;bottom:6px;font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(0,0,0,.65);color:#fff;letter-spacing:.5px}
 @media (pointer:coarse){ .tile .heart,.tile .tileplay,.lib.compact .item .heart:not(.on){opacity:1} }
 .libpanel .pane-h .libexp{margin-left:4px}
@@ -1049,8 +1056,9 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 .lib.expanded[data-tiles=medium]{--tmin:clamp(130px,calc(10.5vw / var(--z,1)),180px)}
 .lib.expanded .tilegrid{grid-template-columns:repeat(auto-fill,minmax(var(--tmin),1fr));gap:20px 16px;padding:4px 2px 12px}
 .lib.expanded .tile{padding:6px;margin:-6px;border-radius:4px;transition:transform .16s ease,background-color .16s ease,box-shadow .16s ease}
-.lib.expanded .tile:hover,.lib.expanded .tile:focus-within{transform:translateY(-3px);background:var(--panel2);box-shadow:0 10px 24px rgba(0,0,0,.35)}
-.lib.expanded .tile:hover .t1{color:var(--accent-text,var(--accent))}
+.lib.expanded .tile:focus-within{transform:translateY(-3px);background:var(--panel2);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+@media (hover:hover) and (pointer:fine){.lib.expanded .tile:hover{transform:translateY(-3px);background:var(--panel2);box-shadow:0 10px 24px rgba(0,0,0,.35)}}
+@media (hover:hover) and (pointer:fine){.lib.expanded .tile:hover .t1{color:var(--accent-text,var(--accent))}}
 .lib.expanded .tile .t1{font-size:14px;margin-top:8px} .lib.expanded .tile .t2{font-size:12px}
 .tile .tileart{border-radius:4px}
 .tile .tileart.rnd{border-radius:50%;overflow:visible}
@@ -1078,7 +1086,7 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 .zside .zshead{display:flex;align-items:center;gap:6px;padding:2px 2px 6px} .zside .zshead .dlbl{margin:0}
 .zside .zslist{display:flex;flex-direction:column;gap:2px}
 .zsrow{position:relative;display:flex;align-items:center;gap:7px;width:100%;padding:6px 8px 6px 10px;border:0;border-radius:4px;background:none;color:var(--ink);cursor:pointer;text-align:left;font:inherit;font-size:13px}
-.zsrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+@media (hover:hover) and (pointer:fine){.zsrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}}
 .zsrow.on{background:color-mix(in srgb,var(--hl,var(--accent)) 12%,transparent);font-weight:700}
 .zsrow.on::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--hl,var(--accent))}
 .zsrow.off{opacity:.55}
@@ -1087,7 +1095,8 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 .zsrow.on .zscount{border-color:var(--hl,var(--accent));color:var(--hl,var(--accent))}
 .zsrow .zsplay{font-size:9px;color:var(--accent2-text,var(--accent2))}
 .zsrow .zsedit{opacity:0;font-size:12px;color:var(--dim);padding:0 2px;border-radius:3px}
-.zsrow:hover .zsedit,.zsrow:focus-within .zsedit,.zsrow.on .zsedit{opacity:1} .zsrow .zsedit:hover{color:var(--accent-text,var(--accent))}
+.zsrow:focus-within .zsedit,.zsrow.on .zsedit{opacity:1}
+@media (hover:hover) and (pointer:fine){.zsrow:hover .zsedit{opacity:1}} @media (hover:hover) and (pointer:fine){.zsrow .zsedit:hover{color:var(--accent-text,var(--accent))}}
 .zdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dim)} .zdot.live{background:var(--green)} .zdot.hollow{background:none;border:1px solid var(--dim)}
 .zside .zscenes{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .zside .zschips{display:flex;flex-wrap:wrap;gap:6px} .zside .zscene{font-size:12px}
@@ -1099,7 +1108,7 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 /* 0.2.1 F8: Settings - underlined tabs (Appearance / Devices / Library / Network), setting rows, segmented choices, switches, Appearance cards */
 .settings-nav{gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px;flex-wrap:nowrap;overflow-x:auto}
 .settings-nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--dim);margin-bottom:-1px;white-space:nowrap}
-.settings-nav button:hover{color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.settings-nav button:hover{color:var(--ink)}}
 .settings-nav button.on{background:none;border-color:var(--hl,var(--accent));color:var(--ink);font-weight:700}
 .setrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .setrow:first-of-type{border-top:0}
@@ -1118,7 +1127,7 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 .linkbtn{background:none;border:0;color:var(--accent-text,var(--accent));cursor:pointer;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;padding:2px 0}
 .themechips{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .themechip{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--ink);cursor:pointer;font-size:13px;text-align:left}
-.themechip:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.themechip:hover{border-color:var(--accent)}}
 .themechip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel2));color:var(--accent-text,var(--accent));font-weight:700}
 .themechip .tsw{flex:none;display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid;border-radius:4px}
 .themechip .tsw i{width:9px;height:9px;border-radius:50%}
@@ -1144,7 +1153,7 @@ html.tv .np-ctlpanel .np-volrow input[type=range]{min-width:220px}
 /* 0.2.1 F10: EQ is a regular round panel button next to Mute; Classic shows the heart as a round transport button left of Shuffle */
 .np-ctlpanel .np-volrow .eqbtn{width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
 .np-ctlpanel .np-volrow .eqbtn .ic svg{width:15px;height:15px}
-.np-ctlpanel .np-volrow .eqbtn:hover,.npbar .eqbtn:hover{color:var(--accent-text,var(--accent));border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.np-ctlpanel .np-volrow .eqbtn:hover,.npbar .eqbtn:hover{color:var(--accent-text,var(--accent));border-color:var(--accent)}}
 .pn-btn-square .np-volrow .eqbtn{border-radius:3px!important}
 .pn-btn-ring .np-volrow :is(.eqbtn,.mutebtn,.mixbtn){background:transparent;border:2px solid color-mix(in srgb,var(--ink) 35%,transparent)}
 .pn-btn-soft .np-volrow :is(.eqbtn,.mutebtn:not(.on),.mixbtn){border-color:transparent;background:color-mix(in srgb,var(--ink) 8%,transparent)}
@@ -1201,7 +1210,7 @@ dialog.eqdialog > header .eqlockbox,dialog.eqdialog > header .ww-close{flex:none
 .eqa-tip{position:absolute;transform:translate(-50%,calc(-100% - 16px));background:var(--panel);border:1px solid var(--hl,var(--accent));border-radius:4px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;z-index:3;color:var(--ink)}
 .eqa-cols{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr)}
 .eqb{position:relative;height:100%;cursor:ns-resize;outline:none;border:1px solid transparent;border-radius:4px;touch-action:none}
-.eqb:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+@media (hover:hover) and (pointer:fine){.eqb:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}}
 .eqb.sel,.eqb:focus-visible{border-color:color-mix(in srgb,var(--accent) 80%,transparent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
 .eqb-val{position:absolute;left:0;right:0;top:-26px;text-align:center;font:700 11px/1 ui-monospace,Consolas,monospace;color:var(--ink)}
 .eqb-val.pos{color:var(--accent-text,var(--accent))} .eqb-val.neg{color:var(--accent2-text,var(--accent2))}
@@ -1278,7 +1287,7 @@ dialog.eqdialog .eqsave-short{display:none}
 .cover .gencover{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cover.sm .gencover text{font-size:inherit}
 .tile .tileart .cover.lg{transition:filter .16s ease}
-.lib.expanded .tile:hover .tileart{box-shadow:0 8px 20px rgba(0,0,0,.4)}
+@media (hover:hover) and (pointer:fine){.lib.expanded .tile:hover .tileart{box-shadow:0 8px 20px rgba(0,0,0,.4)}}
 .tile .tileart .heart{z-index:2} .tile .tileart .tileplay{z-index:2}
 .albpage{display:flex;flex-direction:column;min-width:0}
 .albhead{--dom:color-mix(in oklab,var(--accent) 55%,var(--accent2));display:flex;gap:22px;align-items:flex-end;padding:22px 20px 18px;margin:0 0 6px;border-radius:4px;
@@ -1342,7 +1351,7 @@ dialog.eqdialog .eqsave-short{display:none}
 .appnav{display:flex;flex-direction:column;gap:2px;position:sticky;top:0}
 .appnav-h{font-size:10px;font-weight:800;letter-spacing:1.4px;color:var(--dim);padding:4px 10px 6px}
 .appnav button{background:none;border:0;border-left:3px solid transparent;border-radius:4px;color:var(--ink);text-align:left;padding:7px 10px;font-size:13px;cursor:pointer}
-.appnav button:hover{background:var(--panel2)}
+@media (hover:hover) and (pointer:fine){.appnav button:hover{background:var(--panel2)}}
 .appnav button.on{background:color-mix(in srgb,var(--hl) 16%,var(--panel2));border-left-color:var(--hl);font-weight:700}
 .appsub{min-width:0}
 .appsub > .card:first-child,.appsub > .themes-page,.appsub > .appsub-viz{margin-top:0}
@@ -1393,7 +1402,7 @@ dialog.eqdialog .eqsave-short{display:none}
 .npprev-cap{text-align:center;margin:6px 0 0}
 .eqothers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .eqother{display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer;text-align:left;font-weight:600}
-.eqother:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.eqother:hover{border-color:var(--accent)}}
 .eqother-prev{height:110px;overflow:hidden;border-radius:4px;background:var(--bg);pointer-events:none}
 .eqother-prev .eqarea{zoom:.42}
 /* Display size page: a Playlist slice at the chosen size */
@@ -1457,7 +1466,7 @@ dialog.eqdialog .eqsave-short{display:none}
 .ns-vol input[type=range]::-webkit-slider-thumb{width:14px;height:14px;margin-top:-4px}
 .ns-vol .volpct{font:12px var(--mono);color:var(--ink);min-width:2.8em;text-align:right}
 .np-strip .tbtn{width:30px;height:30px;flex:none;padding:0;border-radius:50%;color:var(--ink);background:var(--panel2);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;box-shadow:none;animation:none}
-.np-strip .tbtn:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.np-strip .tbtn:hover{border-color:var(--accent)}}
 .np-strip .tbtn.tog.on{color:var(--accent-text,var(--accent));border-color:var(--accent)}
 .np-strip .tbtn.tog.on::after{display:none}
 .np-strip .tbtn.mutebtn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -1547,7 +1556,7 @@ dialog.eqdialog > header .eqlockbox{margin-right:6px}
 
 /* 0.2.3 U12: the device card's Expand control (was •••) - themed like the Library / Devices expand arrows; the chevron flips when the settings are open below */
 .dexpand{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px 0 6px;flex:none;background:var(--panel2);border:1px solid var(--accent);border-radius:5px;color:var(--accent-text,var(--accent));font:600 11px var(--font,inherit);letter-spacing:.3px;cursor:pointer}
-.dexpand:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
+@media (hover:hover) and (pointer:fine){.dexpand:hover{background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}}
 .dexpand:focus-visible{outline:2px solid var(--hl,var(--accent2));outline-offset:1px}
 .dexpand .ic{display:inline-flex} .dexpand svg{width:14px;height:14px;transition:transform .18s ease}
 .dexpand.on svg{transform:rotate(180deg)} .dexpand.on{border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
@@ -1627,7 +1636,7 @@ dialog.settings-dlg{width:min(1200px,calc(calc(100vw / var(--z,1)) - 32px))}
 .appstack{display:flex;flex-direction:column;gap:12px;min-width:0}
 .appnav.subtabs{flex-direction:row;position:static;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 12px;padding:0 0 2px}
 .appnav.subtabs button{border:1px solid var(--line);border-left:1px solid var(--line);border-radius:5px;padding:5px 12px;white-space:nowrap;background:var(--panel2);color:var(--dim)}
-.appnav.subtabs button:hover{color:var(--ink);background:var(--panel2)}
+@media (hover:hover) and (pointer:fine){.appnav.subtabs button:hover{color:var(--ink);background:var(--panel2)}}
 .appnav.subtabs button.on{background:color-mix(in srgb,var(--hl,var(--accent)) 18%,var(--panel2));border-color:var(--hl,var(--accent));color:var(--ink);font-weight:700}
 .appstack .appsub{min-width:0}
 .appstack .apprev.pinprev .ap-app{height:clamp(120px,calc(36vh / var(--z,1) - 60px),240px)}
@@ -1665,7 +1674,8 @@ dialog.ss-dlg header .ss-clock{font-weight:400;margin-right:6px}
 .tag.al{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)} .tag.c{color:var(--accent2-text,var(--accent2));border-color:var(--accent2)} .tag.admintag{color:var(--accent-text,var(--accent));border-color:var(--accent)}
 .ss-foot{padding:10px 12px;border-top:1px solid var(--line)}
 .ss-menu{position:absolute;z-index:30;right:0;top:100%;display:flex;flex-direction:column;min-width:200px;background:var(--panel);border:1px solid var(--line);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px}
-.ss-menu button{background:none;border:0;color:var(--ink);text-align:left;padding:8px 10px;border-radius:3px;cursor:pointer;min-height:28px} .ss-menu button:hover,.ss-menu button:focus-visible{background:var(--accent-soft)} .ss-menu button:disabled{opacity:.45;cursor:not-allowed}
+.ss-menu button{background:none;border:0;color:var(--ink);text-align:left;padding:8px 10px;border-radius:3px;cursor:pointer;min-height:28px} .ss-menu button:focus-visible{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.ss-menu button:hover{background:var(--accent-soft)}} .ss-menu button:disabled{opacity:.45;cursor:not-allowed}
 .btn.iconsq{min-width:28px;padding:3px 8px}
 .ss-fab{display:none}
 .ss-what{flex-wrap:wrap} .ss-what button{min-height:28px}
@@ -1707,7 +1717,7 @@ body.jb-kiosk #app{visibility:hidden}
 .remote-banner .grow{flex:1;min-width:0;color:var(--dim);font-weight:500}
 .remote-banner .dtag{flex:none}
 .remote-banner .btn{min-height:28px;padding:2px 10px;background:transparent;color:var(--ink);border:1px solid var(--line)}
-.remote-banner .btn:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.remote-banner .btn:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 /* F241: no phone fixed bottoms / F162 lift / desk padding hacks — banner is flex chrome in #app */
 .remote-choice{gap:8px;align-items:flex-start;margin:8px 0}
 /* 0.3.0 §3: EQ in the center panel (default), music glow behind it */
@@ -1736,7 +1746,7 @@ body.jb-kiosk #app{visibility:hidden}
   .desk.listcollapsed{--listh:36px}
   .prail{display:none}
   .libpanel.israil,.devpanel.israil{cursor:pointer;align-items:center;padding:6px 0}
-  .libpanel.israil:hover,.devpanel.israil:hover{border-color:var(--accent)}
+  @media (hover:hover) and (pointer:fine){.libpanel.israil:hover,.devpanel.israil:hover{border-color:var(--accent)}}
   .israil .prail{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1;min-height:0;overflow:hidden}
   .prail-ic{color:var(--accent-text,var(--accent));font-size:15px}
   .prail-t{writing-mode:vertical-rl;color:var(--accent-text,var(--accent));font-weight:700;font-size:11px;letter-spacing:.14em}
@@ -1822,7 +1832,7 @@ html:not(.phonelook){
 /* ===== 0.3.1 B13-B16: one Appearance preview grid - 16:10 cards (max ~170 px tall), 12 px gaps, theme border + check when selected ===== */
 .pgrid{display:grid;grid-template-columns:repeat(var(--pg-cols,3),minmax(0,var(--pg-max,272px)));gap:12px;justify-content:start;margin:10px 0 14px}
 .pgcard{position:relative;display:flex;flex-direction:column;aspect-ratio:16/10;max-height:170px;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--ink);overflow:hidden;cursor:pointer;text-align:left}
-.pgcard:hover{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
+@media (hover:hover) and (pointer:fine){.pgcard:hover{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}}
 .pgcard.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .pg-prev{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--bg);pointer-events:none}
 .pg-meta{display:flex;align-items:baseline;gap:6px;padding:4px 8px;min-width:0;font-size:12px;border-top:1px solid var(--line);background:var(--panel2)}
@@ -1965,7 +1975,8 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
   .settings-sec:not([data-g=appearance]) .card .field>label{display:block;font-size:12px;margin-bottom:3px}
 }
 .infoi{display:inline-grid;place-items:center;width:15px;height:15px;padding:0;border-radius:50%;border:1px solid var(--line);background:none;color:var(--dim);font:italic 700 10px/1 Georgia,serif;cursor:help;vertical-align:1px}
-.infoi:hover,.infoi[aria-expanded=true]{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+.infoi[aria-expanded=true]{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.infoi:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 .btn.primary.muted-btn,.settings-sec .btn.primary{background:none;border-color:var(--accent);color:var(--accent-text,var(--accent))}
 .settings-sec .btn.danger{background:none;border-color:var(--red);color:var(--red)}
 
@@ -2008,7 +2019,8 @@ dialog.settings-dlg>header{flex:none;flex-wrap:nowrap;min-height:44px}
    The EQ and visualizer always render at full opacity (Overlay opacity only moves the cover overlay). */
 .np-stage .vizhost,.np-stage .vizhost canvas,.np-stage .eqarea,.np-stage .eqa-plot,.np-stage .eqa-glow{opacity:1!important;filter:none}
 .stage>.vbtns{opacity:var(--ov-rest,.5)!important}
-.stage>.vbtns:hover,.stage>.vbtns:focus-within,.stage>.vbtns.solid,.stage>.vbtns:active{opacity:1!important}
+.stage>.vbtns:focus-within,.stage>.vbtns.solid,.stage>.vbtns:active{opacity:1!important}
+@media (hover:hover) and (pointer:fine){.stage>.vbtns:hover{opacity:1!important}}
 /* 0.3.2 F19: a locked EQ looks exactly like an unlocked one - only the lock button shows it (danger red; Pepecoin copper) */
 .eqarea.locked .eqa-plot,.eqarea.locked .eqchips{opacity:1;filter:none}
 .eqarea.locked .eqa-lock{display:none!important}
@@ -2141,7 +2153,8 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 .e1 .udiv{border-top:1px dashed var(--line);padding-top:8px;margin-top:6px;font-size:11px;letter-spacing:.08em}
 .e1 .udiv b{color:var(--dim)}
 .zaddmenu{position:absolute;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px;display:flex;flex-direction:column;min-width:160px}
-.zaddmenu button{background:none;border:0;color:var(--ink);text-align:left;padding:6px 10px;cursor:pointer;border-radius:3px} .zaddmenu button:hover,.zaddmenu button:focus-visible{background:var(--accent-soft)}
+.zaddmenu button{background:none;border:0;color:var(--ink);text-align:left;padding:6px 10px;cursor:pointer;border-radius:3px} .zaddmenu button:focus-visible{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.zaddmenu button:hover{background:var(--accent-soft)}}
 .e1 .srow .saddzone{position:relative}
 /* G11 / 0.3.4 H3: volume slider style - Gradient (theme primary -> secondary, the v0.3.2 two-color look; default) or Flat (primary); every volume bar */
 :root{--voltrack:linear-gradient(90deg,var(--accent),var(--accent2))}
@@ -2156,7 +2169,8 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 /* G12: playlist drag and drop - grip, selected rows, insertion line */
 .qwrap{position:relative}
 .qtable td.num .qgrip{display:inline-block;width:10px;margin-right:4px;color:var(--dim);cursor:grab;opacity:0;letter-spacing:-2px}
-.qtable tr:hover td.num .qgrip,.qtable tr.sel td.num .qgrip{opacity:1}
+.qtable tr.sel td.num .qgrip{opacity:1}
+@media (hover:hover) and (pointer:fine){.qtable tr:hover td.num .qgrip{opacity:1}}
 .qtable tr.sel td{background:color-mix(in srgb,var(--hl,var(--accent)) 12%,transparent)}
 .qtable tr.dragging{opacity:.45}
 .qins{position:absolute;left:0;right:0;height:2px;background:var(--hl,var(--accent));box-shadow:0 0 6px var(--hl,var(--accent));pointer-events:none;z-index:2}
@@ -2229,14 +2243,16 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 /* J9 #8 Add to playlist dropdown; #9 inline Save as playlist */
 .pldrop{position:fixed;z-index:300;display:flex;flex-direction:column;min-width:240px;max-width:320px;max-height:calc(60vh / var(--z,1));overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
 .pldrop>button{display:flex;gap:8px;align-items:center;text-align:left;background:none;border:0;color:var(--ink);padding:7px 10px;border-radius:3px;cursor:pointer}
-.pldrop>button:hover,.pldrop>button:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.pldrop>button:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (hover:hover) and (pointer:fine){.pldrop>button:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}}
 .pldrop .pl-h{padding:4px 10px}
 .pldrop .pl-new{display:flex;gap:6px;padding:4px 6px}.pldrop .pl-new[hidden]{display:none}.pldrop .pl-new input{flex:1;min-width:0}
 .qsave{gap:6px}.qsave-in{width:180px}
 /* J8: Sleep timer menu (Now Playing) */
 .sleepmenu{position:fixed;z-index:300;display:flex;flex-direction:column;gap:2px;min-width:200px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
 .sleepmenu>button{background:none;border:0;color:var(--ink);text-align:left;padding:6px 10px;border-radius:3px;cursor:pointer}
-.sleepmenu>button:hover,.sleepmenu>button:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.sleepmenu>button:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (hover:hover) and (pointer:fine){.sleepmenu>button:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}}
 .sleepmenu select{margin:4px 0}.sleepmenu .sm-h{padding:2px 4px 4px}
 .npsleep.on{border-color:var(--accent);color:var(--accent)}
 /* ---- 0.3.5 J3/J4: three-line device + zone cards (56 px), labeled OFF|ON pill, one tag row, capped bar ---- */
@@ -2373,7 +2389,7 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 .pane-h>span:first-child,.dlbl,.ss-t,.sec{letter-spacing:.06em}
 .qtable th{color:var(--accent2-text,var(--accent2));background:var(--panel2);border-bottom:1px solid var(--line)}
 .qtable td{border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
-.qtable tr:hover td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+@media (hover:hover) and (pointer:fine){.qtable tr:hover td{background:color-mix(in srgb,var(--accent) 10%,transparent)}}
 .qtable tr.sel td{background:color-mix(in srgb,var(--accent2) 16%,transparent)}
 .qtable tr.cur td{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-text,var(--accent))}
 .qtable td.num{color:var(--dim)}
@@ -2420,7 +2436,7 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 /* K2: clean thin chevron buttons: accent stroke, 3px box, hover = 15% accent tint */
 .plus.chv{width:22px;height:22px;min-width:22px;padding:0;border:1px solid var(--accent);border-radius:3px;background:transparent;color:var(--accent-text,var(--accent));display:inline-flex;align-items:center;justify-content:center}
 .plus.chv .ic{display:inline-flex} .plus.chv svg{width:14px;height:14px}
-.plus.chv:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.plus.chv:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 /* K9: slimmer panel title bars (about 30px) with 22px icon buttons */
 .libpanel .pane-h,.devpanel .pane-h,.listpanel .pane-h,.np-vizpanel>.pane-h,.np-ctlpanel>.pane-h{min-height:30px;height:30px;padding:0 10px;box-sizing:border-box}
 .pane-h .plus,.pane-h .plus.libexp,.pane-h .plus.devexp,.pane-h .plus.chv{width:22px;height:22px;min-width:22px;height:22px;padding:0}
@@ -2432,7 +2448,7 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
   .libpanel.israil,.devpanel.israil{position:relative;overflow:hidden;transition:box-shadow var(--glide) var(--glide-ease),border-color var(--glide) var(--glide-ease)}
   .libpanel.israil::before,.devpanel.israil::before{content:"";position:absolute;top:0;bottom:0;width:3px;background:var(--accent);box-shadow:0 0 10px var(--accent);z-index:2}
   .libpanel.israil::before{left:0} .devpanel.israil::before{right:0}
-  .libpanel.israil:hover,.devpanel.israil:hover{box-shadow:inset 0 0 18px var(--accent-soft),0 0 14px var(--accent-soft)}
+  @media (hover:hover) and (pointer:fine){.libpanel.israil:hover,.devpanel.israil:hover{box-shadow:inset 0 0 18px var(--accent-soft),0 0 14px var(--accent-soft)}}
   .israil .prail-ic,.israil .prail-t{text-shadow:0 0 8px var(--accent-soft)}
   .israil .prail-t{font-size:12px}
   .libpanel .prail-t{transform:rotate(180deg)} .devpanel .prail-t{transform:none}   /* a true 180 degree pair: Library reads UP, Devices reads DOWN */
@@ -2466,15 +2482,15 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 /* the lock: theme-colored like the speaker-card status tags (.dtag.role) when unlocked; red (copper in Pepecoin) glow when locked */
 /* Queue lock + Keep playing infinity: same dim outline when off, same accent glow when .on */
 .plus.pllock{border-color:var(--line);color:var(--dim);background:transparent}
-.plus.pllock:hover{background:var(--accent-soft);color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.plus.pllock:hover{background:var(--accent-soft);color:var(--ink)}}
 .plus.pllock.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px var(--accent),inset 0 0 6px color-mix(in srgb,var(--accent) 35%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .plus.plpick{border-color:var(--accent);color:var(--accent-text,var(--accent));background:transparent}
-.plus.plpick:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}
+@media (hover:hover) and (pointer:fine){.plus.plpick:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}}
 .plpicker{position:fixed;z-index:80;min-width:170px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.5);padding:6px 4px;display:flex;flex-direction:column;gap:1px;animation:k-fadein var(--glide-fade) var(--glide-ease) both}
 .plpicker .plp-h{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--accent2-text,var(--accent2));padding:2px 8px 6px;display:flex;gap:8px;align-items:center}
 .plpicker .plp-lock{color:var(--accent);letter-spacing:.06em;text-transform:uppercase;font-size:9px;border:1px solid var(--accent);border-radius:3px;padding:1px 4px}
 .plpicker .plp-row{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:3px;cursor:pointer;font-size:13px}
-.plpicker .plp-row:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+@media (hover:hover) and (pointer:fine){.plpicker .plp-row:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}}
 .plpicker .plp-row input{accent-color:var(--accent)}
 .plpicker .plp-reset{margin:6px 6px 2px;min-height:26px}
 .plpicker .plp-note{font-size:11px;color:var(--dim);padding:2px 8px 4px}
@@ -2520,7 +2536,8 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
   .desk.listexpanded:not(.libexpanded):not(.devexpanded) .minicol .mp{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
   /* K22: Devices collapsed -> the bottom of the bar shows ONLY a small cover and a short progress bar; hovering pops the full mini player out, anchored bottom-right */
   .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol .mp{position:absolute;right:0;bottom:0;width:var(--minipop,380px);z-index:30;opacity:0!important;pointer-events:none;transition:opacity var(--glide-fade) var(--glide-ease);box-shadow:0 8px 28px rgba(0,0,0,.55)}
-  .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:hover .mp,.desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:focus-within .mp{opacity:1!important;pointer-events:auto}
+  .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:focus-within .mp{opacity:1!important;pointer-events:auto}
+@media (hover:hover) and (pointer:fine){.desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:hover .mp{opacity:1!important;pointer-events:auto}}
   .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol .mp .mp-rail{display:none}
   .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol{min-height:60px}
   .minirail{display:none}
@@ -2543,7 +2560,7 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 .menubar .mpanel .mloading{padding:7px 14px;color:var(--dim);font-size:12px}
 .menubar .mpanel button .kbd,.drawer .mpanel button .kbd{margin-left:auto;padding-left:22px;color:var(--dim);font-size:11px;letter-spacing:.02em;font-family:var(--mono,inherit)}
 .menubar .mpanel button.mheading,.drawer .mpanel button.mheading{opacity:1;color:var(--accent2-text,var(--accent2));font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;cursor:default;padding-top:8px;padding-bottom:3px}
-.menubar .mpanel button.mheading:hover{background:none}
+@media (hover:hover) and (pointer:fine){.menubar .mpanel button.mheading:hover{background:none}}
 /* K20 in-panel backup flow */
 .bkpanel{position:fixed;top:46px;right:14px;width:min(440px,calc(calc(100vw / var(--z,1)) - 28px));max-height:calc(calc(100vh / var(--z,1)) - 80px);overflow:auto;z-index:60;background:var(--panel);border:1px solid var(--accent);border-radius:3px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
 .bkpanel.in{animation:k-dropin var(--glide) var(--glide-ease)}
@@ -2553,7 +2570,7 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 .bkpanel .tbl tr.chg td{color:var(--accent2-text,var(--accent2))}
 .bkpanel .bk-list{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto}
 .bkpanel .bk-row{text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:3px;color:var(--ink);padding:8px 10px;cursor:pointer}
-.bkpanel .bk-row:hover{border-color:var(--accent);background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.bkpanel .bk-row:hover{border-color:var(--accent);background:var(--accent-soft)}}
 /* K5: expanded Devices - the Speakers column is ALWAYS --rightw (380px at 1920); normal = Scenes 740 / Zones 740 / Devices 380; with speaker settings open: slim Scenes bar | Zones 380 | Settings (widest) | Speakers 380 */
 .devpanel.expanded .dexp-main.e1{display:flex!important;grid-template-columns:none!important;gap:0!important;min-height:0;align-items:stretch}
 .devpanel.expanded .dexp-main.e1>.ecol{min-width:0;box-sizing:border-box;margin-right:14px;transition:flex var(--glide) var(--glide-ease),margin var(--glide) var(--glide-ease),opacity var(--glide-fade) var(--glide-ease);overflow:auto}
@@ -2567,13 +2584,14 @@ body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:no
 .sscol .ss-rail{display:none}
 .spk-open>.sscol{position:relative}
 .spk-open>.sscol .ss-rail{display:flex;flex-direction:column;align-items:center;gap:8px;position:absolute;inset:0;width:100%;padding:8px 0;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:3px;color:var(--accent-text,var(--accent));cursor:pointer;z-index:2}
-.spk-open>.sscol .ss-rail:hover{background:var(--accent-soft);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+@media (hover:hover) and (pointer:fine){.spk-open>.sscol .ss-rail:hover{background:var(--accent-soft);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}}
 .spk-open>.sscol .ss-rail .prail-t{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;letter-spacing:.14em;font-weight:800}
 .spk-open>.sscol>:not(.ss-rail){visibility:hidden}
 .ss-rail-c svg{width:14px;height:14px}
 .dcard.spk-active{border-color:var(--accent)!important;background:color-mix(in srgb,var(--accent) 10%,var(--panel2))}
 .dexpand.spk-opener{width:28px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--accent);border-radius:3px;background:var(--panel2);color:var(--accent-text,var(--accent))}
-.dexpand.spk-opener:hover,.dexpand.spk-opener.on{background:var(--accent-soft)}
+.dexpand.spk-opener.on{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.dexpand.spk-opener:hover{background:var(--accent-soft)}}
 /* Speaker Settings panel */
 .spkset{display:flex;flex-direction:column;gap:12px;min-height:100%;padding:14px 16px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;box-sizing:border-box;animation:k-fadein var(--glide-fade) var(--glide-ease)}
 .spkset.spk-loaded{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 40%,transparent)}
@@ -2664,13 +2682,15 @@ html:not(.phonelook){
 /* 0.3.7 L5/L8/L11: Home (far right) + up to 3 pinned shortcuts stacking leftward, same row in every Now Playing size and the mini players */
 .scrow{display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto}
 .scbtn{width:28px;height:28px;display:grid;place-items:center;padding:0;border-radius:3px;background:transparent;border:1px solid transparent;color:var(--dim,inherit);cursor:pointer}
-.scbtn:hover,.scbtn:focus-visible{color:var(--accent);border-color:var(--accent)}
+.scbtn:focus-visible{color:var(--accent);border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.scbtn:hover{color:var(--accent);border-color:var(--accent)}}
 .scbtn .ic{width:18px;height:18px}.scbtn .ic svg{width:18px;height:18px}
 .scsep{width:1px;height:18px;background:var(--line,rgba(255,255,255,.2));margin:0 3px}
 .schome{color:var(--accent)}
 .scpop{position:fixed;z-index:3000;display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line);border-radius:3px;background:var(--panel)}
 .scpop .btn{text-align:left;white-space:nowrap}
-.mpin{margin-left:auto;padding:2px 5px;border-radius:4px;opacity:.6;color:var(--dim);background:transparent;font-size:11px;cursor:pointer}.mpanel button:hover .mpin{opacity:1;color:var(--ink)}.mpin.on,.mpanel button:hover .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}.mpanel button{display:flex;align-items:center}
+.mpin{margin-left:auto;padding:2px 5px;border-radius:4px;opacity:.6;color:var(--dim);background:transparent;font-size:11px;cursor:pointer}@media (hover:hover) and (pointer:fine){.mpanel button:hover .mpin{opacity:1;color:var(--ink)}}.mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){.mpanel button:hover .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}}.mpanel button{display:flex;align-items:center}
 .np-ctlpanel .pane-h .scrow{margin-left:auto;margin-right:6px}
 .npbar .npb-sc{margin-left:8px}
 /* 0.3.7 L7: All sound settings (in place under the EQ) + the one padlock */
@@ -2693,7 +2713,7 @@ html:not(.phonelook){
 .sortchip{display:inline-flex;align-items:center;gap:6px;padding:1px 4px 1px 9px;border:1px solid var(--accent);border-radius:3px;color:var(--accent-text,var(--accent));background:color-mix(in srgb,var(--accent) 14%,transparent);font-size:11px;font-weight:700;white-space:nowrap}
 .sortchip[hidden]{display:none}
 .sortchip-x{width:18px;height:18px;padding:0;border:0;border-radius:3px;background:transparent;color:inherit;cursor:pointer;line-height:1}
-.sortchip-x:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 30%,transparent)}.sortchip-x:disabled{opacity:.4;cursor:not-allowed}
+@media (hover:hover) and (pointer:fine){.sortchip-x:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 30%,transparent)}}.sortchip-x:disabled{opacity:.4;cursor:not-allowed}
 .listpanel .plus:disabled{opacity:.4;cursor:not-allowed}
 /* 0.3.7 L3: expanded Devices = three EQUAL columns (about 600 px at 1920) with identical 34 px title bars and 64 px two-line rows. Opening speaker settings keeps the K5 layout. */
 .devpanel.expanded .dexp-main.e1:not(.spk-open)>.ecol{flex:1 1 0;width:auto;min-width:0}
@@ -2744,16 +2764,17 @@ html:not(.phonelook){
   /* L41: no gap between the button and the floating player (invisible bridge) + 300 ms grace before it closes; opens instantly */
   .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol::after{content:'';position:absolute;right:100%;top:-8px;bottom:-8px;width:14px}
   .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol .mp{opacity:0!important;visibility:hidden;pointer-events:auto!important;transition:opacity var(--glide-fade) var(--glide-ease) 300ms,visibility 0s linear calc(300ms + var(--glide-fade))}
-  .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:hover .mp,.desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:focus-within .mp{opacity:1!important;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
+  .desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:focus-within .mp{opacity:1!important;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
+@media (hover:hover) and (pointer:fine){.desk.listexpanded.devcollapsed:not(.libexpanded):not(.devexpanded) .minicol:hover .mp{opacity:1!important;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}}
 }
 @media (prefers-reduced-motion:reduce){ .desk .minicol .mp{transition-duration:0s,0s!important} }
 /* L37: one-click pin on title bars; pins up to 5; 'more' menu */
 .pane-h .tpin{color:var(--dim);border-color:var(--line);background:transparent;margin-left:auto}
 .pane-h .tpin + .plus,.pane-h .tpin + .row{margin-left:4px}
 .pane-h .tpin .ic,.pane-h .tpin svg{width:14px;height:14px}
-.pane-h .tpin:hover{color:var(--ink);border-color:var(--accent);background:transparent}
+@media (hover:hover) and (pointer:fine){.pane-h .tpin:hover{color:var(--ink);border-color:var(--accent);background:transparent}}
 .pane-h .tpin.on{color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}
-.pane-h .tpin.on:hover{color:var(--accent-ink,#fff);background:var(--accent);filter:brightness(1.05)}
+@media (hover:hover) and (pointer:fine){.pane-h .tpin.on:hover{color:var(--accent-ink,#fff);background:var(--accent);filter:brightness(1.05)}}
 .scmore{font-weight:800;letter-spacing:.05em}
 .spk-eqh{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .spk-eqh .eqpadlock{width:26px;height:26px;padding:0;display:inline-grid;place-items:center}
@@ -2768,11 +2789,11 @@ html:not(.phonelook){
 .jb.retro,.jbg.retro{--fld-bg:var(--jr-c3);--fld-line:var(--jr-c16);--fld-ink:var(--jr-c15)}
 /* ===== 0.3.8 L40 / L46: drag to reorder, master row All off / All on, adaptive (rich) cards ===== */
 .dgrip{cursor:grab;color:var(--dim);font-size:13px;line-height:1;letter-spacing:-2px;padding:2px 4px;user-select:none;touch-action:none;flex:none}
-.dgrip:hover{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.dgrip:hover{color:var(--accent-text,var(--accent))}}
 .dragging{opacity:.5}
 .dropbefore{box-shadow:0 -3px 0 0 var(--accent)}.dropafter{box-shadow:0 3px 0 0 var(--accent)}
 .dc3>.dgrip,.zc3>.dgrip,.zcard>.dgrip,.drow>.dgrip,.dcard>.dgrip{position:absolute;left:0;top:50%;transform:translateY(-50%);opacity:.55}
-.dc3>.dgrip:hover,.zcard>.dgrip:hover{opacity:1}
+@media (hover:hover) and (pointer:fine){.dc3>.dgrip:hover,.zcard>.dgrip:hover{opacity:1}}
 .mallrow{display:flex;gap:6px;margin-top:6px}
 .mallrow .mall{flex:1;min-height:var(--fld-h-sm,28px);padding:2px 8px;font-size:12px}
 .devbody.rich .dc3:not(.off)::after,.devbody.rich .zc3:not(.off)::after{content:var(--np);display:block;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--accent-text,var(--accent));font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2786,12 +2807,14 @@ html:not(.phonelook){
 .vfmini{position:absolute;right:18px;bottom:18px;z-index:5}
 .vfbtn{width:40px;height:40px;border-radius:3px;border:1px solid var(--accent);background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--accent-text,var(--accent));font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center;opacity:.9;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 55%,transparent);animation:vfglow 2.6s ease-in-out infinite;transition:opacity .4s ease}
 .vizfull.idle .vfbtn{opacity:.25;animation:none}
-.vfmini:hover .vfbtn,.vfmini:focus-within .vfbtn{opacity:1}
+.vfmini:focus-within .vfbtn{opacity:1}
+@media (hover:hover) and (pointer:fine){.vfmini:hover .vfbtn{opacity:1}}
 @keyframes vfglow{0%,100%{box-shadow:0 0 8px color-mix(in srgb,var(--accent) 40%,transparent)}50%{box-shadow:0 0 18px color-mix(in srgb,var(--accent) 75%,transparent)}}
 .vfmini .vfpop{position:absolute;right:calc(100% + 0px);bottom:0;width:min(420px,calc(100vw / var(--z,1) - 90px));padding-right:10px;opacity:0;visibility:hidden;transition:opacity var(--glide-fade) var(--glide-ease) 300ms,visibility 0s linear calc(300ms + var(--glide-fade))}
 .vfmini .vfpop .mp{box-shadow:0 8px 28px rgba(0,0,0,.55);background:var(--panel);border:1px solid var(--line);border-radius:3px;width:100%}
 .vfmini::after{content:'';position:absolute;right:100%;top:-8px;bottom:-8px;width:14px}
-.vfmini:hover .vfpop,.vfmini:focus-within .vfpop{opacity:1;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
+.vfmini:focus-within .vfpop{opacity:1;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
+@media (hover:hover) and (pointer:fine){.vfmini:hover .vfpop{opacity:1;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}}
 @media (prefers-reduced-motion:reduce){ .vfbtn{animation:none} .vfmini .vfpop{transition:none} }
 .plname{flex:1 1 220px;min-width:180px}
 /* 0.3.8 L48 queue item menu: same popup as Add to playlist */
@@ -2810,8 +2833,8 @@ html:not(.phonelook){
 /* ===== 0.3.9 L51 / L53 / L54 / L56: expanded Devices view (layout B, approved render) ===== */
 /* L54: the whole speaker / zone card is the click target */
 .dc3.clickable,.zc3.clickable{cursor:pointer}
-.dc3.clickable:hover,.zc3.clickable:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel2))}
-.dc3.clickable :is(button,input,.vbar,.dgrip):hover{cursor:auto}
+@media (hover:hover) and (pointer:fine){.dc3.clickable:hover,.zc3.clickable:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel2))}}
+@media (hover:hover) and (pointer:fine){.dc3.clickable :is(button,input,.vbar,.dgrip):hover{cursor:auto}}
 /* L53: full-width bordered master row, capped slider, spaced All off / All on at the far right */
 .devpanel.expanded .dexp-top{border:1px solid var(--line);border-radius:3px;background:var(--panel);padding:10px 16px;margin-bottom:10px;gap:20px}
 .devpanel.expanded .dexp-top .dmaster{flex:1 1 100%;flex-wrap:nowrap!important;gap:22px;align-items:center}
@@ -2860,7 +2883,8 @@ html:not(.phonelook){
 /* the zone chip: CONTROLLING <zone> v  (Now Playing panel + bar, phone player strip, mini player) */
 .zsel{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:240px;padding:3px 10px;border:1px solid var(--accent);border-radius:3px;background:color-mix(in srgb,var(--accent) 14%,var(--panel2));color:var(--ink);font:inherit;font-size:12px;cursor:pointer;flex:none}
 .zsel[hidden]{display:none}
-.zsel:hover,.zsel[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}
+.zsel[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}
+@media (hover:hover) and (pointer:fine){.zsel:hover{background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}}
 .zsel .zs-lbl{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:600}
 .zsel .zs-name{color:var(--accent-text,var(--accent));font-size:13px;min-width:0}
 .zsel .zs-car{color:var(--dim);font-size:11px}
@@ -2871,13 +2895,14 @@ html:not(.phonelook){
 .mp .mp-sc .zs-mini{margin-right:auto}
 .zmenu40{position:fixed;z-index:400;display:flex;flex-direction:column;gap:2px;padding:4px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-height:calc(70vh / var(--z,1));overflow:auto}
 .zmenu40 .zm-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;border-radius:3px;color:var(--ink);padding:7px 8px;cursor:pointer;font:inherit;min-width:0}
-.zmenu40 .zm-item:hover,.zmenu40 .zm-item:focus-visible{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.zmenu40 .zm-item:focus-visible{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+@media (hover:hover) and (pointer:fine){.zmenu40 .zm-item:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}}
 .zmenu40 .zm-item.on{border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 24%,transparent)}
 .zmenu40 .zm-n{font-weight:700}.zmenu40 .zm-now{color:var(--dim);font-size:12px;max-width:55%}
 .zmenu40 .zm-link{color:var(--accent-text,var(--accent));display:inline-flex}.zmenu40 .zm-link svg{width:13px;height:13px}
 .zmenu40 .zm-head{padding:6px 8px;color:var(--dim);font-size:12px}
 .zmenu40 .zm-manage{margin-top:2px;border:0;border-top:1px solid var(--line);background:none;color:var(--dim);text-align:left;padding:8px;cursor:pointer;font:inherit;font-size:12px;border-radius:0 0 3px 3px}
-.zmenu40 .zm-manage:hover{color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.zmenu40 .zm-manage:hover{color:var(--ink)}}
 /* the queue panel names its zone */
 .qzone{color:var(--accent-text,var(--accent))}
 /* zone cards: selected zone, CONTROLLING tag, link badge, now-playing line, buttons */
@@ -2889,7 +2914,7 @@ html:not(.phonelook){
 .zlinkic,.znow-link{display:inline-flex;margin-left:6px;color:var(--accent-text,var(--accent));vertical-align:middle}
 .zc3.hasnow::after{display:none}
 .zl-now{display:flex;align-items:center;gap:8px;min-width:0;margin:6px 0 2px;padding:5px 8px;border:1px solid var(--line);border-radius:3px;background:var(--bg,var(--panel2));font-size:12px}
-.zl-now.tap{cursor:pointer}.zl-now.tap:hover{border-color:var(--accent)}
+.zl-now.tap{cursor:pointer}@media (hover:hover) and (pointer:fine){.zl-now.tap:hover{border-color:var(--accent)}}
 .zl-now .zl-ico{color:var(--accent-text,var(--accent));font-size:10px;flex:none}
 .zl-now .zl-t{flex:1;min-width:0}.zl-now .zl-t b{font-weight:700}
 .zl-now .zl-bar{flex:0 0 22%;height:3px;border-radius:3px;background:var(--line);overflow:hidden}.zl-now .zl-bar i{display:block;height:100%;width:var(--p);background:var(--accent)}
@@ -2910,7 +2935,7 @@ html:not(.phonelook){
 /* Jukebox zone card + speaker picker */
 .jbpick .jblist{margin-top:6px;max-height:min(calc(220px / var(--z,1)), calc(40vh / var(--z,1)));overflow:auto;border:1px solid var(--line);border-radius:3px;background:var(--bg,var(--panel2));padding:4px}
 .jbrow{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:3px;cursor:pointer;min-width:0}
-.jbrow:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}.jbrow .jbn{flex:1;min-width:0}.jbrow:not(.on) .jbn{color:var(--dim)}
+@media (hover:hover) and (pointer:fine){.jbrow:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}}.jbrow .jbn{flex:1;min-width:0}.jbrow:not(.on) .jbn{color:var(--dim)}
 .jbrow input{accent-color:var(--accent);margin:0}
 /* phone Devices: a now-playing row per zone + Split off / Link all */
 .zphone{display:flex;flex-direction:column;gap:6px;margin:8px 0}
@@ -2925,7 +2950,8 @@ html:not(.phonelook){
 .dc3[data-dkind],.zcard[data-dkind],.drow[data-dkind],.dcard[data-dkind]{position:relative;padding-left:34px}
 .dc3>.dgrip,.zc3>.dgrip,.zcard>.dgrip,.drow>.dgrip,.dcard>.dgrip{position:absolute;left:0;top:0;bottom:0;transform:none;width:34px;padding:0;display:flex;align-items:center;justify-content:center;opacity:.6;border-radius:3px 0 0 3px;cursor:grab;touch-action:none;z-index:2}
 .dgrip>i{font-style:normal;font-size:15px;letter-spacing:-3px;line-height:1;transform:rotate(0)}
-.dgrip:hover,.dgrip:focus-visible{opacity:1;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-text,var(--accent))}
+.dgrip:focus-visible{opacity:1;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.dgrip:hover{opacity:1;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-text,var(--accent))}}
 .dgrip:active,body.devdragging .dgrip{cursor:grabbing}
 body.devdragging,body.devdragging *{cursor:grabbing!important;user-select:none}
 .dragging{opacity:.92;position:relative;z-index:30;box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 0 2px var(--accent);pointer-events:none}
@@ -2950,7 +2976,8 @@ html.phonelook{
 .dc3[data-dkind],.zcard[data-dkind],.drow[data-dkind],.dcard[data-dkind]{padding-left:42px!important}
 .dc3>.dgrip,.zc3>.dgrip,.zcard>.dgrip,.drow>.dgrip,.dcard>.dgrip{width:30px;opacity:1;background:color-mix(in srgb,var(--bg,black) 70%,black);border-right:1px solid var(--line);color:var(--text);cursor:grab}
 .dgrip>i{display:block;width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 -9px 0 currentColor,0 9px 0 currentColor;font-size:0;letter-spacing:0}
-.dgrip:hover,.dgrip:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--bg,black));color:var(--accent-text,var(--accent))}
+.dgrip:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--bg,black));color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.dgrip:hover{background:color-mix(in srgb,var(--accent) 22%,var(--bg,black));color:var(--accent-text,var(--accent))}}
 /* Split off / Link never overlaps the name: the name shrinks with an ellipsis, the buttons keep their size */
 .zc3 .dc3l1{flex-wrap:nowrap;min-width:0}.zc3 .dc3l1 .dname{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zc3 .dc3l1 .zkind{flex:none}.zc3 .dc3l1 .zlinkbtn,.zc3 .dc3l1 .zedit,.zc3 .dc3l1 .onoff,.zc3 .dc3l1 .pill{flex:none}
@@ -2974,7 +3001,8 @@ html.phonelook{
 /* context menu */
 .ctxmenu{position:fixed;z-index:1600;min-width:190px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:4px;display:flex;flex-direction:column}
 .ctxmenu .ctx-item{background:none;border:0;color:var(--text);text-align:left;padding:7px 10px;border-radius:3px;font:inherit;cursor:pointer}
-.ctxmenu .ctx-item:hover:not([disabled]),.ctxmenu .ctx-item:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent);outline:none}
+.ctxmenu .ctx-item:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent);outline:none}
+@media (hover:hover) and (pointer:fine){.ctxmenu .ctx-item:hover:not([disabled]){background:color-mix(in srgb,var(--accent) 22%,transparent);outline:none}}
 .ctxmenu .ctx-item[disabled]{opacity:.4;cursor:not-allowed}.ctxmenu .ctx-item.danger{color:var(--accent-text,var(--accent))}
 .ctxmenu .ctx-sep{height:1px;background:var(--line);margin:4px 2px}
 .dc3[data-dkind]:not(.dset),.zc3[data-dkind]:not(.dset),.devpanel.expanded .e1 .ecol .dc3[data-dkind]:not(.dset),.devpanel.expanded .e1 .ecol .zc3[data-dkind]{padding-left:42px!important}
@@ -3038,13 +3066,14 @@ html.phonelook{
 .zcard42.off .zname{opacity:.6}
 .zsp42{display:flex;flex-direction:column;padding:0 4px 4px 14px;gap:2px;min-width:0}
 .sp42{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-height:30px;padding:2px 6px;border-radius:3px;min-width:0;border:1px solid transparent}
-.sp42:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+@media (hover:hover) and (pointer:fine){.sp42:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}}
 .sp42.sel{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent)}
 .sp42.off .sp42-n,.sp42.gone .sp42-n{opacity:.55}
 .sp42-n{flex:1 1 0;min-width:40px;text-align:left}
 .sp42-tags{display:flex;flex-wrap:wrap;gap:3px;flex:1 1 100%;order:9;min-width:0;padding-left:34px}.sp42-tags:empty{display:none}
 .sp42-v{flex:0 0 auto;min-width:34px;text-align:right}
-.sp42-menu{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 4px;font-size:16px;line-height:1;border-radius:3px}.sp42-menu:hover,.sp42-menu:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
+.sp42-menu{background:none;border:0;color:var(--dim);cursor:pointer;padding:0 4px;font-size:16px;line-height:1;border-radius:3px}.sp42-menu:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
+@media (hover:hover) and (pointer:fine){.sp42-menu:hover{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}}
 .dgrip42{cursor:grab;touch-action:none;color:var(--dim);user-select:none;width:14px;text-align:center;flex:0 0 14px;line-height:1}.dgrip42.ro{opacity:.35;cursor:not-allowed}
 .drop42{padding:8px;text-align:center;font-size:12px;color:var(--dim);border:1px dashed var(--line);border-radius:3px;margin:2px 0}
 .un42{border:1.5px dashed var(--amber);border-radius:3px;padding:6px 8px 8px;min-width:0}
@@ -3083,11 +3112,12 @@ html.phonelook{
 @media (max-width:1100px){ .eqb-hz{font-size:9px;letter-spacing:-.2px} }
 .spk-zsel{width:auto;max-width:260px}.spk-zname{font-weight:700}
 .zp42-recv{display:block}.zp42-recv .zrecv{width:100%}
-.dgrip42{width:24px;flex:0 0 24px;align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;border-radius:3px}.dgrip42:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}.dgrip42:active{cursor:grabbing}
+.dgrip42{width:24px;flex:0 0 24px;align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;border-radius:3px}@media (hover:hover) and (pointer:fine){.dgrip42:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}}.dgrip42:active{cursor:grabbing}
 .pqwrap .qzpick{max-width:100%;width:100%;padding:8px 10px;font-size:14px}.qzone.dim{font-size:12px;margin-left:8px;letter-spacing:.04em}
 
 /* 0.4.3 #2: idle zone box: dimmed volume row (still usable) */
-.qb42.idle .qb42-vol{opacity:.45}.qb42.idle .qb42-vol:hover,.qb42.idle .qb42-vol:focus-within{opacity:.8}
+.qb42.idle .qb42-vol{opacity:.45}.qb42.idle .qb42-vol:focus-within{opacity:.8}
+@media (hover:hover) and (pointer:fine){.qb42.idle .qb42-vol:hover{opacity:.8}}
 .spk-cal{margin:6px 0 2px;color:var(--ink2,var(--dim))}.spk-right .dsel.dsingle{opacity:.85}
 /* 0.4.3 #3: EQ labels never overlap. The speaker page goes to one column when it is too narrow for EQ + sliders side by side (any zoom: container units,
    not the viewport), and the graph thins its own labels by its own width: drop " Hz", then smaller values, then every other frequency label. */
@@ -3124,7 +3154,8 @@ html.phonelook{
 .zcard42{flex-direction:row;align-items:stretch;gap:0;padding:0;border:1px solid var(--line);border-radius:3px;background:color-mix(in srgb,var(--text) 4%,var(--panel));min-height:40px}
 .zgut42{flex:0 0 22px;width:22px;align-self:stretch;display:flex;align-items:center;justify-content:center;border:0;border-right:1px solid var(--line);border-radius:3px 0 0 3px;
   background:color-mix(in srgb,var(--text) 10%,var(--panel));color:var(--text);font:700 16px/1 system-ui,sans-serif;cursor:pointer;padding:0}
-.zgut42:hover,.zgut42:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--panel))}
+.zgut42:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--panel))}
+@media (hover:hover) and (pointer:fine){.zgut42:hover{background:color-mix(in srgb,var(--accent) 22%,var(--panel))}}
 /* 0.4.9 F69 fix: the zone ⋮ handle and the speaker ⋮ grip are drag handles - a touch on them never pans the page (the pan used to cancel the drag) */
 .zgut42,.dgrip42{touch-action:none}
 .qb42:not(.empty42):not(.off42) .zgut42{cursor:grab}
@@ -3150,7 +3181,8 @@ html.phonelook{
 /* the ⋯ actions button is not in the render: it floats over the right end on hover / keyboard focus (always shown on touch) */
 .sp42{position:relative}
 .sp42-menu{position:absolute;right:2px;top:50%;transform:translateY(-50%);opacity:0;background:var(--panel);height:22px}
-.sp42:hover .sp42-menu,.sp42:focus-within .sp42-menu{opacity:1}
+.sp42:focus-within .sp42-menu{opacity:1}
+@media (hover:hover) and (pointer:fine){.sp42:hover .sp42-menu{opacity:1}}
 @media (hover:none){.sp42-menu{position:static;transform:none;opacity:1}}
 .drop42{margin:2px 0 0;padding:8px 10px;border:1px dashed var(--line);border-radius:3px;color:var(--dim)}
 .zsp42>.drop42{margin-left:-22px}
@@ -3237,11 +3269,11 @@ select.eqall-preset,.eqdialog select[aria-label=Preset],.spkset select[aria-labe
 @media (max-width:1500px){.np-ctlpanel.collapsed .zs-panel .zs-lbl{display:none}.np-ctlpanel.collapsed .zs-panel{max-width:160px}}
 /* 0.4.4 F14: zone box title = select-this-zone target */
 .qb42-pick{cursor:pointer;border-radius:3px}
-.qb42-pick:hover .qb42-name{color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.qb42-pick:hover .qb42-name{color:var(--accent-text,var(--accent))}}
 .qb42-pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* 0.4.4 F19: tags that lead to their setting */
 .dtag.tagact{cursor:pointer}
-.dtag.tagact:hover{filter:brightness(1.25);box-shadow:0 0 0 1px currentColor}
+@media (hover:hover) and (pointer:fine){.dtag.tagact:hover{filter:brightness(1.25);box-shadow:0 0 0 1px currentColor}}
 .dtag.tagact:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tagflash{outline:2px solid var(--accent)!important;outline-offset:2px;transition:outline-color .3s}
 /* 0.4.4 F9: Devices tree drag feedback */
@@ -3280,10 +3312,12 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .zlink .zl-on{flex:none}
 .zlink .zl-name{color:var(--accent);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .zlink .zs-car{color:var(--accent);font-size:.8em;flex:none}
-.zlink:hover .zl-name,.zlink[aria-expanded=true] .zl-name{text-decoration:underline}
-.zlink:hover,.zlink[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.zlink[aria-expanded=true] .zl-name{text-decoration:underline}
+@media (hover:hover) and (pointer:fine){.zlink:hover .zl-name{text-decoration:underline}}
+.zlink[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+@media (hover:hover) and (pointer:fine){.zlink:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}}
 .zlink:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.zlink.solo{cursor:default}.zlink.solo:hover{background:none}.zlink.solo:hover .zl-name{text-decoration:none}.zlink .zs-car[hidden]{display:none}   /* 0.6.8 zone fix: one zone = its name, not a picker */
+.zlink.solo{cursor:default}@media (hover:hover) and (pointer:fine){.zlink.solo:hover{background:none}}@media (hover:hover) and (pointer:fine){.zlink.solo:hover .zl-name{text-decoration:none}}.zlink .zs-car[hidden]{display:none}   /* 0.6.8 zone fix: one zone = its name, not a picker */
 .ns-titles .zlink{margin-left:6px;flex:0 1 auto}
 .np-tabletitles .zlink,.np-meta .titles .zlink{max-width:100%;margin-top:2px;align-self:flex-start}
 /* 0.4.5 F29: calibration step strip, By ear lines, '? How calibration works' link and sheet (theme accent only, 3px corners) */
@@ -3301,7 +3335,7 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .calear{margin:4px 0 8px;padding-left:20px}
 .calear li::marker{color:var(--accent);font-weight:700}
 .linkbtn.calhelp{background:none;border:0;padding:2px 4px;color:var(--accent);font:inherit;font-size:12px;cursor:pointer;border-radius:3px;display:inline-flex;align-items:center;gap:2px}
-.linkbtn.calhelp:hover{text-decoration:underline}
+@media (hover:hover) and (pointer:fine){.linkbtn.calhelp:hover{text-decoration:underline}}
 .linkbtn.calhelp:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .calhelp-q{display:inline-grid;place-items:center;width:16px;height:16px;border:1px solid var(--accent);border-radius:3px;font-weight:700;font-size:11px}
 .calguide-dlg .body{max-height:min(calc(70vh / var(--z,1)),640px);overflow:auto}
@@ -3318,7 +3352,8 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .devtab,.devscrim{display:none}
 .desk.tight{--rightw:30px}
 .desk.tight .devtab{grid-area:1/3/4/4;display:flex;align-items:center;justify-content:center;min-width:0;padding:10px 0;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--accent);cursor:pointer;font:inherit;font-size:11px;font-weight:700;letter-spacing:.14em}
-.desk.tight .devtab:hover,.desk.tight.devopen .devtab{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:var(--accent)}
+.desk.tight.devopen .devtab{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.desk.tight .devtab:hover{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:var(--accent)}}
 .desk.tight .devtab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .desk.tight .devtab-t{writing-mode:vertical-rl;white-space:nowrap}
 .desk.tight .devpanel{grid-area:auto;position:fixed;top:0;bottom:0;right:0;width:clamp(300px,calc(26vw / var(--z,1)),400px);max-width:calc(92vw / var(--z,1));z-index:900;border-left:3px solid var(--accent);border-radius:3px 0 0 3px;box-shadow:-14px 0 34px rgba(0,0,0,.55);transform:translateX(110%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s}
@@ -3432,7 +3467,7 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .libpanel input::placeholder,.lib input::placeholder{color:var(--fld-ph);opacity:.7}
 .libpanel input:focus,.lib input:focus{outline:none;border-color:var(--accent)!important;box-shadow:0 0 0 1px var(--accent)}
 .libpanel button,.lib button,.wwdd{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:3px;font:inherit}
-.libpanel button:hover:not([disabled]),.lib button:hover:not([disabled]){border-color:var(--accent);color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.libpanel button:hover:not([disabled]),.lib button:hover:not([disabled]){border-color:var(--accent);color:var(--ink)}}
 .libpanel button:focus-visible,.lib button:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 .libpanel button[disabled],.lib button[disabled]{opacity:.45;cursor:not-allowed}
 .libpanel button.on,.lib button.on,.lib [aria-pressed=true]{border-color:var(--accent);color:var(--accent-text,var(--accent))}
@@ -3443,9 +3478,9 @@ body.pdragging,body.pdragging *{user-select:none;cursor:grabbing!important}
 .lib .libtools .chipbtn.libflip.on,.libpanel .libtools .chipbtn.libflip.on{background:var(--panel2);color:var(--accent-text,var(--accent));border-color:var(--accent);font-weight:700}
 /* 0.5.0 F116: pane-h Expand/Collapse (+ fold) keep accent — F40's .libpanel button reset was washing them to ink/white */
 .libpanel .pane-h .plus{background:var(--panel2);border:1px solid var(--accent);color:var(--accent-text,var(--accent))}
-.libpanel .pane-h .plus:hover:not([disabled]){background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
+@media (hover:hover) and (pointer:fine){.libpanel .pane-h .plus:hover:not([disabled]){background:var(--accent-soft);border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}}
 .libpanel .pane-h .plus.chv{background:transparent}
-.libpanel .pane-h .plus.chv:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.libpanel .pane-h .plus.chv:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 .wwdd{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 8px;cursor:pointer;font-size:12px;max-width:200px;white-space:nowrap}
 .wwdd .wwdd-t{overflow:hidden;text-overflow:ellipsis}.wwdd .wwdd-c{color:var(--accent-text,var(--accent));font-size:10px}
 .libpanel .lnk,.lib .lnk,.lib a{color:var(--accent-text,var(--accent))}
@@ -3524,7 +3559,7 @@ html.pd42-open .pd42-sheet{pointer-events:auto}
 .spk-hasfine .spk-l{gap:4px}
 .spk-hasfine .spk-l>span:first-child{margin-right:auto}
 .spk-fine{min-width:24px;height:22px;padding:0 6px;line-height:1;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--accent-text,var(--accent));cursor:pointer;font:inherit;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-.spk-fine:hover{border-color:var(--accent)}.spk-fine:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){.spk-fine:hover{border-color:var(--accent)}}.spk-fine:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 @media (pointer:coarse){.spkset .spk-fine{min-width:44px!important;height:44px!important;font-size:18px}}
 .spk-hasfine .spk-l{align-items:center}
 .spk-vhide{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -3632,14 +3667,16 @@ input.mv-s::-webkit-slider-thumb{width:22px;height:22px;margin-top:-8px}
   .np-eqview .np-eqhead .btn.eqallbtn{padding:2px 8px!important;font-size:.78em;min-height:0!important;height:44px!important;line-height:1;position:relative;isolation:isolate;background:transparent!important;border-color:transparent!important}
   /* 0.4.8: 44 px touch target, but the visible pill stays 28 px (drawn by ::before) */
   .np-eqview .np-eqhead .btn.eqallbtn::before{content:"";position:absolute;left:0;right:0;top:8px;bottom:8px;z-index:-1;background:var(--panel2);border:1px solid var(--line);border-radius:3px;pointer-events:none}
-  .np-eqview .np-eqhead .btn.eqallbtn:hover::before,.np-eqview .np-eqhead .btn.eqallbtn.on::before,.np-eqview .np-eqhead .btn.eqallbtn:focus-visible::before{border-color:var(--accent)}
+  .np-eqview .np-eqhead .btn.eqallbtn.on::before,.np-eqview .np-eqhead .btn.eqallbtn:focus-visible::before{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.np-eqview .np-eqhead .btn.eqallbtn:hover::before{border-color:var(--accent)}}
   .np-eqview .np-eqhead .btn.eqallbtn:focus-visible{outline:none}
   .np-eqview .np-eqhead .btn.eqallbtn:focus-visible::before{outline:2px solid var(--accent);outline-offset:1px}
   .eqsheet.open{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:var(--bg,var(--panel));color:var(--text)}
   .eqsheet-h{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line,rgba(127,127,127,.25));flex:0 0 auto}
   .eqsheet-h b{flex:1 1 auto;font-size:1.05em}
   .eqsheet-x{width:34px;height:34px;border-radius:3px;border:1px solid var(--line,rgba(127,127,127,.3));background:transparent;color:var(--text);font-size:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-  .eqsheet-x:hover,.eqsheet-x:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+  .eqsheet-x:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.eqsheet-x:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
   .eqsheet-b{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px max(16px,env(safe-area-inset-bottom))}
   .eqsheet-b .eqall{position:static;max-height:none;overflow:visible;inset:auto}
   html.eqsheet-lock,html.eqsheet-lock body{overflow:hidden}
@@ -3704,7 +3741,7 @@ input.mv-s::-webkit-slider-thumb{width:22px;height:22px;margin-top:-8px}
 /* F163: quiet collapsed "Add AirPlay…" row under the Speakers tree */
 .apds{margin:6px 0;padding:0}
 .apds-toggle{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;padding:8px 6px;color:var(--dim,inherit);font:inherit;font-size:13px;text-align:left;cursor:pointer;border-top:1px solid var(--line)}
-.apds-toggle:hover .apds-lbl{color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.apds-toggle:hover .apds-lbl{color:var(--accent)}}
 .apds-chev{display:inline-block;transition:transform .15s;opacity:.7}
 .apds.open .apds-chev{transform:rotate(90deg)}
 .apds-exp{opacity:.6;font-size:11px}
@@ -3892,7 +3929,7 @@ html.hold74,html.hold74 body{overflow-y:clip!important}
 /* 0.4.9 F77: Settings > Playback > Streaming quality */
 .sq77{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .sq77-opt{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);cursor:pointer}
-.sq77-opt:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+@media (hover:hover) and (pointer:fine){.sq77-opt:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}}
 .sq77-opt.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel2))}
 .sq77-opt input{accent-color:var(--accent);margin:2px 0 0}
 .sq77-txt{display:flex;flex-direction:column;gap:2px}
@@ -4240,8 +4277,9 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 .lib .tile .gcollage .cover{border-radius:8px}
 .lib .tile .fmosaic{border-radius:var(--lib-r-art);overflow:hidden} .lib .tile .fmosaic .fbadge{border-radius:8px}
 .lib.expanded .tile{border-radius:14px;padding:8px;margin:-8px}
-.lib.expanded .tile:hover,.lib.expanded .tile:focus-within{transform:translateY(-3px);background:color-mix(in srgb,var(--panel2) 85%,transparent);box-shadow:var(--lib-shadow)}
-.lib.expanded .tile:hover .tileart{box-shadow:0 8px 22px color-mix(in srgb,#000 36%,transparent)}
+.lib.expanded .tile:focus-within{transform:translateY(-3px);background:color-mix(in srgb,var(--panel2) 85%,transparent);box-shadow:var(--lib-shadow)}
+@media (hover:hover) and (pointer:fine){.lib.expanded .tile:hover{transform:translateY(-3px);background:color-mix(in srgb,var(--panel2) 85%,transparent);box-shadow:var(--lib-shadow)}}
+@media (hover:hover) and (pointer:fine){.lib.expanded .tile:hover .tileart{box-shadow:0 8px 22px color-mix(in srgb,#000 36%,transparent)}}
 .lib.expanded .tilegrid{gap:24px 18px;padding:6px 4px 16px}
 /* list rows: rounded rows + rounded thumbs, soft playing wash */
 .lib .list .item{border-radius:var(--lib-r-row);padding:9px 8px;gap:12px}
@@ -4249,7 +4287,7 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 .lib .list .item .cover.sm{overflow:hidden} .lib .list .item .cover.sm.rnd,.lib .list .item .cover.sm.rnd .amosaic{border-radius:50%!important}
 .lib .list .item .t1{font-weight:600} .lib .list .item .t2{margin-top:2px}
 .lib .list .item.cur,.lib .list .item.playing{outline:0;background:var(--lib-wash);box-shadow:inset 3px 0 0 color-mix(in srgb,var(--accent) 70%,transparent)}
-.lib .list .item:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+@media (hover:hover) and (pointer:fine){.lib .list .item:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}}
 .lib .list .item .heart{border-radius:50%;border:0;background:transparent}
 .lib .list .item .more{border-radius:50%}
 /* toolbar + tabs */
@@ -4364,7 +4402,7 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
   .np-ctlpanel.np-flat .pn-ctl{flex-direction:column;align-items:flex-end;gap:8px}
   .np-ctlpanel.np-flat .np-tablevol{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
   .np-ctlpanel.np-flat .np-tablevol>.zl-ov{flex:none;margin:0;align-self:center;color:var(--accent-text,var(--accent));border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--accent-soft,var(--panel2))}
-  .np-ctlpanel.np-flat .np-tablevol>.zl-ov:hover{border-color:var(--accent)}
+  @media (hover:hover) and (pointer:fine){.np-ctlpanel.np-flat .np-tablevol>.zl-ov:hover{border-color:var(--accent)}}
 }
 @media (max-width:760px){ .np-ctlpanel .np-aaline,.np-ctlpanel .np-scside,.np-ctlpanel .sctoggle{display:none!important} }
 /* F130 amendments: every NP size — Display size (zoom), narrow container widths, collapsed strip, condensed player; tokens only */
@@ -4450,8 +4488,9 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 /* F139: Library + Devices title pins get the menu pin (.mpin) marker: dim when unpinned, accent-filled when pinned. The panel .plus rules
    (.libpanel .pane-h .plus, later in the file, same specificity) were overriding .pane-h .tpin.on, so a pinned Library/Devices pin looked plain. */
 :is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin{color:var(--dim);border:1px solid var(--line);background:transparent;opacity:.75}
-:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin:hover{opacity:1;color:var(--ink);border-color:var(--accent);background:transparent}
-:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin.on,:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin.on:hover{opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin:hover{opacity:1;color:var(--ink);border-color:var(--accent);background:transparent}}
+:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin.on{opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){:is(.libpanel,.devpanel,.listpanel)>.pane-h>.plus.tpin.on:hover{opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}}
 
 /* F142: phone Settings — flatten top edge. Full-bleed sheet was still drawing the 3px accent
    border-top and a translucent backdrop, so the Now Playing cover bloom (blur 60px) showed as a
@@ -4465,7 +4504,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
 
 /* F145: Devices title pin = Library title pin when pinned. Match the pin wherever the header sits (rail, tight tab, swapped slot) and key off
    aria-pressed too, with higher specificity than any panel .plus / .devhead button rule, so a pinned Devices pin is never left plain. */
-:is(.libpanel,.devpanel,.listpanel) .pane-h>button.plus.tpin:is(.on,[aria-pressed=true]),:is(.libpanel,.devpanel,.listpanel) .pane-h>button.plus.tpin:is(.on,[aria-pressed=true]):hover{opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}
+:is(.libpanel,.devpanel,.listpanel) .pane-h>button.plus.tpin:is(.on,[aria-pressed=true]){opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){:is(.libpanel,.devpanel,.listpanel) .pane-h>button.plus.tpin:is(.on,[aria-pressed=true]):hover{opacity:1;color:var(--accent-ink,#fff);border-color:var(--accent);background:var(--accent)}}
 
 /* F146: every native dropdown list follows the theme (the 0.4.4 F6 preset-picker treatment, now for all selects - Move to zone, Profile,
    output pickers, scene/schedule pickers): panel background, ink text, accent-tinted current item. :root color-scheme gives the dark popup chrome. */
@@ -4505,7 +4545,8 @@ select optgroup{background:var(--panel2);color:var(--dim);font-style:normal}
 .ctxmenu.wwsel-menu{border-color:var(--line)}
 .ctxmenu.wwsel-menu .ctx-ic{display:none}
 .ctxmenu.wwsel-menu .ctx-item.cur-val{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--ink)}
-.ctxmenu.wwsel-menu .ctx-item:hover:not([disabled]),.ctxmenu.wwsel-menu .ctx-item:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.ctxmenu.wwsel-menu .ctx-item:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (hover:hover) and (pointer:fine){.ctxmenu.wwsel-menu .ctx-item:hover:not([disabled]){background:color-mix(in srgb,var(--accent) 22%,transparent)}}
 .ctxmenu.wwsel-menu .ctx-item.ctx-heading{opacity:1;cursor:default;color:var(--accent2-text,var(--accent2,var(--accent)));font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:8px 10px 3px}
 .field>.wwdd.wwsel,.dlg-body .field .wwdd.wwsel{width:100%}
 /* 0.5.1 F157: Square button style = one shape on every Now Playing layout (full, flat/expanded, condensed strip, phone grid),
@@ -4536,7 +4577,8 @@ select optgroup{background:var(--panel2);color:var(--dim);font-style:normal}
 .qkeep{gap:4px;align-items:center;white-space:nowrap;margin-right:6px}
 .qkeep-sel{max-width:11em;font-size:11px;padding:1px 4px}
 /* Legacy Keep playing text-chip chrome (pre-0.6.8). Icon variant uses .plus.pllock / .on instead. */
-.qkeep:not(.qkeep-ic).qkeep-off{opacity:.6}.qkeep:not(.qkeep-ic).qkeep-off:hover,.qkeep:not(.qkeep-ic).qkeep-off:focus-within{opacity:1}
+.qkeep:not(.qkeep-ic).qkeep-off{opacity:.6}.qkeep:not(.qkeep-ic).qkeep-off:focus-within{opacity:1}
+@media (hover:hover) and (pointer:fine){.qkeep:not(.qkeep-ic).qkeep-off:hover{opacity:1}}
 .qkeep:not(.qkeep-ic).qkeep-off .qkeep-sel{border-color:transparent;background:transparent;color:inherit}
 .qkeep:not(.qkeep-ic).qkeep-on .qkeep-lbl{opacity:1}.qkeep:not(.qkeep-ic).qkeep-on .qkeep-sel{border-color:var(--accent);color:var(--accent-text,var(--accent))}
 .qkeep.qkeep-ic{opacity:1}
@@ -4646,9 +4688,9 @@ dialog>footer{border-top:0}
 
 
 /* F219 A2: Devices scrollers keep 6px bar — global *:hover::-webkit-scrollbar{width:10px} shifts ~4px on WebView2 */
-.devpanel :is(.devbody,.tcol42)::-webkit-scrollbar,
-.devpanel :is(.devbody,.tcol42):hover::-webkit-scrollbar{width:6px;height:6px}
-.devpanel :is(.devbody,.tcol42)::-webkit-scrollbar-thumb:hover{width:6px}
+.devpanel :is(.devbody,.tcol42)::-webkit-scrollbar{width:6px;height:6px}
+@media (hover:hover) and (pointer:fine){.devpanel :is(.devbody,.tcol42):hover::-webkit-scrollbar{width:6px;height:6px}}
+@media (hover:hover) and (pointer:fine){.devpanel :is(.devbody,.tcol42)::-webkit-scrollbar-thumb:hover{width:6px}}
 /* F214/F215/F216/F223: Speakers = LAST grid track on the standard Devices band.
    --devstdw = standard .devbody OUTER width (offsetWidth; F222).
    F223: one .tcol42 owns overflow-y:scroll standard↔expanded (pads inside; .devbody overflow:hidden + side pad 0).
@@ -4811,7 +4853,7 @@ html.phonelook{
   .phone-queue.pq-handset .pq-tools .qkeep.qkeep-ic .qkeep-sel{width:44px;height:44px;min-width:44px;min-height:44px}
   .phone-queue.pq-handset .pq-tools .qkeep.qkeep-ic .qkeep-sel .ic,.phone-queue.pq-handset .pq-tools .qkeep.qkeep-ic .qkeep-sel svg{width:22px;height:22px}
   .phone-queue .pq-tools .plus.pllock{border-color:var(--line);color:var(--dim);background:transparent}
-  .phone-queue .pq-tools .plus.pllock:hover{background:var(--accent-soft);color:var(--ink)}
+  @media (hover:hover) and (pointer:fine){.phone-queue .pq-tools .plus.pllock:hover{background:var(--accent-soft);color:var(--ink)}}
   .phone-queue .pq-tools .plus.pllock.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px var(--accent),inset 0 0 6px color-mix(in srgb,var(--accent) 35%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
   .desk .view .phone-queue .plnext.pq-upnext:not([hidden]),.desk .phone-queue .pq-upnext,.phone-queue .pq-upnext{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;max-width:100%;width:100%;flex:1 0 100%;align-self:stretch;height:auto;min-height:22px;margin:0;padding:0;overflow:hidden;white-space:nowrap;position:static;top:auto;bottom:auto;left:auto;transform:none;box-sizing:border-box}
   .phone-queue .pq-upnext .pln-lbl{flex:none;font-size:11px;font-weight:800;letter-spacing:1.2px;color:var(--dim)}
@@ -4947,7 +4989,8 @@ html.phonelook{
   .songsheet-close{flex:none;align-self:flex-start;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--ink);border-radius:8px;font-size:1.2rem;cursor:pointer}
   .songsheet-actions{min-height:0;min-width:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 12px calc(12px + var(--safe-b));scroll-padding-bottom:calc(12px + var(--safe-b))}
   .songsheet-actions>button{display:block;width:100%;min-height:48px;padding:14px 10px;text-align:left;white-space:normal;overflow-wrap:anywhere;background:transparent;color:var(--ink);border:0;border-top:1px solid var(--line);border-radius:0;font-size:1rem;line-height:1.3;cursor:pointer}
-  .songsheet-actions>button:hover,.songsheet-actions>button:focus-visible,.songsheet-close:focus-visible{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
+  .songsheet-actions>button:focus-visible,.songsheet-close:focus-visible{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){.songsheet-actions>button:hover{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px}}
   .songsheet-actions>button:disabled{opacity:.45;cursor:not-allowed}
   .songsheet-actions>button.danger{color:var(--red)}
   dialog.songsheet>.songsheet-picker{position:absolute;inset:10px 10px calc(10px + var(--safe-b));width:auto;min-width:0;max-width:none;max-height:none;z-index:2;padding:8px;background:var(--panel2);border:2px solid var(--accent);border-radius:12px}
@@ -5010,11 +5053,9 @@ button.btn.sm.ghost[aria-label="Dismiss"]{
   color:var(--ink);
   box-sizing:border-box;
 }
-.ww-close:hover,
-.mp-b.mp-x:hover,
-.mp:not(.embedded) .mp-side .mp-x:hover{
+@media (hover:hover) and (pointer:fine){.ww-close:hover,.mp-b.mp-x:hover,.mp:not(.embedded) .mp-side .mp-x:hover{
   color:var(--ink);
-}
+}}
 .ww-close:focus-visible,
 .eqsheet-x:focus-visible,
 .songsheet-close:focus-visible,
@@ -5048,7 +5089,8 @@ dialog.npeqsheet .eqsheet-x{border-radius:3px} /* F254 was 50% */
 /* ===== DIG pile (Devices/mixer) — 2026-11-05 (+ DIG-R2 rail amend) ===== */
 /* Idle zone QueueBox: collapse speaker list; expand control inside existing head (no width change) */
 .qb42-exp{flex:none;align-self:center;margin:0 4px 0 0;padding:2px 6px;min-height:22px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--dim);font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.04em;cursor:pointer}
-.qb42-exp:hover,.qb42-exp:focus-visible,.qb42-exp.open{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+.qb42-exp:focus-visible,.qb42-exp.open{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.qb42-exp:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 .qb42-exp:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .qb42.idle .qb42-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .zsp42.zsp42-collapsed,.zsp42[hidden]{display:none!important}
@@ -5164,7 +5206,8 @@ html.ww-rotate-block .ww-rotate:not([hidden]) { display: flex; position: fixed; 
 .qb42-trow{display:flex;align-items:center;gap:6px;min-width:0}
 .qb42-trow>.qb42-t{flex:1 1 auto;min-width:0}
 .zfold42-t{flex:none;width:22px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--dim);font:700 11px/1 system-ui,sans-serif;cursor:pointer}
-.zfold42-t:hover,.zfold42-t:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+.zfold42-t:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.zfold42-t:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 .zfold42-t:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tree42 .qb42.zfold42 .ze42-row{gap:8px}
 .tree42 .qb42.zfold42 .ze42-note{flex:0 1 auto;min-width:0}
@@ -5229,7 +5272,8 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .radiotab2 .radadd-btns{display:flex;flex-wrap:wrap;gap:6px}
 /* Small, quiet toggles: transparent, dim text, theme accent only on hover / open / focus */
 .radiotab2 .btn.quiet{background:transparent;border-color:var(--line);color:var(--dim);font-weight:600}
-.radiotab2 .btn.quiet:hover,.radiotab2 .btn.quiet[aria-expanded="true"]{color:var(--ink);border-color:var(--accent)}
+.radiotab2 .btn.quiet[aria-expanded="true"]{color:var(--ink);border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.radiotab2 .btn.quiet:hover{color:var(--ink);border-color:var(--accent)}}
 .radiotab2 .radform{margin:10px 0 0}
 .radiotab2 .radform>.sec:first-child{margin-top:0}
 /* Finder: its own band below, search row spans the full width and wraps on narrow panels / phones */
@@ -5266,11 +5310,12 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .drawer nav.desk-menus .mgroup{position:relative;width:100%}
 .drawer nav.desk-menus .mtop{display:flex;width:100%;text-align:left;background:none;border:0;border-radius:3px;padding:7px 12px;font-size:13px;cursor:pointer;color:var(--ink);align-items:center;gap:8px;min-height:32px}
 .drawer nav.desk-menus .mtop::after{content:"▸";margin-left:auto;color:var(--dim);font-size:11px}
-.drawer nav.desk-menus .mtop:hover,.drawer nav.desk-menus .mtop[aria-expanded=true],.drawer nav.desk-menus .mgroup.open>.mtop{background:var(--accent-soft)}
+.drawer nav.desk-menus .mtop[aria-expanded=true],.drawer nav.desk-menus .mgroup.open>.mtop{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.drawer nav.desk-menus .mtop:hover{background:var(--accent-soft)}}
 .drawer nav.desk-menus .mgroup>.mpanel,.drawer nav.desk-menus .msub>.mpanel{display:none;position:fixed;z-index:60;min-width:200px;max-width:min(320px,calc(100vw / var(--z,1) - 12px));background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:4px 0;box-shadow:0 6px 20px rgba(0,0,0,.45);overflow:auto}
 .drawer nav.desk-menus .mgroup.open>.mpanel,.drawer nav.desk-menus .msub.open>.mpanel{display:block}
 .drawer nav.desk-menus .mpanel button,.drawer nav.desk-menus .mpanel .msub>button{display:flex;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--ink);align-items:center;gap:8px;min-height:32px}
-.drawer nav.desk-menus .mpanel button:hover,.drawer nav.desk-menus .mpanel .msub>button:hover{background:var(--accent-soft)}
+@media (hover:hover) and (pointer:fine){.drawer nav.desk-menus .mpanel button:hover,.drawer nav.desk-menus .mpanel .msub>button:hover{background:var(--accent-soft)}}
 .drawer nav.desk-menus .mpanel button:disabled{opacity:.45;cursor:default}
 .drawer nav.desk-menus .mpanel hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .drawer nav.desk-menus .msub{position:relative;width:100%}
@@ -5279,11 +5324,12 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .drawer nav.desk-menus .mpanel .mloading{padding:7px 14px;color:var(--dim);font-size:12px}
 .drawer nav.desk-menus .mpanel button .kbd{margin-left:auto;padding-left:22px;color:var(--dim);font-size:11px;letter-spacing:.02em;font-family:var(--mono,inherit)}
 .drawer nav.desk-menus .mpanel button.mheading{opacity:1;color:var(--accent2-text,var(--accent2));font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;cursor:default;padding-top:8px;padding-bottom:3px}
-.drawer nav.desk-menus .mpanel button.mheading:hover{background:none}
+@media (hover:hover) and (pointer:fine){.drawer nav.desk-menus .mpanel button.mheading:hover{background:none}}
 /* Themed SVG pin (same .mpin as the menubar / mixer / pinned bar) — dim off, accent fill on */
 .drawer nav.desk-menus .mpin{margin-left:auto;padding:1px;line-height:0;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-width:16px;min-height:16px;aspect-ratio:1;border-radius:4px;opacity:.6;color:var(--dim);background:transparent;cursor:pointer;font-size:0}
-.drawer nav.desk-menus .mpanel button:hover .mpin{opacity:1;color:var(--ink)}
-.drawer nav.desk-menus .mpin.on,.drawer nav.desk-menus .mpanel button:hover .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){.drawer nav.desk-menus .mpanel button:hover .mpin{opacity:1;color:var(--ink)}}
+.drawer nav.desk-menus .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){.drawer nav.desk-menus .mpanel button:hover .mpin.on{opacity:1;color:var(--accent-ink,#fff);background:var(--accent)}}
 .drawer nav.desk-menus .mpin .ic svg{width:14px;height:14px}
 @media (max-width:1100px){
   .drawer nav.desk-menus button,.drawer nav.desk-menus .mtop,.drawer nav.desk-menus .mpanel button{min-height:32px;font-size:13px;padding:7px 12px}
@@ -5369,8 +5415,9 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
   .desk.libexpanded .listpanel>.pane-h.nb2>.plbtns{order:50;flex:1 1 auto;justify-content:flex-end}
   .desk.libexpanded .listpanel>.pane-h.nb2>.plbtns>.qkeep{margin-right:auto}
   .desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin{order:51;margin-left:4px;width:22px;height:22px;opacity:1;color:var(--accent-text,var(--accent));border:1px solid var(--accent);border-radius:3px;background:transparent}
-  .desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin:hover{color:var(--ink);background:color-mix(in srgb,var(--accent) 16%,transparent)}
-  .desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin.on,.desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin.on:hover{color:var(--accent-ink,#fff);background:var(--accent)}
+  @media (hover:hover) and (pointer:fine){.desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin:hover{color:var(--ink);background:color-mix(in srgb,var(--accent) 16%,transparent)}}
+  .desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin.on{color:var(--accent-ink,#fff);background:var(--accent)}
+@media (hover:hover) and (pointer:fine){.desk.libexpanded .listpanel>.pane-h.nb2>.plus.tpin.on:hover{color:var(--accent-ink,#fff);background:var(--accent)}}
   .desk.libexpanded .listpanel>.pane-h.nb2>.listcolwrap{order:2;margin-left:auto}
   /* c: track count + total time on the Up next line, toward the right */
   .desk.libexpanded .listpanel>.pane-h.nb2{position:relative}
@@ -5410,14 +5457,14 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
 
 /* ===== 0.6.8-#12: zone Link = a square chain-link icon button beside OFF/ON (desktop tree, compact and phone cards) ===== */
 .zlinkbtn.zlinkic{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:26px;height:22px;min-width:26px;padding:0;gap:0;border-radius:var(--radius,3px);color:var(--accent-text,var(--accent));border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
-.zlinkbtn.zlinkic:hover{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink);border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.zlinkbtn.zlinkic:hover{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink);border-color:var(--accent)}}
 .zlinkbtn.zlinkic svg,.zlinkbtn.zlinkic .ic{width:15px;height:15px}
 .zacts:has(>.zlinkic){display:inline-flex;align-items:center;gap:6px}
 @media (pointer:coarse){ .zlinkbtn.zlinkic{width:36px;height:32px;min-width:36px} .zlinkbtn.zlinkic svg{width:18px;height:18px} }
 
 /* ===== 0.6.8-#14: AirPlay… button beside + in the Devices header, and the inline Find / Test / Add card ===== */
 .tree42-h .apsetup-btn{margin-right:6px;padding:2px 10px;min-height:22px;font-weight:600;letter-spacing:.2px;color:var(--ink);background:var(--panel2,transparent);border:1px solid var(--line);box-shadow:none}
-.tree42-h .apsetup-btn:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.tree42-h .apsetup-btn:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--ink)}}
 .apsetup-card,.castsetup-card{margin:0;min-width:0} /* same .qb42 chrome as a zone card; no custom header overrides */
 .tree42>.apsetup-card:last-child,.tree42>.castsetup-card:last-child{margin-bottom:8px} /* 0.7.0: end-of-list padding only on the LAST setup card, so AirPlay -> Cast keeps the normal 10 px card gap */
 .apsetup-body{display:flex;flex-direction:column;gap:8px;padding:0 2px 8px;min-width:0}
@@ -5480,7 +5527,7 @@ html.phonelook #sec-jbsources .jbsrc label{min-width:0;overflow-wrap:anywhere}
 /* 0.6.8-#15: quiet "Reference changed, re-check timing" note in a zone card */
 .zrefnote42 { display: flex; align-items: center; gap: 6px; margin: 2px 8px 4px; padding: 3px 8px; font-size: 12px; color: var(--dim, #9aa); border-left: 2px solid var(--amber, #d9a441); background: color-mix(in srgb, var(--amber, #d9a441) 8%, transparent); border-radius: 4px; }
 .zrefnote42 .zrefnote-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font-size: 12px; opacity: .7; }
-.zrefnote42 .zrefnote-x:hover { opacity: 1; }
+@media (hover:hover) and (pointer:fine){.zrefnote42 .zrefnote-x:hover{ opacity: 1; }}
 
 /* 0.6.8-#16: themed window title bar (WavWiz Player on Windows only: html.wtb is set when the host's WavWizChrome/1 token is present).
    Caption buttons are IN-FLOW (not absolute) and --wtb-ctl-w (set by titlebar.js from the real strip width) reserves their space at every width,
@@ -5497,9 +5544,11 @@ html.wtb.wtb-inactive .topbar.wtitlebar .wtb-logo { opacity: .72; }
 .wtb-btn { width: 46px; flex: 1 1 46px; height: auto; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 0; margin: 0; padding: 0; background: transparent; color: var(--text, #e8ecf2); cursor: default;
   transition: background-color .12s ease, color .12s ease, box-shadow .12s ease; }
 .wtb-g { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets', 'Segoe UI Symbol', sans-serif; font-size: 10px; line-height: 1; }
-.wtb-btn:hover, .wtb-btn:focus-visible { background: color-mix(in srgb, var(--accent2, #19C3B1) 16%, transparent); color: var(--accent2, #19C3B1); box-shadow: inset 0 -2px 0 var(--accent2, #19C3B1), 0 0 14px color-mix(in srgb, var(--accent2, #19C3B1) 35%, transparent); outline: none; }
+.wtb-btn:focus-visible{ background: color-mix(in srgb, var(--accent2, #19C3B1) 16%, transparent); color: var(--accent2, #19C3B1); box-shadow: inset 0 -2px 0 var(--accent2, #19C3B1), 0 0 14px color-mix(in srgb, var(--accent2, #19C3B1) 35%, transparent); outline: none; }
+@media (hover:hover) and (pointer:fine){.wtb-btn:hover{ background: color-mix(in srgb, var(--accent2, #19C3B1) 16%, transparent); color: var(--accent2, #19C3B1); box-shadow: inset 0 -2px 0 var(--accent2, #19C3B1), 0 0 14px color-mix(in srgb, var(--accent2, #19C3B1) 35%, transparent); outline: none; }}
 .wtb-btn:active { background: color-mix(in srgb, var(--accent2, #19C3B1) 26%, transparent); }
-.wtb-close:hover, .wtb-close:focus-visible { background: #c42b1c; color: #fff; box-shadow: 0 0 16px rgba(232, 17, 35, .55); }
+.wtb-close:focus-visible{ background: #c42b1c; color: #fff; box-shadow: 0 0 16px rgba(232, 17, 35, .55); }
+@media (hover:hover) and (pointer:fine){.wtb-close:hover{ background: #c42b1c; color: #fff; box-shadow: 0 0 16px rgba(232, 17, 35, .55); }}
 .wtb-close:active { background: #a52617; }
 html.wtb.wtb-inactive .wtb-btn:not(:hover) { color: color-mix(in srgb, var(--text, #e8ecf2) 55%, transparent); }
 /* Narrow desktop Player (hamburger layout): keep caption inset; collapse Connected to the dot (tooltip keeps the text); shrink ADMIN — html.wtb only, never phones.
@@ -5522,7 +5571,8 @@ html:not(.phonelook) .topbar:has(.menubar .mgroup.open){position:relative;z-inde
 .rip-title{margin:0;display:inline-flex;align-items:center;gap:8px;flex:none;font-size:1.35em;line-height:1.2}
 .rip-info{width:20px;height:20px;min-width:20px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--dim);cursor:help;padding:0;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:none}
 .rip-info svg{width:14px;height:14px;display:block}
-.rip-info:hover,.rip-info:focus-visible{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));outline:2px solid var(--accent);outline-offset:2px}
+.rip-info:focus-visible{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){.rip-info:hover{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));outline:2px solid var(--accent);outline-offset:2px}}
 /* 0.6.9 ripper (t1858/t1859): the disc + tracks section keeps its full natural height (flex:none, nothing clipped); Ripping + Recent jobs sit below it
    in normal flow and the page scrolls - before, the 320px floor + overflow:hidden let the job cards squeeze it and cut off the meta fields and tracks. */
 .rip-layout{display:grid;grid-template-columns:minmax(240px,.9fr) minmax(280px,1.2fr);gap:16px;align-items:stretch;min-width:0;flex:none;min-height:0;overflow:visible}
@@ -5548,13 +5598,14 @@ html:not(.phonelook) .topbar:has(.menubar .mgroup.open){position:relative;z-inde
 .rip-check{display:inline-flex;align-items:center;justify-content:center;margin:0;flex:none}
 .rip-num{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px;text-align:right}
 .rip-tt{width:100%;min-width:0;max-width:100%;box-sizing:border-box;justify-self:stretch;background:transparent;border:1px solid transparent;border-radius:3px;color:inherit;padding:3px 6px}
-.rip-tt:hover,.rip-tt:focus{border-color:var(--line);background:var(--panel)}
+.rip-tt:focus{border-color:var(--line);background:var(--panel)}
+@media (hover:hover) and (pointer:fine){.rip-tt:hover{border-color:var(--line);background:var(--panel)}}
 /* list rows: the title is plain text (no box) until hovered / focused - the generic 40px input box was what made each row a tall bordered field */
 .rip-page .rip-tracks .rip-tr .rip-tt{min-height:0;height:auto;line-height:1.35;padding:3px 6px;margin:0;border:1px solid transparent!important;background:transparent!important;box-shadow:none;font:inherit;color:inherit;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-.rip-page .rip-tracks .rip-tr .rip-tt:hover:not(:disabled){border-color:color-mix(in srgb,var(--line) 70%,transparent)!important}
+@media (hover:hover) and (pointer:fine){.rip-page .rip-tracks .rip-tr .rip-tt:hover:not(:disabled){border-color:color-mix(in srgb,var(--line) 70%,transparent)!important}}
 .rip-page .rip-tracks .rip-tr .rip-tt:focus{border-color:var(--accent)!important;background:var(--fld-bg)!important;outline:0;text-overflow:clip}
 .rip-page .rip-tracks .rip-tr .rip-tt:disabled{opacity:1;cursor:default}
-.rip-tr:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+@media (hover:hover) and (pointer:fine){.rip-tr:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}}
 .rip-tr:last-child{border-bottom:0}
 .rip-dur{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;justify-self:end}
 .rip-actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;flex:none}
@@ -5576,7 +5627,7 @@ html:not(.phonelook) .topbar:has(.menubar .mgroup.open){position:relative;z-inde
 .rip-jlist{list-style:none;margin:0;padding:0;max-height:13.5rem;overflow-y:auto;scrollbar-gutter:stable;border:1px solid color-mix(in srgb,var(--line) 60%,transparent);border-radius:6px;min-width:0}
 .rip-jrow{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:5px 10px;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent);min-width:0}
 .rip-jrow:last-child{border-bottom:0}
-.rip-jrow:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+@media (hover:hover) and (pointer:fine){.rip-jrow:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}}
 .rip-jst{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
 .rip-jdot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
 .rip-jrow.done .rip-jdot{background:var(--green,var(--accent))}
@@ -5651,7 +5702,7 @@ html[data-qkeep-style=badge] .qkeep.qkeep-ic.qkeep-on .qkeep-badge{display:block
 .listpanel .plbtns .qkeep.qkeep-ic .qkeep-sel{height:22px;min-height:0;padding:0}
 /* keep icon: reaffirm pllock chrome after size rules (same values as .plus.pllock) */
 .qkeep.qkeep-ic .qkeep-sel.pllock{border-color:var(--line);color:var(--dim);background:transparent}
-.qkeep.qkeep-ic .qkeep-sel.pllock:hover{background:var(--accent-soft);color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.qkeep.qkeep-ic .qkeep-sel.pllock:hover{background:var(--accent-soft);color:var(--ink)}}
 .qkeep.qkeep-ic .qkeep-sel.pllock.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px var(--accent),inset 0 0 6px color-mix(in srgb,var(--accent) 35%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 
 /* 0.6.8: narrow desktop Queue — zone picker + icon row (incl. Keep playing icon) stay on one bar; UP NEXT stays the second line. Wrap the icon group only when it truly will not fit. */
@@ -5790,7 +5841,8 @@ html.handset .drawer nav.desk-menus .mpanel .msub>button{min-height:48px;font-si
 html.handset .drawer nav.desk-menus .kbd,
 html.handset .drawer nav.desk-menus .mpin{display:none}
 html.handset .adminchip.adminchip-tap{cursor:pointer;min-height:28px;display:inline-flex;align-items:center}
-html.handset .adminchip.adminchip-tap:hover,html.handset .adminchip.adminchip-tap:focus-visible{background:var(--accent-soft);outline:2px solid var(--hl,var(--accent));outline-offset:2px}
+html.handset .adminchip.adminchip-tap:focus-visible{background:var(--accent-soft);outline:2px solid var(--hl,var(--accent));outline-offset:2px}
+@media (hover:hover) and (pointer:fine){html.handset .adminchip.adminchip-tap:hover{background:var(--accent-soft);outline:2px solid var(--hl,var(--accent));outline-offset:2px}}
 
 /* A–Z letter finder: slim themed rail of plain letters (no boxed buttons), sticky to the visible list, reserved gutter clear of the scrollbar and row … menus.
    The rail always fits the visible list height — letters flex-shrink and scale (container query / --az-fs); very short panes show every other letter with dots. No rail scrolling.
@@ -5816,10 +5868,12 @@ html.handset .adminchip.adminchip-tap:hover,html.handset .adminchip.adminchip-ta
 .lib .azstrip button.off,.azstrip button[disabled],.libpanel .azstrip button.off{
   opacity:.28;cursor:default;color:var(--dim);pointer-events:none;
 }
-.lib .azstrip button:hover:not(:disabled),.lib .azstrip button:focus-visible:not(:disabled),.lib .azstrip button.on,
-.libpanel .azstrip button:hover:not(:disabled){
+.lib .azstrip button:focus-visible:not(:disabled),.lib .azstrip button.on{
   color:var(--accent-ink,#fff);background:var(--accent)!important;border:0!important;border-radius:999px;
 }
+@media (hover:hover) and (pointer:fine){.lib .azstrip button:hover:not(:disabled),.libpanel .azstrip button:hover:not(:disabled){
+  color:var(--accent-ink,#fff);background:var(--accent)!important;border:0!important;border-radius:999px;
+}}
 .azdot{flex:0 0 auto;height:auto;max-height:8px;color:var(--dim);font-size:max(4px,calc(var(--az-fs,8px) * .55));line-height:1;opacity:.5;pointer-events:none;text-align:center;overflow:hidden}
 .azstrip .azbubble{
   position:absolute;right:calc(100% + 8px);transform:translateY(-50%);
@@ -5929,7 +5983,8 @@ html.handset .adminchip.adminchip-tap:hover,html.handset .adminchip.adminchip-ta
 .tree42>.un42[data-card]:has(>.cgrip69){padding-left:30px}
 .cgrip69{position:absolute;left:0;top:0;bottom:0;width:22px;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line);border-radius:3px 0 0 3px;
   background:color-mix(in srgb,var(--text) 10%,var(--panel));color:var(--text);font:700 16px/1 system-ui,sans-serif;cursor:grab;touch-action:none;user-select:none;z-index:1}
-.cgrip69:hover,.cgrip69:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--panel));outline:none}
+.cgrip69:focus-visible{background:color-mix(in srgb,var(--accent) 22%,var(--panel));outline:none}
+@media (hover:hover) and (pointer:fine){.cgrip69:hover{background:color-mix(in srgb,var(--accent) 22%,var(--panel));outline:none}}
 .tree42[data-reorder="1"] .qb42 .zgut42{cursor:grab}
 .tree42[data-reorder="1"] .qb42 .zgut42:active,.cgrip69:active{cursor:grabbing}
 .tree42.zdrag .un42{opacity:1}
@@ -5955,7 +6010,7 @@ input[type=range]:not(.npcolor-range)::-moz-range-progress{background:transparen
 .np-phone-full .np-xrow-pc>.npsleep-ic .npsl-t:empty{display:none}
 .np-phone-full .np-xrow-pc>.npsleep-ic .npsl-t{font-size:13px;font-variant-numeric:tabular-nums}
 .np-phone-full .np-xrow-pc>.npsleep-ic.on,.np-phone-full .np-xrow-pc .scbtn.on{border-color:var(--accent);color:var(--accent-text,var(--accent))}
-.np-phone-full .np-xrow-pc>:is(.npsleep-ic,.tbtn):hover,.np-phone-full .np-xrow-pc .np-xpins>.scbtn:hover{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
+@media (hover:hover) and (pointer:fine){.np-phone-full .np-xrow-pc>:is(.npsleep-ic,.tbtn):hover,.np-phone-full .np-xrow-pc .np-xpins>.scbtn:hover{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}}
 .np-phone-full .np-xrow-pc .np-xpins{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;margin:0;padding:0;border:0;background:none}
 .np-phone-full .np-xrow-pc .np-xpins>.scsep{display:none}
 /* ---- 0.6.9 #18: caption buttons keep Windows' size at every Display size and DPI (46 px on screen, glyph 10 px), maximized or not;
@@ -6058,13 +6113,10 @@ html.wtb.wtb-maxed .wtb-ctl{align-self:stretch;height:auto}
   color: var(--ink);
   font-size: 12px;
 }
-.tree42 .zl-now.tap:hover,
-.qb42-head > .zl-now.tap:hover,
-.zcard .zl-now.tap:hover,
-.zp-row .zl-now.tap:hover {
+@media (hover:hover) and (pointer:fine){.tree42 .zl-now.tap:hover,.qb42-head > .zl-now.tap:hover,.zcard .zl-now.tap:hover,.zp-row .zl-now.tap:hover{
   border: 0;
   background: color-mix(in srgb, var(--text, var(--ink)) 7%, transparent);
-}
+}}
 .tree42 .zl-now .zl-ico,
 .qb42-head > .zl-now .zl-ico,
 .zcard .zl-now .zl-ico {
@@ -6154,17 +6206,20 @@ html.wtb.wtb-maxed .wtb-ctl{align-self:stretch;height:auto}
   z-index: 2;
 }
 .dgrip > i { display: none !important; }
-.tree42 .cgrip69:hover,
-.tree42 .cgrip69:focus-visible,
-.dc3 > .dgrip:hover,
-.zcard > .dgrip:hover,
-.dcard > .dgrip:hover {
+.tree42 .cgrip69:focus-visible{
   opacity: 1;
   filter: brightness(1.12);
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
   background: var(--accent);
   color: transparent !important;
 }
+@media (hover:hover) and (pointer:fine){.tree42 .cgrip69:hover,.dc3 > .dgrip:hover,.zcard > .dgrip:hover,.dcard > .dgrip:hover{
+  opacity: 1;
+  filter: brightness(1.12);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent);
+  color: transparent !important;
+}}
 .tree42 .cgrip69:active,
 .dc3 > .dgrip:active { cursor: grabbing; }
 
@@ -6369,12 +6424,16 @@ html[data-edgelight="off"] .tree42 .qb42.playing > .cgrip69::after { opacity: 0;
   color: transparent !important;
   text-indent: -99px;
 }
-.tree42 .sp42 > .dgrip42:hover,
-.tree42 .sp42 > .dgrip42:focus-visible {
+.tree42 .sp42 > .dgrip42:focus-visible{
   background: var(--accent) !important;
   box-shadow: none !important;
   filter: none !important;
 }
+@media (hover:hover) and (pointer:fine){.tree42 .sp42 > .dgrip42:hover{
+  background: var(--accent) !important;
+  box-shadow: none !important;
+  filter: none !important;
+}}
 
 @media (prefers-reduced-motion: reduce) {
   /* Idle / leftover traveling highlight, and (on a phone) the playing trim. */
@@ -6450,14 +6509,16 @@ html[data-edgelight="off"] .tree42 .qb42.playing > .cgrip69::after { opacity: 0;
   font: inherit;
   letter-spacing: 0;
 }
-.tree42 .zfold42-t.plus.chv:hover,
-.tree42 .qb42-exp.plus.chv:hover,
-.tree42 .zfold42-t.plus.chv:focus-visible,
-.tree42 .qb42-exp.plus.chv:focus-visible {
+.tree42 .zfold42-t.plus.chv:focus-visible,.tree42 .qb42-exp.plus.chv:focus-visible{
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   border-color: var(--accent);
   color: var(--accent-text, var(--accent));
 }
+@media (hover:hover) and (pointer:fine){.tree42 .zfold42-t.plus.chv:hover,.tree42 .qb42-exp.plus.chv:hover{
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border-color: var(--accent);
+  color: var(--accent-text, var(--accent));
+}}
 /* end 0.7.1 Devices cards */
 
 /* 0.7.1 Add speaker sheet (replaces the AirPlay / Cast Devices cards) */
@@ -6466,7 +6527,7 @@ dialog.addspk-dlg>.body{padding:0;display:flex;flex-direction:column;min-height:
 .addspk-root,.addspk-body{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
 .addspk-tabs{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 8px;flex:none;overflow:auto}
 .addspk-tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 10px;font:inherit;font-size:12.5px;font-weight:700;color:var(--dim);cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:none;min-height:36px}
-.addspk-tab:hover{color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.addspk-tab:hover{color:var(--ink)}}
 /* 0.8.0 t2286u: more tabs than fit (phone): a soft fade on the side(s) with hidden tabs; the strip still scrolls sideways */
 .addspk-tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
 .addspk-tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 40px),transparent)}
@@ -6511,7 +6572,7 @@ html.phonelook .addspk-connect-row{justify-content:center}
 /* ===== 0.7.1 t2033u / t2035u: names typed in place + small confirms next to their button (popover.js) - no centered pop-ups for these ===== */
 /* Daylight / any light theme: the danger button text was pale pink on cream - use a deep red that reads on light backgrounds */
 :root[data-scheme=light] .btn.danger{color:color-mix(in srgb,var(--red) 70%,#000);border-color:color-mix(in srgb,var(--red) 55%,transparent)}
-:root[data-scheme=light] .btn.danger:hover:not(:disabled){background:color-mix(in srgb,var(--red) 10%,transparent)}
+@media (hover:hover) and (pointer:fine){:root[data-scheme=light] .btn.danger:hover:not(:disabled){background:color-mix(in srgb,var(--red) 10%,transparent)}}
 .wwpop{position:fixed;z-index:1550;width:max-content;min-width:220px;max-width:min(340px,calc(calc(100vw / var(--z,1)) - 16px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:3px;box-shadow:0 10px 28px rgba(0,0,0,.55);padding:10px 12px;display:flex;flex-direction:column;gap:8px;animation:wwpopIn .12s ease-out}
 .wwpop-caret{position:absolute;left:calc(var(--caret-x,24px) - 6px);width:10px;height:10px;background:var(--panel);border:1px solid var(--accent);transform:rotate(45deg)}
 .wwpop[data-side=below] .wwpop-caret{top:-6px;border-right:0;border-bottom:0}
@@ -6544,7 +6605,7 @@ html:not(.handset) .wwpop-grab{display:none}
 .wwinl.bad .wwinl-in{border-color:var(--red)} .wwinl.busy{opacity:.6}
 .wwinl-b{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:3px;background:transparent;color:var(--dim);cursor:pointer;font-size:13px;line-height:1;padding:0}
 .wwinl-b.ok{border-color:var(--accent);color:var(--accent-text,var(--accent))}
-.wwinl-b:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+@media (hover:hover) and (pointer:fine){.wwinl-b:hover{border-color:var(--accent);color:var(--accent-text,var(--accent))}}
 html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-size ✓ / ✕ */
 .wwinl ~ span,.wwinl ~ .small{display:none}   /* "No speakers" etc. step aside while the name is typed */
 .dname[hidden],.sp42-n[hidden],.spk-title[hidden]{display:none!important}   /* 0.7.3 t2225u: the name being typed is not shown twice (.sp42-nt .sp42-n is display:block) */
@@ -6621,7 +6682,7 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
   background:color-mix(in srgb,var(--panel) 88%,var(--accent));border:1px solid color-mix(in srgb,var(--line) 70%,var(--accent));
   box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 6%,transparent);transition:border-color .15s,box-shadow .15s,background .15s}
 .hamburger.logomenu .hb-emblem{height:32px;width:auto;margin:0;transition:transform .12s ease-out;pointer-events:none}
-.hamburger.logomenu:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+@media (hover:hover) and (pointer:fine){.hamburger.logomenu:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}}
 .hamburger.logomenu:active,.hamburger.logomenu[aria-expanded=true]{border-color:var(--accent);background:color-mix(in srgb,var(--panel) 78%,var(--accent));
   box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent),0 0 16px color-mix(in srgb,var(--accent) 40%,transparent)}
 .hamburger.logomenu:active .hb-emblem{transform:scale(.92)}
@@ -6643,7 +6704,7 @@ html.phonelook .topbar:has(> .hamburger.logomenu) .logo .brand-emblem{display:no
 .awayhead .awaypill{flex:none;font-size:11px}
 .awayhead .awchev{flex:none;width:9px;height:9px;margin:0 4px 3px 2px;border-right:2px solid var(--accent2);border-bottom:2px solid var(--accent2);transform:rotate(-45deg);transition:transform .18s}
 .awayhead[aria-expanded=true] .awchev{transform:rotate(45deg)}
-.awayhead:hover{background:color-mix(in srgb,var(--accent2) 14%,transparent)}
+@media (hover:hover) and (pointer:fine){.awayhead:hover{background:color-mix(in srgb,var(--accent2) 14%,transparent)}}
 .awayhead:focus-visible{outline:2px solid var(--hl);outline-offset:-2px}
 .awayfold.open .awayhead{border-bottom:1px solid var(--line)}
 .awaybody{padding:12px}
@@ -6757,7 +6818,7 @@ html.phonelook .inp-sw > .small{flex-basis:100%;padding-left:28px}
 @media (prefers-reduced-motion:reduce){.ann-live .ann-dot{animation:none}}
 .ann-menu{position:fixed;z-index:9001;display:flex;flex-direction:column;gap:2px;min-width:220px;max-width:280px;padding:6px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .ann-menu button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:3px;cursor:pointer}
-.ann-menu button:hover{background:var(--panel)}
+@media (hover:hover) and (pointer:fine){.ann-menu button:hover{background:var(--panel)}}
 .ann-menu button[aria-checked=true]::before{content:'✓ ';color:var(--accent)}
 .ann-menu p{margin:4px 10px 4px}
 .ann-sheet{position:fixed;z-index:9002;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(calc(100vw / var(--z,1)) - 24px));padding:16px;background:var(--panel2);border:1px solid var(--accent);border-radius:3px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
@@ -6776,7 +6837,7 @@ html.phonelook .ann-live .ann-meter{width:44px}
 html.phonelook .ann-live .ann-stop{min-height:40px;min-width:44px}
 /* 0.8.1 (t2772u-t2773u): record, then play. The pill says Recording with Cancel (sends nothing) and Send; after Send it reads Sending... while the mic is released and the clip goes out */
 .ann-live .ann-cancel{display:inline-flex;align-items:center;flex:none;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
-.ann-live .ann-cancel:hover{border-color:var(--accent)}
+@media (hover:hover) and (pointer:fine){.ann-live .ann-cancel:hover{border-color:var(--accent)}}
 .ann-live .ann-hint{white-space:nowrap}
 .ann-live.sending{cursor:default}
 .ann-live.sending :is(.ann-cancel,.ann-stop,.ann-meter,.ann-hint){display:none}
@@ -7021,7 +7082,8 @@ html.phonelook .tree42.mx-on .sp42.mx-sp+.mx-drawer{--mxdl:8px}
 /* end 0.7.3 t2235u */
 /* 0.7.3 t2237u: the Volume mixer button shows the mode itself (aria-pressed, set by mixer.js), never focus or a tap's hover:
    a filled accent button with a white icon in every theme; keyboard focus keeps its outline. */
-.mixbtn[aria-pressed=true],.mixbtn[aria-pressed=true]:hover:not([disabled]){background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
+.mixbtn[aria-pressed=true]{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
+@media (hover:hover) and (pointer:fine){.mixbtn[aria-pressed=true]:hover:not([disabled]){background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}}
 .mixbtn[aria-pressed=true] .ic svg{color:#fff}
 .mixbtn[aria-pressed=true]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 /* end 0.7.3 t2237u */
@@ -7272,6 +7334,12 @@ html.handset .spk-chan .spk-chanseg button{min-height:44px;min-width:72px}
 .onpill,.zlinkbtn.zlinkic{border-radius:999px!important}
 .onpill .op-off{padding-left:8px} .onpill .op-on{padding-right:8px}
 .onpill:focus-visible,.zlinkbtn.zlinkic:focus-visible{border-radius:999px!important}
+/* 0.8.1 (t2776u-t2777u): one tap on a phone. Every :hover rule above sits inside @media (hover:hover) and (pointer:fine) (iOS eats the first tap as a "hover" when a hover
+   rule shows something), so what used to appear on hover is simply there on touch, or opens with a tap. Checked by tests/js/v081hover.test.mjs. */
+@media (hover:none),(pointer:coarse){.zsrow .zsedit{opacity:1}}
+.vfmini.open .vfpop{opacity:1;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
+.vfmini.open .vfbtn{opacity:1}
+
 /* 0.8.1 (t2708u): Announce (hold to talk) + its To arrow read as ONE pill - one rounded outline in the button's own theme border, the Announce
    side's right edge is the thin divider, the arrow side has no left border. Still two real buttons (hold-to-talk, menu, aria, view-only unchanged);
    both parts keep their sizes (hold area and arrow tap target unchanged). */
@@ -7461,7 +7529,8 @@ html.handset .eqa-dials{grid-template-columns:repeat(5,minmax(0,1fr))}
 .xpill .xp-cv{display:inline-flex} .xpill .xp-cv svg{width:13px;height:13px}
 .tree42 .xpill.zfold42-t.open,.tree42 .xpill.qb42-exp.open,.xpill.open{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-text,var(--accent))}
 .xpill.open .xp-n{color:var(--accent-text,var(--accent))} .xpill.open .xp-sep{background:color-mix(in srgb,var(--accent) 45%,transparent)}
-.tree42 .xpill.zfold42-t:hover,.tree42 .xpill.qb42-exp:hover,.tree42 .xpill.zfold42-t:focus-visible,.tree42 .xpill.qb42-exp:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent));background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.tree42 .xpill.zfold42-t:focus-visible,.tree42 .xpill.qb42-exp:focus-visible{border-color:var(--accent);color:var(--accent-text,var(--accent));background:color-mix(in srgb,var(--accent) 10%,transparent)}
+@media (hover:hover) and (pointer:fine){.tree42 .xpill.zfold42-t:hover,.tree42 .xpill.qb42-exp:hover{border-color:var(--accent);color:var(--accent-text,var(--accent));background:color-mix(in srgb,var(--accent) 10%,transparent)}}
 .xpill:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tree42 .qb42-trow>.xpill,.tree42 .ze42-row>.xpill{margin-left:auto;order:99}
 .tree42 .zfold42 .ze42-row>.zfold42-n{display:none}   /* the pill now shows the speaker count */
@@ -7517,7 +7586,7 @@ html.noblur .pr-arm{filter:none!important}
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */
 .dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel2));color:var(--accent-text,var(--accent))}
 .dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]) svg{color:inherit}
-.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):hover:not([disabled]){background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}
+@media (hover:hover) and (pointer:fine){.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):hover:not([disabled]){background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}}
 .dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):active:not([disabled]){background:color-mix(in srgb,var(--accent) 36%,var(--panel2))}
 .dvol-master :is(.mastermute,.dmixbtn):focus-visible{outline:2px solid var(--hl,var(--accent));outline-offset:2px}
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small

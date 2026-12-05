@@ -202,7 +202,7 @@ test('contract: ONE page talker - buttons bind to it, a redraw cannot orphan a s
   assert.match(ann, /const t = pageTalker\(\);/);
   assert.match(ann, /if \(t\.state\(\) !== 'idle'\) \{ btn\.classList\.add\('talking'\)/, 'a redrawn button shows the running state');
   assert.match(ann, /if \(lastType === 'touch'\) return;/);
-  assert.match(ann, /btn\.addEventListener\('click', ev => \{ if \(lastType !== 'touch'\) return;[\s\S]*?t\.toggle\(\)/);
+  assert.match(ann, /installTapDelegate\(\);/); assert.match(ann, /pageTalker\(\)\.toggle\(\)/);   // 0.8.1 (t2775u): the tap is ONE page-level click listener (v081hover)
   assert.match(ann, /\['pointerup', 'pointercancel', 'lostpointercapture', 'touchcancel'\]/);
   assert.match(ann, /t\.stop\(p\)/, 'a release only stops the press that started it');
   assert.match(ann, /visibilitychange[\s\S]*?onHidden/); assert.match(ann, /'pagehide'[\s\S]*?onHidden/);

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const js = process.env.JS_DIR || new URL('../../src/WavWiz.Server/wwwroot/js', import.meta.url).pathname;
 const css = readFileSync(join(js, '..', 'app.css'), 'utf8'), ann = readFileSync(join(js, 'announce.js'), 'utf8'), dev = readFileSync(join(js, 'devices.js'), 'utf8');
-const shared = css.slice(css.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE'));
+const shared = css.slice(css.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE')).replace(/@media \(hover:hover\) and \(pointer:fine\)\{[^{}]*\{[^{}]*\}\}/g, '');   // hover-only rules sit in a media query (0.8.1 t2776u); they are not shape tokens
 
 test('0.8.1 t2707u: zone OFF / ON switch and link button are fully rounded on every theme, tap targets unchanged', () => {
   assert.match(css, /\.onpill,\.zlinkbtn\.zlinkic\{border-radius:999px!important\}/);

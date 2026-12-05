@@ -87,7 +87,7 @@ test('narrow non-handset compact menu is unchanged: pins, shortcuts, flyout-when
   assert.doesNotMatch(compact, /'Done'/);
   assert.match(compact, /FLYOUT_MIN_W = 220/);
   assert.match(compact, /innerWidth - r\.right - 6 >= FLYOUT_MIN_W/);
-  assert.match(compact, /onmouseenter: \(\) => \{ if \(!isAcc\(\)\) openFly\(\); \}/);
+  assert.match(compact, /onmouseenter: \(\) => \{ if \(canHover\(\) && !isAcc\(\)\) openFly\(\); \}/);
   assert.match(menu, /if \(o\?\.pin && pins\) btn\.append\(pinSpan\(o\.pin\)\)/);
   assert.match(menu, /if \(o\?\.kbd && kbds\) btn\.append\(h\('span', \{ class: 'kbd' \}, o\.kbd\)\)/);
   // default compact path is desktop: true (side panels when the window is wide)

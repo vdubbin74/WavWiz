@@ -9,7 +9,7 @@ namespace WavWiz.Server.Announce;
 /// One mixer per zone (playback group). Voice comes in as 48 kHz mono float from any thread (<see cref="Push"/>); <see cref="Mix"/> runs on the
 /// group's pump thread at production time. A 96 kHz epoch gets the same voice, each sample held for two output samples (speech needs no more).
 /// </summary>
-public sealed class AnnounceMixer : IFrameMixer
+public sealed class AnnounceMixer : ITimedFrameMixer
 {
     public const int VoiceRate = 48000;
     public const double DefaultDuckDb = -12;
@@ -23,6 +23,13 @@ public sealed class AnnounceMixer : IFrameMixer
     private double _gain = 1; private readonly double _duck; private long _pushed;
     private PeakLimiter? _lim; private int _limRate;
     private float _hold; private int _holdLeft;
+
+    /// <summary>0.8.1 (t2775u): server monotonic time (microseconds) at which this announcement starts to be HEARD. Frames that play before it pass through untouched (no duck,
+    /// no chime, no voice), so every zone's announcement starts at the same moment no matter how deep its buffer is or whether it was playing. 0 = start at the next frame.</summary>
+    public long StartAtUs { get; set; }
+    public bool Waiting(long playAtUs) => StartAtUs > 0 && playAtUs < StartAtUs;
+    /// <summary>Timed mix: nothing happens until the frame's play time reaches <see cref="StartAtUs"/>.</summary>
+    public void Mix(Span<float> buf, int frames, int rate, long playAtUs) { if (Waiting(playAtUs)) return; Mix(buf, frames, rate); }
 
     public double DuckGain => _duck;
     public bool Done { get { lock (_l) return _done; } }

@@ -43,6 +43,13 @@ public interface IFrameMixer
     void Mix(Span<float> interleavedStereo, int frames, int rate);
 }
 
+/// <summary>0.8.1 (t2775u): a frame mixer that also learns WHEN the frame plays (server monotonic time), so an announcement can start at one agreed moment in every zone
+/// instead of wherever each zone's pre-produced buffer happens to end.</summary>
+public interface ITimedFrameMixer : IFrameMixer
+{
+    void Mix(Span<float> interleavedStereo, int frames, int rate, long playAtUs);
+}
+
 public sealed class StreamEngine
 {
     /// <summary>Optional listener for each produced 20 ms frame (the visualizer feed). Runs on the pump thread: keep it tiny.</summary>
@@ -88,6 +95,8 @@ public sealed class StreamEngine
     /// <summary>A starved source is padded with silence for frames due within this horizon (default 500 ms).</summary>
     public long StarveFillAheadUs { get; init; } = 500_000;
     public int FramesProduced => (int)_produced;
+    /// <summary>Server time at which the NEXT frame to be produced will play: the earliest moment a mixer attached now can be heard (the frames before it are already made).</summary>
+    public long NextFramePlayAtUs => EpochStartUs + _produced * FrameUs;
 
     public StreamEngine(IMonotonicClock clock) { _clock = clock; }
 
@@ -206,7 +215,7 @@ public sealed class StreamEngine
         long idx = _produced++;
         long playAt = EpochStartUs + idx * FrameUs;
         var buf = _buf.AsSpan(0, FrameSamples * 2);
-        Mixer?.Mix(buf, FrameSamples, Rate);
+        if (Mixer is ITimedFrameMixer tm) tm.Mix(buf, FrameSamples, Rate, playAt); else Mixer?.Mix(buf, FrameSamples, Rate);
         var msg = Wire.EncodeAudio((uint)idx, playAt, Epoch, buf);
         var sent = new Sent { Index = idx, Message = msg, Message96 = Rate == Wire.MaxStreamRate ? msg : null };
         if (_dec == null) { sent.Message48 = msg; _ring.Add(sent); FrameTap?.Invoke(playAt, buf); return; }

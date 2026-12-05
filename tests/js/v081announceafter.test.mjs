@@ -26,7 +26,8 @@ function world() {
     level: x => x[0] || 0, pcm: x => Int16Array.from(x, v => Math.round(v * 1000)).buffer,
     duck: () => { W.local = 'muted'; log.push('local:muted'); return { d: 1 }; }, hold: () => {}, audioSession: type => log.push('session:' + type),
     restore: () => { W.local = 'playing'; log.push('local:restored'); },
-    getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() { log.push('track:stopped'); } }] }),
+    isHidden: () => !!W.hiddenNow,
+    getUserMedia: () => W.gum ? W.gum() : Promise.resolve({ getTracks: () => [{ stop() { log.push('track:stopped'); } }] }),
     context: () => ({ ctx: { sampleRate: 48000, resume: () => Promise.resolve(), close() { log.push('ctx:closed'); } }, shared: false }),
     openWs: (target, rate) => { const ws = { readyState: 0, sent: [], closed: 0, send(m) { this.sent.push(m); log.push('ws:send'); }, close() { this.closed++; }, msg(o) { this.onmessage?.({ data: JSON.stringify(o) }); } }; W.sockets.push(ws); W.ws = { target, rate }; log.push('ws:open'); return ws; },
   };
@@ -112,4 +113,24 @@ test('contract: no live-streaming path is left - blocks are only kept while reco
 test('the server relay is unchanged: it plays what arrives, chime first, then the voice, then ends (the page sends "end" after the whole clip)', () => {
   const api = readFileSync(new URL('../../src/WavWiz.Server/Api/AnnounceApi.cs', import.meta.url), 'utf8');
   assert.match(api, /s\.Announce\.Push\(ses, msg, rate\)/); assert.match(api, /== "end"/);
+});
+
+test('iOS can flip the page to hidden while its microphone permission sheet is up: a soft hide while the mic is OPENING does not cancel the first tap', async () => {
+  let give; const W = world(); W.gum = () => new Promise(r => { give = r; });
+  W.talker.start('tap'); await W.tick(50); assert.equal(W.talker.state(), 'starting');
+  W.talker.onHidden(false); assert.equal(W.talker.state(), 'starting', 'still waiting for the mic');
+  W.hiddenNow = false; give({ getTracks: () => [{ stop() { W.log.push('track:stopped'); } }] }); await W.tick(300);
+  assert.equal(W.talker.state(), 'live', 'the page is visible again by the time the mic arrives: it records');
+  W.feed(new Float32Array(2048).fill(0.1)); W.talker.stop(null, 'tap'); await W.tick(RELEASE_WAIT_MS + 10); assert.equal(W.sockets.length, 1);
+});
+test('...but a page that is STILL hidden when the mic arrives is dropped, and a real page hide (pagehide / freeze) or a hide while recording cancels at once', async () => {
+  let give; let W = world(); W.gum = () => new Promise(r => { give = r; });
+  W.talker.start('tap'); await W.tick(50); W.talker.onHidden(false); W.hiddenNow = true; give({ getTracks: () => [{ stop() { W.log.push('track:stopped'); } }] }); await W.tick(300);
+  assert.equal(W.talker.state(), 'idle'); assert.ok(W.log.includes('track:stopped')); assert.equal(W.sockets.length, 0);
+  W = world(); W.talker.start('tap'); await W.tick(300); assert.equal(W.talker.state(), 'live'); W.talker.onHidden(false); assert.equal(W.talker.state(), 'idle', 'hidden during recording');
+  W = world(); W.gum = () => new Promise(r => { give = r; }); W.talker.start('tap'); await W.tick(50); W.talker.onHidden(true); assert.equal(W.talker.state(), 'idle', 'pagehide while opening');
+});
+test('a press while the last clip is still being sent is not silent: it says so', async () => {
+  const W = world(); await record(W); W.talker.stop(null, 'tap');
+  assert.equal(W.talker.start('tap'), null); assert.match(W.toasts.at(-1), /still being sent/);
 });

@@ -1,4 +1,5 @@
 import { toggleAppFull } from './fullscreen.js';
+import { canHover } from './hovermode.js';
 import { ripAllowed } from './library.js';
 // Top menu: File / Library / Playback / Devices / Help. 0.2.1 F8: menus DO things, Settings SETS things - every item has exactly one home.
 // The View menu is gone: Theme, Visualizer, Now Playing style and Display size all live on Settings > Appearance. Phone hamburger reuses the same tree.
@@ -218,7 +219,7 @@ export function createMenuBar(S, ctl) {
     const open = () => { if (disabled) return; sub.parentElement?.querySelectorAll(':scope>.msub.open').forEach(x => { if (x !== sub) x.classList.remove('open'); }); if (!sub.classList.contains('open')) { sub.classList.add('open'); fill(); } };
     const btn = h('button', { type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', disabled: disabled || undefined,
       onclick: ev => { ev.stopPropagation(); if (fn) { closeAll(); dropFocus(); fn(); } else open(); },
-      onmouseenter: open, onfocus: () => {},
+      onmouseenter: () => { if (canHover()) open(); }, onfocus: () => {},
       onkeydown: ev => { if (ev.key === 'ArrowRight') { ev.preventDefault(); open(); panel.querySelector('button')?.focus(); } } }, mlbl(label));
     if (disabled) btn.title = ADMIN_HINT;
     panel.addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { ev.preventDefault(); sub.classList.remove('open'); btn.focus(); } });
@@ -232,7 +233,7 @@ export function createMenuBar(S, ctl) {
     // 0.2.1 F6: Windows-style - one click opens a menu; while any menu is open, hovering another top-level menu switches to it (no click);
     // a click outside or Esc closes; Left / Right move between open menus.
     const btn = h('button', { class: 'mtop', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: ev => { ev.stopPropagation(); toggle(group, btn); if (!group.classList.contains('open')) dropFocus(); },
-      onmouseenter: () => { if (openGroup && openGroup !== group) toggle(group, btn); },
+      onmouseenter: () => { if (canHover() && openGroup && openGroup !== group) toggle(group, btn); },
       onkeydown: ev => { if (!openGroup || (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft')) return; ev.preventDefault(); const tops = [...bar.querySelectorAll('.mtop')], i = tops.indexOf(btn), n = tops[(i + (ev.key === 'ArrowRight' ? 1 : tops.length - 1)) % tops.length]; n.focus(); toggle(n.parentElement, n); } }, label);
     const panel = h('div', { class: 'mpanel', role: 'menu' }, ...kids.filter(Boolean));
     group.append(btn, panel);
@@ -401,7 +402,7 @@ function createCompactPcNav(S, ctl, { onClose, desktop = true } = {}) {
         if (isAcc()) { toggleAcc(); return; }
         if (fn) { closeDrawer(); fn(); } else openFly();
       },
-      onmouseenter: () => { if (!isAcc()) openFly(); },
+      onmouseenter: () => { if (canHover() && !isAcc()) openFly(); },
       onkeydown: ev => {
         if (ev.key === 'ArrowRight' || (isAcc() && (ev.key === 'Enter' || ev.key === ' '))) {
           ev.preventDefault();
@@ -420,7 +421,7 @@ function createCompactPcNav(S, ctl, { onClose, desktop = true } = {}) {
     const group = h('div', { class: 'mgroup' });
     const btn = h('button', { class: 'mtop', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false',
       onclick: ev => { ev.stopPropagation(); toggle(group, btn); },
-      onmouseenter: () => { if (!isAcc() && openGroup && openGroup !== group) toggle(group, btn); },
+      onmouseenter: () => { if (canHover() && !isAcc() && openGroup && openGroup !== group) toggle(group, btn); },
       onkeydown: ev => {
         if (isAcc()) {
           if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowRight') {

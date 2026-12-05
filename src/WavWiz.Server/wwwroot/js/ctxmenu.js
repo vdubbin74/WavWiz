@@ -1,5 +1,6 @@
 // WavWiz 0.4.1: right-click (and long-press / Menu key / Shift+F10) context menus for speaker and zone cards.
 // Pure part first (what each menu holds), then the small DOM menu. Items are { label, icon?, onclick, danger?, disabled?, hint?, sep? }.
+import { isMouseEvent } from './hovermode.js';
 import { h } from './util.js';
 import { PD } from './pdrag.js';   // 0.7.2 t2190u: no long-press menu while a drag runs
 
@@ -161,8 +162,9 @@ export function openCtx(x, y, items, { label = 'Actions', from = null } = {}) {
       onclick: ev => { ev.stopPropagation(); if (it.sub) { openSub(b, it); return; } closeCtx(); it.onclick?.(); } },
       (it.ic && ctxIcon(it.ic)) || h('span', { class: 'ctx-ic' }), h('span', { class: 'ctx-l' }, it.label), it.sub ? h('span', { class: 'ctx-arrow', 'aria-hidden': 'true' }, '›') : null);
     b._it = it;
-    if (it.sub) b.addEventListener('pointerenter', () => { if (!b.disabled) openSub(b, it, true); });
-    else b.addEventListener('pointerenter', () => { if (subEl && !subEl.contains(b)) closeSub(); });
+    // 0.8.1 (t2776u): only a mouse hovers a submenu open / shut; a finger's tap is a click (iOS would otherwise eat the click after the pointerenter changed the menu)
+    if (it.sub) b.addEventListener('pointerenter', ev => { if (isMouseEvent(ev) && !b.disabled) openSub(b, it, true); });
+    else b.addEventListener('pointerenter', ev => { if (isMouseEvent(ev) && subEl && !subEl.contains(b)) closeSub(); });
     return b;
   };
   const openSub = (b, it, hover) => {

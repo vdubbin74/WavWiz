@@ -20,10 +20,11 @@ test('0.6.9 #8 + 0.7.3 t2225u: the narrow PC row - Sleep, Sound (the Queue / Sou
   assert.match(now, /isRealPhone\(\) \? h\('div', \{ class: 'row wrap np-phone-xrow' \}/);
   assert.match(now, /h\('div', \{ class: 'row np-phone-xrow np-xrow-pc' \}, mkSleepIc\(\), mkSoundX\(\), mkMix\(\), shortcutsRow\(\{ run: [^}]*\}?[^)]*home: false, cls: 'np-phone-shortcuts np-xpins', exclude: \['sleep', 'mixer'\], fit: 'siblings', btnW: 52 \}\)\.el\)/);
 });
+const noHover = s => s.replace(/@media \(hover:hover\) and \(pointer:fine\)\{[^{}]*\{[^{}]*\}\}/g, '');   // 0.8.1 (t2776u): hover-only rules are wrapped in a media query; these checks are about the rest
 test('0.6.9 #8: the PC row CSS is no-wrap, rounded squares, outside any media query', () => {
   const at = css.indexOf('---- 0.6.9 #8'); assert.ok(at > 0);
   const block = css.slice(at, css.indexOf('---- ', at + 10) > 0 ? css.indexOf('---- ', at + 10) : undefined);
-  assert.doesNotMatch(block, /@media/);
+  assert.doesNotMatch(noHover(block), /@media/);
   assert.match(block, /\.np-phone-full \.np-xrow-pc\{display:flex;flex-wrap:nowrap/);
   assert.match(block, /height:44px;[^}]*border-radius:var\(--radius,3px\)/);
   assert.match(block, /\.np-xpins>\.scsep\{display:none\}/);

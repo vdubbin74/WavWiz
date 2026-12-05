@@ -9,6 +9,7 @@ import { canControl } from './ui.js';
 import * as Z from './zones40.js';
 import { localPlaybackTargets, peekSharedCtx } from './room.js';
 import { createTalker, MAX_TALK_MS } from './announcetalk.js';
+import { isTapClick } from './hovermode.js';
 
 export const ANNOUNCE_TITLE = 'Hold to announce';
 export const TO_KEY = 'wavwiz.announceTo';
@@ -186,6 +187,7 @@ export function pageTalker() {
     secure: () => !!window.isSecureContext && !!navigator.mediaDevices?.getUserMedia, insecure: () => insecureSheet(),
     target: () => announceTarget(loadPref(), getApiZone()), label: target => talkLabel(target, Z.current?.()?.name),
     targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target); },
+    isHidden: () => document.visibilityState === 'hidden',
     toast, setButton, setSending: on => document.querySelectorAll('.annbtn').forEach(b => b.classList.toggle('sending', on)), showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
     // Mute the phone's own music first (0.8.0 t2558u), then switch the session and ask for the mic in the same press (iOS keeps the user gesture).
     duck: () => duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),
@@ -202,10 +204,27 @@ export function pageTalker() {
     openWs: (target, rate) => { const ws = new WebSocket(wsUrl(location, target, rate)); ws.binaryType = 'arraybuffer'; return ws; },
   });
   // The microphone must not outlive the page being visible (a hidden page drops the recording, nothing is sent).
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') talker.onHidden(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') talker.onHidden(false); });
   window.addEventListener('pagehide', () => talker.onHidden());
   window.addEventListener('freeze', () => talker.onHidden());
   return talker;
+}
+
+// ---------------------------------------------------------------- one tap starts it (iPhone Home Screen app, t2775u)
+// The tap used to be handled by a click listener ON the button, and only when THAT button had seen the touch pointerdown. The Devices list redraws often (zones, status,
+// the phone speaker unlocking on the first tap anywhere), which replaces the button: the pointerdown landed on the old one, the click on the new one, which had never
+// seen a touch and ignored it - so the first tap did nothing and the second worked. Now the pointer type is remembered once per page and ONE capture-phase click
+// listener on the document handles every Announce button, old or new. A mouse or pen still holds (pointerdown / pointerup) and a keyboard uses keydown / keyup.
+let lastPointerType = '', tapInstalled = false;
+export function installTapDelegate() {
+  if (tapInstalled || typeof document === 'undefined') return; tapInstalled = true;
+  document.addEventListener('pointerdown', ev => { lastPointerType = ev.pointerType || ''; }, { capture: true, passive: true });
+  document.addEventListener('click', ev => {
+    const b = ev.target?.closest?.('.annbtn'); if (!b || b.disabled || b.classList.contains('ro')) return;
+    const pt = lastPointerType; lastPointerType = '';
+    if (!isTapClick(pt, ev.pointerType, touchUi())) return;
+    ev.preventDefault(); ev.stopPropagation(); pageTalker().toggle();
+  }, true);
 }
 
 /** The Announce button (hold to talk) + its "to" picker: This zone / Everywhere. View-only users see it disabled. */
@@ -227,7 +246,7 @@ export function announceButton(S, { compact = false } = {}) {
     press = t.start('hold');
   });
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchcancel']) btn.addEventListener(e, () => { if (lastType !== 'touch' && press) { const p = press; t.stop(p); press = null; } });
-  btn.addEventListener('click', ev => { if (lastType !== 'touch') return; ev.preventDefault(); ev.stopPropagation(); lastType = 'mouse'; t.toggle(); });
+  installTapDelegate();   // 0.8.1 (t2775u): a phone TAP is handled once for the whole page (below), so a Devices redraw between the finger going down and the click can never lose it
   btn.addEventListener('keydown', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) press = t.start('hold'); } });
   btn.addEventListener('keyup', ev => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (press) { t.stop(press); press = null; } } });
   btn.addEventListener('contextmenu', ev => ev.preventDefault());
