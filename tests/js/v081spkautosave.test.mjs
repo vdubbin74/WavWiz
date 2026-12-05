@@ -14,6 +14,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const src = f => readFileSync(join(jsDir, f), 'utf8');
 const css = () => readFileSync(join(www, 'app.css'), 'utf8');
 
+const TEXT_MS = 600;
 const A = await import(pathToFileURL(join(jsDir, 'spkautosave.js')).href + '?t=' + Date.now());
 
 test('text debounce: rapid later() sends only the last value; flush sends now; cancel drops it', async () => {
@@ -214,4 +215,90 @@ test('Speaker settings: a failed save keeps the value and shows Couldn\'t save, 
   assert.equal(st.classList.contains('is-err'), false);
   assert.match(st.textContent, /Saved/);
   root._destroy?.(); root.remove();
+});
+
+// ---- (a) no save per tick, (b) Revert covers output + delay + bit-perfect in the right order, (c) no device reopen per tick ----
+const out2 = () => [
+  { deviceId: 'd1', endpointDbId: 1, active: true, connected: true, latencyMs: 10, bitPerfect: false },
+  { deviceId: 'd2', endpointDbId: 2, active: false, connected: true, latencyMs: 50, bitPerfect: false }
+];
+const fire = (el, type) => el.dispatchEvent(ev(type));
+const callsMatching = (re, m) => calls.filter(c => re.test(String(c.url)) && (!m || (c.m || 'GET').toUpperCase() === m));
+
+test('(a) a burst of EQ changes is ONE save after the pause; Close flushes a pending one', async () => {
+  const z = { ...z0, outputs: out2() }; S.zones = [z]; V.bindVol(S); calls.length = 0;
+  const root = SK.speakerSettings(S, ctl, z, {});
+  document.body.append(root); await sleep(40);
+  const bass = root.querySelector('input[aria-label="Bass"]');
+  for (let i = 1; i <= 8; i++) { bass.value = String(i); fire(bass, 'input'); fire(bass, 'change'); await sleep(5); }
+  await sleep(120);
+  assert.equal(callsMatching(/\/dsp\/assignments\//, 'PUT').length, 0, 'nothing saved while the changes keep coming');
+  await sleep(TEXT_WAIT);
+  assert.equal(callsMatching(/\/dsp\/assignments\//, 'PUT').length, 1, 'one assignment save for the whole burst');
+  assert.equal(callsMatching(/\/dsp\/presets/, 'POST').length + callsMatching(/\/dsp\/presets\//, 'PUT').length, 1, 'one preset write');
+  // a change still waiting when the page closes is sent by flush
+  calls.length = 0;
+  bass.value = '3'; fire(bass, 'input'); fire(bass, 'change');
+  await root._flushSession();
+  assert.equal(callsMatching(/\/dsp\/assignments\//, 'PUT').length, 1, 'flush sends the pending EQ save');
+  root._destroy(); root.remove(); await sleep(20);
+});
+const TEXT_WAIT = 750;
+
+test('(c) a delay / volume drag does not save per tick and never touches the output or bit-perfect endpoints', async () => {
+  const z = { ...z0, outputs: out2() }; S.zones = [z]; V.bindVol(S); calls.length = 0;
+  const root = SK.speakerSettings(S, ctl, z, {});
+  document.body.append(root); await sleep(40);
+  const vol = root.querySelector('input[aria-label="Volume"]'), dl = root.querySelector('input[aria-label="Delay / sync offset"]');
+  for (let v = 20; v <= 60; v += 4) { vol.value = String(v); fire(vol, 'input'); }   // ticks with no pause
+  for (let v = 11; v <= 30; v++) { dl.value = String(v); fire(dl, 'input'); }       // delay drag ticks: only the release saves
+  await sleep(10);
+  assert.equal(callsMatching(/\/outputs\/.*\/latency/, 'PUT').length, 0, 'delay ticks send nothing');
+  fire(dl, 'change');
+  await root._flushSession();
+  assert.equal(callsMatching(/\/outputs\/.*\/latency/, 'PUT').length, 1, 'one delay write on release');
+  assert.equal(calls.filter(c => /\/zones\/1$/.test(c.url) && c.b && 'volume' in c.b).length, 1, 'the volume ticks collapse to one write');
+  assert.equal(callsMatching(/\/zones\/1\/output/).length, 0); assert.equal(callsMatching(/bitperfect/).length, 0);
+  root._destroy(); root.remove(); await sleep(20);
+});
+
+test('(b)(c) Revert restores output device first, then the opening delay and bit-perfect; one call each, no per-tick traffic', async () => {
+  const z = { ...z0, outputs: out2() }; S.zones = [z]; V.bindVol(S); calls.length = 0;
+  let hooks = null;
+  const root = SK.speakerSettings(S, ctl, z, { outputPicker: (zz, hk) => { hooks = hk; return { el: document.createElement('div'), patch() {} }; } });
+  document.body.append(root); await sleep(40);
+  const dl = root.querySelector('input[aria-label="Delay / sync offset"]');
+  dl.value = '70'; fire(dl, 'input'); fire(dl, 'change'); await root._flushSession();           // delay on output 1: 10 -> 70
+  // the user picks output 2 (the picker POSTs, then the server reports it active); output 2 also gets bit-perfect on
+  hooks.onSaved('output');
+  root._patch({ outputs: [{ ...out2()[0], latencyMs: 70, active: false }, { ...out2()[1], active: true }] });
+  const bp = root.querySelector('[data-act="bitperfect"]'); (bp.onclick || (() => fire(bp, 'click')))(); await sleep(30);
+  calls.length = 0;
+  const revert = root.querySelector('[data-act="spk-revert"]');
+  assert.equal(revert.disabled, false);
+  await root._revertSession();
+  const seq = calls.map(c => `${(c.m || 'GET').toUpperCase()} ${c.url.replace(/^\/api\/v1/, '')}`).filter(x => !/^GET /.test(x) && !/ws-ticket/.test(x));
+  const iOut = seq.findIndex(x => x === 'POST /zones/1/output'), iDelay = seq.findIndex(x => /PUT \/outputs\/d1\/latency/.test(x));
+  assert.ok(iOut >= 0, 'output switched back: ' + seq.join(' | '));
+  assert.deepEqual(calls.find(c => /\/zones\/1\/output$/.test(c.url)).b, { endpointId: 1 });
+  assert.ok(iDelay > iOut, 'the opening delay is written AFTER the output is back: ' + seq.join(' | '));
+  assert.deepEqual(calls.find(c => /\/outputs\/d1\/latency/.test(c.url)).b.latencyMs, 10);
+  assert.equal(seq.filter(x => /\/zones\/1\/output/.test(x)).length, 1, 'the output is switched once');
+  assert.equal(seq.filter(x => /bitperfect/.test(x)).length, 0, 'bit-perfect was only on for output 2; output 1 was never changed, so nothing to reopen');
+  assert.equal(dl.value, '10');
+  assert.equal(revert.disabled, true);
+  root._destroy(); root.remove(); await sleep(20);
+});
+
+test('(b) Revert restores bit-perfect on the opening output with one PUT', async () => {
+  const z = { ...z0, outputs: out2() }; S.zones = [z]; V.bindVol(S); calls.length = 0;
+  const root = SK.speakerSettings(S, ctl, z, {});
+  document.body.append(root); await sleep(40);
+  { const bp = root.querySelector('[data-act="bitperfect"]'); (bp.onclick || (() => fire(bp, 'click')))(); } await sleep(30);
+  assert.equal(callsMatching(/bitperfect/, 'PUT').length, 1, 'one PUT for one click');
+  calls.length = 0;
+  await root._revertSession();
+  const p = callsMatching(/\/outputs\/d1\/bitperfect/, 'PUT');
+  assert.equal(p.length, 1); assert.equal(p[0].b.on, false);
+  root._destroy(); root.remove(); await sleep(20);
 });

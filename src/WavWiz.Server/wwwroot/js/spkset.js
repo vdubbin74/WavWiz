@@ -187,7 +187,10 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
       .catch(() => {});
   }, 120); };
   previewEq.cancel = () => { clearTimeout(previewT); previewT = 0; };
-  const edit = fn => { if (!real || !tune) return; fn(real.cur); markEdit('eq'); previewEq(); writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); })); };
+  // 0.8.1 auto-save: the EQ drag fires a change per band step, so the save (preset PUT + assignment PUT + presets GET) waits TEXT_MS after the
+  // last change and then goes through the writer (one in flight, last write wins). The 120 ms live preview above is unchanged.
+  const eqSave = textDebounce(() => writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); })), TEXT_MS);
+  const edit = fn => { if (!real || !tune) return; fn(real.cur); markEdit('eq'); previewEq(); eqSave.later(1); };
   const balance = slider({ label: 'Balance', min: -100, max: 100, value: 0, fmt: balanceLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.balance = v; }) });
   const bass = slider({ label: 'Bass', min: -12, max: 12, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.bass = { ...c.bass, gainDb: v }; }) });
   const treble = slider({ label: 'Treble', min: -12, max: 12, step: 0.5, value: 0, fmt: dbLabel, ok: tune, hint: 'Only this device’s own owner or an admin can change the sound.', onChange: v => edit(c => { c.treble = { ...c.treble, gainDb: v }; }) });
@@ -312,6 +315,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   };
   const flushSession = async () => {
     previewEq.cancel?.();
+    eqSave.flush();
     delay?._flushFine?.();
     await putVolRaw.flush?.();
     await writer.flush();
@@ -324,30 +328,45 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   };
   const revertAll = async () => {
     if (gone || !openAt) return;
-    previewEq.cancel?.(); putVolRaw.cancel?.(); delay?._cancelFine?.();
-    const before = nowSnap();
-    const keys = snapDiff(before, openAt);
+    previewEq.cancel?.(); eqSave.cancel(); putVolRaw.cancel?.(); delay?._cancelFine?.();
+    await writer.flush();   // let anything already in flight land first, so Revert's writes are the last word
+    // 1) output device first: switching it gives that output its own saved delay back, and the delay / EQ / bit-perfect below belong to it
+    const epNow = nowSnap().endpointId;
+    if (openAt.endpointId != null && epNow != null && String(epNow) !== String(openAt.endpointId)) {
+      holds.touch('output');
+      writer.enqueue('output', async () => {
+        await api(`/zones/${z.id}/output`, { method: 'POST', body: { endpointId: +openAt.endpointId } });
+        for (const o of (z.outputs || [])) o.active = String(o.endpointDbId ?? o.endpointId) === String(openAt.endpointId);
+        z.chosenDeviceId = openAt.deviceId || z.chosenDeviceId;
+        await loadReal();
+        ctl.refreshAll?.();
+      });
+      await writer.flush();
+      if (writer.failed) { paintRevert(); return; }
+    }
+    // 2) everything else that differs now (after the output is back, so delay / EQ / bit-perfect are compared on the opening output)
+    const keys = snapDiff(nowSnap(), openAt);
     z.name = openAt.name; z.volume = openAt.volume; z.muted = openAt.muted; z.volCap = openAt.volCap; z.volLocked = openAt.volLocked; z.channel = openAt.channel;
     if (openAt.eiscpWake != null) z.eiscpWake = openAt.eiscpWake;
     const o = cur(); if (o) o.latencyMs = openAt.latencyMs;
     if (real && openAt.eq) real.cur = deep(openAt.eq);
-    side = (typeof normChannel === 'function' ? normChannel(openAt.channel) : openAt.channel);
+    side = normChannel(openAt.channel);
     vol._set(Math.round(z.volume)); paintMute(); capRow._set(z.volCap ?? 100); paintCap(); capTitle();
     delay._set(openAt.latencyMs); paintChannel(); paintTitle();
     if (real && openAt.eq) { paintEq(); syncSliders(); paintPresets(); paintDirect(); }
     const wakeIn = wakeRow?.querySelector?.('input[type=checkbox]'); if (wakeIn && openAt.eiscpWake != null) wakeIn.checked = !!openAt.eiscpWake;
     setZoneSessionVol(z.id, z.volume); setLocal({ [z.id]: z.volume });
     const want = key => keys.includes(key);
+    const did = openAt.deviceId || o?.deviceId;
     if (want('volume')) writer.enqueue('volume', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: openAt.volume } }));
     if (want('muted')) writer.enqueue('mute', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { muted: openAt.muted } }));
     if (want('volCap') || want('volLocked')) writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: openAt.volCap, locked: openAt.volCap < 100 }, 'PUT')));
-    if (want('delay') || want('latencyMs')) { const did = (cur() || {}).deviceId || openAt.deviceId; if (did) writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: openAt.latencyMs, playerId: z.playerId, live: true, method: 'manual' } })); }
+    if (want('latencyMs') && did) writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: openAt.latencyMs, playerId: z.playerId, live: true, method: 'manual' } }));
     if (want('channel')) writer.enqueue('channel', () => api(`/zones/${z.id}/channel`, { method: 'PUT', body: { channel: openAt.channel } }).then(r => { side = normChannel(r?.channel ?? openAt.channel); z.channel = side; }));
     if (want('name')) writer.enqueue('name', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { name: openAt.name } }));
-    if ((want('eq') || keys.some(k => k === 'eq')) && real && mayTune()) writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); }));
+    if (want('eq') && real && mayTune()) writer.enqueue('eq', () => saveEq().then(ok => { if (ok === false) throw new Error(FAIL_TEXT); }));
     if (want('eiscpWake') && openAt.eiscpWake != null) writer.enqueue('eiscpWake', () => api(`/zones/${z.id}`, { method: 'PATCH', body: { eiscpWake: openAt.eiscpWake } }));
-    if ((want('bitPerfect') || want('bitPerfectVolume')) && openAt.deviceId) writer.enqueue('bp', () => api(`/outputs/${encodeURIComponent(openAt.deviceId)}/bitperfect`, { method: 'PUT', body: openAt.bitPerfectVolume ? { on: openAt.bitPerfect, volume: openAt.bitPerfectVolume } : { on: openAt.bitPerfect } }).then(() => { const out = cur(); if (out) { out.bitPerfect = openAt.bitPerfect; out.bitPerfectVolume = openAt.bitPerfectVolume; if (!openAt.bitPerfect) out.bitPerfectState = null; } paintDirect(); }));
-    if (want('endpointId') && openAt.endpointId) writer.enqueue('output', () => api(`/zones/${z.id}/output`, { method: 'POST', body: { endpointId: +openAt.endpointId } }).then(() => ctl.refreshAll?.()));
+    if ((want('bitPerfect') || want('bitPerfectVolume')) && did) writer.enqueue('bp', () => api(`/outputs/${encodeURIComponent(did)}/bitperfect`, { method: 'PUT', body: openAt.bitPerfectVolume ? { on: openAt.bitPerfect, volume: openAt.bitPerfectVolume } : { on: openAt.bitPerfect } }).then(() => { const out = cur(); if (out) { out.bitPerfect = openAt.bitPerfect; out.bitPerfectVolume = openAt.bitPerfectVolume; if (!openAt.bitPerfect) out.bitPerfectState = null; } paintDirect(); }));
     await writer.flush();
     if (!writer.failed) userTouched = false;
     paintRevert();
@@ -461,10 +480,9 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   root._teardownLive = () => { area?.stopLive?.(); area?.destroy?.(); area = null; };
   root._resumeLive = () => { if (!gone && real && !area) paintEq(); };
   root._destroy = () => {
-    delay?._flushFine?.();
-    void flushSession();
-    gone = true; clearTimeout(statusT); putVolRaw.cancel?.(); previewEq.cancel?.(); delay?._cancelFine?.();
+    // a pane rebuild / close must not drop a write still waiting: flush first, mark gone once the writes have landed (saveEq stops on gone)
     root._teardownLive();
+    void flushSession().finally(() => { gone = true; clearTimeout(statusT); putVolRaw.cancel?.(); previewEq.cancel?.(); eqSave.cancel(); delay?._cancelFine?.(); });
   };
   if (typeof window !== 'undefined') { const onLock = () => { if (gone || !root.isConnected) return window.removeEventListener('wavwiz:eqlock', onLock); paintLock(); }; window.addEventListener('wavwiz:eqlock', onLock); }
   paintLock();
