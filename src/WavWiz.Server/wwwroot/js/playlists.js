@@ -58,10 +58,14 @@ export function playlistsView(S, opts = {}) {
     });
     const tail = h('div', { class: 'card', style: 'text-align:center;color:var(--dim)' }, canControl(S) ? 'Drop songs here to add them to the end' : 'End of playlist');
     if (canControl(S)) dropTarget(tail, async ref => { if (isRemoteRef(ref)) return toast(REMOTE_PL_MSG, true); await act(() => api(`/playlists/${id}/items`, { method: 'POST', body: ref }), 'Added'); drawOne(id); });
-    root.replaceChildren(h('div', { class: 'crumbs' }, h('button', { class: 'btn', onclick: drawList }, '‹ Playlists')),
-      h('div', { class: 'row wrap' }, h('div', { class: 'grow' }, nm), canControl(S) ? [h('button', { class: 'btn', onclick: () => act(() => api('/playlists/' + id, { method: 'PUT', body: { name: nm.value } }), 'Renamed').then(() => drawOne(id)) }, 'Rename'), h('button', { class: 'btn primary', onclick: () => act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id } })) }, '▶ Play'),
+    // 0.8.1 HWMP-37: .plpage marks the opened playlist so CSS can keep song rows as one-line
+    // ellipsized lists (the 0.6.9 wrap-anywhere rule is for tiles / category rows). .plname
+    // keeps the name field readable in the narrow Library column; buttons wrap under it.
+    root.replaceChildren(h('div', { class: 'plpage' },
+      h('div', { class: 'crumbs' }, h('button', { class: 'btn', onclick: drawList }, '‹ Playlists')),
+      h('div', { class: 'row wrap plhead' }, h('div', { class: 'grow plname' }, nm), canControl(S) ? [h('button', { class: 'btn', onclick: () => act(() => api('/playlists/' + id, { method: 'PUT', body: { name: nm.value } }), 'Renamed').then(() => drawOne(id)) }, 'Rename'), h('button', { class: 'btn primary', onclick: () => act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id } })) }, '▶ Play'),
         h('button', { class: 'btn danger', onclick: async () => { if (await ask('Delete playlist', `Delete the playlist “${p.name}”? The songs stay in your library.`)) { await act(() => api('/playlists/' + id, { method: 'DELETE' }), 'Deleted'); drawList(); } } }, 'Delete')] : null),
-      h('p', { class: 'dim small' }, `${items.length} items${total ? ' • ' + fmtDur(total) : ''}`), items.length ? ul : h('p', { class: 'dim' }, 'Empty. Add songs from the Library.'), tail);
+      h('p', { class: 'dim small' }, `${items.length} items${total ? ' • ' + fmtDur(total) : ''}`), items.length ? ul : h('p', { class: 'dim' }, 'Empty. Add songs from the Library.'), tail));
   }
   window.addEventListener('wavwiz:playlists', () => { openId ? drawOne(openId) : drawList(); });
   // F250-P2: a lazy phone Library adapter owns its first/serialized reload.
