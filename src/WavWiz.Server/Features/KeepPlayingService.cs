@@ -121,46 +121,179 @@ public sealed class KeepPlayingService
         return list;
     }
 
-    /// <summary>0.6.8-#13: the "Similar music" pool, wider and less repetitive. The F228 match (<see cref="Similar"/>) stays the core; songs that share
-    /// the genre (and the album artist's other songs) are added around it, so a long session does not loop one artist. The pick prefers an artist that
-    /// is not the one playing now and not one of the last few Keep playing picks (falls back to anything fresh rather than stop).</summary>
-    public long? SimilarPick(string gid, QueueItem? last, IReadOnlyList<QueueItem> q)
-    {
-        var core = Similar(last); if (core.Count == 0) return null;
-        string genre = last?.Genre ?? "";
-        if (last is { Kind: "track", RefId: long tid }) genre = _db.Scalar("SELECT COALESCE(genre,'') FROM track WHERE id=$i", ("$i", tid)) as string ?? genre;
-        var self = last is { Kind: "track", RefId: long s } ? s : -1;
-        var wide = genre.Trim().Length > 0 ? _db.Query("SELECT id FROM track WHERE missing=0 AND genre=$g COLLATE NOCASE AND id<>$s", r => r.GetInt64(0), ("$g", genre.Trim()), ("$s", self)) : new();
-        var pool = core.Concat(wide).Distinct().ToList();
-        var art = ArtistsOf(pool);
-        var avoid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (NormArtist(last?.Artist).Length > 0) avoid.Add(NormArtist(last?.Artist));
-        lock (_l) if (_recentArtists.TryGetValue(gid, out var ra)) foreach (var a in ra) avoid.Add(a);
-        foreach (var x in q.TakeLast(3)) if (NormArtist(x.Artist).Length > 0) avoid.Add(NormArtist(x.Artist));
-        // about a third of the time stay close (the core match, same artist allowed); otherwise roam the wider pool, preferring an artist not heard just now
-        bool stay = core.Count < pool.Count && Roll() < StayClose;
-        var id = stay ? Choose(gid, core, q) : Choose(gid, pool, q, x => !avoid.Contains(art.GetValueOrDefault(x, "")));
-        if (id is long p) lock (_l)
-        {
-            if (!_recentArtists.TryGetValue(gid, out var ra)) _recentArtists[gid] = ra = new();
-            var an = art.GetValueOrDefault(p, ""); if (an.Length > 0) { ra.Remove(an); ra.Add(an); if (ra.Count > RecentArtists) ra.RemoveAt(0); }
-        }
-        return id;
-    }
-    public const int RecentArtists = 4; public const double StayClose = 0.35;
-    /// <summary>0..1 dice for <see cref="SimilarPick"/> (tests pin it).</summary>
+    // ------------------------------------------------------------------------------------------------------------------------------
+    // 0.8.1 HWMP-34: "Similar music" - a broad pool, a real no-repeat window, and no dead end.
+    //
+    // What looped (3 or 4 songs over and over): the pool was the playing artist's other songs plus songs with the EXACT same genre text. A song whose
+    // artist has a few songs and no (or a one-off) genre - most of a typical library (a real one: 1020 of 1665 artists have a single song, 661 songs have
+    // no genre, 408 say "Other") - left a pool of 2-4 songs. Every pick was re-seeded from the song just added, so it never left that artist, and once
+    // the pool was used up the "repeat rather than go silent" fallbacks replayed the same few songs for good. The no-repeat memory was also only this
+    // service's own picks (lost at a restart; blind to what you played by hand).
+    //
+    // Now: candidates come in tiers - the artist's own songs (A), strong neighbours (B: a shared genre, or an artist heard next to this one in the play
+    // history or on a playlist), related songs (C: a shared genre word such as Rock / Alternative Rock, or a year within 3) - and, only when those are
+    // used up, the whole library (D). Nothing is repeated inside the window (the last 50 songs, 3 hours, anything still in the queue; the play history
+    // survives restarts), the same artist is not played back to back more than twice, and a library with little metadata widens to the whole library
+    // (shuffled) instead of looping. If even that is used up, the song played longest ago goes next.
+    // ------------------------------------------------------------------------------------------------------------------------------
+    public static readonly TimeSpan SimilarWindow = TimeSpan.FromHours(3);
+    public const int SimilarWindowTracks = 50, MaxRun = 2, RecentArtists = 4; public const double StayClose = 0.35;
+    /// <summary>0..1 dice for <see cref="SimilarPick"/>: below <see cref="StayClose"/> stay with the playing artist (tests pin it).</summary>
     public Func<double> Roll { get; set; } = () => Random.Shared.NextDouble();
+    /// <summary>The random source for every other choice (tests and simulations seed it).</summary>
+    public Random Rng { get; set; } = Random.Shared;
     private readonly Dictionary<string, List<string>> _recentArtists = new();   // group -> the last few Keep playing artists (normalized)
 
-    Dictionary<long, string> ArtistsOf(IReadOnlyList<long> ids)
+    private sealed record Row(long Id, string Artist, string AlbumArtist, string Title, string Genre, int? Year);
+    private sealed record Gen(HashSet<string> Parts, HashSet<string> Tokens);
+    private readonly Dictionary<string, Gen> _gcache = new();
+    private static readonly HashSet<string> NoGenre = new() { "", "other", "unknown", "misc", "miscellaneous", "various", "unclassifiable", "blank", "none", "general", "genre" };
+    private static readonly HashSet<string> GenreStop = new() { "and", "the", "music", "of", "other", "various", "unknown" };
+    private static readonly HashSet<string> NoArtist = new() { "", "unknown artist", "unknown", "[unknown]", "<unknown>", "various artists", "various", "va", "[no artist]" };
+    private static readonly string[] ArtistSeps = { "/", ";", ",", " (", " & ", " and ", " feat", " ft", " with ", " x " };
+
+    private static string ArtKey(string? a) { var k = NormArtist(a).ToLowerInvariant(); return NoArtist.Contains(k) ? "" : k; }
+
+    private Gen GenreOf(string? raw)
     {
-        var m = new Dictionary<long, string>();
-        for (int i = 0; i < ids.Count; i += 500)
+        raw = (raw ?? "").Trim().ToLowerInvariant();
+        lock (_l) if (_gcache.TryGetValue(raw, out var hit)) return hit;
+        var parts = new HashSet<string>(); var tokens = new HashSet<string>();
+        var cleaned = System.Text.RegularExpressions.Regex.Replace(raw, @"\(\d+\)|^\d+$", " ");   // ID3 numeric codes
+        foreach (var part in System.Text.RegularExpressions.Regex.Split(cleaned, @"[;/,|]+|\s&\s"))
         {
-            var chunk = ids.Skip(i).Take(500).ToList();
-            foreach (var (id, a) in _db.Query("SELECT id, artist FROM track WHERE id IN (" + string.Join(",", chunk) + ")", r => (r.GetInt64(0), r.IsDBNull(1) ? "" : r.GetString(1)))) m[id] = NormArtist(a);
+            var n = System.Text.RegularExpressions.Regex.Replace(part, @"\s+", " ").Trim();
+            if (NoGenre.Contains(n)) continue;
+            parts.Add(n);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(n, @"[\p{L}\p{N}]+")) if (m.Value.Length >= 3 && !GenreStop.Contains(m.Value)) tokens.Add(m.Value);
         }
-        return m;
+        var g = new Gen(parts, tokens);
+        lock (_l) { if (_gcache.Count > 5000) _gcache.Clear(); _gcache[raw] = g; }
+        return g;
+    }
+
+    private static bool SameArtist(string rowKey, string seedKey)
+    {
+        if (rowKey.Length == 0 || seedKey.Length == 0) return false;
+        if (rowKey == seedKey) return true;
+        if (rowKey.Length <= seedKey.Length || !rowKey.StartsWith(seedKey, StringComparison.Ordinal)) return false;
+        foreach (var sep in ArtistSeps) if (rowKey.AsSpan(seedKey.Length).StartsWith(sep, StringComparison.Ordinal)) return true;   // Air is not Airbourne or Air Supply
+        return false;
+    }
+
+    private List<Row> LoadLibrary() => _db.Query("SELECT id, artist, album_artist, title, COALESCE(genre,''), year FROM track WHERE missing=0",
+        r => new Row(r.GetInt64(0), ArtKey(r.IsDBNull(1) ? "" : r.GetString(1)), ArtKey(r.IsDBNull(2) ? "" : r.GetString(2)), (r.IsDBNull(3) ? "" : r.GetString(3)).Trim().ToLowerInvariant(), r.GetString(4), r.IsDBNull(5) || r.GetInt32(5) <= 0 ? null : r.GetInt32(5)));
+
+    private List<(long? Id, string Artist, string Title, DateTime T)> RecentHistory(string gid)
+    {
+        try
+        {
+            return _db.Query("SELECT track_id, artist, title, started_at FROM play_history WHERE group_id=$g ORDER BY id DESC LIMIT 100",
+                r => (r.IsDBNull(0) ? (long?)null : r.GetInt64(0), r.GetString(1), r.GetString(2),
+                      DateTimeOffset.TryParse(r.GetString(3), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d.UtcDateTime : DateTime.MinValue), ("$g", gid));
+        }
+        catch { return new(); }
+    }
+
+    /// <summary>Artists heard next to this one in the play history, or on the same playlist (lower-case keys).</summary>
+    private HashSet<string> CoArtists(string rawArtist)
+    {
+        var set = new HashSet<string>(); if (ArtKey(rawArtist).Length == 0) return set;
+        try
+        {
+            foreach (var a in _db.Query("SELECT DISTINCT n.artist FROM play_history h JOIN play_history n ON n.group_id=h.group_id AND n.id BETWEEN h.id-2 AND h.id+2 AND n.id<>h.id WHERE h.artist=$a COLLATE NOCASE LIMIT 80", r => r.GetString(0), ("$a", rawArtist))) set.Add(ArtKey(a));
+            foreach (var a in _db.Query("SELECT DISTINCT t2.artist FROM track t JOIN playlist_item a ON a.track_id=t.id JOIN playlist_item b ON b.playlist_id=a.playlist_id AND b.track_id<>a.track_id JOIN track t2 ON t2.id=b.track_id WHERE t.artist=$a AND t2.missing=0 LIMIT 300", r => r.GetString(0), ("$a", rawArtist))) set.Add(ArtKey(a));
+        }
+        catch { /* the neighbours are a bonus: never stop the music */ }
+        set.Remove(""); return set;
+    }
+
+    /// <summary>The next "Similar music" song id (see the notes above), or null only when the library has no song at all.</summary>
+    public long? SimilarPick(string gid, QueueItem? last, IReadOnlyList<QueueItem> q)
+    {
+        var t = Clock(); var lib = LoadLibrary(); if (lib.Count == 0) return null;
+        // the seed: what is playing now (a local song is read back from the library; a remote one carries its own tags)
+        string seedArtistRaw = last?.Artist ?? "", seedAlbumArtist = "", seedGenre = last?.Genre ?? ""; int? seedYear = last?.Year; long self = last is { Kind: "track", RefId: long sid0 } ? sid0 : -1;
+        if (self >= 0 && _db.Query("SELECT artist, COALESCE(genre,''), COALESCE(album_artist,''), year FROM track WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? (int?)null : r.GetInt32(3)), ("$i", self)).FirstOrDefault() is { Item1: not null } row)
+        { seedArtistRaw = row.Item1; seedGenre = row.Item2; seedAlbumArtist = row.Item3; seedYear ??= row.Item4; }
+        if (seedYear is <= 0) seedYear = null;
+        string seedKey = ArtKey(seedArtistRaw), seedAaKey = ArtKey(seedAlbumArtist); var seedGen = GenreOf(seedGenre); var co = CoArtists(seedArtistRaw);
+
+        // what played lately: queue (most recent last), this service's own picks, and the persisted play history
+        var hist = RecentHistory(gid); var byId = lib.ToDictionary(x => x.Id);
+        var recent = new List<long>(); var seenR = new HashSet<long>();
+        void AddR(long id) { if (seenR.Add(id)) recent.Add(id); }
+        var inQ = new HashSet<long>();
+        for (int i = q.Count - 1; i >= 0; i--) if (q[i].Kind == "track" && q[i].RefId is long qr) { AddR(qr); inQ.Add(qr); }
+        Dictionary<long, DateTime> seen; lock (_l) { if (!_played.TryGetValue(gid, out seen!)) _played[gid] = seen = new(); foreach (var k in seen.Where(kv => t - kv.Value >= NoRepeat).Select(kv => kv.Key).ToList()) seen.Remove(k); foreach (var kv in seen.OrderByDescending(kv => kv.Value)) AddR(kv.Key); }
+        foreach (var h in hist) if (h.Id is long hid) AddR(hid);
+        var x1 = new HashSet<long>(recent.Take(SimilarWindowTracks));                       // the last 50 songs
+        var x0 = new HashSet<long>(x1); x0.UnionWith(inQ);                                   // + everything still queued
+        foreach (var h in hist) if (h.Id is long hid && t - h.T < SimilarWindow) x0.Add(hid);   // + the last 3 hours
+        lock (_l) foreach (var kv in seen) x0.Add(kv.Key);                                   // + this service's picks of the last 6 hours
+        var recentTitles = new HashSet<string>();                                            // the same song on another album / a live version
+        foreach (var id in recent.Take(SimilarWindowTracks)) if (byId.TryGetValue(id, out var rr) && rr.Title.Length > 0) recentTitles.Add(rr.Artist + "|" + rr.Title);
+        foreach (var h in hist.Take(SimilarWindowTracks)) if (h.Title.Length > 0) recentTitles.Add(ArtKey(h.Artist) + "|" + h.Title.Trim().ToLowerInvariant());
+        if (last != null && (last.Title ?? "").Trim().Length > 0) recentTitles.Add(seedKey + "|" + last.Title!.Trim().ToLowerInvariant());
+
+        // artists not to play right now: the one playing, the last few picks and plays, anyone heard twice in the last dozen
+        var avoid = new HashSet<string>(); if (seedKey.Length > 0) avoid.Add(seedKey);
+        lock (_l) if (_recentArtists.TryGetValue(gid, out var ra0)) foreach (var a in ra0) avoid.Add(a);
+        var seqIds = new HashSet<long>(); var seqArtists = new List<string>();   // newest first, each song once: the queue, then plays the queue no longer holds
+        for (int i = q.Count - 1; i >= 0; i--) { if (q[i].Kind == "track" && q[i].RefId is long qr2 && !seqIds.Add(qr2)) continue; seqArtists.Add(ArtKey(q[i].Artist)); }
+        foreach (var h in hist) { if (h.Id is long hid2 && !seqIds.Add(hid2)) continue; seqArtists.Add(ArtKey(h.Artist)); }
+        var lastArtists = seqArtists.Take(12).ToList();
+        foreach (var a in lastArtists.Take(RecentArtists)) if (a.Length > 0) avoid.Add(a);
+        foreach (var grp in lastArtists.Where(a => a.Length > 0).GroupBy(a => a)) if (grp.Count() >= 2) avoid.Add(grp.Key);
+        int run = 0; while (seedKey.Length > 0 && run < seqArtists.Count && seqArtists[run] == seedKey) run++;
+
+        // the tiers
+        List<Row> A = new(), B = new(), C = new();
+        foreach (var r in lib)
+        {
+            if (r.Id == self) continue;
+            if (SameArtist(r.Artist, seedKey) || SameArtist(r.AlbumArtist, seedKey) || (seedAaKey.Length > 0 && (r.Artist == seedAaKey || r.AlbumArtist == seedAaKey))) { A.Add(r); continue; }
+            var g = GenreOf(r.Genre); bool strong = r.Artist.Length > 0 && co.Contains(r.Artist) || (seedGen.Parts.Count > 0 && g.Parts.Overlaps(seedGen.Parts));
+            if (strong) { B.Add(r); continue; }
+            if ((seedGen.Tokens.Count > 0 && g.Tokens.Overlaps(seedGen.Tokens)) || (seedYear is int sy && r.Year is int ry && Math.Abs(ry - sy) <= 3)) C.Add(r);
+        }
+
+        Row? Pick1(IReadOnlyList<Row> rows) => rows.Count == 0 ? null : rows[Rng.Next(rows.Count)];
+        List<Row> Fresh(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid) => tier.Where(r => !x.Contains(r.Id) && !(r.Title.Length > 0 && recentTitles.Contains(r.Artist + "|" + r.Title)) && !(honorAvoid && r.Artist.Length > 0 && avoid.Contains(r.Artist))).ToList();
+        Row? Ladder(HashSet<long> x)
+        {
+            var fa = Fresh(A, x, false);
+            if (fa.Count > 0 && run < MaxRun && Roll() < StayClose) return Pick1(fa);                                   // stay close: the playing artist's other song
+            var roam = new List<(List<Row> Rows, double W)>();
+            foreach (var (tier, w) in new[] { (B, 0.55), (C, 0.35), (A, 0.10) }) { var f = Fresh(tier, x, true); if (f.Count > 0) roam.Add((f, w)); }
+            if (roam.Count > 0)
+            {
+                double tot = roam.Sum(z => z.W), d = Rng.NextDouble() * tot; foreach (var z in roam) { if (d < z.W) return Pick1(z.Rows); d -= z.W; }
+                return Pick1(roam[^1].Rows);
+            }
+            if (Fresh(B.Concat(C), x, false) is { Count: > 0 } near) return Pick1(near);                                // related songs by an artist just heard
+            if (fa.Count > 0 && run < MaxRun) return Pick1(fa);                                                       // the playing artist's other songs
+            if (Fresh(lib.Where(r => r.Id != self), x, true) is { Count: > 0 } wide) return Pick1(wide);                // the whole library
+            if (Fresh(lib.Where(r => r.Id != self && !(run >= MaxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
+            return null;
+        }
+        var pick = Ladder(x0) ?? Ladder(x1);
+        if (pick == null)
+        {   // a library smaller than the window: the song played longest ago (never played first)
+            var rank = new Dictionary<long, int>(); for (int i = 0; i < recent.Count; i++) rank[recent[i]] = i;
+            var capped = run >= MaxRun;   // never a third song in a row by the same artist while anything else is left
+            var cand = lib.Where(r => r.Id != self).ToList();
+            if (capped && cand.Where(r => !SameArtist(r.Artist, seedKey)).ToList() is { Count: > 0 } other) cand = other;
+            var old = cand.OrderBy(r => r.Artist.Length > 0 && avoid.Contains(r.Artist) ? 1 : 0).ThenByDescending(r => rank.TryGetValue(r.Id, out var k) ? k : int.MaxValue).ThenBy(_ => Rng.Next()).Take(Math.Max(1, Math.Min(25, lib.Count / 4))).ToList();
+            pick = Pick1(old) ?? lib[0];
+        }
+        lock (_l)
+        {
+            seen[pick.Id] = t;
+            if (!_recentArtists.TryGetValue(gid, out var ra)) _recentArtists[gid] = ra = new();
+            if (pick.Artist.Length > 0) { ra.Remove(pick.Artist); ra.Add(pick.Artist); if (ra.Count > RecentArtists) ra.RemoveAt(0); }
+        }
+        return pick.Id;
     }
 
     /// <summary>F228: trim, collapse whitespace, drop "feat./ft./featuring ..." and after.</summary>
