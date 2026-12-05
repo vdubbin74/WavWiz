@@ -5,11 +5,10 @@
 // RADIO-2: Find stations follows the same tiles/list toggle; right-click / long-press menu (no star/X buttons); drag to queue.
 import { h, api, toast } from './util.js';
 import { canControl, MIME, dragInfo } from './ui.js';
-import { openCtx } from './ctxmenu.js';
 import { pointerDropTarget } from './pdrag.js';
 import { radioFinderView } from './radiofinder.js';
 import { radioGridOn, savedStationTile, savedStationRow } from './radiostation.js';
-import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, RADIO_SORTS, gridDropIndex, dropLineRect } from './radorder.js';
+import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, gridDropIndex, dropLineRect } from './radorder.js';
 import { loadLibPrefs, saveLibPrefs } from './libsort.js';
 
 export function radioTab(S, act) {
@@ -66,33 +65,10 @@ export function radioTab(S, act) {
     if (switched) try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
   }
   function moveHow(i, how) { const next = moveStation(allIds(), i, how); if (next !== S.radio && next.join() !== allIds().join()) putOrder(next); }
-  function setRadioSort(v) {
-    const p = loadLibPrefs();
-    p.sort = { ...p.sort, radio: v };
-    if (v === 'custom') p.flip = { ...p.flip, radio: false };
-    saveLibPrefs(p);
-    try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
-    drawMine(false);
-  }
-  function toggleRadioFlip() {
-    const p = loadLibPrefs();
-    p.flip = { ...p.flip, radio: !p.flip?.radio };
-    saveLibPrefs(p);
-    try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
-    drawMine(false);
-  }
+  // The Library toolbar dropdown (.libtools .libsort) is the only sort control. The old My Stations header dropdown was a leftover.
   function paintHeader(shown, all, q) {
     const cnt = root.querySelector('.radsaved-h .cnt'); if (cnt) cnt.textContent = q ? `${shown} of ${all}` : String(all);
-    const acts = root.querySelector('.radsaved-acts'); if (!acts) return;
-    // Phone / TV Radio is its own page (no Library sort bar). Desktop already has the Name ▾ control in .libtools.
-    const { key, flip } = radioView();
-    const lab = (RADIO_SORTS.find(([v]) => v === key) || RADIO_SORTS[0])[1];
-    const sel = h('button', { type: 'button', class: 'wwdd libsort rad-libsort', 'aria-label': 'Sort', 'aria-haspopup': 'menu', title: 'Sort' },
-      h('span', { class: 'wwdd-t' }, lab), h('span', { class: 'wwdd-c', 'aria-hidden': 'true' }, '▾'));
-    sel.onclick = ev => { ev.stopPropagation(); const r = sel.getBoundingClientRect();
-      openCtx(r.left, r.bottom + 2, RADIO_SORTS.map(([v, t]) => ({ id: 'dd:' + v, label: (v === key ? '✓ ' : '') + t, onclick: () => setRadioSort(v) })), { label: 'Sort', from: sel }); };
-    const flipBtn = isRadioFlipSort(key) ? h('button', { type: 'button', class: 'chipbtn libflip rad-libflip' + (flip ? ' on' : ''), 'aria-pressed': String(flip), title: flip ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: ev => { ev.stopPropagation(); toggleRadioFlip(); } }, flip ? 'Z–A ↑' : 'A–Z ↓') : null;
-    acts.replaceChildren(sel, flipBtn || '');
+    const acts = root.querySelector('.radsaved-acts'); if (acts) acts.replaceChildren();
   }
   async function drawMine(load = true) {
     let rows = S.radio || []; if (load) try { rows = S.radio = await api('/radio'); } catch { /* keep */ }

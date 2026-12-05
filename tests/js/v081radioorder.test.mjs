@@ -109,12 +109,12 @@ test('HWMP-23: Radio sort options live in the Library dropdown; My stations has 
   assert.match(o, /export const isRadioFlipSort = key => key && key !== 'custom'/);
   assert.doesNotMatch(t, /openSort|Sort stations|btn sm quiet radsort/);
   assert.match(t, /adoptMyOrder/);
-  assert.match(t, /rad-libsort/);
-  assert.match(t, /RADIO_SORTS/);
+  assert.doesNotMatch(t, /rad-libsort|rad-libflip|setRadioSort|toggleRadioFlip/);
   assert.match(lib, /canFlip = sk !== 'radio' \|\| \(P\.sort\[sk\] && P\.sort\[sk\] !== 'custom'\)/);
   assert.match(lib, /phone && st\.source === 'playlists'/);
   assert.doesNotMatch(lib, /phone && \(st\.source === 'radio' \|\| st\.source === 'playlists'\)/);
-  assert.match(s, /html\.handset \.radiotab2 \.radsaved-acts,html\.tv \.radiotab2 \.radsaved-acts\{display:flex\}/);
+  assert.doesNotMatch(s, /html\.handset \.radiotab2 \.radsaved-acts,html\.tv \.radiotab2 \.radsaved-acts\{display:flex\}/);
+  assert.match(s, /\.radiotab2 \.radsaved-acts\{display:none\}/);
 });
 
 test('HWMP-23: sortStations keeps a custom (saved) order and can display Name / Recent / Favorites, with flip', () => {
