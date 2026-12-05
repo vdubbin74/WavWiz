@@ -12,6 +12,7 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
 import { bitPerfectCard, bpVolumeLocked } from './bitperfect.js';   // 0.8.0
+import { setLocal, watchVol, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35 rest: live preview on every other bar; Cancel restores them
 import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
 
 /** "Center" / "Left 20" / "Right 35". Pure. */
@@ -109,7 +110,8 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   // 0.8.1: the speaker's locked max volume is a marker on its Volume line (the zone line's style) and the slider can't pass it
   let volLocked = false;   // 0.8.1 HWMP-36: fixed 100 % bit-perfect locks the Volume bar (see paintVolLock); the max-volume marker is hidden meanwhile
   const lockedCap = () => (z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null);
-  const putVol = v => { const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); putVolRaw(v); };
+  let volDirty = false;   // HWMP-35 rest: volume is being edited in this sheet (Cancel/Done); other dirty flags (mute, delay) must not freeze this bar
+  const putVol = v => { if (volLocked) return; const c = lockedCap(); if (c != null && v > c) { v = c; vol._input.value = String(c); vol.querySelector('.spk-v').textContent = c + '%'; } z.volume = v; volDirty = true; ctlDirty = true; paintDirty(); setZoneSessionVol(z.id, v); setLocal({ [z.id]: v }); putVolRaw(v); };   // setLocal: mixer / NP / Devices follow at once; putVolRaw keeps Cancel/Done sends
   const vol = slider({ label: 'Volume', min: 0, max: 100, value: Math.round(z.volume), fmt: v => v + '%', onInput: putVol, ok: can, hint: 'Your access is view-only.', cls: 'spk-vol' });
   // 0.4.4 F25: mute / unmute this speaker, right of the Volume bar (same round button as the PC card)
   const muteB = h('button', { type: 'button', class: 'mutebtn spk-mute', onclick: () => { z.muted = !z.muted; ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}`, { muted: z.muted }, 'PATCH'); paintMute(); } });
@@ -118,6 +120,12 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const volBar = h('div', { class: 'vbar spk-vbar' });
   const paintCap = () => { const c = volLocked ? null : lockedCap(); volBar.classList.toggle('capped', c != null); if (c != null) volBar.style.setProperty('--cap', c + '%'); else volBar.style.removeProperty('--cap'); vol._input.setAttribute('aria-valuemax', String(c ?? 100)); };
   { const line = h('div', { class: 'spk-volline' }); vol._input.replaceWith(line); volBar.append(vol._input); line.append(volBar, muteB); paintCap(); }
+  // HWMP-35 rest: an external move (another surface, another device) paints this bar in place, but never while the user is dragging, while this sheet has an uncommitted volume edit, or while bit-perfect has it locked at 100 %
+  watchVol(vol, () => {
+    if (volLocked || volDirty || isBusy(vol._input) || vol._input._drag) return;
+    const live = speaker(z.id); if (!live || Math.abs((z.volume ?? 0) - live.volume) < 0.05) { if (live) vol._set(Math.round(live.volume)); return; }
+    z.volume = live.volume; if (snap?.zone) snap.zone.volume = live.volume; setZoneSessionVol(z.id, live.volume); vol._set(Math.round(live.volume));
+  }, () => volLocked || volDirty || isBusy(vol._input) || !!vol._input._drag);
   const capVal = () => z.volCap ?? 100;
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
     onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); ctlDirty = true; paintDirty(); ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT'); toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`); } });
@@ -306,7 +314,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
       if (snap?.cur && real) { real.cur = deep(snap.cur); }
       if (snap?.zone) {
         const want = snap.zone;
-        if (z.volume !== want.volume) { z.volume = want.volume; try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: want.volume } }); } catch { /* */ } }
+        if (z.volume !== want.volume) { z.volume = want.volume; setLocal({ [z.id]: want.volume }); vol._set(Math.round(want.volume)); try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: want.volume } }); } catch { /* */ } }
         if (!!z.muted !== !!want.muted) { z.muted = !!want.muted; try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { muted: !!want.muted } }); } catch { /* */ } }
         if ((z.volCap ?? 100) !== want.volCap) { z.volCap = want.volCap; try { await api(`/zones/${z.id}/volcap`, { method: 'PUT', body: { cap: want.volCap, locked: want.volCap < 100 } }); } catch { /* */ } }
       }
@@ -324,7 +332,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
         try { await api(`/zones/${z.id}`, { method: 'PATCH', body: { volume: wantVol } }); } catch { /* */ }
       });
     }
-    soundDirty = false; ctlDirty = false; previewing = false;
+    soundDirty = false; ctlDirty = false; previewing = false; volDirty = false;   // HWMP-35 rest
     if (typeof window !== 'undefined' && did && had) window.dispatchEvent(new CustomEvent('wavwiz:eqchanged', { detail: { deviceId: did } }));
   };
   // DIG-R4 + DIG-amend2 R3a/e/R4: flush Volume, recheck mayTune, failed save keeps sheet; takeSnap so later discard/popstate keep accepted baseline
@@ -339,7 +347,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
       previewing = false;
     }
     takeSnap();   // accepted baseline (volume/mute/cap/EQ) — subsequent discard must not roll back a committed Done
-    soundDirty = false; ctlDirty = false;
+    soundDirty = false; ctlDirty = false; volDirty = false;   // HWMP-35 rest: other surfaces already have the committed level from setLocal
     // DIG-amend3 R3(a): accepted Done supersedes any prior discard's late Volume compensation for this speaker
     controlEpoch = bumpZoneControlEpoch(z.id);
     return true;

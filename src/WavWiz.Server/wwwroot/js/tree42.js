@@ -14,7 +14,7 @@ import { attachCtx, openCtx, closeCtx, zoneMenu42, speakerMenu42, unassignedMenu
 import { jbSaved, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19
 import { announceButton } from './announce.js';   // 0.7.2 hold-to-talk
 import { isMixerOpen, mixerCtlKey, mixVol, mixChev, mixDrawer } from './mixer.js';   // 0.7.2 t2148u: the Volume Mixer is a mode of this tree
-import { previewZone, touched, watchVol, markBusy, isBusy, shownLevel } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
+import { previewZone, touched, watchVol, markBusy, isBusy, shownLevel, unlocked } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
 
 // ---------------------------------------------------------------- pure parts (unit-tested)
 /** The tree's shape: boxes (a solo zone, or a linked set sharing one queue), the unassigned speakers and the header counts. */
@@ -271,7 +271,7 @@ export function treeEl(S, ctl, kit, st) {
         ? v => {
             if (!bar.vol.isConnected) return;   // P8-R2: detached after hide/redraw
             if (gestureKey != null && gestureKey !== phoneKey()) { cancelPhone(); return; }   // P8-R3: membership replaced
-            const lm = livePhoneMs(); phoneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35: the speaker bars follow
+            const lm = unlocked(livePhoneMs()); phoneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35: the speaker bars follow; HWMP-36: a fixed bit-perfect speaker is left alone
           }
         : v => { for (const g of all) ctl.act(`/groups/${g.id}/volume`, { set: v }); },
       linked ? 'Moves every linked zone together' : 'Moves every speaker in this zone together (keeps their balance)');
@@ -282,7 +282,7 @@ export function treeEl(S, ctl, kit, st) {
     // every layout uses the max writer since c469ee1 (per-speaker PATCH, scaleTo): run it on EACH input so the speaker bars move with the finger (it
     // debounces its own sends); it ran only from capBar's 100 ms trailing send before. Same membership guard as that send.
     bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMaxBars) { previewZone(liveGroups(), +bar.vol.value); return; }
-      if (!bar.vol.isConnected || (gestureKey != null && gestureKey !== phoneKey())) return; const lm = livePhoneMs(); phoneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
+      if (!bar.vol.isConnected || (gestureKey != null && gestureKey !== phoneKey())) return; const lm = unlocked(livePhoneMs()); phoneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
     watchVol(bar.wrap, () => bar.patch(boxLevel(), phoneCap), () => isBusy(bar.vol));
     if (phoneWriter) {
       bar.vol._p8cancel = cancelPhone;
@@ -415,11 +415,16 @@ export function treeEl(S, ctl, kit, st) {
         ? v => {
             if (!bar.vol.isConnected) return;
             if (jbGesture != null && jbGesture !== jbKey()) { cancelJb(); return; }
-            jbWriter.apply(phoneZoneMembers(S.zones, jbIdsLive()), v);
+            const lm = unlocked(phoneZoneMembers(S.zones, jbIdsLive())); jbWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35 rest: other bars follow; HWMP-36: locked speakers stay
           }
         : v => api('/jukebox/zone/volume', { method: 'POST', body: { set: v } }).catch(e => toast(e.message, true)),
       'Moves every speaker of the Jukebox zone together');
     const cancelJb = () => { bar.cancelSend?.(); jbWriter?.cancel(); jbGesture = null; };
+    // HWMP-35 rest: the Jukebox zone bar is on the same volume store as every other zone bar
+    const jbLevel = () => { const live = phoneZoneMembers(S.zones, jbIdsLive()); return phoneMaxBars ? phoneZoneLevel(live) : (live.length ? Math.round(live.reduce((a, z) => a + z.volume, 0) / live.length) : 0); };
+    bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMaxBars) { previewZone([{ id: -1, deviceIds: jbIdsLive() }], +bar.vol.value); return; }
+      if (!bar.vol.isConnected || (jbGesture != null && jbGesture !== jbKey())) return; const lm = unlocked(phoneZoneMembers(S.zones, jbIdsLive())); jbWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
+    watchVol(bar.wrap, () => bar.patch(jbLevel(), null), () => isBusy(bar.vol));
     if (jbWriter) {
       bar.vol._p8cancel = cancelJb;
       bar.vol.addEventListener('pointerdown', () => { jbGesture = jbKey(); jbWriter.resetBase(); });
@@ -642,14 +647,14 @@ export function zonePane(S, ctl, kit, g, st) {
       ? v => {
           if (!bar.vol.isConnected) return;
           if (paneGesture != null && paneGesture !== paneKey()) { cancelPane(); return; }
-          const lm = phoneZoneMembers(S.zones, paneIds()); paneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35
+          const lm = unlocked(phoneZoneMembers(S.zones, paneIds())); paneWriter.apply(lm, v); touched(lm.map(z => z.id));   // HWMP-35; HWMP-36: locked speakers stay
         }
       : v => ctl.act(`/groups/${g.id}/volume`, { set: v }));
   const cancelPane = () => { bar.cancelSend?.(); paneWriter?.cancel(); paneGesture = null; };
   // HWMP-35: same store wiring as the tree's zone bar (instant preview on every speaker; repainted in place from any change)
   const liveG = () => (S.groups || []).filter(x => x.id === gid), paneLevel = () => { if (phoneMax) return phoneZoneLevel(phoneZoneMembers(S.zones, paneIds())); const lg = liveG()[0]; return lg ? zoneLevel(S.zones, lg) : 0; };
   bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMax) { previewZone(liveG(), +bar.vol.value); return; }
-    if (!bar.vol.isConnected || (paneGesture != null && paneGesture !== paneKey())) return; const lm = phoneZoneMembers(S.zones, paneIds()); paneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
+    if (!bar.vol.isConnected || (paneGesture != null && paneGesture !== paneKey())) return; const lm = unlocked(phoneZoneMembers(S.zones, paneIds())); paneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
   watchVol(bar.wrap, () => bar.patch(paneLevel(), phoneMax ? loudestCap(phoneZoneMembers(S.zones, paneIds())) : zoneCap(S.zones, liveG()[0] || g)), () => isBusy(bar.vol));
   if (paneWriter) {
     bar.vol._p8cancel = cancelPane;

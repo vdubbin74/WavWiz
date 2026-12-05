@@ -143,7 +143,7 @@ test('(2) wiring: refreshZones reconciles + paints in place; the mixer and the z
   assert.match(main, /reconcileVol\(z\); S\.zones = z; S\.groups = g;[^\n]*paintVolumes\(\);/);
   assert.match(main, /bindVol\(S\);/);
   assert.match(mixer, /volSpeaker\(z\.id, v\)/); assert.match(mixer, /return watchVol\(wrap,/);
-  assert.match(tree, /const lm = livePhoneMs\(\); phoneWriter\.apply\(lm, \+bar\.vol\.value\); touched\(lm\.map\(z => z\.id\)\); \}\);/); assert.match(tree, /watchVol\(bar\.wrap, \(\) => bar\.patch\(boxLevel\(\), phoneCap\)/);
+  assert.match(tree, /const lm = unlocked\(livePhoneMs\(\)\); phoneWriter\.apply\(lm, \+bar\.vol\.value\); touched\(lm\.map\(z => z\.id\)\); \}\);/); assert.match(tree, /watchVol\(bar\.wrap, \(\) => bar\.patch\(boxLevel\(\), phoneCap\)/);
   assert.match(dev, /previewMaster\(\+ev\.target\.value\)/);
   assert.match(rd('media.js'), /previewMaster\(next\)/);
 });

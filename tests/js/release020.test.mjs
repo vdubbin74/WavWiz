@@ -133,7 +133,7 @@ test('0.2.0 items 10 + 26 + 27 + 28 + 30: three Devices sizes, master on top, mu
 test('0.2.0 item 9: the panel volume and Mute are this device only; chips are status only with +N; master left the panel', () => {
   const n = src('now.js');
   assert.doesNotMatch(n, /'Master volume'/); assert.doesNotMatch(n, /'\/zones\/master'/);
-  assert.match(n, /act\(`\/zones\/\$\{z\.id\}`, \{ volume: v \}, 'PATCH'\)/); assert.match(n, /\{ muted: z\.muted \}/);
+  assert.match(n, /volSpeaker\(z\.id, v\)/); assert.match(n, /\{ muted: z\.muted \}/);   // HWMP-35 rest: this-device volume goes through the store; mute is still a PATCH of this device only
   // 0.2.1 F11 supersedes the header chips / "This device muted" tag: no device status in the panel at all (the Mute button shows its own state)
   assert.doesNotMatch(n, /np-spk|CHIP_MAX|This device muted/);
   assert.match(n, /class: 'npbar'/);

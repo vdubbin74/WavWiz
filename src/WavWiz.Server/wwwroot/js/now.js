@@ -18,6 +18,8 @@ import { kioskOpen } from './jukebox-kiosk.js';
 import { mountMini } from './mini.js';
 import { loadPanels, savePanels } from './panels.js';
 import { scaleTo, phoneZoneMembers, phoneZoneLevel } from './mixer-core.js';   // 0.4.9 F68 + F250-P8: phone NP max-based; Jukebox bound via same contract
+import { volSpeaker, watchVol, markBusy, isBusy, shownLevel, unlocked } from './volstore.js';   // 0.8.1 HWMP-35 rest: NP sliders on the volume store
+import { zoneBpLocked } from './bitperfect.js';   // HWMP-36: a fixed 100 % bit-perfect device slider stays at 100 and is locked
 import { zoneLink, current as currentZone } from './zones40.js';   // 0.4.5 F27: the inline "on <zone> ▾" is the only Controlling picker in Now Playing views
 import { loadEqLock, saveEqLock } from './eqstyle.js';
 import { guardMedia } from './phonepause.js';
@@ -60,8 +62,9 @@ export function createNow(S, ctl) {
   const repeat = h('button', { class: 'tbtn tog', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
   wireRepeatOne(repeat, oneRepeat);
   const me = () => thisDevice(S);
-  const setMyVol = v => { const z = me(); if (!z) return; z.volume = v; act(`/zones/${z.id}`, { volume: v }, 'PATCH'); };
-  const mkVol = () => { const r = h('input', { type: 'range', min: 0, max: 100, value: 0, class: 'myvol', 'aria-label': 'Volume of this device', oninput: ev => { syncVol(+ev.target.value, r); clearTimeout(r._t); r._t = setTimeout(() => setMyVol(+ev.target.value), 120); } }); return r; };
+  const setMyVol = v => { const z = me(); if (!z || zoneBpLocked(z)) return; volSpeaker(z.id, v); };   // HWMP-35 rest: through the store (paints every other bar)
+  const mkVol = () => { const r = h('input', { type: 'range', min: 0, max: 100, value: 0, class: 'myvol', 'aria-label': 'Volume of this device', oninput: ev => { markBusy(r); const z = me(); if (!z || zoneBpLocked(z)) return; const v = +ev.target.value; syncVol(v, r); volSpeaker(z.id, v); } });
+    return watchVol(r, () => { const z = me(), lock = zoneBpLocked(z); r.disabled = !canControl(S) || !z || lock; const v = !z ? 0 : shownLevel(z); if (+r.value !== v) r.value = String(v); }, () => isBusy(r)); };
   const toggleMute = () => { const z = me(); if (!z || !canControl(S)) return; z.muted = !z.muted; act(`/zones/${z.id}`, { muted: z.muted }, 'PATCH'); drawMine(); };
   const mkMute = () => h('button', { class: 'tbtn tog mutebtn', 'aria-label': 'Mute this device', 'aria-pressed': 'false', title: 'Mute this device', onclick: toggleMute }, icon('volume'));
   // 0.3.5 J8: the Sleep timer's permanent home - a Sleep button in Now Playing (small menu of times; shows the countdown while it runs)
@@ -161,24 +164,28 @@ export function createNow(S, ctl) {
       muteReq.catch(e => toast(e.message, true)); drawZoneVol(); } }, icon('volume'));
     r.addEventListener('pointerdown', () => { cancel(); pointerTarget = target(); });
     r.addEventListener('input', () => {
+      markBusy(r);
       if (pointerTarget && pointerTarget !== target()) { cancel(); drawZoneVol(); return; }
       const zs = zoneMembers(); if (!zs.length || !canControl(S)) { cancel(); return; }
       if (base && base.key !== target()) { cancel(); drawZoneVol(); return; }
-      if (!base) base = { zs, vols: zs.map(z => z.volume), key: target() };
+      const live = unlocked(zs); if (!live.length) return;
+      if (!base) base = { zs: live, vols: live.map(z => z.volume), key: target() };
       const next = scaleTo(base.vols, +r.value, base.zs.map(z => z.volCap ?? 100));
-      for (const [i, z] of base.zs.entries()) { const v = next[i]; if (z.volume !== v || timers.has(z.id)) { z.volume = v; send(z, { volume: Math.round(v) }); } }
+      for (const [i, z] of base.zs.entries()) volSpeaker(z.id, next[i]);   // HWMP-35 rest: store (latest-wins, every other bar follows); HWMP-36: locked speakers were left out of live
       pct.textContent = r.value + '%'; r.style.setProperty('--v', r.value + '%'); });
     r.addEventListener('change', () => { base = null; pointerTarget = null; });
     r.addEventListener('pointerup', () => { pointerTarget = null; });
     r.addEventListener('pointercancel', () => { cancel(); pointerTarget = null; });
     window.addEventListener('wavwiz:zonesync', () => { cancel(); drawZoneVol(); });
     E.zoneVol = { r, pct, mute, cancel: () => cancel(true) };
-    return h('div', { class: 'np-phvol', role: 'group', 'aria-label': 'Zone volume' }, mute, h('div', { class: 'np-zvolw' }, r, pct));
+    const wrap = h('div', { class: 'np-phvol', role: 'group', 'aria-label': 'Zone volume' }, mute, h('div', { class: 'np-zvolw' }, r, pct));
+    watchVol(wrap, () => drawZoneVol(), () => isBusy(r));   // HWMP-35 rest: a speaker / mixer / Devices move repaints this bar in place
+    return wrap;
   }
   function drawZoneVol() {
     const zv = E.zoneVol; if (!zv) return; const zs = zoneMembers(), v = phoneZoneLevel(zs), muted = !!zs.length && zs.every(z => z.muted);
     zv.r.disabled = zv.mute.disabled = !canControl(S) || !zs.length;
-    if (document.activeElement !== zv.r) { zv.r.value = String(v); zv.r.style.setProperty('--v', v + '%'); }
+    if (!isBusy(zv.r) && document.activeElement !== zv.r) { zv.r.value = String(v); zv.r.style.setProperty('--v', v + '%'); }
     zv.pct.textContent = zs.length ? v + '%' : '—';
     zv.mute.classList.toggle('on', muted); zv.mute.setAttribute('aria-pressed', String(muted)); setIcon(zv.mute, muted ? 'mute' : 'volume'); zv.mute.setAttribute('aria-label', muted ? 'Unmute this zone' : 'Mute this zone');
   }
@@ -361,9 +368,10 @@ export function createNow(S, ctl) {
   /** This device's volume / mute on the panel, the mini bar and the header tag. */
   function drawMine() {
     const z = me(), can = canControl(S) && !!z;
-    for (const r of [vol, barVol, sVol]) { r.disabled = !can; r.title = z ? `Volume of this device (${z.name})` : 'This page is not playing as a speaker yet'; }
+    const lock = zoneBpLocked(z);
+    for (const r of [vol, barVol, sVol]) { r.disabled = !can || lock; r.title = lock ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : (z ? `Volume of this device (${z.name})` : 'This page is not playing as a speaker yet'); }
     drawZoneVol();
-    syncVol(z ? z.volume : 0); if (!z) volPct.textContent = barPct.textContent = sPct.textContent = '—';
+    syncVol(z ? shownLevel(z) : 0); if (!z) volPct.textContent = barPct.textContent = sPct.textContent = '—';
     for (const b of [muteBtn, barMute, sMute]) { b.disabled = !can; b.classList.toggle('on', !!z?.muted); b.setAttribute('aria-pressed', String(!!z?.muted)); setIcon(b, z?.muted ? 'mute' : 'volume'); b.title = z?.muted ? 'Unmute this device' : 'Mute this device'; }
   }
 

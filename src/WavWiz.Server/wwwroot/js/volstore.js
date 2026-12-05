@@ -25,7 +25,9 @@ export const avgLevel = vols => (vols.length ? Math.round(vols.reduce((a, v) => 
 export const maxLevel = vols => (vols.length ? Math.round(Math.max(...vols)) : 0);
 /** The level a speaker's bar shows: 100 while it plays bit-perfect at a fixed 100 % (its saved level is kept underneath), else its own level. */
 export const shownLevel = z => (zoneBpLocked(z) ? 100 : Math.round(z.volume));
-export const masterNow = () => maxLevel(zonesNow().filter(z => z.enabled && !zoneBpLocked(z)).map(z => z.volume));
+/** Speakers a zone / Master / Now Playing move may change (a fixed 100 % bit-perfect speaker is left alone, its saved level kept). */
+export const unlocked = zs => (zs || []).filter(z => z && !zoneBpLocked(z));
+export const masterNow = () => maxLevel(unlocked(zonesNow().filter(z => z.enabled)).map(z => z.volume));
 
 /** Server mirror (pure): DevicesVolume. prevVirt is reused only while every real level still equals its clamped virtual one (ZoneVolume.Valid). */
 export function shiftZone(actual, target, caps = [], prevVirt = null) {
@@ -43,7 +45,8 @@ export function scaleMaster(vols, target, caps = []) {
 
 /** Optimistic local levels {id: v}: the live rows take them now, stale reads keep them for HOLD_MS, every subscribed control repaints. */
 export function setLocal(map, now = Date.now()) {
-  for (const [id, v] of Object.entries(map || {})) { const z = speaker(id); if (z && zoneBpLocked(z)) continue; if (z) z.volume = v; held.set(String(id), { v, until: now + HOLD_MS }); }
+  // HWMP-36: never write the saved level of a fixed 100 % bit-perfect speaker (the bar shows 100; the saved level comes back when it unlocks)
+  for (const [id, v] of Object.entries(map || {})) { const z = speaker(id); if (!z || zoneBpLocked(z)) continue; z.volume = v; held.set(String(id), { v, until: now + HOLD_MS }); }
   paintVolumes();
 }
 /** Levels already written onto the live rows by a caller (the phone max writer): hold + repaint them. */
@@ -77,7 +80,7 @@ export function previewMaster(target, now = Date.now()) {
 /** One speaker: optimistic + a latest-wins PATCH (one in flight per speaker, the newest level follows). */
 const tmr = new Map();
 export function volSpeaker(id, v, delay = 90) {
-  const z = speaker(id); if (zoneBpLocked(z)) return shownLevel(z);   // HWMP-36: a locked speaker takes no move and sends no PATCH
+  const z = speaker(id); if (zoneBpLocked(z)) return shownLevel(z);   // HWMP-36: locked - no move, no PATCH
   v = Math.round(Math.min(clamp(v), capOf(z))); setLocal({ [id]: v });
   clearTimeout(tmr.get(id)); tmr.set(id, setTimeout(() => { tmr.delete(id); sendLatest(`PATCH /zones/${id}`, () => api(`/zones/${id}`, { method: 'PATCH', body: { volume: v } }), e => { try { toast(e.message, true); } catch { /* node */ } }); }, delay));
   return v;
