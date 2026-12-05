@@ -1039,3 +1039,4 @@ export function showInLibrary(title) {
   const fill = () => { const s = document.querySelector('.libsearch input, input.libsearch'); if (!s) return; s.value = title; s.dispatchEvent(new Event('input', { bubbles: true })); try { s.scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ } };
   if (wide()) { toggleLibExpanded(true); setTimeout(fill, P6?.exp === 'lib' ? 0 : GLIDE.ms + 80); } else { go('library'); setTimeout(fill, 400); }
 }
+window.addEventListener('wavwiz:showInLibrary', e => { const t = e.detail?.title ?? e.detail; if (typeof t === 'string' && t) showInLibrary(t); });

@@ -5986,6 +5986,17 @@ html.handset .adminchip.adminchip-tap:focus-visible{background:var(--accent-soft
 .libpanel .lib:not(.expanded) .plpage .list .item .more{padding:4px 2px;font-size:16px}
 .view .phone-library .libextra .plpage .list .item{flex-wrap:nowrap}
 .libcontent.grid .plpage .list,.libcontent.grid .plpage .list .item{grid-column:1/-1}
+/* 0.8.1: reorder a saved playlist by dragging the ☰ grip (mouse and touch). Only the grip
+   starts a drag (touch-action:none), so a swipe on the row still scrolls. A drop line shows
+   where the song will land, and the list auto-scrolls near the top or bottom edge. */
+.plpage .plgrip{display:inline-flex;align-items:center;justify-content:center;width:24px;min-width:24px;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none;flex:none}
+.plpage .plgrip:active,.plpage .list .item.pl-dragging .plgrip{cursor:grabbing}
+.plpage .plgrip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+html.handset .plpage .plgrip{min-width:32px;min-height:44px}
+.plpage .list .item.pl-dragging{opacity:.55}
+.pl-ins{position:fixed;z-index:80;height:3px;margin-top:-1.5px;background:var(--accent);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.pl-ins.noop{opacity:.35}
+.pl-ghost{position:fixed;z-index:81;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:8px 10px;background:var(--panel);color:var(--ink);border:2px solid var(--accent);border-radius:6px;box-shadow:0 6px 20px #0005;font-size:12px;pointer-events:none}
 
 /* #3: Genres and Years (and decades) are square tiles everywhere, like album covers; the count wraps under the name inside the square. */
 .lib .tile .gblock,.lib .tile .gblock.j10,.lib.compact .tile .gblock.j10,.lib.expanded .tile .gblock.j10{aspect-ratio:1/1;height:auto;justify-content:flex-start}

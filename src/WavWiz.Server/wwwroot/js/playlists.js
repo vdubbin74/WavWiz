@@ -1,11 +1,12 @@
 import { h, api, toast, dialog, fmtTime, fmtDur, ask } from './util.js';
 import { cover, coverGlyph, trackArt, isLive } from './art.js';
 import { smartSection } from './smartpl.js';
-import { canControl, dropTarget, sheet, playNow, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG } from './ui.js';
+import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG } from './ui.js';
+import { attachCtx } from './ctxmenu.js';
+import { isFav, toggleFav } from './fav.js';
+import { attachPlaylistReorder, movePlaylistItems, playlistMenuItems, playlistItemRef } from './plorder.js';
 
-const PLMIME = 'application/x-wavwiz-plitem';
-
-/** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag on desktop, arrows on phone). */
+/** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
   const root = h('div'); let openId = null, filter = '';   // 0.6.9 #4: filter = the Library search box text
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
@@ -33,29 +34,45 @@ export function playlistsView(S, opts = {}) {
     openId = id; let p; try { p = await api('/playlists/' + id); } catch (e) { toast(e.message, true); return drawList(); }
     let items = p.items.map(x => ({ kind: x.kind, refId: x.refId, title: x.title, artist: x.artist, album: x.album, durationMs: x.durationMs }));
     const save = async () => { await act(() => api(`/playlists/${id}/items`, { method: 'PUT', body: { items: items.map(x => ({ kind: x.kind, refId: x.refId })) } })); await drawOne(id); };
-    const move = (from, to) => { if (to < 0 || to >= items.length || from === to) return; const [x] = items.splice(from, 1); items.splice(to, 0, x); save(); };
+    const move = (from, to) => { const next = movePlaylistItems(items, from, to); if (next === items) return; items = next; save(); };
+    const showInLib = title => { try { window.dispatchEvent(new CustomEvent('wavwiz:showInLibrary', { detail: { title } })); } catch { /* node */ } };
+    const runMenu = (it, i) => {
+      const x = items[i]; if (!x) return;
+      if (it.id === 'play') return act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id, index: i } }));
+      if (it.id === 'next') { const ref = playlistItemRef(x); return ref && playNext(ref); }
+      if (it.id === 'add') { const ref = playlistItemRef(x); return ref && addToQueue(ref); }
+      if (it.id === 'up') return move(i, i - 1);
+      if (it.id === 'down') return move(i, i + 1);
+      if (it.id === 'top') return move(i, 0);
+      if (it.id === 'bottom') return move(i, items.length - 1);
+      if (it.id === 'remove') return act(() => api(`/playlists/${id}/items/${i}`, { method: 'DELETE' })).then(() => drawOne(id));
+      if (it.id === 'library') return showInLib(x.title);
+      if (it.id === 'favorite' && it.refId != null) return toggleFav(S, 'track', it.refId);
+    };
     const total = items.reduce((a, x) => a + (x.durationMs || 0), 0);
     const nm = h('input', { type: 'text', value: p.name, maxlength: 80, 'aria-label': 'Playlist name' });
     const ul = h('ul', { class: 'list', 'aria-label': 'Songs in ' + p.name });
     items.forEach((x, i) => {
-      const el = h('li', { class: 'item', draggable: canControl(S) ? 'true' : null, onclick: () => canControl(S) && act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id, index: i } })) },
-        h('span', { class: 'num', title: 'Drag to reorder' }, canControl(S) ? '☰' : i + 1), cover(x.kind === 'track' ? trackArt(x.refId, 96) : null, 'sm', x.kind === 'radio' ? '📻' : '♪'),
+      const el = h('li', { class: 'item', 'data-i': String(i), onclick: () => canControl(S) && act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id, index: i } })) },
+        canControl(S) ? h('button', { type: 'button', class: 'num plgrip', 'aria-label': 'Drag to reorder ' + (x.title || 'song'), title: 'Drag to reorder', tabindex: -1 }, '☰') : h('span', { class: 'num' }, i + 1),
+        cover(x.kind === 'track' ? trackArt(x.refId, 96) : null, 'sm', x.kind === 'radio' ? '📻' : '♪'),
         h('div', { class: 't' }, h('div', { class: 't1 ell' }, x.title), h('div', { class: 't2 ell' }, [x.artist, x.album].filter(Boolean).join(' • '))), h('span', { class: 'dur hide-s' }, isLive(x) ? 'LIVE' : fmtTime(x.durationMs)),
         canControl(S) ? [h('button', { class: 'more', 'aria-label': 'Move up', disabled: i === 0, onclick: ev => { ev.stopPropagation(); move(i, i - 1); } }, '▲'), h('button', { class: 'more', 'aria-label': 'Move down', disabled: i === items.length - 1, onclick: ev => { ev.stopPropagation(); move(i, i + 1); } }, '▼'),
           h('button', { class: 'more', 'aria-label': 'Remove from playlist', onclick: async ev => { ev.stopPropagation(); await act(() => api(`/playlists/${id}/items/${i}`, { method: 'DELETE' })); drawOne(id); } }, '✕')] : null);
       if (canControl(S)) {
-        el.addEventListener('dragstart', ev => { ev.dataTransfer.setData(PLMIME, String(i)); ev.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); });
-        el.addEventListener('dragend', () => el.classList.remove('dragging'));
-        el.addEventListener('dragover', ev => { if (ev.dataTransfer.types.includes(PLMIME) || ev.dataTransfer.types.includes(MIME)) { ev.preventDefault(); el.classList.add('dragover'); } });
+        // Library songs can still be dropped onto a row (HTML5) to insert them; row reorder is the pointer grip, not a native row drag (touch cannot start those).
+        el.addEventListener('dragover', ev => { if (ev.dataTransfer.types.includes(MIME)) { ev.preventDefault(); el.classList.add('dragover'); } });
         el.addEventListener('dragleave', () => el.classList.remove('dragover'));
         el.addEventListener('drop', async ev => {
-          el.classList.remove('dragover'); const from = ev.dataTransfer.getData(PLMIME), lib = ev.dataTransfer.getData(MIME);
-          if (from !== '') { ev.preventDefault(); move(+from, i); }
-          else if (lib) { ev.preventDefault(); if (isRemoteRef(JSON.parse(lib))) return toast(REMOTE_PL_MSG, true); await act(() => api(`/playlists/${id}/items`, { method: 'POST', body: { ...JSON.parse(lib), position: i } }), 'Added'); drawOne(id); }
+          el.classList.remove('dragover'); const lib = ev.dataTransfer.getData(MIME);
+          if (lib) { ev.preventDefault(); if (isRemoteRef(JSON.parse(lib))) return toast(REMOTE_PL_MSG, true); await act(() => api(`/playlists/${id}/items`, { method: 'POST', body: { ...JSON.parse(lib), position: i } }), 'Added'); drawOne(id); }
         });
       }
+      const fav = x.kind === 'track' && x.refId != null ? (() => { const on = isFav('track', x.refId); return { id: 'favorite', label: on ? 'Remove from Favorites' : 'Add to Favorites', disabled: !canControl(S), hint: canControl(S) ? undefined : 'Only Control or Admin access can change favorites.', on, refId: x.refId }; })() : null;
+      attachCtx(el, () => playlistMenuItems({ i, n: items.length, can: canControl(S), kind: x.kind, favorite: fav }).map(it => it.sep ? it : { ...it, onclick: () => runMenu(it, i) }), x.title || 'Song');
       ul.append(el);
     });
+    if (canControl(S) && items.length >= 2) attachPlaylistReorder(ul, { can: () => canControl(S), onMove: mv => move(mv.from, mv.to) });
     const tail = h('div', { class: 'card', style: 'text-align:center;color:var(--dim)' }, canControl(S) ? 'Drop songs here to add them to the end' : 'End of playlist');
     if (canControl(S)) dropTarget(tail, async ref => { if (isRemoteRef(ref)) return toast(REMOTE_PL_MSG, true); await act(() => api(`/playlists/${id}/items`, { method: 'POST', body: ref }), 'Added'); drawOne(id); });
     // 0.8.1 HWMP-37: .plpage marks the opened playlist so CSS can keep song rows as one-line

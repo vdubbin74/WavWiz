@@ -16,5 +16,5 @@ test('t2190u: a touch hold on the row (phone) starts the same drag; buttons and 
 test('t2190u: holding still still opens the menu (also on the name on the phone), never while a drag runs', () => {
   assert.match(ctx, /t = setTimeout\(\(\) => \{ t = 0; if \(!PD\.active\) show\(sx, sy\); \}, 550\)/);
   assert.match(ctx, /ROW_PHONE\(\) \? 'button:not\(\.dname\),input,/);
-  assert.match(ctx, /: 'button,input,\.dgrip,\.dgrip42,\.zgut42,\.cgrip69,\.vbar'/);   // desktop / tablet list unchanged
+  assert.match(ctx, /: 'button,input,\.dgrip,\.dgrip42,\.zgut42,\.cgrip69,\.vbar,\.plgrip'/);   // desktop / tablet list unchanged; .plgrip skips the playlist drag handle
 });

@@ -201,7 +201,7 @@ export function attachCtx(card, build, label) {
   // 0.7.1: a press on the edge-trim drag handle starts a drag, not a menu
   // 0.7.2 t2190u (phone): the speaker name is the biggest part of the row, so a still hold on it opens the menu too (a tap still opens settings);
   // the menu never opens once a drag has started (moving the finger is a drag, holding still is the menu)
-  const skip = () => ROW_PHONE() ? 'button:not(.dname),input,.dgrip,.dgrip42,.zgut42,.cgrip69,.vbar' : 'button,input,.dgrip,.dgrip42,.zgut42,.cgrip69,.vbar';
+  const skip = () => ROW_PHONE() ? 'button:not(.dname),input,.dgrip,.dgrip42,.zgut42,.cgrip69,.vbar,.plgrip' : 'button,input,.dgrip,.dgrip42,.zgut42,.cgrip69,.vbar,.plgrip';
   card.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || ev.target.closest(skip())) return; if (ev._ctxDone) return; ev._ctxDone = true; sx = ev.clientX; sy = ev.clientY; t = setTimeout(() => { t = 0; if (!PD.active) show(sx, sy); }, 550); });
   const stop = () => { if (t) { clearTimeout(t); t = 0; } };
   card.addEventListener('pointerup', stop); card.addEventListener('pointercancel', stop); card.addEventListener('pointermove', ev => { if (t && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) stop(); });
