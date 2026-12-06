@@ -29,6 +29,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - The library scan now also reads the bit depth of lossless files (once, on the first scan after the update) for the quality badges.
 - **Smart playlists, improved.** Any number of rules, matched on All or Any, with rules on artist, album artist, album, genre, year or decade, rating, favorite, play count, last played, date added, length, format and folder. Optional limit with a sort (random, most played, recently added or highest rated), quick presets (Recently added, Most played, Never played, Favorites, Rediscover) and a live preview of the songs while you edit, on PC and phone. Smart playlists made in 0.8.1 and earlier are upgraded to the new rules automatically with the same songs.
 
+### Fixed
+
+- **Queue drag-and-drop on a PC.** Dragging songs in the Queue now follows the pointer at every Display size (80–300%): the dragged row stays under the pointer, one drop line shows exactly where it will land with a matching label (Move here: #N, Move K songs here, Stays at #N), the list scrolls when you drag near the top or bottom, and Esc or letting go outside cancels. Dragging from the Library into the Queue lines up too.
+
 ## [0.8.1] - 2026-12-05 (beta)
 
 ### Added
