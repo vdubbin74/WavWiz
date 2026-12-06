@@ -4,26 +4,26 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const js = process.env.JS_DIR || new URL('../../src/WavWiz.Server/wwwroot/js', import.meta.url).pathname;
 const src = n => readFileSync(`${js}/${n}.js`, 'utf8'), css = () => readFileSync(`${js}/../app.css`, 'utf8');
-test('F113: pointer mode = pointer row reorder, rows not HTML5-draggable', () => {
-  const l = src('listtable');
-  assert.match(l, /import \{ pointerDropTarget, dndMode, usesPointer \} from '\.\/pdrag\.js'/);
-  assert.match(l, /pmode = dndMode\(\) === 'pointer'/);
-  assert.match(l, /draggable: dg && !pmode \? 'true' : 'false'/);
-  assert.match(l, /tbody\.addEventListener\('pointerdown'/);
-  assert.match(l, /usesPointer\(dndMode\(\), ev\.pointerType\)/);
-  assert.match(l, /Math\.hypot\(e\.clientX - x0, y - y0\) < 5/);
+test('F113 (0.8.2): row reorder is one pointer path (qrowdrag.js) for every input; rows are not HTML5-draggable', () => {
+  const l = src('listtable'), q = src('qrowdrag');
+  assert.match(l, /import \{ attachQueueDrag,/);
+  assert.match(l, /draggable: 'false'/);
+  assert.match(l, /qd = attachQueueDrag\(\{ wrap, tbody, thead: table\.tHead,/);
+  assert.match(q, /tbody\.addEventListener\('pointerdown', down\)/);
+  assert.match(q, /dragMoved\(s\.x - s\.x0, s\.y - s\.y0, s\.z\)/);
   assert.match(l, /await moveRows\(rows, t\)/);
   assert.match(l, /if \(sort\) await applySortAsOrder\([^;]*\); else await moveRows\(rows, t\)/);
-  assert.match(l, /insLine\.hidden = false;[^\n]*Move here/);
+  assert.match(q, /line\.dataset\.label = dropText\(/);
+  assert.match(l, /ev\.pointerType !== 'mouse' && !ev\.target\.closest\('\.qgrip'\)/, 'touch / pen start on the grip so a finger still scrolls');
 });
-test('F113: F46 guards remain (HTML5 session, settling, cancel on collapse/resize, no move unless moved)', () => {
-  const l = src('listtable');
+test('F113: F46 guards remain (settling, cancel on collapse/resize, no move unless it moved)', () => {
+  const l = src('listtable'), q = src('qrowdrag');
   assert.match(l, /if \(rows && !dragging\) return;/);
-  assert.match(l, /cancelDrag = \(\) => \{ dragging = null; pdrag\?\.cancel\(\);/);
-  assert.match(l, /if \(dragging \|\| pdrag\) cancelDrag\(\)/);
-  assert.match(l, /settling\(\) \|\| !usesPointer/);
-  assert.match(l, /if \(!was \|\| !rows\) return;/);
-  assert.match(l, /if \(dragging\) return;   \/\/ never redraw under a drag\n    if \(pdrag\) return;/);
+  assert.match(l, /cancelDrag = \(\) => \{ dragging = null; qd\?\.cancel\(\);/);
+  assert.match(l, /if \(dragging \|\| qd\?\.active\) cancelDrag\(\)/);
+  assert.match(l, /settling\(\) \|\| dragging/);
+  assert.match(q, /if \(!d \|\| !d\.moved\) return;/);
+  assert.match(l, /if \(dragging\) return;   \/\/ never redraw under a drag\n    if \(qd\?\.active\) return;/);
 });
 test('F113: grab cursor + no text selection on queue rows', () => {
   const c = css();

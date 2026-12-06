@@ -2478,6 +2478,23 @@ body.plcol-dragging{cursor:grabbing;user-select:none}
 .qtable tbody tr[data-i]{cursor:grab;user-select:none;-webkit-user-select:none}
 .qtable td.num .qgrip{touch-action:none}
 body.qrow-dragging,body.qrow-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+/* 0.8.2 queue row drag (qrowdrag.js): a floating copy of the row held where it was grabbed, ONE drop line at the real gap (above the floating row),
+   a clear source tint, and no hover / now-playing wash on other rows while dragging */
+.qdrop-line{position:fixed;z-index:1401;height:3px;margin-top:-1.5px;background:var(--accent);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent),0 0 8px var(--accent)}
+.qdrop-line[hidden]{display:none}
+.qdrop-line.noop{opacity:.4;box-shadow:none}
+.qdrop-line[data-label]::after{content:attr(data-label);position:absolute;right:8px;bottom:5px;font-size:11px;font-weight:700;line-height:16px;color:var(--accent-text,var(--accent));background:var(--panel);border:1px solid var(--accent);padding:0 6px;border-radius:3px;white-space:nowrap}
+.qdrop-line.label-below[data-label]::after{bottom:auto;top:5px}
+.qins.label-below[data-label]::after{top:4px}
+.qdrag-ghost{position:fixed;left:0;top:0;z-index:1300;pointer-events:none;box-sizing:border-box;overflow:hidden;border-radius:3px;background-color:var(--panel);background-image:linear-gradient(color-mix(in srgb,var(--accent) 16%,transparent),color-mix(in srgb,var(--accent) 16%,transparent));box-shadow:0 0 0 2px var(--accent),0 10px 26px rgba(0,0,0,.55)}
+.qdrag-ghost table{width:100%;table-layout:fixed;border-collapse:collapse}
+.qdrag-ghost .qghost-row td{background:transparent;border-bottom:0;box-shadow:none;cursor:grabbing}
+.qdrag-ghost.out{opacity:.5;border-style:dashed}
+.qdrag-count{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:var(--accent);color:var(--accent-ink,#000);font-weight:800;font-size:11px;padding:1px 7px;border-radius:3px}
+.qtable tr.qdrag-src td{opacity:.45;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.qtable tr.qdrag-src td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+@media (hover:hover) and (pointer:fine){body.qrow-dragging .qtable tbody tr:not(.qdrag-src):hover td{background:transparent}}
+body.qrow-dragging .qtable tbody tr.cur:not(.qdrag-src) td{background:transparent;box-shadow:none}
 .qtable th .grip.off{cursor:default;pointer-events:none;opacity:.35}
 /* the lock: theme-colored like the speaker-card status tags (.dtag.role) when unlocked; red (copper in Pepecoin) glow when locked */
 /* Queue lock + Keep playing infinity: same dim outline when off, same accent glow when .on */

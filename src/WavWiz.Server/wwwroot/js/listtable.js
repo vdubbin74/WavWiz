@@ -6,10 +6,11 @@ import { canControl, MIME, dragInfo, dropLabel } from './ui.js';
 import { api, toast, ask, dialog, undoToast } from './util.js';
 import { clearQueueFlow } from './queueclear.js';
 import { keepControl, openRecentQueues } from './queuetools.js';
-import { reorder, movesFor, undoMoves, dropIndex, edgeScroll, nextSelection } from './qdrag.js';
+import { reorder, movesFor, undoMoves, dropIndex, nextSelection } from './qdrag.js';
 const QMIME = 'application/x-wavwiz-qrows';
 import { pulse } from './motion.js';
-import { pointerDropTarget, dndMode, usesPointer } from './pdrag.js';
+import { pointerDropTarget } from './pdrag.js';
+import { attachQueueDrag, singleMove, cssZoom, gapY, lineTopInScroller, edgeSpeed } from './qrowdrag.js';
 import { canDragRows, APPLY_SORT_Q } from './qreorder.js';
 import { attachQueueMenu } from './queuemenu.js';
 import { PL_COLS, byId, loadLayout, saveLayout, toggleCol, resetLayout, setLocked, moveCol, widthsFor, resizeAt, numMinFor, fracsFromWidths, nextSort, sortedIndexes, applySort, sortAllowed, SORT_LOCK_HINT, CLEAR_LOCK_HINT, sortChipText } from './plcols.js';
@@ -54,11 +55,11 @@ export function listTable(S, ctl) {
   const setState = st => { const a = { up: st !== 'expanded', down: st !== 'collapsed' }; upBtn.title = st === 'collapsed' ? 'Show the queue' : 'Expand the queue'; upBtn.setAttribute('aria-label', st === 'collapsed' ? 'Show the queue' : 'Expand the queue upward'); upBtn.hidden = !a.up; colBtn.hidden = !a.down; colBtn.setAttribute('aria-expanded', String(st !== 'collapsed')); };
   // 0.4.6 F46: a collapse / expand (or a resize) ends any drag in progress, and for a moment afterwards rows / headers ignore presses - the panel is
   // sliding under the pointer, so a second click of a double-click (or a click-drag that began on the arrow) used to land on a row or a column header.
-  let pdrag = null;   // F113 pointer row-reorder session
+  let qd = null;   // 0.8.2 pointer row-reorder engine (qrowdrag.js); replaces F113's inline session and the browser's own row drag
   let toggledAt = 0; const settling = () => performance.now() - toggledAt < 600;
-  const cancelDrag = () => { dragging = null; pdrag?.cancel(); clearIns?.(); stopScroll?.(); tbody?.querySelectorAll('tr.dragging').forEach(r => r.classList.remove('dragging')); };
+  const cancelDrag = () => { dragging = null; qd?.cancel(); clearIns?.(); stopScroll?.(); tbody?.querySelectorAll('tr.dragging').forEach(r => r.classList.remove('dragging')); };
   const setCollapsed = c => { toggledAt = performance.now(); cancelDrag(); setState(c === true ? 'collapsed' : c === false ? 'open' : c); };
-  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dragging || pdrag) cancelDrag(); });
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (dragging || qd?.active) cancelDrag(); });
   // 0.3.6 K10: the column picker (checklist icon + right-click on the header) and the lock live in the TITLE BAR with the other icons, identical on every playlist view
   const pickBtn = h('button', { type: 'button', class: 'plus plpick', 'data-act': 'colpick', 'aria-label': 'Choose columns', title: 'Choose columns', 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); openPicker(pickBtn.getBoundingClientRect().left, pickBtn.getBoundingClientRect().bottom + 4); } }, icon('checklist'));
   const lockBtn = h('button', { type: 'button', class: 'plus pllock', 'data-act': 'collock', 'aria-pressed': 'false', onclick: ev => { ev.stopPropagation(); L = setLocked(L, !L.locked); save(); paintLock(); buildHead(); draw(); } }, icon('unlock'));
@@ -229,18 +230,16 @@ export function listTable(S, ctl) {
     if (!btns.querySelector('.qsave')) btns.replaceChildren(h('button', { class: 'plus', 'data-act': 'recentqueues', 'aria-label': 'Recent queues', title: 'Recent queues…', onclick: () => openRecentQueues({ zid: viewZid(), can }) }, icon('history')), can && V.queue.length ? [h('button', { class: 'plus', 'data-act': 'savequeue', 'aria-label': 'Save queue as a playlist', title: 'Save queue as a playlist', onclick: () => inlineSave() }, icon('save')), h('button', { class: 'plus', 'data-act': 'clearqueue', 'aria-label': 'Clear the queue', title: L.locked ? CLEAR_LOCK_HINT : 'Clear the queue', disabled: L.locked || undefined, onclick: () => { if (!L.locked) clearQueue(); } }, icon('trash'))] : null);
     if (!V.queue.length) { tbody.replaceChildren(h('tr', { class: 'empty' }, h('td', { colspan: Math.max(1, ids.length) }, 'The queue is empty. Pick something in the library on the left (double-click a song, or use ⋯ > Add to queue).'))); return; }
     if (dragging) return;   // never redraw under a drag
-    if (pdrag) return;   // F113: nor under a pointer row-reorder session
+    if (qd?.active) return;   // F113: nor under a pointer row-reorder session
     if (ids.length && numMinFor(V.queue.length) !== numMin) layout();   // digit count changed (e.g. 999 -> 1616 rows): re-fit so # never clips
     sel = sel.filter(i => i < V.queue.length);
     order = sortedIndexes(V.queue, sort);
     nextIdx = queueNextIndex(V.now, V.queue);   // 0.5.0 F89: same next as playback (shuffle pick / Repeat wrap), not the list neighbour
     tbody.replaceChildren(...order.map(i => {
-      const q = V.queue[i], pmode = dndMode() === 'pointer', isCur = i === cur && playing, dg = canDragRows({ can, locked: L.locked });   // 0.3.7 L29: a sort showing no longer blocks the drag (it asks), the lock does
+      const q = V.queue[i], isCur = i === cur && playing, dg = canDragRows({ can, locked: L.locked });   // 0.3.7 L29: a sort showing no longer blocks the drag (it asks), the lock does
       // 0.3.3 G12: grip + drag to reorder (Ctrl / Shift click selects several), plain click still plays that row. 0.3.6: no row reorder while a sort is showing.
-      const tr = h('tr', { class: (isCur ? 'cur' : '') + (sel.includes(i) ? ' sel' : ''), 'data-i': i, draggable: dg && !pmode ? 'true' : 'false', 'aria-selected': String(sel.includes(i)),
+      const tr = h('tr', { class: (isCur ? 'cur' : '') + (sel.includes(i) ? ' sel' : ''), 'data-i': i, draggable: 'false', 'aria-selected': String(sel.includes(i)),
         onclick: ev => { if (settling()) return; if (ev.ctrlKey || ev.metaKey || ev.shiftKey) { sel = nextSelection(sel, i, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey }, anchor); if (!ev.shiftKey) anchor = i; draw(); return; } sel = [i]; anchor = i; if (isCur) pulse(tr); can && qact('/stream/jump', { index: i }); } });
-      if (dg) tr.addEventListener('dragstart', ev => { if (settling() || ev.target.closest?.('button,[data-nodrag]') !== null && ev.target !== tr) { ev.preventDefault(); return; } if (!sel.includes(i)) { sel = [i]; anchor = i; } dragging = sel.slice(); ev.dataTransfer.setData(QMIME, JSON.stringify(dragging)); ev.dataTransfer.setData('text/plain', q.title); ev.dataTransfer.effectAllowed = 'move'; tbody.querySelectorAll('tr').forEach(r => r.classList.toggle('dragging', dragging.includes(+r.dataset.i))); });
-      tr.addEventListener('dragend', () => { dragging = null; clearIns(); stopScroll(); tbody.querySelectorAll('tr.dragging').forEach(r => r.classList.remove('dragging')); setTimeout(draw, 0); });
       ids.forEach((id, k) => tr.append(cellFor(id, q, i, isCur, can, k === ids.length - 1)));
       if (can) tr.lastChild.append(h('button', { class: 'rm', 'aria-label': `Remove ${q.title} from the queue`, title: 'Remove', onclick: ev => { ev.stopPropagation(); qact(`/queue/${i}`, undefined, 'DELETE'); } }, '✕'));
       if (can) attachQueueMenu(tr, SX, ctlX, i, () => L.locked);   // 0.3.8 L48
@@ -254,36 +253,24 @@ export function listTable(S, ctl) {
 // ---- 0.3.3 G12: drop handling (reorder rows, or songs / albums / folders from the Library at the line), auto-scroll, Ctrl+Z undo ----
   let sel = [], anchor = null, dragging = null, undo = null, scrollT = 0, scrollV = 0; const insLine = h('div', { class: 'qins', hidden: true });
   wrap.append(insLine);
-  // 0.5.0 F113: pointer-path row reorder. dndMode()==='pointer' (Player UA / ?dnd=pointer) = the only row-reorder path (rows are not draggable);
-  // hybrid/native keep HTML5 for the mouse and use this for touch / pen (usesPointer). ~5 px before it starts so a plain click still plays / jumps.
-  // Own session flag (pdrag) like F46's `dragging`: collapse / expand / resize cancels it, the settling window ignores presses, no move unless it moved.
-  tbody.addEventListener('pointerdown', ev => {
-    if (pdrag || dragging || ev.button > 0 || !ev.isPrimary || settling() || !usesPointer(dndMode(), ev.pointerType)) return;
-    const tr = ev.target.closest?.('tr[data-i]'); if (!tr || !tbody.contains(tr) || ev.target.closest('button,input,a,[data-nodrag]')) return;
-    if (!canControl(S) || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-    if (ev.pointerType !== 'mouse' && !ev.target.closest('.qgrip')) return;   // touch / pen start on the grip so a finger still scrolls the list
-    const i = +tr.dataset.i, x0 = ev.clientX, y0 = ev.clientY, pid = ev.pointerId; let y = y0, moved = false, t = 0, done = false;
-    if (ev.pointerType !== 'mouse') ev.preventDefault();
-    const place = () => { const boxes = rowBoxes(), wr = wrap.getBoundingClientRect(); t = dropIndex(boxes, y); const yy = boxes.length ? (t < boxes.length ? boxes[t].top : boxes[boxes.length - 1].bottom) : wr.top + 24;
-      insLine.hidden = false; insLine.style.top = (yy - wr.top + wrap.scrollTop - 1) + 'px'; insLine.dataset.at = String(t); insLine.dataset.label = `Move here: #${t + 1}`;
-      scrollV = edgeScroll(y, wr.top, wr.bottom); if (scrollV && !scrollT) scrollT = requestAnimationFrame(tick); };
-    const end = () => { if (done) return; done = true; removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true);
-      clearIns(); stopScroll(); document.body.classList.remove('qrow-dragging'); tbody.querySelectorAll('tr.dragging').forEach(r => r.classList.remove('dragging')); pdrag = null; };
-    const cancel = () => { const was = moved; end(); if (was) setTimeout(draw, 0); };
-    const move = e => { if (e.pointerId !== pid) return; y = e.clientY;
-      if (!moved) { if (Math.hypot(e.clientX - x0, y - y0) < 5) return;
-        if (!canDragRows({ can: true, locked: L.locked })) { toast(SORT_LOCK_HINT.replace('Sorting is', 'Reordering is')); end(); return; }
-        moved = true; pdrag.rows = sel.includes(i) ? sel.slice() : [i]; if (!sel.includes(i)) { sel = [i]; anchor = i; }
-        document.body.classList.add('qrow-dragging'); getSelection?.()?.removeAllRanges?.(); tbody.querySelectorAll('tr').forEach(r => r.classList.toggle('dragging', pdrag.rows.includes(+r.dataset.i))); }
-      e.preventDefault(); place(); };
-    const up = async e => { if (e.pointerId !== pid) return; const was = moved, rows = pdrag?.rows; end(); if (!was || !rows) return;
-      // swallow the click that follows a real drag so it doesn't also jump / play the row
-      const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 0);
-      try { if (!canDragRows({ can: true, locked: L.locked })) { toast(SORT_LOCK_HINT.replace('Sorting is', 'Reordering is')); return; } if (sort) await applySortAsOrder(e?.target?.isConnected ? e.target : undefined); else await moveRows(rows, t); }
-      catch (err) { toast(err.message, true); ctl.refreshAll?.(); } finally { setTimeout(draw, 0); } };
-    pdrag = { rows: null, cancel };
-    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true);
-  });
+  // 0.8.2: ONE pointer path for row reorder (mouse, pen and touch; rows are never natively draggable). The browser's own row drag drew its picture
+  // and the drop line away from the pointer under Display size / a scrolled list. qrowdrag.js (same rules as the 0.8.1 playlist drag): the floating row
+  // stays where it was grabbed, one drop line at the real gap with a matching label, edge auto-scroll, ~5 px before it starts so a plain click still
+  // jumps / plays, Esc cancels. Touch / pen start on the grip so a finger still scrolls. Library -> queue drops (below) still use the browser / pdrag.js.
+  qd = attachQueueDrag({ wrap, tbody, thead: table.tHead,
+    canStart: (ev, tr) => {
+      if (settling() || dragging || ev.target.closest('button,input,a,[data-nodrag]') || !canControl(S) || ev.ctrlKey || ev.metaKey || ev.shiftKey) return null;
+      if (ev.pointerType !== 'mouse' && !ev.target.closest('.qgrip')) return null;
+      const i = +tr.dataset.i; return { rows: sel.includes(i) ? sel.slice() : [i] };
+    },
+    canMove: () => { if (canDragRows({ can: true, locked: L.locked })) return true; toast(SORT_LOCK_HINT.replace('Sorting is', 'Reordering is')); return false; },
+    sorted: () => !!sort,
+    onStart: d => { const i = +d.row.dataset.i; if (!sel.includes(i)) { sel = [i]; anchor = i; } },
+    onEnd: d => { if (d.moved) setTimeout(draw, 0); },
+    onDrop: async (rows, t, d) => {
+      try { if (!canDragRows({ can: true, locked: L.locked })) { toast(SORT_LOCK_HINT.replace('Sorting is', 'Reordering is')); return; } if (sort) await applySortAsOrder(d.row?.isConnected ? d.row : undefined); else await moveRows(rows, t); }
+      catch (err) { toast(err.message, true); ctl.refreshAll?.(); } finally { setTimeout(draw, 0); }
+    } });
   const rowBoxes = () => [...tbody.querySelectorAll('tr[data-i]')].map(r => r.getBoundingClientRect());
   const clearIns = () => { insLine.hidden = true; };
   const stopScroll = () => { cancelAnimationFrame(scrollT); scrollT = 0; scrollV = 0; };
@@ -291,13 +278,17 @@ export function listTable(S, ctl) {
   // 0.4.4 F8: also accept while dragInfo.ref is set (WebKit/TV often omit custom MIME from types during dragover)
   const libDragging = () => !!dragInfo.ref;
   const accepts = ev => canControl(S) && (ev.dataTransfer?.types?.includes(QMIME) || ev.dataTransfer?.types?.includes(MIME) || libDragging() || !!dragging);
+  /** 0.8.2: the Library -> queue drop line. `y` is the pointer's viewport y; positions go through the page zoom (Display size) and the list's own scroll. */
+  const libIns = (y, labelOf) => {
+    const z = cssZoom(wrap), boxes = rowBoxes(), t = dropIndex(boxes, y), wr = wrap.getBoundingClientRect(), hd = table.tHead?.getBoundingClientRect(), top = hd && hd.bottom > wr.top ? hd.bottom : wr.top;
+    const gy = Math.max(top, gapY(boxes, t, wr.top + 24 * z));
+    insLine.hidden = false; insLine.style.top = (lineTopInScroller({ gapY: gy, boxTop: wr.top, scrollTop: wrap.scrollTop, z, clientTop: wrap.clientTop }) - 1) + 'px';
+    insLine.dataset.at = String(t); insLine.dataset.label = labelOf(t); insLine.classList.toggle('label-below', gy < top + 24 * z);
+    scrollV = edgeSpeed(y, top, wr.bottom, z); if (scrollV && !scrollT) scrollT = requestAnimationFrame(tick);
+  };
   wrap.addEventListener('dragover', ev => {
     if (!accepts(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = (ev.dataTransfer.types.includes(QMIME) || dragging) ? 'move' : 'copy';
-    const boxes = rowBoxes(), t = dropIndex(boxes, ev.clientY), wr = wrap.getBoundingClientRect();
-    const y = boxes.length ? (t < boxes.length ? boxes[t].top : boxes[boxes.length - 1].bottom) : wr.top + 24;
-    insLine.hidden = false; insLine.style.top = (y - wr.top + wrap.scrollTop - 1) + 'px'; insLine.dataset.at = String(t);
-    insLine.dataset.label = ev.dataTransfer.types.includes(QMIME) ? `Move here: #${t + 1}` : dropLabel(dragInfo.count, t);   // 0.3.5 J11: the dragged count ("17 songs")
-    scrollV = edgeScroll(ev.clientY, wr.top, wr.bottom); if (scrollV && !scrollT) scrollT = requestAnimationFrame(tick);
+    libIns(ev.clientY, t => (ev.dataTransfer.types.includes(QMIME) ? `Move here: #${t + 1}` : dropLabel(dragInfo.count, t)));   // 0.3.5 J11: the dragged count ("17 songs")
   });
   wrap.addEventListener('dragleave', ev => { if (!wrap.contains(ev.relatedTarget)) { clearIns(); stopScroll(); } });
   wrap.addEventListener('drop', async ev => {
@@ -313,9 +304,7 @@ export function listTable(S, ctl) {
   // 0.4.5 F8: the same drops through the pointer path (pdrag.js) - the queue body inserts at the line, the header strip adds at the end
   const libDrop = async (refObj, at) => { if (!canControl(S)) return; try { const r = await qapi('/queue/add', { method: 'POST', body: { ...refObj, at } }); const n = r?.added ?? 0; toast(n ? 'Added to the queue' : 'Nothing to add'); if (n) ctl.refreshAll?.(); } catch (e) { toast(e.message, true); ctl.refreshAll?.(); } };
   pointerDropTarget(wrap, { accept: p => !!p?.lib && canControl(S),
-    over: (p, x, y) => { const boxes = rowBoxes(), t = dropIndex(boxes, y), wr = wrap.getBoundingClientRect(); const yy = boxes.length ? (t < boxes.length ? boxes[t].top : boxes[boxes.length - 1].bottom) : wr.top + 24;
-      insLine.hidden = false; insLine.style.top = (yy - wr.top + wrap.scrollTop - 1) + 'px'; insLine.dataset.at = String(t); insLine.dataset.label = dropLabel(dragInfo.count, t);
-      scrollV = edgeScroll(y, wr.top, wr.bottom); if (scrollV && !scrollT) scrollT = requestAnimationFrame(tick); },
+    over: (p, x, y) => libIns(y, t => dropLabel(dragInfo.count, t)),
     leave: () => { clearIns(); stopScroll(); },
     drop: (p, x, y) => { stopScroll(); const t = dropIndex(rowBoxes(), y); clearIns(); return libDrop(p.ref, sort ? (t < order.length ? order[t] : V.queue.length) : t); } });
   pointerDropTarget(head, { accept: p => !!p?.lib && canControl(S),
@@ -342,7 +331,9 @@ export function listTable(S, ctl) {
   }
   /** Reorder: the selected rows go to insertion point t as one block; remembered for Ctrl+Z. */
   async function moveRows(selIdx, t) {
-    const n = V.queue.length, order = reorder(n, selIdx, t), ids = [...Array(n).keys()], mv = movesFor(ids, order);
+    const n = V.queue.length, order = reorder(n, selIdx, t), ids = [...Array(n).keys()];
+    // 0.8.2: one row = ONE server move (it used to be a chain of adjacent swaps, one request per row passed over); a block still goes row by row
+    const one = new Set(selIdx).size === 1 ? singleMove(selIdx[0], t, n) : null, mv = one ? [one] : movesFor(ids, order);
     if (!mv.length) return;
     for (const m of mv) await qapi('/queue/move', { method: 'POST', body: m });
     undo = order; const p = order.indexOf(selIdx.slice().sort((a, b) => a - b)[0]); sel = selIdx.map((_, k) => p + k); anchor = p;

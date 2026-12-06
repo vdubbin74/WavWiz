@@ -74,7 +74,7 @@ export function attachReorder(list, opts) {
     const s = session;
     if (s.moved && inside(s)) {
       const r = viewport(s), z = zoom();
-      const v = edgeScroll(s.y, r.top, r.bottom, 40 * z);
+      const v = edgeScroll(s.y, r.top, r.bottom, 48 * z, 20);   // 0.8.2: same 48 px zone, up to 20 px a frame as the playlist and desktop-queue drags
       if (v) s.scroller.scrollTop += v;
       // Recompute even with a stationary pointer, after actual ancestor scroll.
       place();
