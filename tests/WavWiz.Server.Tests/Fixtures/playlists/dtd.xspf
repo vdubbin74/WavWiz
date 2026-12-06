@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE playlist [<!ENTITY x SYSTEM "file:///etc/passwd">]>
+<playlist xmlns="http://xspf.org/ns/0/"><trackList><track><title>&x;</title></track></trackList></playlist>

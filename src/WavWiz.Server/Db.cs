@@ -121,6 +121,15 @@ public sealed class Db
         ALTER TABLE rip_job ADD COLUMN speed REAL;
         ALTER TABLE rip_job ADD COLUMN year TEXT;
         """,
+        // v11 (0.9.0 library batch, phase 1): ISRC per track (playlist import matching; NULL = not read yet, '' = the file has none) and stored import reports
+        // (matched / needs a look / not in your library) so a report can be re-opened from its playlist.
+        """
+        ALTER TABLE track ADD COLUMN isrc TEXT;
+        CREATE INDEX ix_track_isrc ON track(isrc);
+        CREATE TABLE playlist_import(id INTEGER PRIMARY KEY, playlist_id INTEGER NOT NULL, name TEXT NOT NULL, format TEXT NOT NULL, file_name TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, items_json TEXT NOT NULL);
+        CREATE INDEX ix_playlist_import_pl ON playlist_import(playlist_id);
+        """,
     };
 
     public SqliteConnection Open()

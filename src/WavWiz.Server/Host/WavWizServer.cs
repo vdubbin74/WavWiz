@@ -62,6 +62,7 @@ public sealed class WavWizServer : IAsyncDisposable
         // 0.4.9 F76 fix: the Jukebox only borrows speakers while it runs; on exit (and here at startup, when it never runs) they go back to their zones
         s.QHistory = new Features.QueueHistoryService(db, events);
         s.Smart = new Features.SmartPlaylistService(db);
+        s.PlaylistImport = new Library.PlaylistImportService(db);
         s.History = new Features.PlayHistoryService(db, s.Registry, events, cfg.LastFmHandler) { ZoneName = gid => s.Registry.NameOf(gid) };
         s.History.RemoteScrobble = async loc => { if (s.Remote == null || Library.SubsonicService.ServerIdOf(loc) is not { } sid) return; var song = loc[(Library.SubsonicService.Scheme.Length + sid.Length + 1)..]; await s.Remote.Call(sid, "scrobble", "id=" + Uri.EscapeDataString(song) + "&submission=true"); };
         s.Keep = new Features.KeepPlayingService(db, s.Registry, events) { JukeboxOwns = () => s.Jukebox.Owns };

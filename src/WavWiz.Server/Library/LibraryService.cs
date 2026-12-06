@@ -87,6 +87,8 @@ public sealed partial class LibraryService
                     .ToDictionary(x => x.Path, x => (x.Size, x.Mtime), StringComparer.Ordinal);
                 var upgrade = _db.Query("SELECT path FROM track WHERE root_id=$r AND folder=''", r => r.GetString(0), ("$r", root.Id)).ToHashSet(StringComparer.Ordinal);   // rows from a 0.0.1 database: re-read once so tags, art and folder fill in
                 // 0.4.4 F24: songs read as "Unknown Artist" by older builds are re-read once (album-artist-only tags, "Artist - Title" file names)
+                if (_db.Setting("library.isrcread") == null)   // 0.9.0: rows from before the ISRC column: re-read once so playlist import can match by ISRC
+                    foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND isrc IS NULL AND missing=0", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.f24reread") == null)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND artist='Unknown Artist'", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -120,7 +122,7 @@ public sealed partial class LibraryService
                 Db.Exec(c, "UPDATE library_root SET last_scan_at=$t, last_error=NULL WHERE id=$i", null, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", root.Id));
             }
         }
-        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); } catch { } }
+        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); } catch { } }
         ScanProgress?.Invoke(new { done = 0, total = 0, root = "", finished = true });
         return new ScanResult(added, updated, same, missing, errors, sw.Elapsed, msgs);
     }
@@ -128,7 +130,7 @@ public sealed partial class LibraryService
     private static void Upsert(SqliteConnection c, long rootId, FileInfo f, long mtime, bool exists, Dictionary<string, string> aliases)
     {
         string title = Path.GetFileNameWithoutExtension(f.Name), artist = "Unknown Artist", album = "Unknown Album", albumArtist = "", genre = "", codec = f.Extension.TrimStart('.').ToLowerInvariant();
-        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null; long dur = 0; int flags = 0, art = 0;
+        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null; long dur = 0; int flags = 0, art = 0; string isrc = "";
         using (var tf = TagLib.File.Create(f.FullName, TagLib.ReadStyle.Average))      // read-only open
         {
             var t = tf.Tag;
@@ -140,6 +142,7 @@ public sealed partial class LibraryService
             if (t.Track > 0) trackNo = (int)t.Track; else flags |= TagFlags.TrackNo;
             if (t.Disc > 0) disc = (int)t.Disc; if (t.Year > 0) year = (int)t.Year; else flags |= TagFlags.Year;
             try { if (t.Pictures.Length > 0) art = 1; } catch { }
+            try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }       // 0.9.0: playlist import matches by ISRC
             dur = (long)tf.Properties.Duration.TotalMilliseconds; sr = tf.Properties.AudioSampleRate; ch = tf.Properties.AudioChannels; br = tf.Properties.AudioBitrate;
             if (!string.IsNullOrWhiteSpace(tf.Properties.Description)) codec = tf.Properties.Description;
         }
@@ -155,12 +158,12 @@ public sealed partial class LibraryService
         if (aliases.TryGetValue(artist, out var ca)) artist = ca; if (aliases.TryGetValue(albumArtist, out var cb)) albumArtist = cb;
         var search = string.Join(' ', title, artist, albumArtist, album, genre).ToLowerInvariant();
         Db.Exec(c, """
-            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags)
-            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,0,$se,$ra,$rb,$fo,$hx,$tg)
+            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags,isrc)
+            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,0,$se,$ra,$rb,$fo,$hx,$tg,$is)
             ON CONFLICT(path) DO UPDATE SET root_id=$r,size=$s,mtime=$m,title=$ti,artist=$ar,album_artist=$aa,album=$al,track_no=$tn,disc_no=$dn,duration_ms=$du,codec=$co,
-              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=0,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg
+              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=0,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg,isrc=$is
             """, null, ("$p", f.FullName), ("$r", rootId), ("$s", f.Length), ("$m", mtime), ("$ti", title), ("$ar", artist), ("$aa", albumArtist), ("$al", album), ("$tn", trackNo), ("$dn", disc),
-            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags));
+            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags), ("$is", isrc));
     }
 
     /// <summary>0.4.4 F24: "Artist - Title" (also "01 - Artist - Title", "01. Artist - Title") from a file name; (null, null) when it does not look like that.</summary>

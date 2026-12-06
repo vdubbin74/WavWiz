@@ -27,6 +27,7 @@ public sealed class Services
     public Features.KeepPlayingService Keep = null!;
     public Features.QueueHistoryService QHistory = null!;
     public Features.SmartPlaylistService Smart = null!;
+    public Library.PlaylistImportService PlaylistImport = null!;     // 0.9.0 phase 1
     public Features.PlayHistoryService History = null!;   // local play history + optional Last.fm   // rule-based playlists   // queue undo + recent queues   // Keep playing (everyday queue autofill)
     public Features.SpeakerFollowService Speakers = null!;
     public Features.RadioFinderService RadioFinder = null!;

@@ -1,0 +1,11 @@
+﻿#EXTM3U
+#PLAYLIST:Road trip
+#EXTINF:284,Radiohead - Airbag
+D:\Music\Radiohead\OK Computer\01 Airbag.flac
+
+# a comment
+#EXTINF:-1,Beyoncé - Halo
+file:///mnt/nas/Music/Beyonce/Halo.mp3
+#EXTINF:120,Some Station
+http://stream.example.com/live.mp3
+../Misc/Radiohead - Airbag.mp3

@@ -270,31 +270,58 @@ public static class PlaybackApi
 
         g.MapDelete("/playlists/{id:long}", (long id) =>
         {
-            s.Db.Exec("DELETE FROM playlist_item WHERE playlist_id=$i", ("$i", id)); s.Db.Exec("DELETE FROM playlist WHERE id=$i", ("$i", id)); return Results.Json(new { ok = true });
+            s.Db.Exec("DELETE FROM playlist_item WHERE playlist_id=$i", ("$i", id)); s.Db.Exec("DELETE FROM playlist WHERE id=$i", ("$i", id)); s.PlaylistImport.DeleteForPlaylist(id); return Results.Json(new { ok = true });
         }).Req(Role.Control);
 
-        // import M3U/PLS text: entries are matched to library tracks by path (or file name), unmatched stream URLs become radio items
+        // ---- 0.9.0 phase 1: playlist import (M3U / M3U8 / PLS / XSPF / CSV) with a stored report, and export ----
+        // body: { text | base64, fileName?, name?, format? }. base64 = the file's raw bytes (UTF-8 with or without a BOM, UTF-16, or an old ANSI .m3u).
+        // Creates a playlist from what matched (stream URLs stay stations) and returns the report. The old fields (id, matched, missing, note) are kept.
         g.MapPost("/playlists/import", async (HttpContext c) =>
         {
-            var b = await c.Request.Body(); var text = b.Str("text") ?? ""; var name = (b.Str("name") ?? "Imported playlist").Trim();
-            if (text.Length is 0 or > 2_000_000) return Ext.Bad("playlist text is empty or too large");
-            var entries = PlaylistParser.Parse(text, null);
-            var now = DateTimeOffset.UtcNow.ToString("O"); var id = s.Db.Insert("INSERT INTO playlist(name,created_at,updated_at) VALUES($n,$t,$t)", ("$n", name.Length == 0 ? "Imported playlist" : name), ("$t", now));
-            int pos = 0, matched = 0, missing = 0;
-            foreach (var (loc, title) in entries)
-            {
-                long? tid = s.Db.Scalar("SELECT id FROM track WHERE missing=0 AND path=$p", ("$p", loc)) as long?;
-                if (tid == null) { var file = Path.GetFileName(loc.Replace('\\', '/')); tid = s.Db.Scalar("SELECT id FROM track WHERE missing=0 AND (path LIKE $a ESCAPE '\\' OR path LIKE $b ESCAPE '\\') LIMIT 1", ("$a", "%/" + Esc(file)), ("$b", "%\\" + Esc(file))) as long?; }
-                if (tid != null) { s.Db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,$o,$t)", ("$p", id), ("$o", pos++), ("$t", tid)); matched++; }
-                else if (loc.StartsWith("http://") || loc.StartsWith("https://"))
-                {
-                    var rid = s.Db.Insert("INSERT INTO radio_station(name,url) VALUES($n,$u)", ("$n", title ?? loc), ("$u", loc));
-                    s.Db.Exec("INSERT INTO playlist_item(playlist_id,position,radio_id) VALUES($p,$o,$r)", ("$p", id), ("$o", pos++), ("$r", rid)); matched++;
-                }
-                else missing++;
-            }
-            return Results.Json(new { id, matched, missing, note = missing > 0 ? $"{missing} entries were not found in your library and were skipped." : null });
+            var b = await c.Request.Body(); string text;
+            if (b.Str("base64") is { } b64) { try { var bytes = Convert.FromBase64String(b64); if (bytes.Length > 8_000_000) return Ext.Bad("That file is too large."); text = Library.PlaylistFormats.Decode(bytes); } catch (FormatException) { return Ext.Bad("base64 is not valid"); } }
+            else text = b.Str("text") ?? "";
+            if (text.Length > 8_000_000) return Ext.Bad("That file is too large.");
+            var (rep, err) = s.PlaylistImport.Import(text, b.Str("name"), b.Str("fileName"), b.Str("format"));
+            if (err != null) return Ext.Bad(err);
+            s.Events.Publish("playlists");
+            var dto = ReportDto(s, rep!);
+            int missing = rep!.Items.Count(x => x.Status == "missing"), loose = rep.Items.Count(x => x.Status == "loose");
+            return Results.Json(new { id = rep.PlaylistId, reportId = rep.Id, matched = rep.Items.Count(x => x.Status is "matched" or "radio"), loose, missing,
+                note = missing + loose > 0 ? $"{loose} songs need a look and {missing} were not found in your library." : null, report = dto });
         }).Req(Role.Control);
+        g.MapGet("/playlists/{id:long}/import-report", (long id) => s.PlaylistImport.ForPlaylist(id) is { } r ? Results.Json(ReportDto(s, r)) : Ext.Bad("This playlist has no import report.", 404)).Req(Role.View);
+        g.MapGet("/playlists/imports/{rid:long}", (long rid) => s.PlaylistImport.Get(rid) is { } r ? Results.Json(ReportDto(s, r)) : Ext.Bad("not found", 404)).Req(Role.View);
+        // body: { action: "accept" | "pick" | "skip", trackId? (pick) }
+        g.MapPost("/playlists/imports/{rid:long}/items/{index:int}", async (long rid, int index, HttpContext c) =>
+        {
+            var b = await c.Request.Body(); var (it, err, code) = s.PlaylistImport.Resolve(rid, index, b.Str("action"), b.Long("trackId"));
+            if (err != null) return Ext.Bad(err, code);
+            s.Events.Publish("playlists");
+            return Results.Json(new { ok = true, item = ItemDto(s, it!), report = ReportDto(s, s.PlaylistImport.Get(rid)!) });
+        }).Req(Role.Control);
+        // "Pick another": the closest songs by tags, or a library search when q is given
+        g.MapGet("/playlists/imports/{rid:long}/items/{index:int}/candidates", (long rid, int index, string? q, int? limit) =>
+        {
+            if (!string.IsNullOrWhiteSpace(q)) return Results.Json(s.Library.Search(q, Math.Clamp(limit ?? 20, 1, 50)).Select(t => TrackDto(s, t.Id)).Where(x => x != null));
+            var list = s.PlaylistImport.Candidates(rid, index, limit ?? 10); if (list == null) return Ext.Bad("not found", 404);
+            return Results.Json(list.Select(x => TrackDto(s, x.Track.Id, Math.Round(x.Score, 3))).Where(x => x != null));
+        }).Req(Role.View);
+        g.MapGet("/playlists/imports/{rid:long}/missing.csv", (long rid) =>
+        {
+            var r = s.PlaylistImport.Get(rid); if (r == null) return Ext.Bad("not found", 404);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(Library.PlaylistImportService.MissingCsv(r))).ToArray(),
+                "text/csv; charset=utf-8", Library.PlaylistImportService.FileName(r.Name + " - not in library", "csv"));
+        }).Req(Role.View);
+        // format = m3u8 (default; paths relative to the main library root unless paths=absolute) | csv (Title, Artist, Album, Duration, Path)
+        g.MapGet("/playlists/{id:long}/export", (long id, string? format, string? paths) =>
+        {
+            var x = s.PlaylistImport.ExportRows(id); if (x == null) return Ext.Bad("not found", 404);
+            var (name, rows, roots) = x.Value; var f = (format ?? "m3u8").ToLowerInvariant();
+            if (f == "csv") return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(Library.PlaylistExport.Csv(rows))).ToArray(), "text/csv; charset=utf-8", Library.PlaylistImportService.FileName(name, "csv"));
+            if (f is not ("m3u8" or "m3u")) return Ext.Bad("format must be m3u8 or csv");
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(Library.PlaylistExport.M3u8(name, rows, roots, paths != "absolute")), "audio/x-mpegurl; charset=utf-8", Library.PlaylistImportService.FileName(name, "m3u8"));
+        }).Req(Role.View);
 
         // ---- smart playlists (rules over the local library) ----
         static Features.SmartPlaylistService.Rules Rules(JsonElement b) { try { return b.Prop("rules") is JsonElement r && r.ValueKind == JsonValueKind.Object ? r.Deserialize<Features.SmartPlaylistService.Rules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new() : new(); } catch { return new(); } }
@@ -375,6 +402,24 @@ public static class PlaybackApi
         Db.Exec(c, "UPDATE playlist SET updated_at=$t WHERE id=$i", tx, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", id));
         tx.Commit();
     }
+
+    // 0.9.0 phase 1: import report DTOs (the library file behind a match is shown so the user can judge a loose one: format, bitrate, path)
+    private static object ReportDto(Services s, Library.PlaylistImportService.Report r) => new
+    {
+        id = r.Id, playlistId = r.PlaylistId, name = r.Name, format = r.Format, fileName = r.FileName, createdAt = r.CreatedAt,
+        counts = new { total = r.Items.Count, matched = r.Items.Count(x => x.Status is "matched" or "accepted"), radio = r.Items.Count(x => x.Status == "radio"), loose = r.Items.Count(x => x.Status == "loose"),
+            missing = r.Items.Count(x => x.Status is "missing" or "skipped") },
+        items = r.Items.Select(x => ItemDto(s, x)),
+    };
+    private static object ItemDto(Services s, Library.PlaylistImportService.Item x) => new
+    {
+        index = x.Index, status = x.Status, how = x.How, score = x.Score,
+        entry = new { title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, location = x.Location, isrc = x.Isrc },
+        track = x.TrackId is long t ? TrackDto(s, t) : null, suggested = x.Status == "loose" && x.SuggestedId is long g ? TrackDto(s, g) : null, radioId = x.RadioId,
+    };
+    private static object? TrackDto(Services s, long id, double? score = null) => s.Db.Query("SELECT id,title,artist,album,duration_ms,path,codec,bitrate,sample_rate FROM track WHERE id=$i",
+        r => (object)new { id = r.GetInt64(0), title = r.GetString(1), artist = r.GetString(2), album = r.GetString(3), durationMs = r.GetInt64(4), path = r.GetString(5),
+            codec = r.IsDBNull(6) ? null : r.GetString(6), bitrate = r.IsDBNull(7) ? (int?)null : r.GetInt32(7), sampleRate = r.IsDBNull(8) ? (int?)null : r.GetInt32(8), score }, ("$i", id)).FirstOrDefault();
 
     private static string Esc(string x) => x.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
