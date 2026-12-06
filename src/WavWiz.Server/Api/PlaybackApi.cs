@@ -212,8 +212,9 @@ public static class PlaybackApi
         }).Req(Role.Control);
 
         // ---- playlists ----
-        g.MapGet("/playlists", () => Results.Json(s.Db.Query("SELECT p.id,p.name,p.updated_at,(SELECT COUNT(*) FROM playlist_item WHERE playlist_id=p.id) FROM playlist p ORDER BY p.name COLLATE NOCASE",
-            r => new { id = r.GetInt64(0), name = r.GetString(1), updatedAt = r.GetString(2), count = r.GetInt32(3) }))).Req(Role.View);
+        // 0.9.0: imported / toReview / importedFrom feed the "Imported" and "N to review" pills (playlists without a report: imported = false)
+        g.MapGet("/playlists", () => { var imp = s.PlaylistImport.Summaries(); return Results.Json(s.Db.Query("SELECT p.id,p.name,p.updated_at,(SELECT COUNT(*) FROM playlist_item WHERE playlist_id=p.id) FROM playlist p ORDER BY p.name COLLATE NOCASE",
+            r => { var id = r.GetInt64(0); var has = imp.TryGetValue(id, out var x); return new { id, name = r.GetString(1), updatedAt = r.GetString(2), count = r.GetInt32(3), imported = has, toReview = has ? x.ToReview : 0, importedFrom = has ? x.FileName : null }; })); }).Req(Role.View);
 
         g.MapGet("/playlists/{id:long}", (long id) =>
         {
@@ -300,6 +301,11 @@ public static class PlaybackApi
             s.Events.Publish("playlists");
             return Results.Json(new { ok = true, item = ItemDto(s, it!), report = ReportDto(s, s.PlaylistImport.Get(rid)!) });
         }).Req(Role.Control);
+        g.MapPost("/playlists/imports/{rid:long}/accept-all", (long rid) =>
+        {
+            var (n, err, code) = s.PlaylistImport.AcceptAll(rid); if (err != null) return Ext.Bad(err, code);
+            s.Events.Publish("playlists"); return Results.Json(new { ok = true, added = n, report = ReportDto(s, s.PlaylistImport.Get(rid)!) });
+        }).Req(Role.Control);
         // "Pick another": the closest songs by tags, or a library search when q is given
         g.MapGet("/playlists/imports/{rid:long}/items/{index:int}/candidates", (long rid, int index, string? q, int? limit) =>
         {
@@ -326,10 +332,21 @@ public static class PlaybackApi
         // ---- smart playlists (rules over the local library) ----
         static Features.SmartPlaylistService.Rules Rules(JsonElement b) { try { return b.Prop("rules") is JsonElement r && r.ValueKind == JsonValueKind.Object ? r.Deserialize<Features.SmartPlaylistService.Rules>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new() : new(); } catch { return new(); } }
         g.MapGet("/smart", () => Results.Json(s.Smart.All().Select(x => new { id = x.Id, name = x.Name, rules = x.Rules, count = s.Smart.Resolve(x.Rules).Count, smart = true }))).Req(Role.View);
-        g.MapPost("/smart/preview", async (HttpContext c) => { var b = await c.Request.Body(); var r = Rules(b); Features.SmartPlaylistService.Clean(r); return Results.Json(s.Smart.Preview(r)); }).Req(Role.View);
+        g.MapPost("/smart/preview", async (HttpContext c) => { var b = await c.Request.Body(); var r = Rules(b); var err = Features.SmartPlaylistService.Clean(r);
+            return err != null ? Results.Json(new { count = 0, total = 0, durationMs = 0, sample = Array.Empty<string>(), rows = Array.Empty<object>(), error = err, localOnly = true }) : Results.Json(s.Smart.Preview(r)); }).Req(Role.View);
         g.MapPost("/smart", async (HttpContext c) => { var b = await c.Request.Body(); var (sp, err) = s.Smart.Save(null, b.Str("name"), Rules(b)); return err != null ? Ext.Bad(err) : Results.Json(new { id = sp!.Id }); }).Req(Role.Control);
         g.MapPut("/smart/{id:long}", async (long id, HttpContext c) => { var b = await c.Request.Body(); var (sp, err) = s.Smart.Save(id, b.Str("name"), Rules(b)); return err != null ? Ext.Bad(err) : Results.Json(new { id = sp!.Id }); }).Req(Role.Control);
         g.MapDelete("/smart/{id:long}", (long id) => s.Smart.Delete(id) ? Results.Json(new { ok = true }) : Ext.Bad("not found", 404)).Req(Role.Control);
+
+        // ---- 0.9.0 phase 2: star ratings (0-5; 0 clears) and lifetime play stats ----
+        g.MapGet("/ratings", () => Results.Json(Features.TrackStats.Ratings(s.Db).Select(x => new { trackId = x.TrackId, stars = x.Stars }))).Req(Role.View);
+        g.MapPut("/ratings", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body(); if (b.Long("trackId") is not long tid) return Ext.Bad("trackId is needed");
+            var err = Features.TrackStats.Rate(s.Db, tid, (int)(b.Long("stars") ?? -1)); if (err != null) return Ext.Bad(err);
+            s.Events.Publish("ratings"); return Results.Json(new { ok = true, trackId = tid, stars = (int)(b.Long("stars") ?? 0) });
+        }).Req(Role.Control);
+        g.MapGet("/tracks/{id:long}/stats", (long id) => { var x = Features.TrackStats.Get(s.Db, id); return Results.Json(new { trackId = x.TrackId, playCount = x.PlayCount, skipCount = x.SkipCount, lastPlayed = x.LastPlayed, rating = x.Rating }); }).Req(Role.View);
 
         // ---- play history (local) + Last.fm (opt-in; the secret and session key never leave the server) ----
         g.MapGet("/history", (HttpContext c) =>
@@ -415,7 +432,7 @@ public static class PlaybackApi
     {
         index = x.Index, status = x.Status, how = x.How, score = x.Score,
         entry = new { title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, location = x.Location, isrc = x.Isrc },
-        track = x.TrackId is long t ? TrackDto(s, t) : null, suggested = x.Status == "loose" && x.SuggestedId is long g ? TrackDto(s, g) : null, radioId = x.RadioId,
+        track = x.TrackId is long t ? TrackDto(s, t) : null, suggested = x.SuggestedId is long g ? TrackDto(s, g) : null, radioId = x.RadioId, was = x.Was,
     };
     private static object? TrackDto(Services s, long id, double? score = null) => s.Db.Query("SELECT id,title,artist,album,duration_ms,path,codec,bitrate,sample_rate FROM track WHERE id=$i",
         r => (object)new { id = r.GetInt64(0), title = r.GetString(1), artist = r.GetString(2), album = r.GetString(3), durationMs = r.GetInt64(4), path = r.GetString(5),

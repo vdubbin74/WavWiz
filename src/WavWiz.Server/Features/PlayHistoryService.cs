@@ -16,7 +16,7 @@ public sealed class PlayHistoryService
     /// <summary>Optional: tells a remote library (Subsonic / Navidrome) that its song was played: (location) -> task.</summary>
     public Func<string, Task>? RemoteScrobble { get; set; }
     public Func<string, string>? ZoneName { get; set; }
-    private sealed class Cur { public long ItemId; public QueueItem Item = null!; public DateTimeOffset Started; public long? RowId; }
+    private sealed class Cur { public long ItemId; public QueueItem Item = null!; public DateTimeOffset Started; public long? RowId; public long Threshold; }
     private readonly Dictionary<string, Cur> _cur = new();
     public PlayHistoryService(Db db, ConductorRegistry reg, EventHub ev, HttpMessageHandler? http = null) { _db = db; _reg = reg; _ev = ev; LastFm = new LastFm(db, http); }
 
@@ -34,6 +34,8 @@ public sealed class PlayHistoryService
         if (c != null && (it == null || c.ItemId != it.Id))
         {   // the song changed (or the queue emptied): close the open row
             if (c.RowId is long rid) _db.Exec("UPDATE play_history SET finished_at=$f WHERE id=$i", ("$f", t.ToString("O")), ("$i", rid));
+            // 0.9.0 phase 2: another song started before this one counted as played = a skip (a stop / empty queue is not a skip)
+            else if (it != null && c.Threshold > 0 && c.Item.Kind == "track" && c.Item.RefId is long sk) TrackStats.Skip(_db, sk, t);
             lock (_l) _cur.Remove(gid); c = null;
         }
         if (!playing) return;
@@ -42,7 +44,7 @@ public sealed class PlayHistoryService
             c = new Cur { ItemId = it!.Id, Item = it, Started = t.AddMilliseconds(-Math.Max(0, now.PositionMs)) }; lock (_l) _cur[gid] = c;
             if (LastFm.Active) _ = Task.Run(() => LastFm.NowPlaying(it));
         }
-        var th = ThresholdMs(now.DurationMs > 0 ? now.DurationMs : it!.DurationMs);
+        var th = ThresholdMs(now.DurationMs > 0 ? now.DurationMs : it!.DurationMs); c.Threshold = th;
         if (c.RowId == null && th > 0 && now.PositionMs >= th) Record(gid, c);
     }
 
@@ -52,6 +54,7 @@ public sealed class PlayHistoryService
         c.RowId = _db.Insert("INSERT INTO play_history(group_id,kind,track_id,location,title,artist,album,duration_ms,started_at) VALUES($g,$k,$t,$l,$ti,$a,$al,$d,$s)",
             ("$g", gid), ("$k", it.Kind), ("$t", it.Kind == "track" ? it.RefId : null), ("$l", it.Kind == "remote" ? it.Location : null), ("$ti", it.Title ?? ""), ("$a", it.Artist ?? ""), ("$al", it.Album ?? ""), ("$d", it.DurationMs), ("$s", c.Started.ToString("O")));
         _db.Exec($"DELETE FROM play_history WHERE id NOT IN (SELECT id FROM play_history ORDER BY id DESC LIMIT {Max})");
+        if (it.Kind == "track" && it.RefId is long tid) TrackStats.Play(_db, tid, c.Started);     // 0.9.0 phase 2: lifetime count (never trimmed)
         var rid = c.RowId.Value;
         if (LastFm.Active) _ = Task.Run(async () => { if (await LastFm.Scrobble(it, c.Started)) _db.Exec("UPDATE play_history SET lastfm=1 WHERE id=$i", ("$i", rid)); });
         if (it.Kind == "remote" && RemoteScrobble != null) _ = Task.Run(async () => { try { await RemoteScrobble(it.Location); } catch { } });

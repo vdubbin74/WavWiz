@@ -5,10 +5,14 @@ import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE
 import { attachCtx } from './ctxmenu.js';
 import { isFav, toggleFav } from './fav.js';
 import { attachPlaylistReorder, movePlaylistItems, playlistMenuItems, playlistItemRef } from './plorder.js';
+import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './plimport.js';
 
 /** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
-  const root = h('div'); let openId = null, filter = '';   // 0.6.9 #4: filter = the Library search box text
+  const root = h('div', { class: 'plroot' }); let openId = null, filter = '';   // 0.6.9 #4: filter = the Library search box text
+  // 0.9.0: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
+  const afterImport = () => { openId ? drawOne(openId) : drawList(); };
+  if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null, afterImport);
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
 
   async function drawList() {
@@ -17,17 +21,21 @@ export function playlistsView(S, opts = {}) {
     const nm = h('input', { type: 'text', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name' });
     const create = async fromQueue => { const name = nm.value.trim(); if (!name) return toast('Type a name first.', true); if (await act(() => api('/playlists', { method: 'POST', body: { name, fromQueue } }), 'Playlist created')) { nm.value = ''; drawList(); } };
     root.replaceChildren(h('h2', null, 'Playlists'), h('p', { class: 'dim small' }, canControl(S) ? 'Drag songs, albums or artists from the Library onto a playlist (or use the ⋯ menu / long-press on a phone).' : 'Your access is view-only.'),
-      canControl(S) ? h('div', { class: 'card' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow plname' }, nm), h('button', { class: 'btn primary', onclick: () => create(false) }, 'Create empty'), h('button', { class: 'btn', onclick: () => create(true) }, 'Save the queue'))) : null,
+      canControl(S) ? h('div', { class: 'card' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow plname' }, nm), h('button', { class: 'btn primary', onclick: () => create(false) }, 'Create empty'), h('button', { class: 'btn', onclick: () => create(true) }, 'Save the queue'),
+        h('button', { class: 'btn lb-import', type: 'button', 'data-act': 'import', onclick: () => chooseFile(S, afterImport) }, ico('import'), 'Import…')),
+        h('div', { class: 'dim small lb-hint' }, 'Import an M3U, M3U8, PLS, XSPF or CSV playlist.', h('span', { class: 'lb-hint-drop' }, ' You can also drop the file anywhere in this window.'))) : null,
       lists.length ? h('ul', { class: 'list' }, lists.map(p => {
-        const card = h('li', { class: 'item', style: 'cursor:default' },
+        // 0.9.0: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
+        const more = h('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + p.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openPlaylistMenu(S, p, more, drawList); } }, '⋯');
+        const card = h('li', { class: 'item lb-plrow', style: 'cursor:pointer', onclick: ev => { if (!ev.target.closest('button,a,input')) drawOne(p.id); } },
           h('span', { class: 'cover sm' }, coverGlyph('note')),
-          h('div', { class: 't', style: 'cursor:pointer', onclick: () => drawOne(p.id) }, h('div', { class: 't1 ell' }, p.name), h('div', { class: 't2' }, `${p.count} item${p.count === 1 ? '' : 's'}`)),
+          h('div', { class: 't' }, h('div', { class: 't1 ell' }, p.name), h('div', { class: 't2' }, `${p.count} item${p.count === 1 ? '' : 's'}`, p.imported ? pill('Imported', 'accent') : null, p.toReview ? pill(`${p.toReview} to review`, 'warn') : null)),
           canControl(S) ? [h('button', { class: 'btn primary', onclick: () => act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id: p.id } })) }, '▶'), h('button', { class: 'btn', onclick: () => act(() => api('/queue/add', { method: 'POST', body: { kind: 'playlist', id: p.id } }), 'Added to the queue') }, '＋')] : null,
-          h('button', { class: 'btn', 'aria-label': 'Open ' + p.name, onclick: () => drawOne(p.id) }, 'Open'));
+          more);
         if (canControl(S)) dropTarget(card, ref => isRemoteRef(ref) ? toast(REMOTE_PL_MSG, true) : act(() => api(`/playlists/${p.id}/items`, { method: 'POST', body: ref }), `Added to ${p.name}`).then(drawList));
         return card;
       })) : h('p', { class: 'dim' }, filter && all ? `No playlist matches “${filter}”.` : 'No playlists yet.'));
-    const sm = await smartSection(canControl(S), drawList); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
+    const sm = await smartSection(canControl(S), drawList, S); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
   }
 
   async function drawOne(id, focusIndex) {

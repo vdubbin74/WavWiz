@@ -213,6 +213,18 @@ public class PlaylistImport090Tests
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/4", new { action = "pick", trackId = 999 })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/4", new { action = "pick", trackId = 3 })).StatusCode);
         Assert.Equal(new long[] { 2, 5, 4, 1, 3 }, await Ids(viewer, pid));
+        // undo puts it back (accepted -> needs a look, picked -> not found), skip + undo, accept all
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/4", new { action = "undo" })).StatusCode);
+        Assert.Equal(new long[] { 2, 5, 4, 1 }, await Ids(viewer, pid));
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/3", new { action = "undo" })).StatusCode);
+        Assert.Equal(new long[] { 2, 5, 4 }, await Ids(viewer, pid));
+        var pls = await viewer.GetJson("/api/v1/playlists"); var me = pls.EnumerateArray().First(x => x.GetProperty("id").GetInt64() == pid);
+        Assert.True(me.GetProperty("imported").GetBoolean()); Assert.Equal(1, me.GetProperty("toReview").GetInt32()); Assert.Equal("My Spotify.csv", me.GetProperty("importedFrom").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/3", new { action = "skip" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/3", new { action = "undo" })).StatusCode);
+        var all = await (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/accept-all", new { })).Json(); Assert.Equal(1, all.GetProperty("added").GetInt32());
+        Assert.Equal(new long[] { 2, 5, 4, 1 }, await Ids(viewer, pid));
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/playlists/imports/{rid}/items/4", new { action = "pick", trackId = 3 })).StatusCode);
         // the report re-opens from the playlist with the changes kept
         var again = await viewer.GetJson($"/api/v1/playlists/{pid}/import-report");
         Assert.Equal(rid, again.GetProperty("id").GetInt64()); Assert.Equal(5, again.GetProperty("counts").GetProperty("matched").GetInt32()); Assert.Equal(0, again.GetProperty("counts").GetProperty("missing").GetInt32());

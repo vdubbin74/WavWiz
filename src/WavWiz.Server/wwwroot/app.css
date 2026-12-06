@@ -7582,6 +7582,227 @@ html.tv .xpill:focus-visible{outline-width:3px}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{padding-top:4px;padding-bottom:2px}
 html.handset .dmaster,html.phonelook .dmaster{padding-top:4px;margin-bottom:0}
 
+/* ===== 0.9.0 library batch: playlist import + report, Pick another, playlist menu pills, star ratings, smart playlist editor (approved mockups Dec 6 2026).
+   Phone-only rules are on html.handset; narrow dialogs (200%/300% scaling) follow the dialog's own width (@container lbd). ===== */
+.lb-ico{display:inline-flex;vertical-align:middle;flex:none}.lb-ico svg{width:18px;height:18px}
+.btn .lb-ico{margin-right:6px}
+.lb-hint{margin:6px 2px 0}
+.lb-pill{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:3px;color:var(--dim);font-size:10px;font-weight:700;letter-spacing:.04em;line-height:15px;vertical-align:middle;white-space:nowrap}
+.lb-pill.accent{border-color:var(--accent);color:var(--accent-text,var(--accent))}
+.lb-pill.warn{border-color:var(--amber);color:var(--amber)}
+.lb-pill.ok{border-color:var(--green);color:var(--green)}
+.lb-pill.bad{border-color:var(--red);color:var(--red)}
+/* drop overlay */
+.lb-drop{position:fixed;inset:0;z-index:2000;background:color-mix(in srgb,var(--bg) 78%,transparent);display:flex;align-items:center;justify-content:center;pointer-events:none}
+.lb-drop .box{width:min(620px,calc(80vw / var(--z,1)));padding:44px 32px;border:2px dashed var(--accent);border-radius:4px;background:var(--panel);text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+.lb-drop .big{display:inline-flex;color:var(--accent-text,var(--accent));margin-bottom:10px}.lb-drop .big svg{width:54px;height:54px}
+.lb-drop h2{font-size:22px;margin-bottom:8px}.lb-drop .fmts{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+/* playlist rows (extended) */
+.lb-plrow .more{flex:none;background:none;border:1px solid var(--line);color:var(--ink);font-size:18px;line-height:1;padding:0 10px;min-height:38px;min-width:42px;border-radius:3px;cursor:pointer}
+.lb-plrow .t1 .lb-pill{margin-left:6px}
+/* report */
+html:not(.handset) dialog.lb-report{width:min(1040px,calc(100vw / var(--z,1) - 24px))}
+.lb-sum{display:flex;gap:14px;align-items:center;margin-bottom:4px}
+.lb-sum .cover{width:52px;height:52px;font-size:22px}
+.lb-sum .meta{min-width:0;flex:1}.lb-sum .nm{font-size:18px;font-weight:700}
+.lb-sum .src{color:var(--dim);font-size:12px;margin-top:2px}
+.lb-bar{display:flex;height:8px;border-radius:2px;overflow:hidden;background:var(--panel2);margin:10px 0 8px;gap:2px}
+.lb-bar i{display:block}.lb-bar .g{background:var(--green)}.lb-bar .a{background:var(--amber)}.lb-bar .r{background:var(--red)}
+.lb-counts{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+.lb-counts b{font-size:15px}.lb-counts .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.lb-sec{border:1px solid var(--line);border-radius:var(--radius);margin:0 0 10px;background:var(--panel2)}
+.lb-sec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;font-weight:700;min-height:44px}
+.lb-sec>summary::-webkit-details-marker{display:none}
+.lb-sec>summary::before{content:'▸';color:var(--accent-text,var(--accent));width:12px}
+.lb-sec[open]>summary::before{content:'▾'}
+.lb-sec>summary .n{font-size:11px;padding:0 7px;border:1px solid var(--line);border-radius:3px;line-height:18px;color:var(--dim)}
+.lb-sec>summary .sp{flex:1;min-width:0}
+.lb-sec>summary .sub{font-weight:400;color:var(--dim);font-size:12px}
+.lb-sec[open]>summary{border-bottom:1px solid var(--line)}
+.lb-sec.warn>summary .n{border-color:var(--amber);color:var(--amber)}
+.lb-sec.bad>summary .n{border-color:var(--red);color:var(--red)}
+.lb-sec.good>summary .n{border-color:var(--green);color:var(--green)}
+.lb-row{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1.25fr) 262px;gap:12px;align-items:center;padding:7px 12px;border-top:1px solid var(--line)}
+.lb-sec>.lb-row:first-of-type,.lb-sec>summary+.lb-row{border-top:0}
+.lb-col{min-width:0}.lb-col .lbl{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--dim);margin-bottom:2px}
+.lb-col .ti{font-size:14px;font-weight:600}.lb-col .su{font-size:12px;color:var(--dim)}
+.lb-col .fmt{display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap}
+.lb-col .path{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-arrow{color:var(--dim);text-align:center;font-size:16px}
+.lb-act{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end}
+.lb-state{justify-content:flex-end}
+.lb-row .btn{min-height:32px;padding:4px 11px;font-size:13px;white-space:nowrap}
+.lb-row.done{background:color-mix(in srgb,var(--green) 7%,transparent)}
+.lb-row.skip{opacity:.62}
+.lb-state{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--green);font-weight:700}
+.lb-state.sk{color:var(--dim)}
+.lb-state .btn{font-weight:400;color:var(--ink)}
+.lb-miss{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,.8fr) 52px;gap:10px;align-items:center;padding:5px 12px;border-top:1px solid var(--line);font-size:13px}
+.lb-miss .ln{color:var(--dim);font-size:11px;text-align:right}
+.lb-miss .d{color:var(--dim);font-size:12px;text-align:right}
+.lb-secfoot{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.lb-foot-note{flex:1;min-width:0;color:var(--dim);font-size:12px;text-align:left;align-self:center}
+dialog.lb-report>footer{align-items:center}
+/* pick another */
+html:not(.handset) dialog.lb-pick{width:min(640px,calc(100vw / var(--z,1) - 24px))}
+.lb-pick .for{padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);margin-bottom:10px}
+.lb-pick .for .lbl{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--dim)}
+.lb-pick input[type=text]{width:100%;margin-bottom:10px}
+.lb-pick h4{margin:4px 0 6px;font-size:11px;letter-spacing:.06em;color:var(--dim);font-weight:700}
+.lb-cand{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid transparent;border-radius:3px;cursor:pointer;min-width:0}
+.lb-cand+.lb-cand{margin-top:2px}
+.lb-cand .rad{flex:none;width:18px;height:18px;border:2px solid var(--fld-line);border-radius:50%;display:grid;place-items:center}
+.lb-cand.sel{border-color:var(--accent);background:var(--accent-soft)}
+.lb-cand.sel .rad{border-color:var(--accent)}.lb-cand.sel .rad::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.lb-cand .t{min-width:0;flex:1}.lb-cand .t1{font-size:14px;font-weight:600}.lb-cand .t2{font-size:12px;color:var(--dim)}
+.lb-cand .path{font-family:var(--mono);font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.lb-cand .meta{display:flex;gap:6px;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:210px}
+/* stars */
+.lb-stars{display:inline-flex;gap:0;align-items:center;vertical-align:middle;white-space:nowrap}
+.lb-stars button{background:none;border:0;padding:0 1px;min-height:0;min-width:0;color:var(--dim);cursor:pointer;display:inline-flex;border-radius:3px}
+.lb-stars button svg{width:var(--ss,16px);height:var(--ss,16px);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;opacity:.7}
+.lb-stars button.on{color:var(--hl,var(--accent-text,var(--accent)))}.lb-stars button.on svg{fill:currentColor;opacity:1;stroke:currentColor}
+.lb-stars.big{--ss:30px}.lb-stars.big button{padding:7px 5px;min-width:44px;min-height:44px;justify-content:center;align-items:center}
+.lb-chip{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--hl,var(--accent-text,var(--accent)));font-weight:700;flex:none;min-width:2.1em}
+.lb-chip svg{width:12px;height:12px;fill:currentColor;stroke:none}.lb-chip.none{color:var(--dim);font-weight:400;opacity:.7}
+.lb-chip.none svg{fill:none;stroke:currentColor;stroke-width:2}
+.lb-rate{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px 6px 10px;min-width:210px}
+.lb-rate .l{font-size:inherit}.lb-rate .lb-stars{margin-left:auto}
+.lb-rate-sheet{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-top:1px solid var(--line)}
+.lb-npstars{display:flex;align-items:center;gap:10px;margin:4px 0 0}
+/* smart editor */
+html:not(.handset) dialog.lb-smart{width:min(860px,calc(100vw / var(--z,1) - 24px))}
+.lb-presets{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
+.lb-chipbtn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 13px;font-size:13px;min-height:34px;cursor:pointer}
+.lb-chipbtn.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
+.lb-lab{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--dim);margin:12px 0 6px}
+.lb-match{display:flex;align-items:center;gap:8px;margin:12px 0 8px;flex-wrap:wrap}
+.lb-match select{min-height:34px;padding:2px 8px;font-weight:700}
+.lb-rule{display:grid;grid-template-columns:170px 190px minmax(0,1fr) 40px;gap:8px;align-items:center;margin-bottom:8px}
+.lb-rule select,.lb-rule input[type=text]{min-height:38px;width:100%;min-width:0}
+.lb-rule .val{display:flex;gap:6px;align-items:center;min-width:0}
+.lb-rule .val input{width:90px;flex:none}.lb-rule .val .u{color:var(--dim);font-size:13px;white-space:nowrap}
+.lb-rule .rm{min-height:38px;min-width:40px;padding:0;font-size:16px;color:var(--dim)}
+.lb-limit{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.lb-limit input{width:76px;min-height:38px}.lb-limit select{min-height:38px}
+.lb-prev{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel2);margin-top:12px}
+.lb-prev .hd{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.lb-prev .hd b{font-size:16px}
+.lb-prev .live{margin-left:auto;font-size:11px;color:var(--green);display:inline-flex;align-items:center;gap:5px}.lb-prev .live::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--green)}
+.lb-prev .it{display:flex;align-items:center;gap:10px;padding:5px 12px;border-top:1px solid var(--line);min-width:0}
+.lb-prev .it:first-of-type{border-top:0}
+.lb-prev .it .t{min-width:0;flex:1}.lb-prev .it .t1{font-size:14px}.lb-prev .it .t2{font-size:12px;color:var(--dim)}
+.lb-prev .it .lp{font-size:12px;color:var(--dim);flex:none;width:92px;text-align:right}
+.lb-prev .ft{padding:8px 12px;font-size:12px;color:var(--dim);border-top:1px solid var(--line)}
+/* phone */
+html.handset .lb-sum .cover{width:52px;height:52px}
+html.handset .lb-row{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+html.handset .lb-arrow{text-align:left;transform:rotate(90deg);width:22px;height:14px;line-height:14px;margin-left:2px}
+html.handset .lb-act{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px}
+html.handset .lb-row .btn{min-height:46px;padding:4px 6px;white-space:normal}
+html.handset .lb-miss{grid-template-columns:minmax(0,1fr) 48px;row-gap:0}
+html.handset .lb-miss .ln{display:none}
+html.handset .lb-miss .al{display:none}
+html.handset .lb-secfoot .btn{min-height:46px;flex:1}
+html.handset .lb-cand{padding:10px 8px}
+html.handset .lb-cand .meta{display:none}
+html.handset .lb-cand .lb-mini{display:flex!important}
+html.handset .lb-rule{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 46px;grid-template-areas:"f f rm" "o o o" "v v v";row-gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+html.handset .lb-rule .val .lb-stars button{padding:8px 3px;min-width:42px;min-height:44px;align-items:center;justify-content:center}
+html.handset .lb-rule .val .lb-stars button svg{width:28px;height:28px}
+html.handset .lb-rule .val input{width:120px}
+html.handset .lb-limit select{flex:1 1 100%;width:100%}
+html.handset .lb-rule .f{grid-area:f}
+html.handset .lb-rule .o{grid-area:o}
+html.handset .lb-rule .val{grid-area:v}
+html.handset .lb-rule .rm{grid-area:rm}
+html.handset .lb-chipbtn{min-height:44px;padding:8px 14px}
+html.handset .lb-limit input,html.handset .lb-limit select{min-height:46px}
+html.handset .lb-prev .it .lp{display:none}
+html.handset .lb-state{flex-wrap:wrap}
+.lb-cand .lb-mini{display:none;gap:6px;flex-wrap:wrap;margin-top:2px;align-items:center}
+.lb-ghost{pointer-events:none}
+
+.lb-hbtn{min-height:30px!important;padding:3px 12px!important;font-size:13px;font-weight:600}.lb-sec>summary .sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-sec>summary .sp{flex:1 1 0;min-width:0}
+html.handset .lb-col .path,html.handset .lb-cand .path{white-space:normal;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+html.handset .lb-sec>summary{flex-wrap:wrap;row-gap:6px}
+html.handset .lb-sec>summary .sub{order:5;flex-basis:100%;padding-left:22px}
+html.handset .lb-hbtn{min-height:44px!important}
+html.handset .lb-sec>summary .sp{display:none}
+html.handset .lb-sec>summary>.lb-hbtn{margin-left:auto}
+
+.lb-match select,.lb-limit select,.lb-rule select{width:auto}.lb-rule select{width:100%}.lb-lim input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;flex:none}.lb-limit input[type=text]{width:76px;flex:none}
+.lb-match select{min-height:34px}
+
+.lb-endnote{display:none}
+html.handset dialog.lb-report>footer .lb-foot-note{display:none}
+html.handset .lb-endnote{display:block;margin:8px 2px 4px;color:var(--dim);font-size:12px}
+html.handset .lb-counts{gap:6px 14px;font-size:12px}
+html.handset .lb-counts b{font-size:14px}
+
+.lb-stars.menu button svg{width:17px;height:17px}.lb-stars.menu button{padding:2px 1px}.lb-npbar button svg{width:15px;height:15px}.lb-npbar button{padding:0}
+.lb-npstars{margin:2px 0 6px -8px}.lb-npstars .small{margin-left:4px}
+.lb-rate{min-width:230px}
+
+/* narrow dialog (200%/300% scaling, small windows): same stacked layout as the phone, decided by the dialog's own width */
+dialog.lb-report,dialog.lb-smart,dialog.lb-pick{container:lbd / inline-size}
+@container lbd (max-width:760px){
+  .lb-row{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+  .lb-arrow{text-align:left;transform:rotate(90deg);width:22px;height:14px;line-height:14px;margin-left:2px}
+  .lb-act{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px}
+  .lb-state{justify-content:flex-start}
+  .lb-row .btn{min-height:44px;padding:4px 6px;white-space:normal}
+  .lb-miss{grid-template-columns:minmax(0,1fr) 48px}.lb-miss .ln,.lb-miss .al{display:none}
+  .lb-sec>summary{flex-wrap:wrap;row-gap:4px}.lb-sec>summary .sub{order:5;flex-basis:100%;padding-left:22px}.lb-sec>summary .sp{display:none}.lb-sec>summary>.lb-hbtn{margin-left:auto}
+  .lb-col .path{white-space:normal;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .lb-rule{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 46px;grid-template-areas:"f f rm" "o o o" "v v v";row-gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .lb-rule .f{grid-area:f}.lb-rule .o{grid-area:o}.lb-rule .val{grid-area:v}.lb-rule .rm{grid-area:rm}
+  .lb-rule .val .lb-stars button{padding:8px 3px;min-width:42px;min-height:44px;align-items:center;justify-content:center}.lb-rule .val .lb-stars button svg{width:28px;height:28px}
+  .lb-rule .val input{width:120px}.lb-limit select{flex:1 1 100%;width:100%}
+  .lb-cand .meta{display:none}.lb-cand .lb-mini{display:flex!important}
+  .lb-prev .it .lp{display:none}
+}
+
+.lb-rchip{display:inline-flex;align-items:center;gap:4px;min-height:44px;min-width:52px;justify-content:center;padding:0 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--hl,var(--accent-text,var(--accent)));font-weight:700;font-size:15px;cursor:pointer}
+.lb-rchip svg{width:16px;height:16px;fill:currentColor;stroke:none}
+.lb-pop{position:absolute;right:0;top:calc(100% + 8px);z-index:20;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--accent);border-radius:3px;padding:4px 6px 4px 4px;box-shadow:0 8px 24px rgba(0,0,0,.55);width:max-content}
+.lb-pop .lb-clear{min-height:44px;padding:0 10px;border:0;background:none;color:var(--dim);font-size:13px}
+.lb-pop .lb-stars.big button{min-width:40px}
+
+:root{--lb-ok:var(--green);--lb-warn:var(--amber);--lb-bad:var(--red)}
+:root[data-scheme=light]{--lb-ok:color-mix(in srgb,var(--green) 50%,#000);--lb-warn:color-mix(in srgb,var(--amber) 45%,#000);--lb-bad:color-mix(in srgb,var(--red) 80%,#000)}
+.lb-pill.warn{border-color:var(--lb-warn);color:var(--lb-warn)}.lb-pill.ok{border-color:var(--lb-ok);color:var(--lb-ok)}.lb-pill.bad{border-color:var(--lb-bad);color:var(--lb-bad)}
+.lb-sec.warn>summary .n{border-color:var(--lb-warn);color:var(--lb-warn)}.lb-sec.bad>summary .n{border-color:var(--lb-bad);color:var(--lb-bad)}.lb-sec.good>summary .n{border-color:var(--lb-ok);color:var(--lb-ok)}
+.lb-state{color:var(--lb-ok)}.lb-state.sk{color:var(--dim)}.lb-prev .live{color:var(--lb-ok)}
+/* 0.9.0 wiring extras (not in the mockup CSS: the mockup set these inline) */
+.lb-plrow .t2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+html.handset .lb-hint-drop{display:none}
+.lb-gap{height:6px}
+.lb-counts .dot.g{background:var(--green)}.lb-counts .dot.a{background:var(--amber)}.lb-counts .dot.r{background:var(--red)}
+.lb-miss b{font-weight:600}
+.lb-pick .for .ti{font-weight:600}
+.lb-cand .lb-tag{margin-left:8px}
+.lb-cand:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.lb-hbtn.btn{display:inline-flex;align-items:center;text-decoration:none}
+.lb-err .panel{padding:16px 16px calc(14px + var(--safe-b))}
+.lb-err-row{align-items:flex-start;gap:12px}.lb-ico.warn{color:var(--lb-warn);margin-top:2px}
+.lb-err-title{font-size:17px;font-weight:700;margin-bottom:6px}.lb-err p{margin:0 0 8px;font-size:14px}
+.lb-err-btns{justify-content:flex-end;margin-top:10px;gap:8px}.lb-err-btns .btn{min-height:46px}
+.lb-rwrap{position:relative;display:inline-flex;align-items:center}
+.lb-rchip.none{color:var(--dim);font-weight:400}.lb-rchip.none svg{fill:none;stroke:currentColor;stroke-width:2}
+.lb-npbar{margin-right:6px}
+.lb-rate .lb-stars button:disabled{cursor:default;opacity:.6}
+.lb-rate-sheet .lb-rate-l{font-size:16px}
+.np-rateslot{display:inline-flex;align-items:center}.np-rateslot:empty{display:none}
+.np-phone-rate{display:inline-flex;align-items:center;flex:none;margin-right:-6px}.np-phone-rate:empty{display:none}
+.lb-rule .val input.wide{width:100%;flex:1 1 auto;min-width:0}
+/* 0.9.0: a narrow Playlists column (Library panel at 200% / 300% scaling): the row's buttons move under the name instead of squeezing it to one letter per line */
+.plroot{container:plroot / inline-size}
+@container plroot (max-width:330px){.lb-plrow{flex-wrap:wrap;row-gap:6px}.lb-plrow>.t{flex:1 1 calc(100% - 64px);min-width:0}.lb-plrow>.t+.btn{margin-left:auto}}
+/* 0.9.0: the bottom bar's stars step aside when the Now Playing panel is narrow (200% / 300% scaling) so the title keeps its room; rate from the song menus there */
+@container npctl (max-width:700px){.np-rateslot{display:none}}
+html.tv .np-rateslot{display:none}   /* TV / lite: no extra focus stops in the remote-driven bar */
 /* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones
    too). Soft lacquered panels, cards and buttons with a top highlight and a soft drop shadow; 160 ms press / fade. The tag / chip style is NOT
    touched (receiver-style 9 px caps, 3 px square corners, 1 px outline, no fill). html.noblur (Soft effects Off, or Auto on a TV / Pi):

@@ -13,6 +13,7 @@ import { canControl, thisDevice, repeatClickNext, repeatChrome, wireRepeatOne } 
 import { loadNpPrefs, npVars, waveBars, eqBars, applyNpClasses, applyBtnClass } from './npstyle.js';
 import { npArtBox, recordEl, watchCover, setRecordText } from './npart.js';   // 0.5.0 F98: Album art axis on the compact strips too
 import { heartBtn } from './fav.js';
+import { starsEl, rateChipButton, loadRatings } from './rating.js';   // 0.9.0 ratings
 import { loadCenter, saveCenter, toggleLabel, centerEq } from './centerview.js';
 import { kioskOpen } from './jukebox-kiosk.js';
 import { mountMini } from './mini.js';
@@ -201,6 +202,7 @@ export function createNow(S, ctl) {
   // control (heart, shuffle, prev, play/pause, next, repeat, volume + %, mute, EQ), all scaled to fit; nothing moves to the Playlist bar.
   // U3: the line wears the selected panel style (.pn-<style> on the panel: buttons, progress look, thumbnail effect) in the theme's colors.
   const sHeart = h('span', { class: 'np-heartslot' }, idleHeart());
+  const sRate = h('span', { class: 'np-rateslot' });   // 0.9.0: 5 small stars after the heart in the bottom bar (local songs only)
   const sShuffle = h('button', { class: 'tbtn tog', 'aria-label': 'Shuffle', 'aria-pressed': 'false', onclick: () => shuffle.click() }, icon('shuffle'));
   const sRepeat = h('button', { class: 'tbtn tog', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
   wireRepeatOne(sRepeat, oneRepeat);   // F230: own secondary path (not only repeat.click())
@@ -217,7 +219,7 @@ export function createNow(S, ctl) {
     h('div', { class: 'bar' }), sFill, sKnob, h('div', { class: 'ns-led', 'aria-hidden': 'true' }, sLedFill), h('div', { class: 'ns-wave', 'aria-hidden': 'true' }, sWaveBase, sWaveClip), h('div', { class: 'ns-eq', 'aria-hidden': 'true' }, sEqBase, sEqClip));
   const ctlStrip = h('div', { class: 'np-strip', role: 'group', 'aria-label': 'Now playing (compact)' },
     h('div', { class: 'ns-song' }, sArt, h('div', { class: 'ns-main' }, h('div', { class: 'ns-titles' }, sT1, h('span', { class: 'ns-dot', 'aria-hidden': 'true' }, '·'), sT2, zoneLink('zl-strip')), h('div', { class: 'ns-seek' }, sElv, sProg, sDur))),
-    h('div', { class: 'ns-x', role: 'group', 'aria-label': 'Transport' }, sHeart, sShuffle, sPrev, sPlay, sNext, sRepeat),
+    h('div', { class: 'ns-x', role: 'group', 'aria-label': 'Transport' }, sHeart, sRate, sShuffle, sPrev, sPlay, sNext, sRepeat),
     h('div', { class: 'ns-vol' }, sMute, mkMix(), sEq));
   // U2: with the Playlist minimized its title bar shows only "Up next: Title · Artist", centered on the Now Playing column (main.js places it)
   const nxArt = h('div', { class: 'pln-art' }), nxT1 = h('span', { class: 'pln-t1 ell' }, ''), nxT2 = h('span', { class: 'pln-t2 ell' }, '');
@@ -271,7 +273,7 @@ export function createNow(S, ctl) {
   const phoneRec = recordEl(); phoneArt.append(phoneRec);
   const paintPhoneArt = () => phoneArt.classList.toggle('pn-art-record', loadNpPrefs().art === 'record');
   paintPhoneArt(); window.addEventListener('wavwiz:npstyle', paintPhoneArt); window.addEventListener('storage', ev => { if (ev.key === 'wavwiz.npstyle.v1') paintPhoneArt(); });
-  const phoneTitle = h('h1', {}, 'Nothing playing'), phoneArtist = h('div', { class: 'np-phone-artist' }), phoneHeart = h('span', { class: 'np-phone-heart' }, idleHeart());
+  const phoneTitle = h('h1', {}, 'Nothing playing'), phoneArtist = h('div', { class: 'np-phone-artist' }), phoneHeart = h('span', { class: 'np-phone-heart' }, idleHeart()), phoneRate = h('span', { class: 'np-phone-rate' });   // 0.9.0 (approved 05c): star chip beside the heart -> rate popover
   const phoneFill = h('i'), phoneElapsed = h('span', {}, '--:--'), phoneDuration = h('span', {}, '--:--');
   const canSeekPhone = () => canControl(S) && !!S.now?.item && !isLive(S.now.item) && Number.isFinite(S.now.durationMs) && S.now.durationMs > 0;
   // 0.8.1 t2724u: the phone track bar follows Settings > Appearance > Now Playing > Track bar (data-seek = line | wave | led | eq), the same
@@ -326,7 +328,7 @@ export function createNow(S, ctl) {
     // 0.7.3 fix073d (t2266u): the "on <zone> ▾" pill sits on the title line, right after "Now Playing" (like the Queue's "QUEUE" + pill);
     // its old row goes to the album art
     h('header', { class: 'np-phone-head' }, phoneCollapse, h('div', { class: 'np-phone-htitle' }, h('b', {}, 'Now Playing'), h('div', { class: 'np-phone-zone' }, phoneZone, zoneLink('zl-fullphone'))), phoneMore),
-    phoneArt, h('div', { class: 'np-phone-titles' }, h('div', {}, phoneTitle, phoneArtist), phoneHeart),
+    phoneArt, h('div', { class: 'np-phone-titles' }, h('div', {}, phoneTitle, phoneArtist), phoneRate, phoneHeart),
     h('div', { class: 'np-phone-progress' }, phoneSeek, h('div', { class: 'np-phone-times' }, phoneElapsed, phoneDuration)),
     h('div', { class: 'np-phone-transport', role: 'group', 'aria-label': 'Transport' }, phoneShuffle, phonePrev, phonePlay, phoneNext, phoneRepeat), phoneZoneVol,
     h('div', { class: 'np-phone-actions' }, h('button', { type: 'button', class: 'np-phone-queue', onclick: () => ctl.go('queue') }, 'Queue'), h('button', { type: 'button', class: 'np-phone-sound', onclick: () => ctl.openEq?.() }, 'Sound')),
@@ -563,6 +565,10 @@ export function createNow(S, ctl) {
     if (npHeart.dataset.id !== String(favId ?? '')) { npHeart.dataset.id = barHeart.dataset.id = String(favId ?? ''); npHeart.replaceChildren(...(favId ? [heartBtn(S, 'track', favId, it.title)] : [])); xHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); sHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); barHeart.replaceChildren(...(favId ? [heartBtn(S, 'track', favId, it.title)] : [])); }
     if (phoneHeart.dataset.id !== String(favId ?? '')) { phoneHeart.dataset.id = String(favId ?? ''); phoneHeart.replaceChildren(favId ? heartBtn(S, 'track', favId, it.title, { round: true }) : idleHeart()); }
     phoneHeart.querySelector('button').disabled = !favId || !canControl(S);
+    const rateId = Number.isInteger(favId) ? favId : null;
+    if (sRate.dataset.id !== String(rateId ?? '')) { sRate.dataset.id = phoneRate.dataset.id = String(rateId ?? ''); if (rateId) loadRatings();
+      sRate.replaceChildren(...(rateId ? [starsEl(S, { trackId: rateId, cls: 'lb-npbar', label: 'Rate ' + (it.title || 'this song') })] : []));
+      phoneRate.replaceChildren(...(rateId ? [rateChipButton(S, rateId)] : [])); }
     miniT.textContent = t1.textContent; miniS.textContent = it ? (radio && (n.liveSong || n.liveTitle) ? t2.textContent : it.artist || sourceLabel(it)) : '';   // 0.7.0: radio = Artist · Station
     const playing = n.state === 'playing'; setIcon(play, playing ? 'pause' : 'play'); setIcon(miniPlay, playing ? 'pause' : 'play'); play.classList.toggle('playing', playing);
     miniPlay.disabled = !canControl(S); miniPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play'); miniPlay.title = canControl(S) ? (playing ? 'Pause' : 'Play') : 'Your access is view-only';

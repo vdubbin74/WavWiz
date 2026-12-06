@@ -3,6 +3,7 @@ import { openSongSheet } from './songsheet.js';
 import { openCtx } from './ctxmenu.js';
 import { h, api, toast, dialog, getApiZone } from './util.js';
 import { isFav, toggleFav } from './fav.js';
+import { starsEl, getRating, setRating } from './rating.js';
 
 export const canControl = S => S.auth && S.auth.role !== 'view';
 /** 0.2.0 item 28: admin-only controls are shown READ-ONLY (disabled, with this hint) to everyone else - never hidden. */
@@ -104,8 +105,11 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
       { id: 'playlist', ic: 'plus', label: 'Add to playlist…', disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined, onclick: () => pickPlaylist(S, ref) },
       ...[fav].filter(Boolean).map(a => ({ id: 'favorite', label: String(a.text || '').replace(/^[♡♥]  /, ''), disabled: a.disabled, hint: a.title, onclick: a.onclick })),
       ...menu.filter(Boolean).map((a, i) => ({ id: 'extra:' + i, label: a.text, disabled: a.disabled, hint: a.title, danger: a.danger, onclick: a.onclick })),
-    ].map(a => ({ ...a, disabled: a.disabled || !canControl(S) }));
+      // 0.9.0: one local song -> a Rate row (5 stars, filled in after the menu opens) + Clear rating
+      ...(rateId() != null ? [{ sep: true }, { id: '__rate', label: 'Rate' }, { id: 'clearrating', label: 'Clear rating', disabled: !getRating(rateId()), onclick: () => setRating(S, rateId(), 0) }] : []),
+    ].map(a => a.sep ? a : ({ ...a, disabled: a.disabled || !canControl(S) }));
   };
+  const rateId = () => { const t = trackIdFromRef(ref); return Number.isInteger(t) && !isRemoteRef(ref) ? t : null; };
   const openPhoneSheet = () => {
     const fav = favItem();
     if (phoneSong) {
@@ -119,7 +123,10 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
         ...[favActionForTrack(S, trackIdFromRef(ref), title)].filter(Boolean).map(a => ({ ...a, id: 'favorite', label: a.text.replace(/^[♡♥]  /, ''), hint: a.title })),
         ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title }))
       ].map(a => ({ ...a, disabled: a.disabled || !canControl(S) }));
-      return openSongSheet({ item: phoneSong, from: el.querySelector('.more') || el, valid, items: build, run: async (it, modal) => {
+      // 0.9.0: big stars at the top of the sheet + a Clear rating item (one local song only)
+      const rid = rateId(), top = rid != null && canControl(S) ? h('div', { class: 'lb-rate-sheet' }, h('span', { class: 'lb-rate-l' }, 'Rate'), starsEl(S, { trackId: rid, cls: 'big', label: 'Rate ' + (title || 'this song') })) : null;
+      const build2 = () => rid != null ? [...build(), { id: 'clearrating', label: 'Clear rating', disabled: !getRating(rid) || !canControl(S), onclick: () => setRating(S, rid, 0) }] : build();
+      return openSongSheet({ item: phoneSong, from: el.querySelector('.more') || el, valid, items: build2, top, run: async (it, modal) => {
         if (!valid() || !canControl(S)) { modal.close(); return; }
         if (it.id === 'playlist') await modal.playlist(opts => pickPlaylist(S, ref, 'Add to playlist', { ...opts, valid: () => opts.valid() && canControl(S) }));
         else await it.onclick?.();
@@ -130,7 +137,10 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
   const openAt = (x, y, from) => {
     if (!canControl(S)) return toast('Your access is view-only, so you can browse but not play.', false);
     if (isPhone()) return openPhoneSheet();
-    return openCtx(x, y, ctxItems(), { label: title, from: from || el });
+    const m = openCtx(x, y, ctxItems(), { label: title, from: from || el });
+    const ph = m?.querySelector('[data-ctx="__rate"]');
+    if (ph) ph.replaceWith(h('div', { class: 'lb-rate', role: 'group', 'aria-label': 'Rate' }, h('span', { class: 'l' }, 'Rate'), starsEl(S, { trackId: rateId(), cls: 'menu', label: 'Rate ' + (title || 'this song') })));
+    return m;
   };
   const openMenu = ev => {
     const pointer = ev && ev.clientX != null && (ev.type === 'contextmenu' || ev.type === 'touchstart' || ev.type === 'touchend' || ev.type === 'pointerdown');

@@ -18,6 +18,8 @@ public sealed class PlaylistImportService
         public string? Title { get; set; } public string? Artist { get; set; } public string? Album { get; set; } public long? DurationMs { get; set; }
         public string? Location { get; set; } public string? Isrc { get; set; }
         public long? TrackId { get; set; } public long? SuggestedId { get; set; } public long? RadioId { get; set; }
+        /// <summary>The status before accept / pick / skip, so Undo can put it back (loose or missing).</summary>
+        public string? Was { get; set; }
         public ImportEntry Entry() => new(Location, Title, Artist, Album, DurationMs, Isrc);
     }
     public sealed record Report(long Id, long PlaylistId, string Name, string Format, string? FileName, string CreatedAt, List<Item> Items);
@@ -105,19 +107,59 @@ public sealed class PlaylistImportService
                 case "accept":
                     if (it.Status != "loose" || it.SuggestedId == null) return (null, "Only a song that needs a look can be accepted.", 409);
                     if (!TrackExists(it.SuggestedId.Value)) return (null, "The suggested file is no longer in your library.", 409);
-                    it.TrackId = it.SuggestedId; it.Status = "accepted"; Insert(rep, it); break;
+                    it.Was = it.Status; it.TrackId = it.SuggestedId; it.Status = "accepted"; Insert(rep, it); break;
                 case "pick":
                     if (it.Status is "matched" or "accepted" or "radio") return (null, "That song is already in the playlist.", 409);
                     if (trackId is not long tid || !TrackExists(tid)) return (null, "Pick a song from your library.", 400);
-                    it.TrackId = tid; it.Status = "accepted"; it.How = "picked"; Insert(rep, it); break;
+                    it.Was = it.Status == "skipped" ? it.Was ?? "loose" : it.Status; it.TrackId = tid; it.Status = "accepted"; it.How = "picked"; Insert(rep, it); break;
                 case "skip":
                     if (it.Status != "loose") return (null, "Only a song that needs a look can be skipped.", 409);
-                    it.Status = "skipped"; break;
-                default: return (null, "action must be accept, pick or skip", 400);
+                    it.Was = "loose"; it.Status = "skipped"; break;
+                case "undo":
+                    if (it.Status == "skipped") { it.Status = it.Was ?? "loose"; it.Was = null; break; }
+                    if (it.Status != "accepted") return (null, "Only an accepted or skipped song can be undone.", 409);
+                    Remove(rep, it); it.Status = it.Was ?? (it.SuggestedId != null ? "loose" : "missing"); it.TrackId = null; it.Was = null;
+                    if (it.How == "picked") it.How = it.SuggestedId != null ? "fuzzy" : null;
+                    break;
+                default: return (null, "action must be accept, pick, skip or undo", 400);
             }
             _db.Exec("UPDATE playlist_import SET items_json=$j, updated_at=$t WHERE id=$i", ("$j", JsonSerializer.Serialize(rep.Items, J)), ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", reportId));
             return (it, null, 200);
         }
+    }
+
+    /// <summary>Accepts every "needs a look" suggestion that is still in the library. Returns how many were added.</summary>
+    public (int Added, string? Error, int Code) AcceptAll(long reportId)
+    {
+        var rep = Get(reportId); if (rep == null) return (0, "That import report was not found.", 404);
+        int n = 0;
+        foreach (var it in rep.Items.Where(x => x.Status == "loose" && x.SuggestedId != null).ToList())
+            if (Resolve(reportId, it.Index, "accept", null).Error == null) n++;
+        return (n, null, 200);
+    }
+
+    private void Remove(Report rep, Item it)
+    {
+        using var c = _db.Open();
+        var refs = Db.Query(c, "SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), ("$p", rep.PlaylistId));
+        int pos = rep.Items.Count(x => x.Index < it.Index && x.Status is "matched" or "accepted" or "radio");
+        int at = pos < refs.Count && refs[pos].T == it.TrackId ? pos : refs.FindIndex(x => x.T == it.TrackId);
+        if (at < 0) return;                 // the user already took it out of the playlist
+        refs.RemoveAt(at);
+        using var tx = c.BeginTransaction();
+        Db.Exec(c, "DELETE FROM playlist_item WHERE playlist_id=$p", tx, ("$p", rep.PlaylistId)); int o = 0;
+        foreach (var (t, r) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id) VALUES($p,$o,$t,$r)", tx, ("$p", rep.PlaylistId), ("$o", o++), ("$t", t), ("$r", r));
+        Db.Exec(c, "UPDATE playlist SET updated_at=$t WHERE id=$i", tx, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", rep.PlaylistId));
+        tx.Commit();
+    }
+
+    /// <summary>Per playlist: imported (has a report), how many lines still need a look, and the source file name (for the playlist list pills).</summary>
+    public Dictionary<long, (int ToReview, string? FileName)> Summaries()
+    {
+        var d = new Dictionary<long, (int, string?)>();
+        foreach (var r in _db.Query("SELECT id,playlist_id,name,format,file_name,created_at,items_json FROM playlist_import WHERE id IN (SELECT MAX(id) FROM playlist_import GROUP BY playlist_id)", Map))
+            d[r.PlaylistId] = (r.Items.Count(x => x.Status == "loose"), r.FileName);
+        return d;
     }
 
     private bool TrackExists(long id) => Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM track WHERE id=$i AND missing=0", ("$i", id))) > 0;

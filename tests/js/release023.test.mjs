@@ -14,7 +14,7 @@ globalThis.Element ??= class {};
 test('0.2.3 U1: minimized Now Playing is ONE line - thumbnail, title · artist over the progress bar, then every control', () => {
   const n = src('now.js');
   assert.match(n, /h\('div', \{ class: 'ns-song' \}, sArt, h\('div', \{ class: 'ns-main' \}, h\('div', \{ class: 'ns-titles' \}, sT1,[^\n]*h\('div', \{ class: 'ns-seek' \}, sElv, sProg, sDur\)\)\)/);
-  assert.match(n, /h\('div', \{ class: 'ns-x', role: 'group', 'aria-label': 'Transport' \}, sHeart, sShuffle, sPrev, sPlay, sNext, sRepeat\)/);
+  assert.match(n, /h\('div', \{ class: 'ns-x', role: 'group', 'aria-label': 'Transport' \}, sHeart, (sRate, )?sShuffle, sPrev, sPlay, sNext, sRepeat\)/);
   assert.match(n, /h\('div', \{ class: 'ns-vol' \}, sMute, mkMix\(\), sEq\)/);   /* 0.7.0 item 5c: 0.4.8 F54 - the mixer button replaces the slider in the play bars */
   assert.match(n, /for \(const r of \[vol, barVol, sVol\]\)/);
   assert.match(n, /for \(const b of \[muteBtn, barMute, sMute\]\)/);

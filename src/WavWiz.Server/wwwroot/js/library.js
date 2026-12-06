@@ -5,6 +5,7 @@ import { pulse } from './motion.js';
 import { attachItem, refTracks, refNode, albumNode, canControl, playNow, playShuffled, addToQueue, chunked, pickPlaylist, songsLabel } from './ui.js';
 import { SORTS, loadLibPrefs, saveLibPrefs, sortRows, isLetterSort, letterIndex, LETTERS, fitAzLetters, visibleCssHeight, tabView, VIEW_TABS, blockColors, tileSpec, tileCount, byDecade } from './libsort.js';
 import { heartBtn, albumRef, loadFavs } from './fav.js';
+import { rateChip, loadRatings } from './rating.js';
 import { openCtx } from './ctxmenu.js';
 import { setRadioView } from './radiostation.js';
 
@@ -437,7 +438,7 @@ export function libraryView(S, opts = {}) {
   const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, (t, i, shown) => {
     const on = isPlayingTrack(t);
     const el = h('li', { class: 'item' + (on ? ' playing' : ''), onclick: ev => { if (on) pulse(ev.currentTarget); return canControl(S) ? playNow({ kind: 'tracks', ids: shown.map(x => x.id), index: i }) : toast('Your access is view-only.'); } }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1), h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))),
-      heartBtn(S, 'track', t.id, t.title), h('span', { class: 'dur' }, fmtTime(t.durationMs)));
+      heartBtn(S, 'track', t.id, t.title), Number.isInteger(t.id) ? rateChip(t.id) : null, h('span', { class: 'dur' }, fmtTime(t.durationMs)));   // 0.9.0: star count chip before the length
     return attachItem(S, el, refTracks([t.id]), t.title, { phoneSong: phone ? { ...t, kind: 'track', refId: t.id } : null });
   });
   async function foldersPage(path) {
@@ -452,7 +453,7 @@ export function libraryView(S, opts = {}) {
     return out;
   }
   async function favoritesPage() {
-    await loadFavs();
+    await loadFavs(); loadRatings();
     const r = await api('/favorites/items'); const out = [];
     if (r.albums.length) out.push(h('div', { class: 'sec' }, 'Albums'), list('favorites', r.albums, albumRow));
     if (r.tracks.length) out.push(h('div', { class: 'sec' }, 'Songs'), trackList(r.tracks, 'favorites'));
@@ -681,7 +682,7 @@ export function libraryView(S, opts = {}) {
   let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (st.dirty && visible()) draw(); }, 150); });   // 0.6.8e: a pending redraw waits until the drag ends (150 ms after the last resize), never mid-drag
   // 0.7.2: an input plugged in / the server PC's Player opening or closing shows or hides the Inputs tab (and leaves it if it was open and is now empty)
   window.addEventListener('wavwiz:inputs', () => { loadInputsN().then(ch => { if (!ch) return; if (st.source === 'inputs' && !showInputsTab(inputsN)) setSource('local'); else draw(); }); });
-  loadFavs(); draw(); loadRS().then(ch => { if (ch) draw(); }); loadInputsN().then(ch => { if (st.source === 'inputs' && !showInputsTab(inputsN)) setSource('local'); else if (ch) draw(); });   // saved on Inputs but they are gone
+  loadFavs(); loadRatings(); draw(); loadRS().then(ch => { if (ch) draw(); }); loadInputsN().then(ch => { if (st.source === 'inputs' && !showInputsTab(inputsN)) setSource('local'); else if (ch) draw(); });   // saved on Inputs but they are gone
   return { el: root, reload: draw, get dirty() { return st.dirty; }, get expanded() { return expanded; },
     setExpanded(on) { expanded = !!on; P.expanded = expanded; if (!expanded && TOOL_TABS.some(t => t[0] === st.tab)) st.tab = 'artists'; save(); draw(); },
     /** 0.3.5 J9 / F235: open a category or source from a menu (Library > Playlists / Radio / tools). */
