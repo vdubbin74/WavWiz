@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 namespace WavWiz.Server.Library;
 
-// 0.9.0 library batch, phase 1: playlist import (M3U / M3U8 / PLS / XSPF / CSV), a matcher against the local library, and M3U8 / CSV export.
+// 0.8.2 library batch, phase 1: playlist import (M3U / M3U8 / PLS / XSPF / CSV), a matcher against the local library, and M3U8 / CSV export.
 // Everything in this file is pure (no database, no files) so the unit tests can pin each format and every matcher edge case.
 
 /// <summary>One line of an imported playlist. Any field may be missing (a bare M3U has only a path, a CSV export has only tags).</summary>

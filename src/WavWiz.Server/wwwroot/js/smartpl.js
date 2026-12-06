@@ -1,5 +1,5 @@
 // Smart playlists: name + any number of rules (All or Any), an optional limit picked by random / most played / recently added / highest rated,
-// presets and a live preview (0.9.0; approved mockup Dec 6 2026). Saved on the server; Play / Add to queue / Keep playing use the same rules on any zone.
+// presets and a live preview (0.8.2; approved mockup Dec 6 2026). Saved on the server; Play / Add to queue / Keep playing use the same rules on any zone.
 import { h, api, toast, dialog, ask } from './util.js';
 import { starsEl, rateChip } from './rating.js';
 import { cover, trackArt } from './art.js';
@@ -12,7 +12,7 @@ export function rulesFrom(v) {
 }
 /** Pure: how many rules are in use (the year range counts once). */
 export const ruleCount = r => [r.genre, r.yearMin ?? r.yearMax, r.addedDays, r.notPlayedDays, r.artist].filter(x => x != null).length;
-/** Pure: a short plain summary, e.g. "Genre has rock • 1990-1999" (0.8.x form) or "Rating at least 4★ • Not played in 180 days" (0.9.0 rules). */
+/** Pure: a short plain summary, e.g. "Genre has rock • 1990-1999" (0.8.1 form) or "Rating at least 4★ • Not played in 180 days" (0.8.2 rules). */
 export function ruleSummary(r = {}) {
   if (Array.isArray(r.items) && r.items.length) {
     const t = r.items.map(ruleText).join(r.match === 'any' ? ' or ' : ' • ');
@@ -28,7 +28,7 @@ export function ruleSummary(r = {}) {
 }
 
 
-// ---------- 0.9.0 rules (pure) ----------
+// ---------- 0.8.2 rules (pure) ----------
 /** Field id -> label, ops [id, label], value kind and unit. Order = the mockup's field list. */
 export const FIELDS = [
   ['artist', 'Artist'], ['albumartist', 'Album artist'], ['album', 'Album'], ['genre', 'Genre'], ['year', 'Year / decade'], ['rating', 'Rating'], ['favorite', 'Favorite'],
@@ -88,7 +88,7 @@ export function rulesFromForm(st) {
     return { field: x.field, op: x.op, value: k === 'none' ? null : String(x.value ?? '').trim(), value2: k === 'range' ? String(x.value2 ?? '').trim() : null }; }),
     limit: st.limited ? Math.max(1, Math.round(Number(st.limit) || 0)) || null : null, sort: st.limited ? st.sort || 'random' : null };
 }
-/** Pure: saved rules (0.9.0 form; the server upgrades 0.8.x ones) -> editor state. */
+/** Pure: saved rules (0.8.2 form; the server upgrades 0.8.1 ones) -> editor state. */
 export function formFromRules(r = {}) {
   const items = (r.items || []).map(x => ({ field: x.field, op: x.op, value: x.value ?? '', value2: x.value2 ?? '' }));
   return { match: r.match === 'any' ? 'any' : 'all', items: items.length ? items : [newRule('genre')], limited: r.limit != null, limit: r.limit ?? 100, sort: r.sort || 'random' };

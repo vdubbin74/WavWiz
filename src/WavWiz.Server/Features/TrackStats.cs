@@ -1,6 +1,6 @@
 namespace WavWiz.Server.Features;
 
-/// <summary>0.9.0 phase 2: lifetime per-track play count / last played / skip count (DB v12 track_stats) and 0-5 star ratings (track_rating).
+/// <summary>0.8.2 phase 2: lifetime per-track play count / last played / skip count (DB v12 track_stats) and 0-5 star ratings (track_rating).
 /// A play counts with the same rule as play_history (half the song or 4 minutes); a skip is another song starting before that.</summary>
 public static class TrackStats
 {

@@ -7582,7 +7582,7 @@ html.tv .xpill:focus-visible{outline-width:3px}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{padding-top:4px;padding-bottom:2px}
 html.handset .dmaster,html.phonelook .dmaster{padding-top:4px;margin-bottom:0}
 
-/* ===== 0.9.0 library batch: playlist import + report, Pick another, playlist menu pills, star ratings, smart playlist editor (approved mockups Dec 6 2026).
+/* ===== 0.8.2 library batch: playlist import + report, Pick another, playlist menu pills, star ratings, smart playlist editor (approved mockups Dec 6 2026).
    Phone-only rules are on html.handset; narrow dialogs (200%/300% scaling) follow the dialog's own width (@container lbd). ===== */
 .lb-ico{display:inline-flex;vertical-align:middle;flex:none}.lb-ico svg{width:18px;height:18px}
 .btn .lb-ico{margin-right:6px}
@@ -7775,7 +7775,7 @@ dialog.lb-report,dialog.lb-smart,dialog.lb-pick{container:lbd / inline-size}
 .lb-pill.warn{border-color:var(--lb-warn);color:var(--lb-warn)}.lb-pill.ok{border-color:var(--lb-ok);color:var(--lb-ok)}.lb-pill.bad{border-color:var(--lb-bad);color:var(--lb-bad)}
 .lb-sec.warn>summary .n{border-color:var(--lb-warn);color:var(--lb-warn)}.lb-sec.bad>summary .n{border-color:var(--lb-bad);color:var(--lb-bad)}.lb-sec.good>summary .n{border-color:var(--lb-ok);color:var(--lb-ok)}
 .lb-state{color:var(--lb-ok)}.lb-state.sk{color:var(--dim)}.lb-prev .live{color:var(--lb-ok)}
-/* 0.9.0 wiring extras (not in the mockup CSS: the mockup set these inline) */
+/* 0.8.2 wiring extras (not in the mockup CSS: the mockup set these inline) */
 .lb-plrow .t2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 html.handset .lb-hint-drop{display:none}
 .lb-gap{height:6px}
@@ -7797,10 +7797,10 @@ html.handset .lb-hint-drop{display:none}
 .np-rateslot{display:inline-flex;align-items:center}.np-rateslot:empty{display:none}
 .np-phone-rate{display:inline-flex;align-items:center;flex:none;margin-right:-6px}.np-phone-rate:empty{display:none}
 .lb-rule .val input.wide{width:100%;flex:1 1 auto;min-width:0}
-/* 0.9.0: a narrow Playlists column (Library panel at 200% / 300% scaling): the row's buttons move under the name instead of squeezing it to one letter per line */
+/* 0.8.2: a narrow Playlists column (Library panel at 200% / 300% scaling): the row's buttons move under the name instead of squeezing it to one letter per line */
 .plroot{container:plroot / inline-size}
 @container plroot (max-width:330px){.lb-plrow{flex-wrap:wrap;row-gap:6px}.lb-plrow>.t{flex:1 1 calc(100% - 64px);min-width:0}.lb-plrow>.t+.btn{margin-left:auto}}
-/* 0.9.0: the bottom bar's stars step aside when the Now Playing panel is narrow (200% / 300% scaling) so the title keeps its room; rate from the song menus there */
+/* 0.8.2: the bottom bar's stars step aside when the Now Playing panel is narrow (200% / 300% scaling) so the title keeps its room; rate from the song menus there */
 @container npctl (max-width:700px){.np-rateslot{display:none}}
 html.tv .np-rateslot{display:none}   /* TV / lite: no extra focus stops in the remote-driven bar */
 /* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones

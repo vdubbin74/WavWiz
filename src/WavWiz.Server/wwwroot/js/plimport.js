@@ -1,4 +1,4 @@
-// 0.9.0 library batch: playlist import (button, phone file picker, PC drop-anywhere overlay, the three error sheets), the import report with
+// 0.8.2 library batch: playlist import (button, phone file picker, PC drop-anywhere overlay, the three error sheets), the import report with
 // Accept / Pick another / Skip / Undo, the "Pick another match" picker, and the playlist ⋯ menu (Play, Shuffle, Re-open import report, Export M3U8 / CSV,
 // Rename, Delete). Built from the approved mockups (Dec 6 2026). The matching itself runs on the server (PlaylistImportService).
 import { h, api, toast, dialog, ask } from './util.js';

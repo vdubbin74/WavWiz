@@ -438,7 +438,7 @@ export function libraryView(S, opts = {}) {
   const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, (t, i, shown) => {
     const on = isPlayingTrack(t);
     const el = h('li', { class: 'item' + (on ? ' playing' : ''), onclick: ev => { if (on) pulse(ev.currentTarget); return canControl(S) ? playNow({ kind: 'tracks', ids: shown.map(x => x.id), index: i }) : toast('Your access is view-only.'); } }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1), h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))),
-      heartBtn(S, 'track', t.id, t.title), Number.isInteger(t.id) ? rateChip(t.id) : null, h('span', { class: 'dur' }, fmtTime(t.durationMs)));   // 0.9.0: star count chip before the length
+      heartBtn(S, 'track', t.id, t.title), Number.isInteger(t.id) ? rateChip(t.id) : null, h('span', { class: 'dur' }, fmtTime(t.durationMs)));   // 0.8.2: star count chip before the length
     return attachItem(S, el, refTracks([t.id]), t.title, { phoneSong: phone ? { ...t, kind: 'track', refId: t.id } : null });
   });
   async function foldersPage(path) {

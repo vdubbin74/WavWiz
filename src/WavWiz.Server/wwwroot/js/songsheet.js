@@ -4,7 +4,7 @@ import { h } from './util.js';
 import { npCover } from './art.js';
 import { PHONE_LOOK_MQ } from './phonelook.js';
 let active = null;
-export function openSongSheet({ item, label = 'Song actions', menuClass = '', items, run, valid = () => true, from = document.activeElement, top = null }) {   // 0.9.0: top = an element shown above the actions (the Rate row)
+export function openSongSheet({ item, label = 'Song actions', menuClass = '', items, run, valid = () => true, from = document.activeElement, top = null }) {   // 0.8.2: top = an element shown above the actions (the Rate row)
   active?.close();
   if (!matchMedia(PHONE_LOOK_MQ).matches || !valid()) return null;
   let closed = false, picker = null, picking = false;

@@ -4,8 +4,8 @@ using WavWiz.Server.Api;
 using WavWiz.Server.Library;
 namespace WavWiz.Server.Tests;
 
-/// <summary>0.9.0 library batch, phase 1: playlist import parsers (M3U / M3U8 / PLS / XSPF / CSV), the matcher, export, and the import/report API.</summary>
-public class PlaylistImport090Tests
+/// <summary>0.8.2 library batch, phase 1: playlist import parsers (M3U / M3U8 / PLS / XSPF / CSV), the matcher, export, and the import/report API.</summary>
+public class PlaylistImport082Tests
 {
     private static string Fx(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "playlists", name);
     private static string Text(string name) => PlaylistFormats.Decode(File.ReadAllBytes(Fx(name)));

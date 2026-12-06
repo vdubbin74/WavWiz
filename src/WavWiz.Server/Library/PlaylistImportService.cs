@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 namespace WavWiz.Server.Library;
 
-/// <summary>0.9.0 phase 1: imports a playlist file into a new playlist (whatever matched), keeps the import report (matched / needs a look / not in your library)
+/// <summary>0.8.2 phase 1: imports a playlist file into a new playlist (whatever matched), keeps the import report (matched / needs a look / not in your library)
 /// so it can be re-opened from the playlist later, resolves "needs a look" items (accept / pick another / skip), and exports playlists as M3U8 or CSV.</summary>
 public sealed class PlaylistImportService
 {

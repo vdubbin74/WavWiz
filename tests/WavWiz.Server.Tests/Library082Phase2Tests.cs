@@ -6,8 +6,8 @@ using WavWiz.Server.Media;
 using WavWiz.Server.Playback;
 namespace WavWiz.Server.Tests;
 
-/// <summary>0.9.0 library batch, phase 2: lifetime play stats, star ratings, and the extended smart playlists (Any/All, more rules, limit + sort, 0.8.x lists upgraded).</summary>
-public class Library090Phase2Tests
+/// <summary>0.8.2 library batch, phase 2: lifetime play stats, star ratings, and the extended smart playlists (Any/All, more rules, limit + sort, 0.8.1 lists upgraded).</summary>
+public class Library082Phase2Tests
 {
     static QueueItem Song(long id, long dur = 200_000) => new(id, "track", "/m/" + id + ".mp3", "Song " + id, "Artist", "Album", dur, id);
     static NowPlaying Np(QueueItem? it, long pos, string st = "playing") => new(st, 0, pos, it?.DurationMs ?? 0, it, null, null, false, "off", 1);
@@ -101,7 +101,7 @@ public class Library090Phase2Tests
         Assert.Equal(new[] { c, d }, R("all", X("folder", "startswith", "/m/rock")));
         Assert.Equal(new[] { c }, R("all", X("albumartist", "is", "Various")));
         Assert.Equal(new[] { c, d }, R("all", X("artist", "is", "Band")));
-        Assert.Equal(new[] { c }, R("all", X("artist", "contains", "vari")));        // artist also looks at the album artist (as in 0.8.x)
+        Assert.Equal(new[] { c }, R("all", X("artist", "contains", "vari")));        // artist also looks at the album artist (as in 0.8.1)
         // Rediscover preset: rated 4+ and not played in 6 months
         Assert.Equal(new[] { a }, R("all", X("rating", "atleast", "4"), X("lastplayed", "notinlast", "180")));
         // limit + sort
@@ -142,7 +142,7 @@ public class Library090Phase2Tests
         S.Db.SetSetting("smart.playlists", """[{"id":1,"name":"Old jazz","rules":{"genre":"jazz","genreMatch":"contains","yearMin":1950,"yearMax":1960,"addedDays":null,"notPlayedDays":30,"artist":null},"updatedAt":"x"},{"id":2,"name":"Miles","rules":{"genre":null,"genreMatch":"contains","yearMin":null,"yearMax":null,"addedDays":null,"notPlayedDays":null,"artist":"mil"},"updatedAt":"y"}]""");
         var fresh = new SmartPlaylistService(S.Db);
         Assert.Equal(new[] { j1 }, fresh.Resolve(1));
-        Assert.Equal(new[] { j1, r1 }.OrderBy(x => x), fresh.Resolve(2).OrderBy(x => x));       // artist or album artist, like 0.8.x
+        Assert.Equal(new[] { j1, r1 }.OrderBy(x => x), fresh.Resolve(2).OrderBy(x => x));       // artist or album artist, like 0.8.1
         var l = fresh.All(); Assert.Equal(new[] { "Old jazz", "Miles" }, l.Select(x => x.Name));
         Assert.Equal(new[] { "genre", "year", "lastplayed" }, l[0].Rules.Items!.Select(x => x.Field)); Assert.Equal("between", l[0].Rules.Items![1].Op);
         Assert.DoesNotContain("genreMatch", S.Db.Setting("smart.playlists"));       // stored in the new form

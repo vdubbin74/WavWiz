@@ -779,8 +779,8 @@ function connectWs() {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'now' || m.type === 'queue') { refreshNow(); refreshZonesSoon(); } else if (m.type === 'zones') { refreshZones(); refreshStatus(); }
       else if (m.type === 'favorites') window.dispatchEvent(new CustomEvent('wavwiz:favorites'));   // 0.2.0 item 14
-      else if (m.type === 'ratings') window.dispatchEvent(new CustomEvent('wavwiz:ratings'));   // 0.9.0: star ratings changed (rating.js reloads)
-      else if (m.type === 'playlists') window.dispatchEvent(new CustomEvent('wavwiz:playlists'));   // 0.9.0: an import / import report changed a playlist
+      else if (m.type === 'ratings') window.dispatchEvent(new CustomEvent('wavwiz:ratings'));   // 0.8.2: star ratings changed (rating.js reloads)
+      else if (m.type === 'playlists') window.dispatchEvent(new CustomEvent('wavwiz:playlists'));   // 0.8.2: an import / import report changed a playlist
       else if (m.type === 'library') { refreshStatus(); window.dispatchEvent(new CustomEvent('wavwiz:library')); nowc.drawChecklist(); }
       else if (m.type === 'radio') { refreshRadio(); window.dispatchEvent(new CustomEvent('wavwiz:radio')); }   // 0.8.1 t2732u: My stations order / list changed
       else if (m.type === 'tick') { if (S.now?.state === 'playing') refreshNow(); if (S.view === 'devices' || wide() || S.view === 'now') refreshZones(); }

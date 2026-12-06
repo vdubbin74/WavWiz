@@ -105,7 +105,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
       { id: 'playlist', ic: 'plus', label: 'Add to playlist…', disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined, onclick: () => pickPlaylist(S, ref) },
       ...[fav].filter(Boolean).map(a => ({ id: 'favorite', label: String(a.text || '').replace(/^[♡♥]  /, ''), disabled: a.disabled, hint: a.title, onclick: a.onclick })),
       ...menu.filter(Boolean).map((a, i) => ({ id: 'extra:' + i, label: a.text, disabled: a.disabled, hint: a.title, danger: a.danger, onclick: a.onclick })),
-      // 0.9.0: one local song -> a Rate row (5 stars, filled in after the menu opens) + Clear rating
+      // 0.8.2: one local song -> a Rate row (5 stars, filled in after the menu opens) + Clear rating
       ...(rateId() != null ? [{ sep: true }, { id: '__rate', label: 'Rate' }, { id: 'clearrating', label: 'Clear rating', disabled: !getRating(rateId()), onclick: () => setRating(S, rateId(), 0) }] : []),
     ].map(a => a.sep ? a : ({ ...a, disabled: a.disabled || !canControl(S) }));
   };
@@ -123,7 +123,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
         ...[favActionForTrack(S, trackIdFromRef(ref), title)].filter(Boolean).map(a => ({ ...a, id: 'favorite', label: a.text.replace(/^[♡♥]  /, ''), hint: a.title })),
         ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title }))
       ].map(a => ({ ...a, disabled: a.disabled || !canControl(S) }));
-      // 0.9.0: big stars at the top of the sheet + a Clear rating item (one local song only)
+      // 0.8.2: big stars at the top of the sheet + a Clear rating item (one local song only)
       const rid = rateId(), top = rid != null && canControl(S) ? h('div', { class: 'lb-rate-sheet' }, h('span', { class: 'lb-rate-l' }, 'Rate'), starsEl(S, { trackId: rid, cls: 'big', label: 'Rate ' + (title || 'this song') })) : null;
       const build2 = () => rid != null ? [...build(), { id: 'clearrating', label: 'Clear rating', disabled: !getRating(rid) || !canControl(S), onclick: () => setRating(S, rid, 0) }] : build();
       return openSongSheet({ item: phoneSong, from: el.querySelector('.more') || el, valid, items: build2, top, run: async (it, modal) => {

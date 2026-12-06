@@ -34,7 +34,7 @@ public sealed class PlayHistoryService
         if (c != null && (it == null || c.ItemId != it.Id))
         {   // the song changed (or the queue emptied): close the open row
             if (c.RowId is long rid) _db.Exec("UPDATE play_history SET finished_at=$f WHERE id=$i", ("$f", t.ToString("O")), ("$i", rid));
-            // 0.9.0 phase 2: another song started before this one counted as played = a skip (a stop / empty queue is not a skip)
+            // 0.8.2 phase 2: another song started before this one counted as played = a skip (a stop / empty queue is not a skip)
             else if (it != null && c.Threshold > 0 && c.Item.Kind == "track" && c.Item.RefId is long sk) TrackStats.Skip(_db, sk, t);
             lock (_l) _cur.Remove(gid); c = null;
         }
@@ -54,7 +54,7 @@ public sealed class PlayHistoryService
         c.RowId = _db.Insert("INSERT INTO play_history(group_id,kind,track_id,location,title,artist,album,duration_ms,started_at) VALUES($g,$k,$t,$l,$ti,$a,$al,$d,$s)",
             ("$g", gid), ("$k", it.Kind), ("$t", it.Kind == "track" ? it.RefId : null), ("$l", it.Kind == "remote" ? it.Location : null), ("$ti", it.Title ?? ""), ("$a", it.Artist ?? ""), ("$al", it.Album ?? ""), ("$d", it.DurationMs), ("$s", c.Started.ToString("O")));
         _db.Exec($"DELETE FROM play_history WHERE id NOT IN (SELECT id FROM play_history ORDER BY id DESC LIMIT {Max})");
-        if (it.Kind == "track" && it.RefId is long tid) TrackStats.Play(_db, tid, c.Started);     // 0.9.0 phase 2: lifetime count (never trimmed)
+        if (it.Kind == "track" && it.RefId is long tid) TrackStats.Play(_db, tid, c.Started);     // 0.8.2 phase 2: lifetime count (never trimmed)
         var rid = c.RowId.Value;
         if (LastFm.Active) _ = Task.Run(async () => { if (await LastFm.Scrobble(it, c.Started)) _db.Exec("UPDATE play_history SET lastfm=1 WHERE id=$i", ("$i", rid)); });
         if (it.Kind == "remote" && RemoteScrobble != null) _ = Task.Run(async () => { try { await RemoteScrobble(it.Location); } catch { } });

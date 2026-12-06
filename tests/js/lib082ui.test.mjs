@@ -1,4 +1,4 @@
-// WavWiz 0.9.0 library batch UI: playlist import helpers, import report groups, smart playlist rules form, ratings wiring (approved mockups Dec 6 2026).
+// WavWiz 0.8.2 library batch UI: playlist import helpers, import report groups, smart playlist rules form, ratings wiring (approved mockups Dec 6 2026).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ test('smart playlists: fields, presets (Rediscover = 4+ stars, not played in 6 m
   assert.equal(sp.valueKind('rating', 'atleast'), 'stars'); assert.equal(sp.valueKind('rating', 'unrated'), 'none'); assert.equal(sp.valueKind('year', 'between'), 'range'); assert.equal(sp.valueKind('lastplayed', 'never'), 'none');
   assert.equal(sp.ruleSummary(red), 'Rating at least 4★ • Last played not in the last 180 days • 100 songs, random pick');
   assert.equal(sp.ruleSummary({ match: 'any', items: [{ field: 'favorite', op: 'is' }, { field: 'genre', op: 'contains', value: 'Jazz' }] }), 'Favorite or Genre contains Jazz');
-  assert.equal(sp.ruleSummary({ genre: 'Rock', genreMatch: 'equals', yearMin: 1990, yearMax: 1999 }), 'Genre is Rock • 1990-1999', '0.8.x summary still works');
+  assert.equal(sp.ruleSummary({ genre: 'Rock', genreMatch: 'equals', yearMin: 1990, yearMax: 1999 }), 'Genre is Rock • 1990-1999', '0.8.1 summary still works');
   assert.equal(sp.ago(null), 'Never played'); assert.equal(sp.ago(new Date(Date.now() - 212 * 86400000).toISOString()), '212 days ago');
   assert.doesNotMatch(src('smartpl'), /up to 5/);
 });
@@ -63,7 +63,7 @@ test('ratings: one shared map, chips on library rows, Rate row in menus, phone N
 });
 
 test('library batch CSS: phone rules on html.handset (no width media queries), narrow dialogs by container, light-scheme colors', () => {
-  const c = css(), b = c.slice(c.indexOf('/* ===== 0.9.0 library batch'), c.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE') > c.indexOf('/* ===== 0.9.0 library batch') ? c.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE') : undefined);
+  const c = css(), b = c.slice(c.indexOf('/* ===== 0.8.2 library batch'), c.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE') > c.indexOf('/* ===== 0.8.2 library batch') ? c.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE') : undefined);
   assert.ok(b.length > 2000); assert.doesNotMatch(b.slice(0, b.indexOf('/* 0.8.1') > 0 ? b.indexOf('/* 0.8.1') : b.length), /@media \((max|min)-width/);
   assert.match(b, /html\.handset \.lb-row\{grid-template-columns:minmax\(0,1fr\)/); assert.match(b, /@container lbd \(max-width:760px\)/);
   assert.match(b, /:root\[data-scheme=light\]\{--lb-ok:/);

@@ -10,7 +10,7 @@ import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './pli
 /** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
   const root = h('div', { class: 'plroot' }); let openId = null, filter = '';   // 0.6.9 #4: filter = the Library search box text
-  // 0.9.0: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
+  // 0.8.2: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
   const afterImport = () => { openId ? drawOne(openId) : drawList(); };
   if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null, afterImport);
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
@@ -25,7 +25,7 @@ export function playlistsView(S, opts = {}) {
         h('button', { class: 'btn lb-import', type: 'button', 'data-act': 'import', onclick: () => chooseFile(S, afterImport) }, ico('import'), 'Import…')),
         h('div', { class: 'dim small lb-hint' }, 'Import an M3U, M3U8, PLS, XSPF or CSV playlist.', h('span', { class: 'lb-hint-drop' }, ' You can also drop the file anywhere in this window.'))) : null,
       lists.length ? h('ul', { class: 'list' }, lists.map(p => {
-        // 0.9.0: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
+        // 0.8.2: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
         const more = h('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + p.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openPlaylistMenu(S, p, more, drawList); } }, '⋯');
         const card = h('li', { class: 'item lb-plrow', style: 'cursor:pointer', onclick: ev => { if (!ev.target.closest('button,a,input')) drawOne(p.id); } },
           h('span', { class: 'cover sm' }, coverGlyph('note')),

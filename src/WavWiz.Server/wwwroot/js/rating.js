@@ -1,4 +1,4 @@
-// 0.9.0 library batch, phase 2: 0-5 star ratings on songs. Stored on the server (GET/PUT /ratings) so every browser shows the same stars; one shared map
+// 0.8.2 library batch, phase 2: 0-5 star ratings on songs. Stored on the server (GET/PUT /ratings) so every browser shows the same stars; one shared map
 // like the favorites set (fav.js). Rating needs Control or Admin access. Every chip / star row on the page repaints when a rating changes.
 import { h, api, toast } from './util.js';
 const canControl = S => !!S?.auth && S.auth.role !== 'view';   // same rule as ui.js canControl (kept local so node tests can import this module)

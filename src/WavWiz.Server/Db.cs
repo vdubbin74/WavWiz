@@ -121,7 +121,7 @@ public sealed class Db
         ALTER TABLE rip_job ADD COLUMN speed REAL;
         ALTER TABLE rip_job ADD COLUMN year TEXT;
         """,
-        // v11 (0.9.0 library batch, phase 1): ISRC per track (playlist import matching; NULL = not read yet, '' = the file has none) and stored import reports
+        // v11 (0.8.2 library batch, phase 1): ISRC per track (playlist import matching; NULL = not read yet, '' = the file has none) and stored import reports
         // (matched / needs a look / not in your library) so a report can be re-opened from its playlist.
         """
         ALTER TABLE track ADD COLUMN isrc TEXT;
@@ -130,7 +130,7 @@ public sealed class Db
             created_at TEXT NOT NULL, updated_at TEXT NOT NULL, items_json TEXT NOT NULL);
         CREATE INDEX ix_playlist_import_pl ON playlist_import(playlist_id);
         """,
-        // v12 (0.9.0 library batch, phase 2): lifetime play stats per local track (play_history stays the 500-row recent list) and 0-5 star ratings.
+        // v12 (0.8.2 library batch, phase 2): lifetime play stats per local track (play_history stays the 500-row recent list) and 0-5 star ratings.
         // Stats start from what play_history already holds. Keyed by track id (a rescan keeps a file's id, the upsert is by path).
         """
         CREATE TABLE track_stats(track_id INTEGER PRIMARY KEY, play_count INTEGER NOT NULL DEFAULT 0, skip_count INTEGER NOT NULL DEFAULT 0, last_played_at TEXT, last_skipped_at TEXT);

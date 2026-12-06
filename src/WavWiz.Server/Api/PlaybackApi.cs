@@ -212,7 +212,7 @@ public static class PlaybackApi
         }).Req(Role.Control);
 
         // ---- playlists ----
-        // 0.9.0: imported / toReview / importedFrom feed the "Imported" and "N to review" pills (playlists without a report: imported = false)
+        // 0.8.2: imported / toReview / importedFrom feed the "Imported" and "N to review" pills (playlists without a report: imported = false)
         g.MapGet("/playlists", () => { var imp = s.PlaylistImport.Summaries(); return Results.Json(s.Db.Query("SELECT p.id,p.name,p.updated_at,(SELECT COUNT(*) FROM playlist_item WHERE playlist_id=p.id) FROM playlist p ORDER BY p.name COLLATE NOCASE",
             r => { var id = r.GetInt64(0); var has = imp.TryGetValue(id, out var x); return new { id, name = r.GetString(1), updatedAt = r.GetString(2), count = r.GetInt32(3), imported = has, toReview = has ? x.ToReview : 0, importedFrom = has ? x.FileName : null }; })); }).Req(Role.View);
 
@@ -274,7 +274,7 @@ public static class PlaybackApi
             s.Db.Exec("DELETE FROM playlist_item WHERE playlist_id=$i", ("$i", id)); s.Db.Exec("DELETE FROM playlist WHERE id=$i", ("$i", id)); s.PlaylistImport.DeleteForPlaylist(id); return Results.Json(new { ok = true });
         }).Req(Role.Control);
 
-        // ---- 0.9.0 phase 1: playlist import (M3U / M3U8 / PLS / XSPF / CSV) with a stored report, and export ----
+        // ---- 0.8.2 phase 1: playlist import (M3U / M3U8 / PLS / XSPF / CSV) with a stored report, and export ----
         // body: { text | base64, fileName?, name?, format? }. base64 = the file's raw bytes (UTF-8 with or without a BOM, UTF-16, or an old ANSI .m3u).
         // Creates a playlist from what matched (stream URLs stay stations) and returns the report. The old fields (id, matched, missing, note) are kept.
         g.MapPost("/playlists/import", async (HttpContext c) =>
@@ -338,7 +338,7 @@ public static class PlaybackApi
         g.MapPut("/smart/{id:long}", async (long id, HttpContext c) => { var b = await c.Request.Body(); var (sp, err) = s.Smart.Save(id, b.Str("name"), Rules(b)); return err != null ? Ext.Bad(err) : Results.Json(new { id = sp!.Id }); }).Req(Role.Control);
         g.MapDelete("/smart/{id:long}", (long id) => s.Smart.Delete(id) ? Results.Json(new { ok = true }) : Ext.Bad("not found", 404)).Req(Role.Control);
 
-        // ---- 0.9.0 phase 2: star ratings (0-5; 0 clears) and lifetime play stats ----
+        // ---- 0.8.2 phase 2: star ratings (0-5; 0 clears) and lifetime play stats ----
         g.MapGet("/ratings", () => Results.Json(Features.TrackStats.Ratings(s.Db).Select(x => new { trackId = x.TrackId, stars = x.Stars }))).Req(Role.View);
         g.MapPut("/ratings", async (HttpContext c) =>
         {
@@ -420,7 +420,7 @@ public static class PlaybackApi
         tx.Commit();
     }
 
-    // 0.9.0 phase 1: import report DTOs (the library file behind a match is shown so the user can judge a loose one: format, bitrate, path)
+    // 0.8.2 phase 1: import report DTOs (the library file behind a match is shown so the user can judge a loose one: format, bitrate, path)
     private static object ReportDto(Services s, Library.PlaylistImportService.Report r) => new
     {
         id = r.Id, playlistId = r.PlaylistId, name = r.Name, format = r.Format, fileName = r.FileName, createdAt = r.CreatedAt,

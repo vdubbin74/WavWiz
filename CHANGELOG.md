@@ -8,6 +8,20 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.8.2] - Unreleased (draft, target 2026-12-10)
+
+### Added
+
+- **Playlist import with a match report.** Import M3U, M3U8, PLS, XSPF or CSV playlists (including CSVs from Exportify, Soundiiz and TuneMyMusic) from the Import button on Playlists, by dropping a file anywhere on the Playlists list on a PC, or with the file picker on a phone. Songs are matched against your library by file path (also after a drive or folder move), ISRC, or title, artist and length; close-but-not-sure matches are held for a look instead of guessed. The new playlist keeps everything that matched, and a match report shows Matched, Needs a look and Not in your library, with Accept, Pick another, Skip, Undo and Accept all. The report can be re-opened any time from the playlist's ⋯ menu, and the songs that were not found can be saved as a CSV. Clear messages for an empty file, an unknown format or an unreadable XSPF.
+- **Playlist export.** Any playlist can be exported as M3U8 or CSV from its ⋯ menu.
+- **Playlist ⋯ menu and pills.** Tapping a playlist row opens it; the ⋯ button has Play, Shuffle, Re-open import report, Export M3U8, Export CSV, Rename and Delete. Imported playlists show an "Imported" pill, and an "N to review" pill while the report still has songs to look at.
+- **Star ratings (0-5).** Rate songs from the song menu on a PC (Rate row and Clear rating), the song sheet on a phone (big stars), or the Now Playing bar (stars after the heart on a PC; a star chip beside the heart on a phone that opens a small rate popover). Library rows show a small star chip. Ratings are saved on the server, so every device shows the same stars. Hearts and favorites are unchanged and kept.
+- **Play stats.** The server now keeps a lifetime play count, last played date and skip count for every local song (a song counts as skipped when another one starts before it counted as played).
+
+### Changed
+
+- **Smart playlists, improved.** Any number of rules, matched on All or Any, with rules on artist, album artist, album, genre, year or decade, rating, favorite, play count, last played, date added, length, format and folder. Optional limit with a sort (random, most played, recently added or highest rated), quick presets (Recently added, Most played, Never played, Favorites, Rediscover) and a live preview of the songs while you edit, on PC and phone. Smart playlists made in 0.8.1 and earlier are upgraded to the new rules automatically with the same songs.
+
 ## [0.8.1] - 2026-12-05 (beta)
 
 ### Added

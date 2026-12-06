@@ -87,7 +87,7 @@ public sealed partial class LibraryService
                     .ToDictionary(x => x.Path, x => (x.Size, x.Mtime), StringComparer.Ordinal);
                 var upgrade = _db.Query("SELECT path FROM track WHERE root_id=$r AND folder=''", r => r.GetString(0), ("$r", root.Id)).ToHashSet(StringComparer.Ordinal);   // rows from a 0.0.1 database: re-read once so tags, art and folder fill in
                 // 0.4.4 F24: songs read as "Unknown Artist" by older builds are re-read once (album-artist-only tags, "Artist - Title" file names)
-                if (_db.Setting("library.isrcread") == null)   // 0.9.0: rows from before the ISRC column: re-read once so playlist import can match by ISRC
+                if (_db.Setting("library.isrcread") == null)   // 0.8.2: rows from before the ISRC column: re-read once so playlist import can match by ISRC
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND isrc IS NULL AND missing=0", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.f24reread") == null)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND artist='Unknown Artist'", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
@@ -142,7 +142,7 @@ public sealed partial class LibraryService
             if (t.Track > 0) trackNo = (int)t.Track; else flags |= TagFlags.TrackNo;
             if (t.Disc > 0) disc = (int)t.Disc; if (t.Year > 0) year = (int)t.Year; else flags |= TagFlags.Year;
             try { if (t.Pictures.Length > 0) art = 1; } catch { }
-            try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }       // 0.9.0: playlist import matches by ISRC
+            try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }       // 0.8.2: playlist import matches by ISRC
             dur = (long)tf.Properties.Duration.TotalMilliseconds; sr = tf.Properties.AudioSampleRate; ch = tf.Properties.AudioChannels; br = tf.Properties.AudioBitrate;
             if (!string.IsNullOrWhiteSpace(tf.Properties.Description)) codec = tf.Properties.Description;
         }

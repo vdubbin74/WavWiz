@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 namespace WavWiz.Server.Features;
 
 /// <summary>Smart playlists: a name + rules over the local library, resolved live every time (Play / Add to queue / Keep playing → Smart, on any zone).
-/// 0.9.0 phase 2: any number of rules, All or Any, rules on artist, album artist, album, genre, year / decade, rating, favorite, play count, skip count,
+/// 0.8.2 phase 2: any number of rules, All or Any, rules on artist, album artist, album, genre, year / decade, rating, favorite, play count, skip count,
 /// last played, date added, length, format and folder, plus "limit to N songs picked by random / most played / recently added / highest rated".
-/// Smart playlists saved by 0.8.x (the fixed genre / year / added / not played / artist fields, all AND'd) are read as the same rules, so nothing is lost.
+/// Smart playlists saved by 0.8.1 (the fixed genre / year / added / not played / artist fields, all AND'd) are read as the same rules, so nothing is lost.
 /// Saved in the database settings (key smart.playlists).</summary>
 public sealed class SmartPlaylistService
 {
@@ -24,12 +24,12 @@ public sealed class SmartPlaylistService
 
     public sealed class Rules
     {
-        // 0.9.0
+        // 0.8.2
         public string Match { get; set; } = "all";
         public List<Rule>? Items { get; set; }
         public int? Limit { get; set; }
         public string? Sort { get; set; }
-        // 0.8.x fields: still accepted (old clients, saved lists) and turned into Items by Upgrade()
+        // 0.8.1 fields: still accepted (old clients, saved lists) and turned into Items by Upgrade()
         public string? Genre { get; set; } public string? GenreMatch { get; set; }
         public int? YearMin { get; set; } public int? YearMax { get; set; }
         public int? AddedDays { get; set; } public int? NotPlayedDays { get; set; }
@@ -53,7 +53,7 @@ public sealed class SmartPlaylistService
     };
     public static readonly string[] Sorts = { "random", "mostplayed", "recent", "rating" };
 
-    /// <summary>Turns the 0.8.x fields into rules (same meaning: all AND'd; "artist" still matches the artist or the album artist). Idempotent.</summary>
+    /// <summary>Turns the 0.8.1 fields into rules (same meaning: all AND'd; "artist" still matches the artist or the album artist). Idempotent.</summary>
     public static bool Upgrade(Rules r)
     {
         bool legacy = r.Genre != null || r.YearMin != null || r.YearMax != null || r.AddedDays != null || r.NotPlayedDays != null || r.Artist != null;
@@ -76,7 +76,7 @@ public sealed class SmartPlaylistService
         List<Smart> l;
         try { l = _db.Setting(Key) is { } j ? JsonSerializer.Deserialize<List<Smart>>(j, J) ?? new() : new(); } catch { return new(); }
         bool changed = false; foreach (var s in l) changed |= Upgrade(s.Rules);
-        if (changed) lock (_l) SaveAll(l);       // 0.8.x lists are stored in the new form once (same rules, same songs)
+        if (changed) lock (_l) SaveAll(l);       // 0.8.1 lists are stored in the new form once (same rules, same songs)
         return l;
     }
     private void SaveAll(List<Smart> l) => _db.SetSetting(Key, JsonSerializer.Serialize(l, J));
@@ -178,7 +178,7 @@ public sealed class SmartPlaylistService
             if (Ops.TryGetValue(x.Field, out var ops) && !ops.Contains(x.Op)) continue;
             string? s = x.Field switch
             {
-                // "artist" matches the song artist or the album artist (as 0.8.x did); "album artist" only the album artist
+                // "artist" matches the song artist or the album artist (as 0.8.1 did); "album artist" only the album artist
                 "artist" => x.Op is "isnot" or "notcontains" ? $"({TextSql("t.artist", x)} AND {TextSql("t.album_artist", x)})" : $"({TextSql("t.artist", x)} OR {TextSql("t.album_artist", x)})",
                 "albumartist" => TextSql("t.album_artist", x),
                 "album" => TextSql("t.album", x),
