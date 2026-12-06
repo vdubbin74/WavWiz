@@ -149,7 +149,7 @@ public sealed class OnlineArt : IDisposable
             }
         }
         catch { }
-        foreach (var k in _queued.Keys) { if (k.StartsWith("artist-", StringComparison.Ordinal)) { if (!File.Exists(RetryOf(k))) ap++; } else if (!File.Exists(RetryOf(k))) lp++; }
+        foreach (var k in _queued.Keys) { if (k.StartsWith("artist-", StringComparison.Ordinal)) { if (!File.Exists(RetryOf(k))) ap++; } else if (k.StartsWith("album-", StringComparison.Ordinal) && !File.Exists(RetryOf(k))) lp++; }   // 0.8.2: bio lookups are not pictures
         return new ArtStatus(Enabled, new KindStatus(af, an, ap), new KindStatus(lf, ln, lp), _queued.Count, Fetched, Missed, Transient);
     }
     /// <summary>0.2.2 T4e: "Retry missing photos" - forgets every artist miss and back-off, then queues the given artists again. Returns how many were queued.</summary>
@@ -161,6 +161,7 @@ public sealed class OnlineArt : IDisposable
             {
                 var n = Path.GetFileName(f);
                 if ((n.EndsWith(".none", StringComparison.Ordinal) || n.EndsWith(".retry", StringComparison.Ordinal)) && (n.StartsWith("artist-", StringComparison.Ordinal) || albumsToo)) { try { File.Delete(f); } catch { } }
+                else if (n.StartsWith("qid-", StringComparison.Ordinal) && n.EndsWith(".txt", StringComparison.Ordinal)) { try { if (File.ReadAllText(f).Trim() == "-") File.Delete(f); } catch { } }   // 0.8.2: a cached "no Wikidata id" is asked again too
             }
         }
         catch { }
@@ -179,6 +180,7 @@ public sealed class OnlineArt : IDisposable
                 try
                 {
                     if (!Enabled) continue;
+                    if (kind == "bio") { await WorkBio(key, a); continue; }   // 0.8.2: artist bio (Wikipedia summary), same worker so MusicBrainz stays at 1 request a second
                     if (File.Exists(PathOf(key))) continue;
                     var bytes = kind == "album" ? await FindAlbum(a, b, _stop.Token) : await FindArtistAnySource(a, _stop.Token);
                     if (bytes is { Length: > 200 } && bytes.Length < 12_000_000)
@@ -274,6 +276,31 @@ public sealed class OnlineArt : IDisposable
 
     public async Task<byte[]?> FindArtist(string name, CancellationToken ct)
     {
+        var qid = await ResolveQid(name, ct);
+        if (qid == null) return null;
+        string? file;
+        using (var doc = await GetJson($"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json", ct))
+        {
+            if (doc == null) return null;
+            file = WikidataImage(doc.RootElement, qid);
+        }
+        if (string.IsNullOrEmpty(file)) return null;
+        return await GetImage($"https://commons.wikimedia.org/wiki/Special:FilePath/{Uri.EscapeDataString(file)}?width=600", ct);
+    }
+
+    /// <summary>0.8.2: the artist's Wikidata id through MusicBrainz (exact name, score 95+, then the artist's wikidata url-rel). A confirmed answer
+    /// (an id, or "none") is cached next to the pictures, so the photo and the bio lookups share it and MusicBrainz is asked once per artist.
+    /// Transient errors are passed on (nothing cached).</summary>
+    public async Task<string?> ResolveQid(string name, CancellationToken ct)
+    {
+        var cache = Path.Combine(_dir, Key("qid", name) + ".txt");
+        try { if (File.Exists(cache)) { var v = File.ReadAllText(cache).Trim(); if (v.StartsWith('Q')) return v; if (DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < MissRetry) return null; } } catch { }   // a "none" is asked again after 7 days
+        var qid = await LookupQid(name, ct);
+        try { File.WriteAllText(cache, qid ?? "-"); } catch { }
+        return qid;
+    }
+    private async Task<string?> LookupQid(string name, CancellationToken ct)
+    {
         string? id = null;
         using (var doc = await Mb($"{MbBase}/artist/?query={Uri.EscapeDataString($"artist:{Q(name)}")}&fmt=json&limit=3", ct))
         {
@@ -291,14 +318,69 @@ public sealed class OnlineArt : IDisposable
                 { qid = res.GetString()?.Split('/').LastOrDefault(); break; }
         }
         if (string.IsNullOrEmpty(qid) || !System.Text.RegularExpressions.Regex.IsMatch(qid, "^Q[0-9]+$")) return null;
-        string? file;
-        using (var doc = await GetJson($"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json", ct))
+        return qid;
+    }
+
+    // ---- 0.8.2: artist bio. MusicBrainz -> Wikidata (English Wikipedia sitelink) -> the Wikipedia REST page summary (plain text, CC BY-SA).
+    // Asked only when an artist page is opened, in the background on this worker (MusicBrainz at most 1 request a second, shared with the pictures),
+    // cached as <key>.json next to the pictures; misses / back-off follow the same rules as pictures. Offline = no bio, the page still works.
+    public sealed record Bio(string Text, string Url, string Title, string Source, string License);
+    private static readonly JsonSerializerOptions BioJson = new(JsonSerializerDefaults.Web);
+    private string BioOf(string key) => Path.Combine(_dir, key + ".json");
+    /// <summary>The cached bio, or (null, pending) - pending = a lookup is queued now (the page asks again when the "art" push with kind "bio" arrives).</summary>
+    public (Bio? Bio, bool Pending) ArtistBio(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || IsUnknown(name)) return (null, false);
+        var key = Key("bio", name);
+        try { if (File.Exists(BioOf(key))) return (JsonSerializer.Deserialize<Bio>(File.ReadAllText(BioOf(key)), BioJson), false); } catch { }
+        if (!Enabled || Waiting(key)) return (null, false);
+        if (_queued.ContainsKey(key)) return (null, true);
+        if (_queued.TryAdd(key, 0) && !_q.Writer.TryWrite(("bio", name, ""))) { _queued.TryRemove(key, out _); return (null, false); }
+        return (null, true);
+    }
+    private async Task WorkBio(string key, string name)
+    {
+        if (File.Exists(BioOf(key))) return;
+        var bio = await FindBio(name, _stop.Token);
+        if (bio != null)
         {
-            if (doc == null) return null;
-            file = WikidataImage(doc.RootElement, qid);
+            var tmp = BioOf(key) + ".tmp"; await File.WriteAllTextAsync(tmp, JsonSerializer.Serialize(bio, BioJson), _stop.Token); File.Move(tmp, BioOf(key), true);
+            TryDelete(MissOf(key)); TryDelete(RetryOf(key));
+            try { Arrived?.Invoke("bio", name, ""); } catch { }
         }
-        if (string.IsNullOrEmpty(file)) return null;
-        return await GetImage($"https://commons.wikimedia.org/wiki/Special:FilePath/{Uri.EscapeDataString(file)}?width=600", ct);
+        else { await File.WriteAllTextAsync(MissOf(key), DateTime.UtcNow.ToString("O"), _stop.Token); TryDelete(RetryOf(key)); }
+    }
+    public async Task<Bio?> FindBio(string name, CancellationToken ct)
+    {
+        var qid = await ResolveQid(name, ct); if (qid == null) return null;
+        string? title;
+        using (var doc = await GetJson($"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json", ct)) { if (doc == null) return null; title = WikiTitle(doc.RootElement, qid); }
+        if (string.IsNullOrEmpty(title)) return null;
+        using var sum = await GetJson($"https://en.wikipedia.org/api/rest_v1/page/summary/{Uri.EscapeDataString(title.Replace(' ', '_'))}", ct);
+        return sum == null ? null : ParseSummary(sum.RootElement);
+    }
+    /// <summary>The English Wikipedia page title of a Wikidata entity (sitelinks.enwiki.title), or null.</summary>
+    public static string? WikiTitle(JsonElement root, string qid)
+    {
+        try { return root.GetProperty("entities").GetProperty(qid).GetProperty("sitelinks").GetProperty("enwiki").GetProperty("title").GetString(); }
+        catch { return null; }
+    }
+    /// <summary>A Wikipedia REST summary -> bio (plain-text extract, the page link). Disambiguation pages and empty extracts are no bio.</summary>
+    public static Bio? ParseSummary(JsonElement root)
+    {
+        try
+        {
+            if (root.TryGetProperty("type", out var ty) && ty.GetString() == "disambiguation") return null;
+            var text = root.TryGetProperty("extract", out var ex) ? (ex.GetString() ?? "").Trim() : "";
+            if (text.Length < 20) return null;
+            if (text.Length > 1200) { var cut = text.LastIndexOf(". ", 1200, StringComparison.Ordinal); text = (cut > 300 ? text[..(cut + 1)] : text[..1200].TrimEnd() + "…"); }
+            var title = root.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
+            string url = "";
+            if (root.TryGetProperty("content_urls", out var cu) && cu.TryGetProperty("desktop", out var d) && d.TryGetProperty("page", out var pg)) url = pg.GetString() ?? "";
+            if (!url.StartsWith("https://en.wikipedia.org/", StringComparison.Ordinal)) url = title.Length > 0 ? "https://en.wikipedia.org/wiki/" + Uri.EscapeDataString(title.Replace(' ', '_')) : "";
+            return new Bio(text, url, title, "Wikipedia", "CC BY-SA 4.0");
+        }
+        catch { return null; }
     }
 
     /// <summary>0.2.2 T4c: TheAudioDB artist search (free public key, no account; at most one request every 2 s from here). Exact name match only;

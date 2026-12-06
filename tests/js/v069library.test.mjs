@@ -26,7 +26,7 @@ test('#3: Genres and Years are square tiles', () => {
 test('#4: Local and Remote line up (Artists, Albums, Recently added first); one search wording; Remote Artists have their own sorts', async () => {
   for (const ex of [true, false]) {
     const l = libTabs(ex, 'local'), r = libTabs(ex, 'remote'), all = T => [...T.main, ...(T.row2 || [])];
-    assert.deepEqual(all(l).slice(0, 3), ['artists', 'albums', 'recent']);
+    assert.deepEqual(all(l).slice(0, 4), ['home', 'artists', 'albums', 'recent']);   // 0.8.2: Home (shelves) leads the local tabs; then the same order as Remote
     assert.deepEqual(all(r), ['artists', 'albums', 'recent']);
     assert.ok(all(l).includes('genres') && all(l).includes('folders') && all(l).includes('years') && all(l).includes('favorites'));
   }

@@ -17,9 +17,16 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Playlist ⋯ menu and pills.** Tapping a playlist row opens it; the ⋯ button has Play, Shuffle, Re-open import report, Export M3U8, Export CSV, Rename and Delete. Imported playlists show an "Imported" pill, and an "N to review" pill while the report still has songs to look at.
 - **Star ratings (0-5).** Rate songs from the song menu on a PC (Rate row and Clear rating), the song sheet on a phone (big stars), or the Now Playing bar (stars after the heart on a PC; a star chip beside the heart on a phone that opens a small rate popover). Library rows show a small star chip. Ratings are saved on the server, so every device shows the same stars. Hearts and favorites are unchanged and kept.
 - **Play stats.** The server now keeps a lifetime play count, last played date and skip count for every local song (a song counts as skipped when another one starts before it counted as played).
+- **Library Home.** A new first tab and the Library's default page: big square-cover shelves for Jump back in (albums you played most recently), Recently added, Rediscover (songs rated 4★ or more that haven't played in 6 months) and Your smart playlists, with See all and scroll arrows on a PC and a swipe on a phone.
+- **Album page.** A big cover over a soft backdrop made from the cover's colors, with the year, song count, total length and a quality badge (for example FLAC 24-bit / 96 kHz, or MP3 320 kbps), Play, Shuffle, Start station, the heart and a ⋯ menu, then the songs with their star chips. On a phone the header is compact and the buttons fit one row.
+- **Artist page.** A photo banner (or a themed name card when there is no photo), a short bio from Wikipedia with a credit and a Read more link (only when online pictures are on; cached, and the page works offline without it), Top 5 songs by play count, the albums newest first, and Play, Shuffle and Start station.
+- **Start station.** From an album or artist page: plays that album's or artist's best songs followed by similar music, and turns the zone's Keep playing to Similar music so it keeps going (the queue it replaced is saved in Queue history).
 
 ### Changed
 
+- **Album tiles** are bigger with more space between them, a soft shadow, a play button on hover (PC), and the artist and the year with the format (for example 2024 · FLAC 24-bit) under the title.
+- **Loading** shows grey placeholders shaped like the page that is coming, and pages fade in instead of popping in.
+- The library scan now also reads the bit depth of lossless files (once, on the first scan after the update) for the quality badges.
 - **Smart playlists, improved.** Any number of rules, matched on All or Any, with rules on artist, album artist, album, genre, year or decade, rating, favorite, play count, last played, date added, length, format and folder. Optional limit with a sort (random, most played, recently added or highest rated), quick presets (Recently added, Most played, Never played, Favorites, Rediscover) and a live preview of the songs while you edit, on PC and phone. Smart playlists made in 0.8.1 and earlier are upgraded to the new rules automatically with the same songs.
 
 ## [0.8.1] - 2026-12-05 (beta)

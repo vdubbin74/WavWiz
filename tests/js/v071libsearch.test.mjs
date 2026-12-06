@@ -26,6 +26,8 @@ globalThis.fetch = async (url, init = {}) => {
   const u = String(url).replace('/api/v1', ''); calls.push((init.method || 'GET') + ' ' + u);
   let body = '[]';
   if (u.startsWith('/library/find')) body = JSON.stringify(FIND);
+  else if (u.startsWith('/library/artist-bio')) body = JSON.stringify({ bio: null, pending: false, online: false });
+  else if (u.startsWith('/library/artist?')) body = JSON.stringify({ name: 'Eminem', tracks: 20, albumCount: 1, durationMs: 4000000, formats: [], top: [], albums: u.includes('name=Eminem') ? [{ album: 'The Eminem Show', artist: 'Eminem', year: 2002, tracks: 20, artTrackId: 3 }] : [] });   // 0.8.2 artist page
   else if (u.startsWith('/library/albums')) body = JSON.stringify(u.includes('artist=Eminem') ? [{ album: 'The Eminem Show', artist: 'Eminem', year: 2002, tracks: 20, artTrackId: 3 }] : []);
   else if (u.startsWith('/library/tracks') || u.includes('/tracks')) body = JSON.stringify([{ id: 11, title: 'Lose Yourself', artist: 'Eminem', album: 'Curtain Call: The Hits', durationMs: 1000, trackNo: 1 }]);
   else if (u.startsWith('/favorites')) body = JSON.stringify(u.includes('items') ? { albums: [], tracks: [] } : { albums: [], tracks: [] });

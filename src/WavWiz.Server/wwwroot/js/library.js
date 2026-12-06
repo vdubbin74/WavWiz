@@ -2,14 +2,17 @@ import { h, api, toast, fmtTime } from './util.js';
 import { cover, coverGlyph, trackArt, artistCover } from './art.js';
 import { icon } from './icons.js';
 import { pulse } from './motion.js';
-import { attachItem, refTracks, refNode, albumNode, canControl, playNow, playShuffled, addToQueue, chunked, pickPlaylist, songsLabel } from './ui.js';
+import { attachItem, refTracks, refNode, albumNode, canControl, playNow, playShuffled, addToQueue, playNext, chunked, pickPlaylist, songsLabel } from './ui.js';
 import { SORTS, loadLibPrefs, saveLibPrefs, sortRows, isLetterSort, letterIndex, LETTERS, fitAzLetters, visibleCssHeight, tabView, VIEW_TABS, blockColors, tileSpec, tileCount, byDecade } from './libsort.js';
 import { heartBtn, albumRef, loadFavs } from './fav.js';
 import { rateChip, loadRatings } from './rating.js';
 import { openCtx } from './ctxmenu.js';
 import { setRadioView } from './radiostation.js';
+import { homePage, artistPage, skeleton, applyLook, qualityBadge, stationBtn, rndBtn, moreMenu } from './libpremium.js';   // 0.8.2 library look
+import { qualityOf, fmtTotal, tileLine } from './libquality.js';
+import { openSmartEditor } from './smartpl.js';
 
-const TABS = [['artists', 'Artists'], ['albums', 'Albums'], ['genres', 'Genres'], ['years', 'Years'], ['recent', 'Recently added'], ['folders', 'Folders'], ['favorites', '♥ Favorites'], ['playlists', 'Playlists'], ['radio', 'Radio'], ['remote', 'Remote']];
+const TABS = [['home', 'Home'], ['artists', 'Artists'], ['albums', 'Albums'], ['genres', 'Genres'], ['years', 'Years'], ['recent', 'Recently added'], ['folders', 'Folders'], ['favorites', '♥ Favorites'], ['playlists', 'Playlists'], ['radio', 'Radio'], ['remote', 'Remote']];
 // 0.3.5 J9: Playlists + Radio were category tabs; F235 made them sources; F239 promotes sources to top xtabs above search.
 const ALL_TOOL_TABS = [['rip', 'CD ripper'], ['tags', 'Tag & cover fix'], ['cleanup', 'Tidy up library']];
 // 0.4.8 F57: the CD ripper only exists in the PC app (this machine, not a phone/remote browser) - decided by client type, not screen width
@@ -25,7 +28,7 @@ export const PAGE_SOURCES = new Set(['radio', 'playlists', 'inputs']);
 export const showInputsTab = n => Number(n) > 0;
 export const LIB_SOURCE_KEY = 'wavwiz.libSource';
 export const LIB_RSID_KEY = 'wavwiz.libRsid';
-const LOCAL_CATS = new Set(['artists', 'albums', 'genres', 'years', 'recent', 'folders', 'favorites']);
+const LOCAL_CATS = new Set(['home', 'artists', 'albums', 'genres', 'years', 'recent', 'folders', 'favorites']);
 const REMOTE_CATS = new Set(['artists', 'albums', 'recent']);
 const tabToRmode = k => k === 'recent' ? 'newest' : (k === 'artists' ? 'artists' : 'albums');
 /** F235/F239: category strip by source. Radio / Playlists / Remote are top source tabs (never rs:*). Tools ⋯ Local-only. */
@@ -38,8 +41,8 @@ export function libTabs(expanded, source = 'local') {
   // Local (default): Favorites / Folders stay; Radio + Playlists removed from the category strip
   // 0.6.9 #4: the sections line up with Remote - Artists, Albums, Recently added first on both sources, then Local's own Genres / Years / Folders / Favorites
   return expanded
-    ? { main: ['artists', 'albums', 'recent', 'genres', 'years', 'folders', 'favorites'], more: [], tools: TOOL_TABS.map(t => t[0]) }
-    : { main: ['artists', 'albums', 'recent', 'genres', 'folders'], row2: ['years', 'favorites'], more: [], tools: [] };
+    ? { main: ['home', 'artists', 'albums', 'recent', 'genres', 'years', 'folders', 'favorites'], more: [], tools: TOOL_TABS.map(t => t[0]) }
+    : { main: ['home', 'artists', 'albums', 'recent', 'genres', 'folders'], row2: ['years', 'favorites'], more: [], tools: [] };   // 0.8.2: Home first (shelves)
 }
 /** 0.6.9 #4: the search box says the same thing on Local and Remote (both search songs, albums and artists); Radio filters My stations, Playlists the playlists. */
 export const searchPlaceholder = source => source === 'radio' ? 'Search my stations…' : source === 'playlists' ? 'Search playlists…' : 'Search songs, albums and artists…';
@@ -92,7 +95,9 @@ export function libraryView(S, opts = {}) {
   let expanded = false;
   let P = loadLibPrefs(); const seed = (Date.now() & 0xffff) || 1;
   const session = {};      // 0.2.1 F4: a Tiles/List pick that is not remembered (Remember view per tab off) lasts until the page reloads
-  const st = { tab: (compact ? S.libTabC : S.libTab) || (compact ? 'artists' : 'albums'), stack: [], q: '', count: null, kind: null, dirty: false };
+  const st = { tab: (compact ? S.libTabC : S.libTab) || 'home', stack: [], q: '', count: null, kind: null, dirty: false };
+  // 0.8.2: Home is the default landing. After the update it opens once on Home (each layout), then the Library remembers the last tab as before.
+  try { const k = 'wavwiz.libHome082.' + (compact ? 'c' : phone ? 'p' : 'd'); if (!localStorage.getItem(k)) { st.tab = 'home'; localStorage.setItem(k, '1'); } } catch { /* private mode */ }
   const root = h('div', { class: compact ? 'lib compact' : (phone ? 'lib phone-library' : 'lib') }), head = h('div'), tools = h('div', { class: 'libtools' }), crumbs = h('div', { class: 'crumbs' }),
     content = h('div', { class: 'libcontent' }), strip = h('nav', { class: 'azstrip', 'aria-label': 'Jump to letter', hidden: true }), countEl = h('div', { class: 'libcount small dim' });
     const azBubble = h('div', { class: 'azbubble', hidden: true, 'aria-hidden': 'true' });
@@ -334,11 +339,19 @@ export function libraryView(S, opts = {}) {
     return ref ? attachItem(S, el, ref, title) : el;
   };
   const artistRow = a => {
-    const el = h('li', { class: 'item', onclick: () => push({ title: a.name, kind: 'albums', load: () => albumsPage({ artist: a.name }) }) }, artistCover(a.name, a.artTrackIds, 'sm rnd', 96),
+    const el = h('li', { class: 'item', onclick: () => openArtist(a.name) }, artistCover(a.name, a.artTrackIds, 'sm rnd', 96),
       h('div', { class: 't' }, h('div', { class: 't1 ell' }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'} • ${a.tracks} song${a.tracks === 1 ? '' : 's'}`)));
     return attachItem(S, el, refNode('artist:' + a.name), a.name, { count: a.tracks ?? null, kind: 'Artist' });
   };
-  const openAlbum = al => push({ title: al.album, kind: 'songs', load: () => tracksPage(al) });
+  const openAlbum = al => push({ title: al.album, kind: 'songs', premium: true, load: () => tracksPage(al) });
+  // 0.8.2: the artist page (photo banner, top songs, bio, albums newest first) replaces the plain album list of an artist
+  const openArtist = name => push({ title: name, kind: 'artist', premium: true, load: () => artistPage(pctx, name) });
+  const pctx = {
+    S, openAlbum, openArtist, back: () => back(), pickTab: k => pick(k), openPlaylists: () => setSource('playlists'),
+    seeAll: (title, albums) => push({ title, kind: 'shelf', load: async () => { st.count = albums.length; return [gridOn('albums') ? h('ul', { class: 'tilegrid tg-albums' }, albums.map(albumTile)) : h('ul', { class: 'list' }, albums.map(albumRow))]; } }),
+    trackIds: async name => (await api('/library/tracks?artist=' + encodeURIComponent(name))).map(t => t.id), playShuffled,
+    openSmart: sp => openSmartEditor(sp, () => draw(), S),
+  };
   const albumRow = al => nameRow(al.album, [al.artist, al.year || null, `${al.tracks} song${al.tracks === 1 ? '' : 's'}`].filter(Boolean).join(' • '), trackArt(al.artTrackId, 96), refNode(albumNode(al.artist, al.album)), () => openAlbum(al), '♫', false, heartBtn(S, 'album', albumRef(al.artist, al.album), al.album), { album: al.album, artist: al.artist });
   const playingAlbum = al => { const it = S.now?.item; return !!it && it.album === al.album && (it.albumArtist === al.artist || it.artist === al.artist); };
   const albumTile = al => {
@@ -348,14 +361,14 @@ export function libraryView(S, opts = {}) {
         playingAlbum(al) ? h('span', { class: 'tilebadge' }, '▮▮▮ Playing') : null,
         heartBtn(S, 'album', albumRef(al.artist, al.album), al.album),
         canControl(S) ? h('button', { type: 'button', class: 'tileplay', 'aria-label': `Play ${al.album}`, onclick: ev => { ev.stopPropagation(); playNow(ref); } }, '▶') : null),
-      h('div', { class: 't1 ell', title: al.album }, al.album), h('div', { class: 't2 ell' }, albumSub(al)), al.tracks != null ? h('div', { class: 't3' }, h('span', { class: 'tcount' }, songsLabel(al.tracks))) : null);   // 0.3.5 J11
+      h('div', { class: 't1 ell', title: al.album }, al.album), h('div', { class: 't2 ell' }, al.artist), tileLine(al) ? h('div', { class: 't3 ell' }, tileLine(al)) : null);   // 0.8.2: title / artist / "2024 · FLAC 24-bit" (was artist · year + a song count)
     return attachItem(S, el, ref, al.album, { more: false, count: al.tracks ?? null, kind: 'Album' });   // tiles: right-click / long-press menu, no ⋯ row
   };
   // ---- 0.2.1 F4 / F13 tiles: artists (round), genres + years (color blocks with a cover collage), folders (2x2 mosaic) ----
   const playBtn = (ref, label) => canControl(S) ? h('button', { type: 'button', class: 'tileplay', 'aria-label': `Play ${label}`, onclick: ev => { ev.stopPropagation(); playNow(ref); } }, '▶') : null;
   const artistTile = a => {
     const ref = refNode('artist:' + a.name);
-    const el = h('li', { class: 'tile atile', onclick: () => push({ title: a.name, kind: 'albums', load: () => albumsPage({ artist: a.name }) }) },
+    const el = h('li', { class: 'tile atile', onclick: () => openArtist(a.name) },
       h('div', { class: 'tileart rnd' }, artistArt(a), playBtn(ref, a.name)),
       h('div', { class: 't1 ell', title: a.name }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'} · ${a.tracks} song${a.tracks === 1 ? '' : 's'}`));
     return attachItem(S, el, ref, a.name, { more: false, count: a.tracks ?? null, kind: 'Artist' });
@@ -413,26 +426,37 @@ export function libraryView(S, opts = {}) {
   }
   /** 0.2.1 F13 album page: header tinted with the cover's dominant color, big cover, ALBUM label, title, artist · year · songs, minutes,
    * round Play / Shuffle / heart (same round buttons as the F10 control panel), then the track list (# / Title / Time, playing row lit). */
+  // 0.8.2 album page: big cover over a soft backdrop made from the cover (its tint colors the backdrop only; buttons keep the theme
+  // accent), year / songs / length / a quality badge, Play / Shuffle / Start station / Like / more, then the song list with rating chips.
   async function tracksPage(al) {
     const rows = await api(`/library/tracks?artist=${encodeURIComponent(al.artist)}&album=${encodeURIComponent(al.album)}`);
-    const ids = rows.map(t => t.id), ref = refNode(albumNode(al.artist, al.album));
-    const year = al.year || rows.find(t => t.year)?.year, mins = Math.max(1, Math.round(rows.reduce((a, t) => a + (t.durationMs || 0), 0) / 60000));
-    const art = cover(trackArt(al.artTrackId ?? ids[0], 640), 'albcover', '♫', { album: al.album, artist: al.artist });
-    const head = h('header', { class: 'albhead' }, art,
-      h('div', { class: 'albmeta' }, h('div', { class: 'albkind' }, 'ALBUM'), h('h2', { class: 'albtitle', title: al.album }, al.album),
-        h('div', { class: 'albsub' }, h('b', null, al.artist), year ? h('span', null, ' · ' + year) : null, h('span', null, ` · ${rows.length} song${rows.length === 1 ? '' : 's'}, ${mins} min`)),
-        h('div', { class: 'albacts' },
-          canControl(S) ? h('button', { type: 'button', class: 'tbtn albplay', 'aria-label': `Play ${al.album}`, title: 'Play', onclick: () => playNow(ref) }, icon('play')) : null,
-          canControl(S) ? h('button', { type: 'button', class: 'tbtn albround', 'aria-label': `Shuffle ${al.album}`, title: 'Shuffle', onclick: () => playShuffled(ids) }, icon('shuffle')) : null,
-          heartBtn(S, 'album', albumRef(al.artist, al.album), al.album, { round: true }),
-          canControl(S) ? h('button', { type: 'button', class: 'linkbtn', onclick: () => addToQueue(ref) }, 'Add to queue') : null,
-          canControl(S) ? h('button', { type: 'button', class: 'linkbtn', onclick: () => pickPlaylist(S, ref) }, 'Add to playlist') : null)));
-    const img = art.querySelector('img');
-    const tint = () => { const c = dominantColor(img); if (c) head.style.setProperty('--dom', c); };
-    if (img) img.addEventListener('load', () => img.naturalWidth && tint(), { once: true });
-    return [h('div', { class: 'albpage' }, head,
-      h('div', { class: 'albcols', 'aria-hidden': 'true' }, h('span', { class: 'num' }, '#'), h('span', { class: 'grow' }, 'TITLE'), h('span', { class: 'dur' }, 'TIME')),
-      trackList(rows, 'songs', true))];
+    const ids = rows.map(t => t.id), ref = refNode(albumNode(al.artist, al.album)), can = canControl(S);
+    const year = al.year || rows.find(t => t.year)?.year, ms = rows.reduce((a, t) => a + (t.durationMs || 0), 0);
+    const artId = al.artTrackId ?? ids[0], q = qualityOf(al), n = rows.length;
+    const dot = () => h('span', { class: 'dot', 'aria-hidden': 'true' }, '•');
+    const bd = h('div', { class: 'bd', 'aria-hidden': 'true' });
+    const like = heartBtn(S, 'album', albumRef(al.artist, al.album), al.album, { round: true }); like.classList.add('rnd');
+    const head = h('header', { class: 'pm-hero' }, bd,
+      h('button', { class: 'pm-back', type: 'button', onclick: back }, icon('chevL'), 'Back'),
+      h('div', { class: 'cv' }, cover(trackArt(artId, 640), 'pmc', '♫', { album: al.album, artist: al.artist })),
+      h('div', { class: 'info' }, h('div', { class: 'pm-eyebrow' }, 'ALBUM'), h('h1', { title: al.album }, al.album),
+        h('div', { class: 'pm-meta' }, h('a', { href: '#', class: 'art', onclick: ev => { ev.preventDefault(); openArtist(al.artist); } }, al.artist),
+          year ? [dot(), h('span', null, String(year))] : null, dot(), h('span', null, `${n} song${n === 1 ? '' : 's'}, ${fmtTotal(ms)}`), qualityBadge(q)),
+        h('div', { class: 'pm-acts' },
+          can ? h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${al.album}`, onclick: () => playNow(ref) }, icon('play'), h('span', null, 'Play')) : null,
+          can ? rndBtn('shuffle', `Shuffle ${al.album}`, () => playShuffled(ids)) : null,
+          can ? stationBtn(S, { artist: al.artist, album: al.album }) : null,
+          like,
+          can ? h('button', { type: 'button', class: 'rnd', 'aria-label': 'More', title: 'More', onclick: ev => moreMenu(ev.currentTarget, al.album, [
+            { label: 'Play next', onclick: () => playNext(ref) }, { label: 'Add to queue', onclick: () => addToQueue(ref) },
+            { label: 'Add to playlist…', onclick: () => pickPlaylist(S, ref) }, { label: 'Go to artist', onclick: () => openArtist(al.artist) }]) }, '⋯') : null)));
+    applyLook(head, bd, trackArt(artId, 96));
+    const added = al.addedAt ? new Date(al.addedAt) : null;
+    const foot = [`${n} song${n === 1 ? '' : 's'}`, fmtTotal(ms), q ? [q.fmt, q.detail].filter(Boolean).join(' ') : null,
+      added && !isNaN(added) ? 'Added ' + added.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null].filter(Boolean).join(' · ');
+    return [h('div', { class: 'pm-root pm-albpage' }, head,
+      h('div', { class: 'pm-th', 'aria-hidden': 'true' }, h('span', { class: 'num' }, '#'), h('span', { class: 'grow' }, 'TITLE'), h('span', { class: 'rt' }, 'RATING'), h('span', { class: 'dur' }, 'TIME')),
+      trackList(rows, 'songs', true), h('div', { class: 'pm-foot' }, foot))];
   }
   const isPlayingTrack = t => { const it = S.now?.item; return !!it && (it.refId === t.id || (it.kind === 'track' && it.id === t.id)) && it.kind !== 'radio'; };
   const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, (t, i, shown) => {
@@ -567,6 +591,7 @@ export function libraryView(S, opts = {}) {
     return out.length ? out : [empty(`Nothing found on the remote library for “${q}”.`)];
   }
   const rootPage = {
+    home: async () => { st.kind = null; return homePage(pctx); },   // 0.8.2: shelves
     artists: async () => { const rows = await api('/library/artists'); return [rows.length ? list('artists', rows, artistRow, artistTile) : empty('No music yet. Add a music folder in Settings > Library.')]; },
     albums: async () => { const rows = await api('/library/albums?sort=artist'); return [rows.length ? list('albums', rows, albumRow) : empty('No albums yet.')]; },
     genres: async () => { const rows = await api('/library/genres'); return [rows.length ? list('genres', rows, countRow('♬', 'genre'), genreTile) : empty('No genre tags found. Songs without a genre appear under Cleanup.')]; },
@@ -636,6 +661,14 @@ export function libraryView(S, opts = {}) {
   let loading = true;
   if (typeof window !== 'undefined') window.addEventListener('scroll', ev => { if (loading || !visible()) return; const b = scrollBox(); if (b && ev.target === b) LIB_SCROLL.set(myScrollKey(), b.scrollTop); }, true);
   const restoreScroll = () => { const b = scrollBox(), want = LIB_SCROLL.get(myScrollKey()); if (b && want != null) b.scrollTop = want; };
+  let lastKey = null;
+  const loadingNode = (top, searching) => {
+    if (searching) return skeleton('list');
+    if (top) return skeleton(top.premium ? 'hero' : gridOn(top.kind) ? 'grid' : 'list');
+    if (st.source !== 'local' || EXTRA_TABS.has(st.tab)) return h('p', { class: 'dim' }, 'Loading…');
+    if (st.tab === 'home') return skeleton('home');
+    return skeleton(GRID_KINDS.has(st.tab) && gridOn(st.tab) ? 'grid' : 'list');
+  };
   async function draw() {
     if (!visible()) { st.dirty = true; return; }       // hidden copy (phone vs desktop layout): draw when it is shown
     st.dirty = false; const my = ++drawing; loading = true; st.count = null; jump = null; stripPlan = null; strip.hidden = true; strip.replaceChildren();
@@ -652,7 +685,15 @@ export function libraryView(S, opts = {}) {
     crumbs.replaceChildren();
     if (st.stack.length && !(st.q && !onResult()))   // t2046u: the results page itself has no Back (it would pop a page under the results)
       crumbs.append(h('button', { class: 'btn', onclick: back }, '‹ Back'), h('b', { class: 'ell' }, st.stack[st.stack.length - 1].title));
-    content.replaceChildren(h('p', { class: 'dim' }, 'Loading…')); drawTools(pageKind());
+    // 0.8.2: Home / album / artist pages carry their own header (Back in the hero), so the tools row and crumbs step aside
+    const top = st.stack[st.stack.length - 1], searching = !!st.q && !onResult();
+    const premium = !searching && (top ? !!top.premium : st.source === 'local' && st.tab === 'home');
+    root.classList.toggle('pm-page', premium);
+    // 0.8.2: a new page shows skeleton placeholders shaped like what is coming (not "Loading…"); a refresh of the same page keeps what is on
+    // screen until the new rows are ready (no flash)
+    const key = myScrollKey(), fresh = key !== lastKey; lastKey = key;
+    if (fresh || !content.firstChild) content.replaceChildren(loadingNode(top, searching));
+    drawTools(pageKind());
     try {
       root.dataset.tab = st.tab;
       const onExtra = ((PAGE_SOURCES.has(st.source) && !st.stack.length) || (st.source === 'local' && EXTRA_TABS.has(st.tab) && !st.q && !st.stack.length));
@@ -668,6 +709,7 @@ export function libraryView(S, opts = {}) {
       else nodes = await (rootPage[st.tab] || rootPage.artists)();
       if (my !== drawing) return;
       content.replaceChildren(...nodes); drawTools(pageKind());
+      if (fresh) { content.classList.remove('pm-in'); void content.offsetWidth; content.classList.add('pm-in'); }   // 0.8.2: soft fade in (off on TV / reduced motion)
       if (stripPlan) { strip._azIdx = stripPlan; paintAz(stripPlan); strip.hidden = false; }
       else { strip._azIdx = null; strip.hidden = true; strip.replaceChildren(); hideAzBubble(); }
       content.classList.toggle('grid', !!content.querySelector('.tilegrid'));

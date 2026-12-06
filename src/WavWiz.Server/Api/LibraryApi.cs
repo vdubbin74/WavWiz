@@ -24,6 +24,14 @@ public static class LibraryApi
         g.MapGet("/library/recent", (int? limit) => Results.Json(L.Albums(sort: "recent", limit: Math.Clamp(limit ?? 60, 1, 500)))).Req(Role.View);
         g.MapGet("/library/tracks", (string? artist, string? album, string? genre, int? year) => Results.Json(L.Tracks(artist, album, genre, year))).Req(Role.View);
         g.MapGet("/library/folders", (string? path) => Results.Json(L.Folders(path))).Req(Role.View);
+        // ---- 0.8.2 library look: Home shelves, the artist page and the artist bio (online, cached; null when offline / not found) ----
+        g.MapGet("/library/home", () => Results.Json(L.Home(s.Smart.Resolve(Library.LibraryService.RediscoverRules(), 5000)))).Req(Role.View);
+        g.MapGet("/library/artist", (string name) => Results.Json(L.ArtistPageOf(name ?? ""))).Req(Role.View);
+        g.MapGet("/library/artist-bio", (string name) =>
+        {
+            var (bio, pending) = s.Art.Online?.ArtistBio(name ?? "") ?? (null, false);
+            return Results.Json(new { bio, pending, online = s.Art.Online?.Enabled ?? false });
+        }).Req(Role.View);
         g.MapGet("/library/find", (string? q) => { var r = L.Find(q ?? ""); return Results.Json(new { tracks = r.Tracks, albums = r.Albums, artists = r.Artists }); }).Req(Role.View);
 
         g.MapGet("/library/cleanup", () => Results.Json(L.Cleanup())).Req(Role.Control);

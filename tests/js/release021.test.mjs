@@ -190,7 +190,8 @@ test('0.2.1 F13: generated covers + portraits are deterministic, unique per albu
   assert.match(art, /gen\.portrait != null \? genNode\('artist', gen\.portrait\) : genNode\('album', gen\.album, gen\.artist\)/);
   const lib = src('library.js');
   assert.match(lib, /artistCover\(a\.name, a\.artTrackIds, 'lg rnd', 384\)/);      // 0.2.2 T4d: photo, else album covers, else portrait
-  assert.match(lib, /h\('div', \{ class: 't2 ell' \}, albumSub\(al\)\)/);
+  assert.match(lib, /h\('div', \{ class: 't2 ell' \}, albumSub\(al\)/);   // remote tiles keep artist · year; 0.8.2 local tiles: artist, then year + quality (tileLine)
+  assert.match(lib, /h\('div', \{ class: 't2 ell' \}, al\.artist\), tileLine\(al\)/);
   for (const t of ["'ALBUM'", "'TITLE'", "'TIME'", "'albplay'", "playShuffled(ids)", "{ round: true }", "--dom"]) assert.ok(lib.includes(t.replace(/'albplay'/, 'albplay')), t);
   assert.match(src('ui.js'), /export async function playShuffled\(ids\)/);
   // pure bits of library.js without a DOM: albumSub + dominantOf

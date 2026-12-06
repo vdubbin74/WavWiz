@@ -6698,6 +6698,13 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
   .desk.libexpanded .libpanel .lib[data-tiles=large] .tilegrid{grid-template-columns:repeat(auto-fill,132px)!important}
   .desk.libexpanded .libpanel .lib[data-tiles=medium] .tilegrid{grid-template-columns:repeat(auto-fill,112px)!important}
 }
+/* 0.8.2 library look: bigger album covers in the expanded Library (Albums / Recently added / Favorites), more air between them; later and
+   as strong as the fixed sizes above so it wins. Reduced motion: no page fade / skeleton shimmer. */
+@media (min-width:1101px){
+  .desk.libexpanded .libpanel .lib[data-tiles=large] :is(.tg-albums,.tg-recent,.tg-favorites){grid-template-columns:repeat(auto-fill,minmax(176px,1fr))!important;gap:30px 24px}
+  .desk.libexpanded .libpanel .lib[data-tiles=medium] :is(.tg-albums,.tg-recent,.tg-favorites){grid-template-columns:repeat(auto-fill,minmax(148px,1fr))!important;gap:26px 20px}
+}
+@media (prefers-reduced-motion:reduce){.libcontent.pm-in,.pm-sk .sh{animation:none}}
 :is(.lib.compact[data-tiles=large], .libpanel .lib[data-tiles=large]:not(.expanded)) :is(.tilegrid, .tilegrid.tg-radio, .radiotab2 .tilegrid){grid-template-columns:repeat(3,minmax(0,1fr))}
 :is(.lib.compact[data-tiles=medium], .libpanel .lib[data-tiles=medium]:not(.expanded)) :is(.tilegrid, .tilegrid.tg-radio, .radiotab2 .tilegrid){grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px}
 @media (max-width:1100px){
@@ -7803,6 +7810,193 @@ html.handset .lb-hint-drop{display:none}
 /* 0.8.2: the bottom bar's stars step aside when the Now Playing panel is narrow (200% / 300% scaling) so the title keeps its room; rate from the song menus there */
 @container npctl (max-width:700px){.np-rateslot{display:none}}
 html.tv .np-rateslot{display:none}   /* TV / lite: no extra focus stops in the remote-driven bar */
+/* ===== 0.8.2 library look (approved mockups Dec 6 2026): Home shelves, album hero, artist page, bigger album tiles, skeletons + fade.
+   Built only on the theme variables (--bg --panel --panel2 --line --ink --dim --accent --accent2 --hl), so all 10 themes follow. The cover
+   tint (--tint, "r g b") colors the album backdrop / eyebrow / quality badge only; every button keeps the theme accent. ===== */
+.pm-root{width:100%;min-width:0;box-sizing:border-box;container:pm / inline-size;--cov:clamp(132px,11.5cqw,196px);--tile:clamp(150px,13.5cqw,214px);--tint:140 140 150;padding:6px 2px 28px;--bd-op:.55;color:var(--ink)}
+:root[data-scheme=light] .pm-root{--bd-op:.3}
+.lib.pm-page .libtools,.lib.pm-page .libcount,.lib.pm-page .crumbs{display:none!important}
+.pm-ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pm-empty{color:var(--dim);font-size:13px;margin:4px 2px 0}
+/* shelves */
+.pm-shelf{margin:0 0 26px}
+.pm-sh{display:flex;align-items:flex-end;gap:12px;margin:0 2px 12px}
+.pm-sh h2{font-size:20px;line-height:1.15;font-weight:700;letter-spacing:.005em;margin:0}
+.pm-sh .sub{font-size:12.5px;color:var(--dim);margin-top:3px}
+.pm-sh .sp{flex:1}
+.pm-sh .all{flex:none;white-space:nowrap;font-size:13px;color:var(--accent-text,var(--accent));background:none;border:0;cursor:pointer;padding:6px 4px;min-height:32px;box-shadow:none}
+.pm-arr{display:inline-flex;gap:6px}
+.pm-arr button{width:32px;height:32px;min-height:0;padding:0;border-radius:3px;background:var(--panel2);color:var(--ink);font-size:16px;line-height:1}
+.pm-row{display:flex;flex-wrap:nowrap;gap:20px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 2px 12px;margin:0 -2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.pm-row::-webkit-scrollbar{display:none}
+.pm-row>.pm-card{scroll-snap-align:start}
+.pm-card{flex:0 0 var(--cov);width:var(--cov);min-width:0;cursor:pointer;position:relative;outline-offset:3px}
+.pm-cov{position:relative;aspect-ratio:1/1;border-radius:4px;overflow:hidden;background:var(--panel2);box-shadow:0 6px 18px rgba(0,0,0,.38),0 1px 3px rgba(0,0,0,.4);transition:transform .18s ease,box-shadow .18s ease}
+:root[data-scheme=light] .pm-cov{box-shadow:0 6px 16px rgba(40,30,20,.22),0 1px 2px rgba(40,30,20,.25)}
+.pm-cov>.cover,.pm-cov>svg,.pm-cov .gencover{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.pm-cov .cover img,.pm-hero .cv img,.pm-mini img{width:100%;height:100%;object-fit:cover;display:block}
+.pm-card .t1{font-size:14.5px;font-weight:650;margin-top:10px;line-height:1.25}
+.pm-card .t2{font-size:12.5px;color:var(--dim);margin-top:2px}
+.pm-card .t3{font-size:11.5px;color:var(--dim);opacity:.8;margin-top:3px}
+.pm-play{position:absolute;right:10px;bottom:10px;width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--accent-ink);border:0;min-height:0;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.5);opacity:0;transform:translateY(8px);transition:opacity .16s,transform .16s;cursor:pointer;padding:0;z-index:2}
+.pm-play svg{width:20px;height:20px;fill:currentColor;stroke:none;margin-left:2px}
+.pm-card:focus-within .pm-play{opacity:1;transform:none}
+@media (hover:hover) and (pointer:fine){html:not(.tv) .pm-card:hover .pm-play{opacity:1;transform:none}}
+@media (hover:hover) and (pointer:fine){html:not(.tv) .pm-card:hover .pm-cov{transform:translateY(-3px);box-shadow:0 14px 28px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.4)}}
+.pm-badge{position:absolute;left:8px;top:8px;font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 6px;border-radius:3px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.35);z-index:2;line-height:1.4}
+.pm-badge.smart{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 70%,#000)}
+/* quality badge */
+.pm-q{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:3px;border:1px solid color-mix(in srgb,rgb(var(--tint)) 70%,var(--ink));color:color-mix(in srgb,rgb(var(--tint)) 55%,var(--ink));font-size:11.5px;font-weight:800;letter-spacing:.05em;background:color-mix(in srgb,rgb(var(--tint)) 14%,transparent);line-height:18px;white-space:nowrap}
+.pm-q small{font-size:11px;font-weight:600;letter-spacing:.02em;opacity:.9}
+.pm-q.plain,.pm-artist .pm-q{border-color:var(--line);color:var(--dim);background:transparent}
+/* album hero */
+.pm-hero{position:relative;isolation:isolate;border-radius:4px;overflow:hidden;overflow:clip;padding:56px 30px 26px;margin:0 0 6px;display:flex;gap:30px;align-items:flex-end;min-height:300px;box-sizing:border-box;border:1px solid color-mix(in srgb,rgb(var(--tint)) 30%,var(--line));background:var(--panel)}
+.pm-hero .bd{position:absolute;inset:-40px;z-index:-3;background-size:cover;background-position:center;filter:blur(24px) saturate(1.4);opacity:0;transform:scale(1.1);transition:opacity .35s ease}
+.pm-hero .bd.on{opacity:var(--bd-op)}
+.pm-hero::before{content:'';position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,color-mix(in srgb,var(--panel) 70%,transparent) 0%,transparent 75%),linear-gradient(180deg,transparent 35%,var(--panel) 100%),color-mix(in srgb,rgb(var(--tint)) 14%,transparent)}
+.pm-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;z-index:1;background:linear-gradient(90deg,rgb(var(--tint)),transparent 80%)}
+.pm-hero .cv{flex:none;width:clamp(180px,19cqw,280px);aspect-ratio:1/1;border-radius:4px;overflow:hidden;box-shadow:0 22px 50px rgba(0,0,0,.55),0 0 60px rgb(var(--tint) / .35);position:relative;background:var(--panel2)}
+.pm-hero .cv>.cover{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.pm-hero .info,.pm-ban .info{min-width:0;flex:1}
+.pm-eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:color-mix(in srgb,rgb(var(--tint)) 60%,var(--ink));margin-bottom:6px}
+.pm-artist .pm-eyebrow{color:var(--accent-text,var(--accent))}
+.pm-hero h1{font-size:clamp(28px,3.4cqw,50px);line-height:1.04;font-weight:800;letter-spacing:-.01em;margin:0 0 8px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pm-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px;color:color-mix(in srgb,var(--ink) 82%,transparent)}
+.pm-meta b{font-weight:700;color:var(--ink)}.pm-meta .dot{opacity:.5}
+.pm-meta a{color:var(--accent-text,var(--accent));font-weight:700;text-decoration:none}
+.pm-acts{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+.pm-acts .btn{min-height:44px;padding:8px 18px;display:inline-flex;align-items:center;gap:8px;font-weight:650}
+.pm-acts .btn.primary{padding:8px 24px 8px 18px}
+.pm-acts .btn svg{width:19px;height:19px}
+.pm-acts .btn.primary svg{fill:currentColor;stroke:none}
+.pm-acts .rnd{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:color-mix(in srgb,var(--panel2) 80%,transparent);border:1px solid var(--line);cursor:pointer;color:var(--ink);font-size:18px;line-height:1}
+.pm-acts .rnd svg{width:19px;height:19px}
+.pm-acts .rnd.on{color:var(--accent);border-color:var(--accent)}
+.pm-back{position:absolute;left:14px;top:12px;z-index:3;display:inline-flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--panel) 70%,transparent);border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 8px;font-size:13px;min-height:32px;cursor:pointer;color:var(--ink)}
+.pm-back svg{width:16px;height:16px}
+/* album page song list: the app's own rows (menus, playing state, stars) laid out as # / title / rating / heart / time / more */
+.pm-th{display:grid;grid-template-columns:40px minmax(0,1fr) 56px 44px 64px 40px;gap:8px;align-items:center;padding:0 10px;height:34px;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--dim);border-bottom:1px solid var(--line);margin-top:10px}
+.pm-th .num{text-align:center}.pm-th .rt{text-align:center}.pm-th .dur{grid-column:5;text-align:right}
+.pm-albpage .list{margin:0}
+.pm-albpage .list>.item{display:grid;grid-template-columns:40px minmax(0,1fr) 56px 44px 64px 40px;gap:8px;align-items:center;padding:0 10px;min-height:54px;border-radius:3px;border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent)}
+.pm-albpage .list>.item>.num{text-align:center;color:var(--dim);font-size:14px;width:auto;font-variant-numeric:tabular-nums}
+.pm-albpage .list>.item>.t{min-width:0}
+.pm-albpage .list>.item>.t .t1{font-size:15px;font-weight:600}
+.pm-albpage .list>.item>.lb-chip{order:3;justify-self:center}
+.pm-albpage .list>.item>.heart{order:4;justify-self:center}
+.pm-albpage .list>.item>.dur{order:5;text-align:right;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.pm-albpage .list>.item>.more{order:6;justify-self:center}
+.pm-albpage .list>.item.playing{background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.pm-albpage .list>.item.playing .t1,.pm-albpage .list>.item.playing>.num{color:var(--accent-text,var(--accent))}
+.pm-foot{padding:12px 10px;font-size:12.5px;color:var(--dim)}
+/* grids (artist albums, See all) */
+.pm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:34px 26px;padding:4px 2px}
+.pm-grid .pm-card{flex:none;width:auto}
+.pm-grid .pm-card .t1{font-size:15px}
+/* skeletons */
+.pm-sk .pm-cov{box-shadow:none}
+.pm-sk .sh{position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,color-mix(in srgb,var(--ink) 9%,transparent) 45%,transparent 70%);animation:pmshim 1.4s ease-in-out infinite}
+@keyframes pmshim{from{transform:translateX(-70%)}to{transform:translateX(70%)}}
+.pm-sk .bar{height:11px;border-radius:3px;background:var(--panel2);position:relative;overflow:hidden;margin-top:10px}
+.pm-sk .bar+.bar{height:9px;margin-top:8px}
+.pm-sk .pm-row{overflow:hidden}
+.pm-skhero{min-height:260px}.pm-skhero .cv{background:var(--panel2);box-shadow:none;overflow:hidden}
+.pm-sklist{margin-top:14px}
+.pm-skrow{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);padding:0 10px}
+.pm-skrow .bar{flex:none;margin:0}
+.pm-skth{flex:none;width:36px;height:36px;border-radius:3px;background:var(--panel2);position:relative;overflow:hidden}
+.pm-about .pm-sk .bar{width:100%}
+/* soft fade when a page arrives */
+.libcontent.pm-in{animation:pmfade .22s ease-out}
+@keyframes pmfade{from{opacity:0}to{opacity:1}}
+/* artist */
+.pm-ban{position:relative;isolation:isolate;border-radius:4px;overflow:hidden;overflow:clip;min-height:clamp(240px,24cqw,330px);display:flex;align-items:flex-end;padding:56px 30px 26px;box-sizing:border-box;border:1px solid var(--line);background:var(--panel);gap:26px}
+.pm-ban .ph{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:center 30%;opacity:0;transition:opacity .35s ease}
+.pm-ban .ph.on{opacity:1}
+.pm-ban.photo::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(0,0,0,.12) 0%,color-mix(in srgb,var(--panel) 88%,transparent) 88%,var(--panel) 100%),linear-gradient(90deg,color-mix(in srgb,var(--panel) 55%,transparent),transparent 70%)}
+.pm-ban .port{display:none}
+.pm-ban.nophoto{background:radial-gradient(120% 140% at 15% 20%,color-mix(in srgb,var(--accent) 38%,var(--panel)) 0%,color-mix(in srgb,var(--accent2) 18%,var(--panel)) 55%,var(--panel) 100%);align-items:center}
+.pm-ban.nophoto .port{display:block;flex:none;width:clamp(120px,13cqw,190px);aspect-ratio:1/1;border-radius:50%;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.45);position:relative}
+.pm-ban .port>*{position:absolute;inset:0;width:100%;height:100%}
+.pm-ban h1{font-size:clamp(30px,4.2cqw,60px);line-height:1;font-weight:800;letter-spacing:-.015em;margin:0 0 8px;overflow-wrap:anywhere}
+.pm-two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:34px;margin:22px 0 26px}
+.pm-two.one{grid-template-columns:minmax(0,1fr)}
+@container pm (max-width:900px){.pm-two{grid-template-columns:1fr;gap:22px}}
+.pm-sec h3{font-size:18px;font-weight:700;margin:0 0 10px}
+.pm-bio{font-size:14px;line-height:1.55;color:color-mix(in srgb,var(--ink) 88%,transparent);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.pm-credit{margin-top:8px;font-size:12px;color:var(--dim);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pm-credit a{color:var(--accent-text,var(--accent));text-decoration:none;font-weight:600}
+.pm-tr{display:grid;grid-template-columns:30px 44px minmax(0,1fr) 54px 60px 34px;gap:8px;align-items:center;padding:0 10px;min-height:58px;border-radius:3px;border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);cursor:pointer}
+@media (hover:hover) and (pointer:fine){.pm-tr:hover{background:color-mix(in srgb,var(--panel2) 85%,var(--ink) 4%)}}
+.pm-tr .n{color:var(--dim);font-size:14px;text-align:center;font-variant-numeric:tabular-nums}
+.pm-tr .tt{min-width:0}.pm-tr .t1{font-size:15px;font-weight:600}.pm-tr .t2{font-size:12.5px;color:var(--dim)}
+.pm-tr .pc{display:block;font-size:11.5px;color:var(--dim)}
+.pm-tr .lb-chip{justify-self:center}
+.pm-tr .d{color:var(--dim);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.pm-tr .more{justify-self:center}
+.pm-mini{width:44px;height:44px;border-radius:3px;overflow:hidden;position:relative;background:var(--panel2)}
+.pm-mini>.cover{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+/* bigger album tiles (Albums / Recently added / Favorites in the expanded Library): square 4 px covers, gentle shadow, more air,
+   title / artist / year + quality. Later than the 0.7.1 tile-size rules so it wins at the same !important weight. */
+.lib .tg-albums .tile .tileart,.lib .tg-recent .tile .tileart,.lib .tg-favorites .tile .tileart{border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
+:root[data-scheme=light] .lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .tileart{box-shadow:0 6px 16px rgba(40,30,20,.2),0 1px 2px rgba(40,30,20,.22)}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t1{font-size:15px;font-weight:650;margin-top:10px}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t2{font-size:12.5px;color:var(--dim);opacity:1}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t3{font-size:11.5px;color:var(--dim);opacity:.8}
+.lib.expanded :is(.tg-albums,.tg-recent,.tg-favorites) .tile .tileplay{width:44px;height:44px}
+/* narrow (phone / small panel) */
+@container pm (max-width:560px){
+  .pm-root{--cov:clamp(128px,38cqw,160px);--tile:140px}
+  .pm-grid{gap:26px 16px}
+  .pm-sh h2{font-size:19px}.pm-arr{display:none}.pm-row{gap:14px}
+  .pm-hero{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;align-items:end;padding:52px 14px 16px;min-height:0}
+  .pm-hero .info{display:contents}.pm-hero .cv{grid-column:1;grid-row:1/4;width:112px;align-self:end}
+  .pm-hero .pm-eyebrow{grid-column:2;grid-row:1;align-self:end;margin:0}.pm-hero h1{grid-column:2;grid-row:2;font-size:22px;margin:0}
+  .pm-meta .dot{display:none}.pm-meta{column-gap:10px}
+  .pm-hero .pm-meta{grid-column:2;grid-row:3;font-size:12.5px;gap:3px 8px}
+  .pm-hero .pm-acts{grid-column:1/3;grid-row:4;margin-top:12px;flex-wrap:nowrap}
+  .pm-acts .btn.primary{flex:1 1 auto;justify-content:center}.pm-acts .pm-station .lb{display:none}
+  .pm-acts .pm-station{padding:0;width:44px;flex:none;justify-content:center;border-radius:50%}
+  .pm-ban .pm-acts{flex-wrap:nowrap}
+  .pm-th,.pm-albpage .list>.item{grid-template-columns:28px minmax(0,1fr) 40px 34px 46px 34px;gap:4px;padding:0 4px}
+  .pm-albpage .list>.item{min-height:60px}
+  .pm-ban{padding:52px 16px 16px;min-height:200px}.pm-ban h1{font-size:28px}
+  .pm-ban.nophoto{flex-direction:column;align-items:flex-start;text-align:left}
+  .pm-ban.nophoto .port{width:112px}
+  .pm-tr{grid-template-columns:44px minmax(0,1fr) 44px 34px}
+  .pm-tr .n,.pm-tr .d{display:none}
+}
+@container pm (min-width:561px) and (max-width:640px){.pm-hero .cv{width:min(46cqw,240px)}}
+/* very narrow (the side panel at 300% scaling, ~200 px): cover on its own row, title never breaks inside a word, buttons wrap, the heart moves
+   to the row menu so # / title / stars / time / more still fit */
+@container pm (max-width:340px){
+  .pm-root{--cov:min(132px,62cqw)}
+  .pm-hero{grid-template-columns:minmax(0,1fr);padding:48px 12px 14px}
+  .pm-hero .cv{grid-column:1;grid-row:1;width:min(140px,70cqw);margin-bottom:8px}
+  .pm-hero .pm-eyebrow{grid-column:1;grid-row:2}.pm-hero h1{grid-column:1;grid-row:3;font-size:19px;overflow-wrap:break-word}
+  .pm-hero .pm-meta{grid-column:1;grid-row:4}.pm-hero .pm-acts{grid-column:1;grid-row:5;flex-wrap:wrap;gap:8px}
+  .pm-acts .btn.primary{flex:1 1 100%}
+  .pm-acts .rnd,.pm-acts .pm-station{width:40px;height:40px;min-height:40px}
+  .pm-q{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .pm-th,.pm-albpage .list>.item{grid-template-columns:22px minmax(0,1fr) 34px 40px 28px;gap:4px;padding:0 2px}
+  .pm-th .rt{font-size:0}.pm-th .dur{grid-column:4}
+  .pm-albpage .list>.item>.heart{display:none}
+  .pm-ban{padding:48px 12px 14px;min-height:0}.pm-ban h1{font-size:22px;overflow-wrap:break-word}
+  .pm-ban.nophoto .port{width:min(96px,50cqw)}
+  .pm-ban .pm-acts{flex-wrap:wrap}
+  .pm-tr{grid-template-columns:40px minmax(0,1fr) 28px;padding:0 2px}.pm-tr .lb-chip{display:none}
+  .pm-sh{flex-wrap:wrap}.pm-sh .sub{display:none}
+}
+/* TV / Soft effects Off: no blur, no motion; reduced motion: no fade / shimmer */
+html.noblur .pm-hero .bd,html.tv .pm-hero .bd{filter:none}
+html.tv .libcontent.pm-in,html.tv .pm-sk .sh{animation:none}
+html.tv .pm-row{scroll-snap-type:none}
+/* (reduced motion: see the 0.7.1 tile-size block, media queries stay out of this section) */
+/* iPhone Home Screen app: the page scrolls, so shelves keep a touch swipe and the hero's Back sits below the status bar spacing */
+html.handset .pm-play{opacity:1;transform:none;width:38px;height:38px;right:8px;bottom:8px}
+html.handset .pm-row{-webkit-overflow-scrolling:touch}
+html.handset .pm-card .t1{font-size:15px}
 /* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones
    too). Soft lacquered panels, cards and buttons with a top highlight and a soft drop shadow; 160 ms press / fade. The tag / chip style is NOT
    touched (receiver-style 9 px caps, 3 px square corners, 1 px outline, no fill). html.noblur (Soft effects Off, or Auto on a TV / Pi):

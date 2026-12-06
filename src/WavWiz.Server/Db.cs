@@ -138,6 +138,11 @@ public sealed class Db
         CREATE INDEX ix_track_stats_played ON track_stats(last_played_at);
         CREATE TABLE track_rating(track_id INTEGER PRIMARY KEY, stars INTEGER NOT NULL, updated_at TEXT NOT NULL);
         """,
+        // v13 (0.8.2 library look): bit depth per track for the album quality badge (FLAC 24-bit / 96 kHz). NULL = not read yet or a lossy file;
+        // lossless rows from before this column are re-read once by the next scan (the same pass as the ISRC re-read, so no extra pass on upgrade).
+        """
+        ALTER TABLE track ADD COLUMN bits INTEGER;
+        """,
     };
 
     public SqliteConnection Open()

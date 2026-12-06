@@ -7,7 +7,8 @@ public static class TagFlags { public const int Title = 1, Artist = 2, Album = 4
     public static List<string> Names(int f) { var l = new List<string>(); if ((f & Title) != 0) l.Add("title"); if ((f & Artist) != 0) l.Add("artist"); if ((f & Album) != 0) l.Add("album"); if ((f & Genre) != 0) l.Add("genre"); if ((f & Year) != 0) l.Add("year"); if ((f & TrackNo) != 0) l.Add("track number"); return l; } }
 
 public sealed record ArtistRow(string Name, int Albums, int Tracks, long ArtTrackId, string? AddedAt = null, long[]? ArtTrackIds = null);   // 0.2.2 T4d: ArtTrackIds = up to 4 album covers (round tile fallback when no photo)   // 0.2.0 item 13: AddedAt for "recently added" sorting
-public sealed record AlbumRow(string Artist, string Album, int? Year, int Tracks, long DurationMs, long ArtTrackId, string AddedAt, string? Genre);
+public sealed record AlbumRow(string Artist, string Album, int? Year, int Tracks, long DurationMs, long ArtTrackId, string AddedAt, string? Genre,
+    string? Fmt = null, bool Mixed = false, int? Bits = null, int? Rate = null, int? Kbps = null);   // 0.8.2: quality badge (format family, mixed formats, max bit depth / sample rate, average kbps)
 public sealed record NameCount(string Name, int Tracks, int Albums, long[]? ArtTrackIds = null);   // 0.2.1 F4/F13: up to 4 album covers for the genre / year tiles
 
 /// <summary>Tag-based browsing (0.0.2): Artist / Album / Genre / Year / Recently added never depend on which folder the files are in. Folders are a separate view.</summary>
@@ -32,9 +33,21 @@ public sealed partial class LibraryService
         if (year != null) { w.Add("year=$ye"); ps.Add(("$ye", year)); }
         if (!string.IsNullOrWhiteSpace(q)) { w.Add("(LOWER(album) LIKE $q ESCAPE '\\' OR LOWER(album_artist) LIKE $q ESCAPE '\\')"); ps.Add(("$q", Like(q!))); }
         var order = sort switch { "name" => "album COLLATE NOCASE", "year" => "MAX(year) DESC, album COLLATE NOCASE", "recent" => "MAX(added_at) DESC", _ => "album_artist COLLATE NOCASE, MAX(year), album COLLATE NOCASE" };
-        return _db.Query($"SELECT album_artist, album, MAX(year), COUNT(*), SUM(duration_ms), MIN(id), MAX(added_at), MIN(NULLIF(genre,'')) FROM track WHERE {string.Join(" AND ", w)} GROUP BY album_artist, album ORDER BY {order} LIMIT {Math.Clamp(limit, 1, 20000)} OFFSET {Math.Max(0, offset)}",
-            r => new AlbumRow(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetInt32(2), r.GetInt32(3), r.IsDBNull(4) ? 0 : r.GetInt64(4), OnlineArt.IsUnknown(r.GetString(1)) ? 0 : r.GetInt64(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7)), ps.ToArray());
+        return _db.Query($"SELECT {AlbumCols} FROM track WHERE {string.Join(" AND ", w)} GROUP BY album_artist, album ORDER BY {order} LIMIT {Math.Clamp(limit, 1, 20000)} OFFSET {Math.Max(0, offset)}",
+            MapAlbum, ps.ToArray());
     }
+    /// <summary>0.8.2: one format family per row (TagLib's codec description, else the file extension) so an album of MP3s is one format.</summary>
+    public const string FmtSql = "(CASE WHEN LOWER(COALESCE(codec,'')) LIKE '%flac%' OR LOWER(path) LIKE '%.flac' THEN 'FLAC' WHEN LOWER(COALESCE(codec,'')) LIKE '%alac%' THEN 'ALAC' " +
+        "WHEN LOWER(COALESCE(codec,'')) LIKE '%layer 3%' OR LOWER(path) LIKE '%.mp3' THEN 'MP3' WHEN LOWER(COALESCE(codec,'')) LIKE '%opus%' OR LOWER(path) LIKE '%.opus' THEN 'OPUS' " +
+        "WHEN LOWER(COALESCE(codec,'')) LIKE '%vorbis%' OR LOWER(path) LIKE '%.ogg' THEN 'OGG' WHEN LOWER(COALESCE(codec,'')) LIKE '%mp4a%' OR LOWER(COALESCE(codec,'')) LIKE '%aac%' OR LOWER(path) LIKE '%.m4a' OR LOWER(path) LIKE '%.aac' THEN 'AAC' " +
+        "WHEN LOWER(COALESCE(codec,'')) LIKE '%aiff%' OR LOWER(path) LIKE '%.aif%' THEN 'AIFF' WHEN LOWER(COALESCE(codec,'')) LIKE '%pcm%' OR LOWER(path) LIKE '%.wav' THEN 'WAV' " +
+        "WHEN LOWER(COALESCE(codec,'')) LIKE '%wavpack%' OR LOWER(path) LIKE '%.wv' THEN 'WV' WHEN LOWER(COALESCE(codec,'')) LIKE '%monkey%' OR LOWER(path) LIKE '%.ape' THEN 'APE' " +
+        "WHEN LOWER(COALESCE(codec,'')) LIKE '%windows media%' OR LOWER(path) LIKE '%.wma' THEN 'WMA' ELSE NULL END)";
+    private const string AlbumCols = "album_artist, album, MAX(year), COUNT(*), SUM(duration_ms), MIN(id), MAX(added_at), MIN(NULLIF(genre,'')), MIN(" + FmtSql + "), MAX(" + FmtSql + "), MAX(bits), MAX(sample_rate), CAST(ROUND(AVG(NULLIF(bitrate,0))) AS INTEGER)";
+    private static AlbumRow MapAlbum(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetInt32(2), r.GetInt32(3), r.IsDBNull(4) ? 0 : r.GetInt64(4), OnlineArt.IsUnknown(r.GetString(1)) ? 0 : r.GetInt64(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+        r.IsDBNull(8) ? null : r.GetString(8), !r.IsDBNull(8) && !r.IsDBNull(9) && r.GetString(8) != r.GetString(9), r.IsDBNull(10) ? null : r.GetInt32(10), r.IsDBNull(11) ? null : r.GetInt32(11), r.IsDBNull(12) ? null : r.GetInt32(12));
+    /// <summary>0.8.2: one album by its key (album artist + album), with the quality fields; null when it has no songs left.</summary>
+    public AlbumRow? AlbumByKey(string albumArtist, string album) => _db.Query($"SELECT {AlbumCols} FROM track WHERE missing=0 AND album_artist=$ar AND album=$al GROUP BY album_artist, album", MapAlbum, ("$ar", albumArtist), ("$al", album)).FirstOrDefault();
 
     // ---- 0.2.0 item 14: favorites (hearts) stored on the server, so they follow you to every browser. kind = track | album.
     // A track's ref is its id; an album's ref is "<album artist>\u001f<album>" (the same key the album pages use).
@@ -58,9 +71,7 @@ public sealed partial class LibraryService
         {
             var i = r.IndexOf('\u001f'); if (i < 0) continue;
             var ar = r[..i]; var al = r[(i + 1)..];
-            var row = _db.Query("SELECT album_artist, album, MAX(year), COUNT(*), SUM(duration_ms), MIN(id), MAX(added_at), MIN(NULLIF(genre,'')) FROM track WHERE missing=0 AND album_artist=$ar AND album=$al GROUP BY album_artist, album",
-                x => new AlbumRow(x.GetString(0), x.GetString(1), x.IsDBNull(2) ? null : x.GetInt32(2), x.GetInt32(3), x.IsDBNull(4) ? 0 : x.GetInt64(4), OnlineArt.IsUnknown(x.GetString(1)) ? 0 : x.GetInt64(5), x.GetString(6), x.IsDBNull(7) ? null : x.GetString(7)), ("$ar", ar), ("$al", al));
-            albums.AddRange(row);
+            if (AlbumByKey(ar, al) is { } row) albums.Add(row);   // 0.8.2: same columns as Albums (quality badge too)
         }
         return (tracks, albums);
     }

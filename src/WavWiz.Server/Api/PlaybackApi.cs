@@ -5,6 +5,8 @@ namespace WavWiz.Server.Api;
 
 public static class PlaybackApi
 {
+    /// <summary>0.8.2: songs a new station queues up front (Keep playing adds one at a time after that).</summary>
+    public const int StationPicks = 10;
     private static object QueueDto(Services s, Conductor cond)
     {
         var q = cond.Queue(); var now = cond.Now(); Dictionary<string, string>? labels = null;
@@ -143,6 +145,32 @@ public static class PlaybackApi
             if (b.Bool("enqueue") == true) { cd.Add(items, b.Bool("next") == true); return Results.Json(new { ok = true, added = items.Count }); }
             var undo = s.QHistory.Snapshot(cd, "Before Play now");   // Play now replaces the queue: keep what was there for Undo / Recent queues
             cd.PlayItems(items, index, start); MarkFirstSound(s); return Results.Json(new { ok = true, queueUndo = undo });
+        }).Req(Role.Control);
+
+        // 0.8.2 "Start station" (album / artist page): a rolling queue seeded from the album or artist. There is no separate station engine: it plays
+        // the seed's best songs (rating, then plays) followed by songs picked by Keep playing's "Similar music" logic around that seed, and turns Keep
+        // playing to Similar music for this zone so the queue keeps rolling. The response says what Keep playing was, so the page can tell the user.
+        g.MapPost("/stream/station", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad;
+            var artist = (b.Str("artist") ?? "").Trim(); var album = b.Str("album")?.Trim();
+            if (artist.Length == 0) return Ext.Bad("artist is required");
+            var seed = s.Library.StationSeed(artist, string.IsNullOrEmpty(album) ? null : album, 2);
+            if (seed.Count == 0) return Ext.Bad("Nothing to start a station from.");
+            var items = s.Conductor.TracksToItems(seed).ToList(); if (items.Count == 0) return Ext.Bad("Nothing to start a station from.");
+            var anchor = items[0];
+            for (int i = 0; i < StationPicks; i++)
+            {
+                var next = s.Keep.SimilarPick(cd.GroupId, anchor, items); if (next == null) break;
+                if (items.Any(x => x.Kind == "track" && x.RefId == next)) break;
+                var it = s.Conductor.TracksToItems(new[] { next.Value }).FirstOrDefault(); if (it == null) break; items.Add(it);
+            }
+            if (NoLiveInJukebox(s, cd, items) is { } live) return live;
+            var was = s.Keep.Get(cd.GroupId).Mode;
+            var undo = s.QHistory.Snapshot(cd, "Before Start station");
+            cd.PlayItems(items, 0, 0); MarkFirstSound(s);
+            if (was != "similar") s.Keep.Set(cd.GroupId, "similar", null);
+            return Results.Json(new { ok = true, queued = items.Count, keepWas = was, keep = "similar", queueUndo = undo });
         }).Req(Role.Control);
 
         g.MapPost("/queue/add", async (HttpContext c) =>

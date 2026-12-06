@@ -89,6 +89,8 @@ public sealed partial class LibraryService
                 // 0.4.4 F24: songs read as "Unknown Artist" by older builds are re-read once (album-artist-only tags, "Artist - Title" file names)
                 if (_db.Setting("library.isrcread") == null)   // 0.8.2: rows from before the ISRC column: re-read once so playlist import can match by ISRC
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND isrc IS NULL AND missing=0", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
+                if (_db.Setting("library.bitsread") == null)   // 0.8.2: lossless rows from before the bits column: re-read once for the quality badge (usually the same pass as the ISRC re-read)
+                    foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND bits IS NULL AND missing=0 AND " + LosslessSql, r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.f24reread") == null)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND artist='Unknown Artist'", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -122,15 +124,18 @@ public sealed partial class LibraryService
                 Db.Exec(c, "UPDATE library_root SET last_scan_at=$t, last_error=NULL WHERE id=$i", null, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", root.Id));
             }
         }
-        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); } catch { } }
+        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); _db.SetSetting("library.bitsread", "true"); } catch { } }
         ScanProgress?.Invoke(new { done = 0, total = 0, root = "", finished = true });
         return new ScanResult(added, updated, same, missing, errors, sw.Elapsed, msgs);
     }
 
+    /// <summary>0.8.2: SQL test for a lossless row (codec text from TagLib's description, or the file extension when there was none).</summary>
+    public const string LosslessSql = "(LOWER(COALESCE(codec,'')) LIKE '%flac%' OR LOWER(COALESCE(codec,'')) LIKE '%alac%' OR LOWER(COALESCE(codec,'')) LIKE '%pcm%' OR LOWER(COALESCE(codec,'')) LIKE '%wav%' OR LOWER(COALESCE(codec,'')) LIKE '%aiff%' OR LOWER(COALESCE(codec,'')) LIKE '%monkey%' OR LOWER(COALESCE(codec,'')) LIKE '%wavpack%' OR LOWER(path) LIKE '%.flac' OR LOWER(path) LIKE '%.wav' OR LOWER(path) LIKE '%.aif' OR LOWER(path) LIKE '%.aiff' OR LOWER(path) LIKE '%.ape' OR LOWER(path) LIKE '%.wv')";
+
     private static void Upsert(SqliteConnection c, long rootId, FileInfo f, long mtime, bool exists, Dictionary<string, string> aliases)
     {
         string title = Path.GetFileNameWithoutExtension(f.Name), artist = "Unknown Artist", album = "Unknown Album", albumArtist = "", genre = "", codec = f.Extension.TrimStart('.').ToLowerInvariant();
-        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null; long dur = 0; int flags = 0, art = 0; string isrc = "";
+        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null, bits = null; long dur = 0; int flags = 0, art = 0; string isrc = "";
         using (var tf = TagLib.File.Create(f.FullName, TagLib.ReadStyle.Average))      // read-only open
         {
             var t = tf.Tag;
@@ -144,6 +149,7 @@ public sealed partial class LibraryService
             try { if (t.Pictures.Length > 0) art = 1; } catch { }
             try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }       // 0.8.2: playlist import matches by ISRC
             dur = (long)tf.Properties.Duration.TotalMilliseconds; sr = tf.Properties.AudioSampleRate; ch = tf.Properties.AudioChannels; br = tf.Properties.AudioBitrate;
+            try { if (tf.Properties.BitsPerSample > 0) bits = tf.Properties.BitsPerSample; } catch { }   // 0.8.2: quality badge (lossless files; lossy ones report 0)
             if (!string.IsNullOrWhiteSpace(tf.Properties.Description)) codec = tf.Properties.Description;
         }
         // 0.4.4 F24: "Unknown Artist" only when nothing names the artist (the missing-tag flag stays, so Fix tags still offers to write it). Files tagged with just an album artist (TPE2 / "Album Artist", common
@@ -158,12 +164,12 @@ public sealed partial class LibraryService
         if (aliases.TryGetValue(artist, out var ca)) artist = ca; if (aliases.TryGetValue(albumArtist, out var cb)) albumArtist = cb;
         var search = string.Join(' ', title, artist, albumArtist, album, genre).ToLowerInvariant();
         Db.Exec(c, """
-            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags,isrc)
-            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,0,$se,$ra,$rb,$fo,$hx,$tg,$is)
+            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags,isrc,bits)
+            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,0,$se,$ra,$rb,$fo,$hx,$tg,$is,$bi)
             ON CONFLICT(path) DO UPDATE SET root_id=$r,size=$s,mtime=$m,title=$ti,artist=$ar,album_artist=$aa,album=$al,track_no=$tn,disc_no=$dn,duration_ms=$du,codec=$co,
-              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=0,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg,isrc=$is
+              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=0,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg,isrc=$is,bits=$bi
             """, null, ("$p", f.FullName), ("$r", rootId), ("$s", f.Length), ("$m", mtime), ("$ti", title), ("$ar", artist), ("$aa", albumArtist), ("$al", album), ("$tn", trackNo), ("$dn", disc),
-            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags), ("$is", isrc));
+            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags), ("$is", isrc), ("$bi", bits));
     }
 
     /// <summary>0.4.4 F24: "Artist - Title" (also "01 - Artist - Title", "01. Artist - Title") from a file name; (null, null) when it does not look like that.</summary>
