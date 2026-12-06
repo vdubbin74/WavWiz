@@ -33,6 +33,32 @@ public static class LibraryApi
             return Results.Json(new { bio, pending, online = s.Art.Online?.Enabled ?? false });
         }).Req(Role.View);
         g.MapGet("/library/find", (string? q) => { var r = L.Find(q ?? ""); return Results.Json(new { tracks = r.Tracks, albums = r.Albums, artists = r.Artists }); }).Req(Role.View);
+        // 0.8.2: one search box - songs, albums, artists, playlists (and smart playlists) and radio stations, typo-tolerant, grouped
+        g.MapGet("/library/searchall", (string? q, int? limit) => Results.Json(Search(s, q, limit ?? 30))).Req(Role.View);   // (/library/search stays the flat song list older tools use)
+
+        // ---- 0.8.2 Library health (files are never deleted or moved; Hide is a reversible WavWiz list) ----
+        g.MapGet("/library/health", () => Results.Json(s.Health.Report())).Req(Role.Control);
+        g.MapGet("/library/health.csv", (HttpContext c) =>
+        {
+            c.Response.Headers.ContentDisposition = "attachment; filename=\"wavwiz-library-health.csv\"";
+            return Results.Text(s.Health.Csv(), "text/csv; charset=utf-8");
+        }).Req(Role.Control);
+        g.MapPost("/library/hide", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body();
+            var ids = b.Prop("ids") is JsonElement a && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt64()).ToList() : new();
+            var paths = b.Prop("paths") is JsonElement p && p.ValueKind == JsonValueKind.Array ? p.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : new();
+            if (ids.Count + paths.Count == 0) return Ext.Bad("Pick at least one song.");
+            var n = s.Health.Hide(ids, paths, (b.Str("reason") ?? "").Trim() is { Length: > 0 and <= 40 } r ? r : "hidden");
+            s.Events.Publish("library"); return Results.Json(new { ok = true, hidden = n });
+        }).Req(Role.Admin);
+        g.MapPost("/library/unhide", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body();
+            var paths = b.Prop("paths") is JsonElement p && p.ValueKind == JsonValueKind.Array ? p.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList() : new();
+            if (paths.Count == 0) return Ext.Bad("Pick at least one song.");
+            var n = s.Health.Unhide(paths); s.Events.Publish("library"); return Results.Json(new { ok = true, shown = n });
+        }).Req(Role.Admin);
 
         g.MapGet("/library/cleanup", () => Results.Json(L.Cleanup())).Req(Role.Control);
         g.MapGet("/library/aliases", () => Results.Json(L.Aliases().Select(a => new { from = a.Key, to = a.Value }))).Req(Role.Control);
@@ -43,6 +69,26 @@ public static class LibraryApi
         }).Req(Role.Admin);
         g.MapPost("/library/aliases/remove", async (HttpContext c) => { var b = await c.Request.Body(); L.RemoveAlias(b.Str("from") ?? ""); s.Events.Publish("library"); return Results.Json(new { ok = true }); }).Req(Role.Admin);
 
+        MapCovers(g, s);
+    }
+
+    /// <summary>0.8.2 search response: groups in the shapes the Library already draws (TrackRow / AlbumRow / ArtistRow), plus playlists and stations.</summary>
+    public static object Search(Services s, string? q, int limit)
+    {
+        limit = Math.Clamp(limit, 1, 100);
+        var r = s.Search.Search(q, limit);
+        var tracks = s.Library.TracksByIds(r.Tracks.Select(x => x.E.Id).ToList());
+        var albums = s.Library.AlbumsByKeys(r.Albums.Select(x => { var k = x.E.Key.Split('\u001f'); return (k[0], k.Length > 1 ? k[1] : ""); }).ToList());
+        var artists = r.Artists.Select(x => new Library.ArtistRow(x.E.Name, x.E.Year ?? 0, x.E.Count, x.E.ArtId, null, x.E.ArtId > 0 ? new[] { x.E.ArtId } : null)).ToList();
+        var playlists = r.Playlists.Select(x => new { id = x.E.Id, name = x.E.Name, count = x.E.Kind == Library.SearchIndex.Kind.Smart ? (int?)null : x.E.Count, smart = x.E.Kind == Library.SearchIndex.Kind.Smart }).ToList();
+        var radio = r.Radio.Select(x => new { id = x.E.Id, name = x.E.Name, genre = x.E.Sub }).ToList();
+        object? top = r.Top is { } t ? new { kind = t.E.Kind.ToString().ToLowerInvariant(), name = t.E.Name, id = t.E.Id, key = t.E.Key } : null;
+        return new { q = q ?? "", tookMs = r.Ms, total = r.Total, top, tracks, albums, artists, playlists, radio };
+    }
+
+    static void MapCovers(RouteGroupBuilder g, Services s)
+    {
+        var L = s.Library;
         // ---- covers ----
         g.MapGet("/art/track/{id:long}", async (long id, int? size, HttpContext c) =>
         {

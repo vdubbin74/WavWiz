@@ -97,7 +97,7 @@ public class Library082LookTests
         var r = await admin.PostAsJsonAsync("/api/v1/stream/station", new { artist = "Glass Harbor Signal", album = "Night Circuits" });
         Assert.Equal(HttpStatusCode.OK, r.StatusCode); var j = await r.Json();
         Assert.Equal("off", j.GetProperty("keepWas").GetString()); Assert.Equal("similar", S.Keep.Get(Playback.Conductor.DefaultGroupId).Mode);
-        int queued = j.GetProperty("queued").GetInt32(); Assert.InRange(queued, 2, 2 + PlaybackApi.StationPicks);
+        int queued = j.GetProperty("queued").GetInt32(); Assert.InRange(queued, 2, 1 + PlaybackApi.StationPicks);   // 0.8.2: one seed song, then the rolling picks
         var items = (await admin.GetJson("/api/v1/queue")).GetProperty("items");
         Assert.Equal(queued, items.GetArrayLength());
         Assert.StartsWith("Seed ", items[0].GetProperty("title").GetString());

@@ -124,6 +124,50 @@ public static class FeaturesApi
         g.MapPost("/tags/jobs/{id:long}/approvals", async (long id, HttpContext c) => { var b = await c.Request.Body(); var err = s.TagFix.SetApprovals(id, b); return err != null ? Ext.Bad(err) : Results.Json(new { ok = true }); }).Req(Role.Admin);
         g.MapPost("/tags/jobs/{id:long}/apply", async (long id) => { var err = await s.TagFix.ApplyAsync(id); return err != null ? Ext.Bad(err) : Results.Json(new { ok = true }); }).Req(Role.Admin);
         g.MapPost("/tags/jobs/{id:long}/undo", (long id) => { var err = s.TagFix.Undo(id); return err != null ? Ext.Bad(err) : Results.Json(new { ok = true }); }).Req(Role.Admin);
+        // ---- 0.8.2 tag & art editor (extends Tag & cover fix: same jobs, same Undo) ----
+        static List<long> Ids(string? csv) => (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => long.TryParse(x, out var v) ? v : -1).Where(v => v > 0).Take(2000).ToList();
+        g.MapGet("/tags/edit", (string? ids) => { var l = Ids(ids); return l.Count == 0 ? Ext.Bad("Pick at least one song.") : Results.Json(s.TagFix.EditInfo(l)); }).Req(Role.Control);
+        g.MapPost("/tags/edit", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body();
+            var changes = new Dictionary<long, Dictionary<string, string?>>();
+            var ids = b.Prop("ids") is JsonElement ia && ia.ValueKind == JsonValueKind.Array ? ia.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt64()).Take(2000).ToList() : new();
+            var common = new Dictionary<string, string?>();
+            if (b.Prop("fields") is JsonElement fe && fe.ValueKind == JsonValueKind.Object) foreach (var p in fe.EnumerateObject()) common[p.Name] = p.Value.ValueKind == JsonValueKind.Null ? "" : p.Value.ToString();
+            foreach (var id in ids) changes[id] = new Dictionary<string, string?>(common);
+            // per-song values (Look it up proposals: each song its own title / track number)
+            if (b.Prop("tracks") is JsonElement ta && ta.ValueKind == JsonValueKind.Array)
+                foreach (var t in ta.EnumerateArray())
+                {
+                    if (t.Long("id") is not long tid) continue;
+                    if (!changes.TryGetValue(tid, out var d)) changes[tid] = d = new Dictionary<string, string?>(common);
+                    if (t.Prop("fields") is JsonElement tf && tf.ValueKind == JsonValueKind.Object) foreach (var p in tf.EnumerateObject()) d[p.Name] = p.Value.ValueKind == JsonValueKind.Null ? "" : p.Value.ToString();
+                }
+            if (changes.Count == 0) return Ext.Bad("Pick at least one song.");
+            Features.TagFixService.CoverChange? cover = null;
+            if (b.Str("coverData") is { Length: > 0 } cdat)
+            {
+                byte[] bytes; try { bytes = Convert.FromBase64String(cdat.Contains(',') ? cdat[(cdat.IndexOf(',') + 1)..] : cdat); } catch { return Ext.Bad("That picture could not be read."); }
+                if (bytes.Length > 12_000_000) return Ext.Bad("That picture is too big (12 MB at most).");
+                cover = new(bytes, null);
+            }
+            else if (b.Str("coverUrl") is { Length: > 0 } cu)
+            {
+                if (!cu.StartsWith("https://coverartarchive.org/", StringComparison.Ordinal)) return Ext.Bad("Covers come from the Cover Art Archive or a file.");
+                cover = new(null, cu);
+            }
+            string? err = null;
+            var r = await s.TagFix.EditAsync(changes, cover, b.Bool("writeFiles") != false, e => err = e);
+            return r == null ? Ext.Bad(err ?? "Nothing was saved.") : Results.Json(new { ok = true, jobId = r.Value.JobId, summary = r.Value.Summary, files = r.Value.Files, db = r.Value.Db, failed = r.Value.Failed });
+        }).Req(Role.Admin);
+        g.MapPost("/tags/lookup", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body();
+            var ids = b.Prop("ids") is JsonElement ia && ia.ValueKind == JsonValueKind.Array ? ia.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.GetInt64()).Take(200).ToList() : new();
+            if (ids.Count == 0) return Ext.Bad("Pick at least one song.");
+            return Results.Json(await s.TagFix.LookupAsync(ids, c.RequestAborted));
+        }).Req(Role.Admin);
+        g.MapGet("/tags/edit/last", () => Results.Json(new { jobId = s.TagFix.LastEditJob() })).Req(Role.Control);
     }
 
     private static List<(long, double, bool, long?)>? ParseMembers(JsonElement b)

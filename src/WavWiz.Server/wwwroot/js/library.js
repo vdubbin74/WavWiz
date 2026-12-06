@@ -2,7 +2,7 @@ import { h, api, toast, fmtTime } from './util.js';
 import { cover, coverGlyph, trackArt, artistCover } from './art.js';
 import { icon } from './icons.js';
 import { pulse } from './motion.js';
-import { attachItem, refTracks, refNode, albumNode, canControl, playNow, playShuffled, addToQueue, playNext, chunked, pickPlaylist, songsLabel } from './ui.js';
+import { attachItem, refTracks, refNode, albumNode, canControl, isAdmin, playNow, playShuffled, addToQueue, playNext, chunked, pickPlaylist, songsLabel } from './ui.js';
 import { SORTS, loadLibPrefs, saveLibPrefs, sortRows, isLetterSort, letterIndex, LETTERS, fitAzLetters, visibleCssHeight, tabView, VIEW_TABS, blockColors, tileSpec, tileCount, byDecade } from './libsort.js';
 import { heartBtn, albumRef, loadFavs } from './fav.js';
 import { rateChip, loadRatings } from './rating.js';
@@ -14,13 +14,14 @@ import { openSmartEditor } from './smartpl.js';
 
 const TABS = [['home', 'Home'], ['artists', 'Artists'], ['albums', 'Albums'], ['genres', 'Genres'], ['years', 'Years'], ['recent', 'Recently added'], ['folders', 'Folders'], ['favorites', '♥ Favorites'], ['playlists', 'Playlists'], ['radio', 'Radio'], ['remote', 'Remote']];
 // 0.3.5 J9: Playlists + Radio were category tabs; F235 made them sources; F239 promotes sources to top xtabs above search.
-const ALL_TOOL_TABS = [['rip', 'CD ripper'], ['tags', 'Tag & cover fix'], ['cleanup', 'Tidy up library']];
+// 0.8.2: + Library health (duplicates, missing tags / art, unreadable files, hidden songs)
+const ALL_TOOL_TABS = [['rip', 'CD ripper'], ['tags', 'Tag & cover fix'], ['health', 'Library health'], ['cleanup', 'Tidy up library']];
 // 0.4.8 F57: the CD ripper only exists in the PC app (this machine, not a phone/remote browser) - decided by client type, not screen width
 let ripOk = false;
 export function setRipAllowed(auth, ua = navigator.userAgent) { ripOk = !!auth?.thisMachine && (auth?.serverOs ?? 'windows') === 'windows' && !/iPhone|iPad|iPod|Android|Mobile/i.test(ua); document.documentElement.dataset.rip = ripOk ? '1' : '0'; TOOL_TABS = ALL_TOOL_TABS.filter(t => t[0] !== 'rip' || ripOk); return ripOk; }
 export const ripAllowed = () => ripOk;
 export let TOOL_TABS = ALL_TOOL_TABS.filter(t => t[0] !== 'rip');
-export const EXTRA_TABS = new Set(['playlists', 'radio', 'inputs', 'rip', 'tags', 'cleanup']);
+export const EXTRA_TABS = new Set(['playlists', 'radio', 'inputs', 'rip', 'tags', 'health', 'cleanup']);
 export const LIB_SOURCES = ['local', 'remote', 'radio', 'playlists', 'inputs'];
 /** 0.7.2: sources that are one page of their own (no categories, sort or tiles switch): Radio, Playlists and the server PC's audio inputs. */
 export const PAGE_SOURCES = new Set(['radio', 'playlists', 'inputs']);
@@ -449,7 +450,8 @@ export function libraryView(S, opts = {}) {
           like,
           can ? h('button', { type: 'button', class: 'rnd', 'aria-label': 'More', title: 'More', onclick: ev => moreMenu(ev.currentTarget, al.album, [
             { label: 'Play next', onclick: () => playNext(ref) }, { label: 'Add to queue', onclick: () => addToQueue(ref) },
-            { label: 'Add to playlist…', onclick: () => pickPlaylist(S, ref) }, { label: 'Go to artist', onclick: () => openArtist(al.artist) }]) }, '⋯') : null)));
+            { label: 'Add to playlist…', onclick: () => pickPlaylist(S, ref) }, { label: 'Go to artist', onclick: () => openArtist(al.artist) },
+            ...(isAdmin(S) ? [{ label: 'Edit album tags…', onclick: () => import('./tagedit.js').then(m => m.openTagEditor(S, ids, { title: al.album, onSaved: () => draw() })) }] : [])]) }, '⋯') : null)));   // 0.8.2 tag & art editor
     applyLook(head, bd, trackArt(artId, 96));
     const added = al.addedAt ? new Date(al.addedAt) : null;
     const foot = [`${n} song${n === 1 ? '' : 's'}`, fmtTotal(ms), q ? [q.fmt, q.detail].filter(Boolean).join(' ') : null,
@@ -459,12 +461,14 @@ export function libraryView(S, opts = {}) {
       trackList(rows, 'songs', true), h('div', { class: 'pm-foot' }, foot))];
   }
   const isPlayingTrack = t => { const it = S.now?.item; return !!it && (it.refId === t.id || (it.kind === 'track' && it.id === t.id)) && it.kind !== 'radio'; };
-  const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, (t, i, shown) => {
+  const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, songRow(albumPage));
+  // 0.8.2: one song row maker for song lists and the search results (which keep their best-match order instead of the Songs sort)
+  const songRow = albumPage => (t, i, shown) => {
     const on = isPlayingTrack(t);
     const el = h('li', { class: 'item' + (on ? ' playing' : ''), onclick: ev => { if (on) pulse(ev.currentTarget); return canControl(S) ? playNow({ kind: 'tracks', ids: shown.map(x => x.id), index: i }) : toast('Your access is view-only.'); } }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1), h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))),
       heartBtn(S, 'track', t.id, t.title), Number.isInteger(t.id) ? rateChip(t.id) : null, h('span', { class: 'dur' }, fmtTime(t.durationMs)));   // 0.8.2: star count chip before the length
     return attachItem(S, el, refTracks([t.id]), t.title, { phoneSong: phone ? { ...t, kind: 'track', refId: t.id } : null });
-  });
+  };
   async function foldersPage(path) {
     const r = await api('/library/folders' + (path ? '?path=' + encodeURIComponent(path) : ''));
     const out = [];
@@ -484,14 +488,51 @@ export function libraryView(S, opts = {}) {
     st.count = r.albums.length + r.tracks.length; st.kind = 'favorites';
     return out.length ? out : [empty(canControl(S) ? 'No favorites yet. Tap ♡ on a song or an album to add it here.' : 'No favorites yet.')];
   }
+  // 0.8.2: one search box: the server's search index (typos, accents, case, a leading "The" and partial words all match) answers in
+  // groups - a Top result, then Songs, Artists, Albums, Playlists and Radio. Songs keep their best-match order (not the Songs sort).
   async function findPage(q) {
-    const r = await api('/library/find?q=' + encodeURIComponent(q));
-    const out = [];
-    if (r.artists.length) out.push(h('div', { class: 'sec' }, 'Artists'), h('ul', { class: 'list' }, r.artists.slice(0, 12).map(artistRow)));
-    if (r.albums.length) out.push(h('div', { class: 'sec' }, 'Albums'), h('ul', { class: 'list' }, r.albums.slice(0, 20).map(albumRow)));
-    if (r.tracks.length) out.push(h('div', { class: 'sec' }, 'Songs'), trackList(r.tracks));
-    st.kind = null;
-    return out.length ? out : [empty(`Nothing found for “${q}”.`)];
+    let r = null; try { r = await api('/library/searchall?q=' + encodeURIComponent(q) + '&limit=30'); } catch { /* an older server: plain find below */ }
+    if (!r || Array.isArray(r) || !Array.isArray(r.tracks)) { const f = await api('/library/find?q=' + encodeURIComponent(q)); r = { top: null, tracks: f.tracks || [], albums: f.albums || [], artists: f.artists || [], playlists: [], radio: [] }; }
+    const out = [], sec = (k, label, n) => h('div', { class: 'sec sr-sec', 'data-sr': k }, label, n > 0 ? h('span', { class: 'sr-n' }, String(n)) : null);
+    const openPl = p => { if (p.smart) return canControl(S) ? playNow({ kind: 'smart', id: p.id }) : toast('Your access is view-only.'); extras.playlists?.open?.(p.id); setSource('playlists'); };
+    const playRadio = x => canControl(S) ? playNow({ kind: 'radio', id: x.id }) : toast('Your access is view-only.');
+    const plRow = p => h('li', { class: 'item sr-pl', tabindex: 0, onclick: () => openPl(p), onkeydown: ev => { if (ev.key === 'Enter') openPl(p); } }, h('span', { class: 'cover sm' }, coverGlyph(p.smart ? 'smart' : 'playlist')),
+      h('div', { class: 't' }, h('div', { class: 't1 ell' }, p.name), h('div', { class: 't2 ell' }, [p.smart ? 'Smart playlist' : 'Playlist', p.count != null ? songsLabel(p.count) : null].filter(Boolean).join(' • '))),
+      canControl(S) ? h('button', { type: 'button', class: 'btn sm', 'aria-label': `Play ${p.name}`, onclick: ev => { ev.stopPropagation(); playNow(p.smart ? { kind: 'smart', id: p.id } : { kind: 'playlist', id: p.id }); } }, '▶') : null);
+    const radioRow = x => h('li', { class: 'item sr-radio', tabindex: 0, onclick: () => playRadio(x), onkeydown: ev => { if (ev.key === 'Enter') playRadio(x); } }, h('span', { class: 'cover sm' }, coverGlyph('radio')),
+      h('div', { class: 't' }, h('div', { class: 't1 ell' }, x.name), h('div', { class: 't2 ell' }, ['Radio station', x.genre || null].filter(Boolean).join(' • '))));
+    // Top result: the single best match, bigger, with its kind
+    const t = r.top; let topEl = null;
+    if (t) {
+      const tr = t.kind === 'track' ? r.tracks.find(x => x.id === t.id) : null, al = t.kind === 'album' ? (r.albums.find(x => x.artist + '\u001f' + x.album === t.key) || r.albums[0]) : null, ar = t.kind === 'artist' ? r.artists.find(x => x.name === t.name) : null;
+      const pl = t.kind === 'playlist' || t.kind === 'smart' ? r.playlists.find(x => x.id === t.id && !!x.smart === (t.kind === 'smart')) : null, ra = t.kind === 'radio' ? r.radio.find(x => x.id === t.id) : null;
+      const art = tr ? cover(trackArt(tr.id, 192), 'lg sr-cv', '♪') : al ? cover(trackArt(al.artTrackId, 192), 'lg sr-cv', '♫', { album: al.album, artist: al.artist }) : ar ? artistCover(ar.name, ar.artTrackIds, 'lg rnd sr-cv', 192) : h('span', { class: 'cover lg sr-cv' }, coverGlyph(ra ? 'radio' : 'playlist'));
+      const name = tr?.title ?? al?.album ?? ar?.name ?? pl?.name ?? ra?.name ?? t.name;
+      const kindTxt = tr ? 'Song' : al ? 'Album' : ar ? 'Artist' : pl ? (pl.smart ? 'Smart playlist' : 'Playlist') : ra ? 'Radio station' : '';
+      const sub = tr ? [tr.artist, tr.album].filter(Boolean).join(' • ') : al ? al.artist : ar ? `${ar.albums} album${ar.albums === 1 ? '' : 's'}` : '';
+      const open = () => tr ? (canControl(S) ? playNow(refTracks([tr.id])) : toast('Your access is view-only.')) : al ? openAlbum(al) : ar ? openArtist(ar.name) : pl ? openPl(pl) : ra ? playRadio(ra) : null;
+      const play = tr ? refTracks([tr.id]) : al ? refNode(albumNode(al.artist, al.album)) : ar ? refNode('artist:' + ar.name) : pl ? (pl.smart ? { kind: 'smart', id: pl.id } : { kind: 'playlist', id: pl.id }) : ra ? { kind: 'radio', id: ra.id } : null;
+      if (kindTxt) {
+        topEl = h('div', { class: 'sr-top', tabindex: 0, 'data-kind': t.kind, onclick: open, onkeydown: ev => { if (ev.key === 'Enter') open(); } }, art,
+          h('div', { class: 't' }, h('div', { class: 'sr-kind' }, kindTxt), h('div', { class: 'sr-name ell' }, name), sub ? h('div', { class: 't2 ell' }, sub) : null),
+          canControl(S) && play ? h('button', { type: 'button', class: 'btn primary sr-play', 'aria-label': `Play ${name}`, onclick: ev => { ev.stopPropagation(); playNow(play); } }, icon('play'), h('span', null, 'Play')) : null);
+        if (tr) attachItem(S, topEl, refTracks([tr.id]), tr.title, { more: false, phoneSong: phone ? { ...tr, kind: 'track', refId: tr.id } : null });
+        else if (al || ar) attachItem(S, topEl, play, name, { more: false, kind: al ? 'Album' : 'Artist' });
+        out.push(sec('top', 'Top result', 0), topEl);
+      }
+    }
+    if (r.tracks.length) {
+      const SHOW = 8, ul = h('ul', { class: 'list sr-songs' }), mk = songRow(false), fill = n => ul.replaceChildren(...r.tracks.slice(0, n).map((x, i, a) => mk(x, i, a)));
+      fill(SHOW); out.push(sec('songs', 'Songs', r.tracks.length), ul);
+      if (r.tracks.length > SHOW) { const more = h('button', { type: 'button', class: 'btn sm sr-more', onclick: () => { fill(r.tracks.length); more.remove(); } }, `Show all ${r.tracks.length} songs`); out.push(more); }
+    }
+    if (r.artists.length) out.push(sec('artists', 'Artists', r.artists.length), h('ul', { class: 'list sr-artists' }, r.artists.slice(0, 12).map(artistRow)));
+    if (r.albums.length) out.push(sec('albums', 'Albums', r.albums.length), h('ul', { class: 'list sr-albums' }, r.albums.slice(0, 20).map(albumRow)));
+    if (r.playlists.length) out.push(sec('playlists', 'Playlists', r.playlists.length), h('ul', { class: 'list sr-pls' }, r.playlists.slice(0, 12).map(plRow)));
+    if (r.radio.length) out.push(sec('radio', 'Radio', r.radio.length), h('ul', { class: 'list sr-radios' }, r.radio.slice(0, 12).map(radioRow)));
+    st.kind = null; st.count = null;
+    if (!out.length) return [empty(`Nothing found for “${q}”. Check the spelling, or try fewer words.`)];
+    return [h('div', { class: 'sr-page' }, out)];
   }
   // ---- F164: Remote libraries (Subsonic / OpenSubsonic, e.g. Navidrome). WavWiz is the client; songs stream from the server, local library untouched. ----
   const rsong = x => ({ id: x.id, title: x.title, artist: x.artist, album: x.album, durationMs: x.durationMs, coverArt: x.coverArt, trackNo: x.trackNo, year: x.year, genre: x.genre });
@@ -735,7 +776,14 @@ export function libraryView(S, opts = {}) {
       if (TOOL_TABS.some(t => t[0] === k) || LOCAL_CATS.has(k)) { if (st.source !== 'local') { st.source = 'local'; saveSource(); } pick(k); return; }
       pick(k);
     },
-    get tab() { return st.tab; }, get source() { return st.source; }, setSource };
+    get tab() { return st.tab; }, get source() { return st.source; }, setSource,
+    /** 0.8.2 Library health "Open folder": the folder in the Folders view (the server cannot open Explorer on your screen). */
+    openFolder(path) {
+      if (!path) return;
+      if (st.source !== 'local') { st.source = 'local'; saveSource(); }
+      st.tab = 'folders'; saveTab(); st.q = ''; search.value = '';
+      st.stack = []; push({ title: String(path).split(/[\\/]/).pop() || path, kind: 'folders', load: () => foldersPage(path), folder: path });
+    } };
 }
 
 /** 0.3.5 J10: the tile pattern as a small inline SVG painted with theme colors (CSS variables), deterministic from the tile seed. */

@@ -11,7 +11,7 @@ let p = L.loadLibPrefs(mem); p.views.remote = 'list'; L.saveLibPrefs(p, mem); p 
 assert.equal(L.tabView(p, 'remote'), 'list'); assert.equal(L.tabView(p, 'artists'), 'grid', 'remote list never strands local artists');
 assert.equal(p.views.artists, undefined); assert.equal(L.tabView(L.resetLibView(p), 'artists'), 'grid');
 const src = readFileSync(dir.replace(/\/?$/, '/') + 'library.js', 'utf8');
-assert.match(src, /const ALL_TOOL_TABS = \[\['rip', 'CD ripper'\], \['tags', 'Tag & cover fix'\], \['cleanup', 'Tidy up library'\]\];/);
+assert.match(src, /const ALL_TOOL_TABS = \[\['rip', 'CD ripper'\], \['tags', 'Tag & cover fix'\], \['health', 'Library health'\], \['cleanup', 'Tidy up library'\]\];/);   // 0.8.2: + Library health
 assert.match(src, /GRID_KINDS = new Set\(\[[^\]]*\'artists\'/);
 const lt = src.match(/export function libTabs[\s\S]*?\n}/)[0];
 assert.ok(!/more: \[[^\]]*'(recent|favorites|remote)'/.test(lt), 'recent/favorites/remote not in more');

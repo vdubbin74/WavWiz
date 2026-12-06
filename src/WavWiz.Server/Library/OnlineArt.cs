@@ -241,8 +241,7 @@ public sealed class OnlineArt : IDisposable
     /// <summary>MusicBrainz allows one request per second per client.</summary>
     private async Task<JsonDocument?> Mb(string url, CancellationToken ct)
     {
-        var wait = _lastMb + TimeSpan.FromMilliseconds(1100) - DateTime.UtcNow; if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
-        _lastMb = DateTime.UtcNow;
+        await MbGate.WaitAsync(ct); _lastMb = DateTime.UtcNow;      // 0.8.2: one server-wide 1 req / 1.1 s gate (shared with the tag tools)
         return await GetJson(url, ct);
     }
     private static string Q(string s) => "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

@@ -8014,6 +8014,89 @@ html.tv .pm-row{scroll-snap-type:none}
 html.handset .pm-play{opacity:1;transform:none;width:38px;height:38px;right:8px;bottom:8px}
 html.handset .pm-row{-webkit-overflow-scrolling:touch}
 html.handset .pm-card .t1{font-size:15px}
+/* ===== 0.8.2 search, Library health, tag & art editor (current look: theme variables only - --bg --panel --panel2 --line --ink --dim --accent,
+   so all 10 themes follow). Narrow layouts go by container (Library panel at 200% / 300%, phone); phone-only tweaks on html.handset. ===== */
+/* search results */
+.sr-page{container:sr / inline-size;min-width:0}
+.sr-sec{display:flex;align-items:baseline;gap:8px}
+.sr-n{font-size:11px;font-weight:600;color:var(--dim);background:var(--panel2);border-radius:9px;padding:1px 7px;letter-spacing:0}
+.sr-top{display:flex;align-items:center;gap:16px;padding:14px;margin:2px 0 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;min-width:0;outline-offset:2px}
+.sr-top .sr-cv{flex:none;width:84px;height:84px;border-radius:6px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.32)}
+.sr-top .sr-cv.rnd{border-radius:50%}
+.sr-top .sr-cv img{width:100%;height:100%;object-fit:cover;display:block}
+.sr-top .t{flex:1;min-width:0}
+.sr-kind{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-text,var(--accent))}
+.sr-name{font-size:22px;font-weight:700;line-height:1.2;margin:2px 0}
+.sr-top .sr-play{flex:none;display:inline-flex;align-items:center;gap:6px}
+.sr-top .sr-play svg{width:16px;height:16px;fill:currentColor;stroke:none}
+.sr-more{margin:4px 0 10px}
+@container sr (max-width:420px){.sr-top{gap:12px;padding:10px}.sr-top .sr-cv{width:60px;height:60px}.sr-name{font-size:18px}.sr-top .sr-play span{display:none}}
+html.handset .sr-top{margin:4px 0 8px}
+html.tv .sr-name{font-size:26px}
+/* Library health */
+.hl-root{container:hl / inline-size;min-width:0;padding-bottom:20px}
+.hl-head{align-items:center;gap:8px;margin-bottom:2px}
+.hl-title{margin:0;font-size:20px}
+.hl-note{margin:2px 0 10px}
+.hl-tabs{margin-bottom:10px;flex-wrap:wrap}
+.hl-tabs button{display:inline-flex;align-items:center;gap:6px}
+.hl-n{font-size:11px;font-weight:600;min-width:18px;text-align:center;border-radius:9px;padding:1px 6px;background:var(--panel2);color:var(--dim)}
+.hl-n.some{background:var(--accent);color:var(--accent-ink,#fff)}
+.hl-dup{padding:10px 12px;margin:0 0 10px}
+.hl-dhead{display:flex;align-items:baseline;gap:4px;min-width:0;margin-bottom:6px}
+.hl-files{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.hl-file{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
+.hl-file.keep{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.hl-art{width:44px;height:44px;border-radius:4px;object-fit:cover;background:var(--panel2);display:block}
+.hl-file .t1{gap:6px;align-items:center;flex-wrap:wrap}
+.hl-keep{background:var(--accent);color:var(--accent-ink,#fff);font-weight:700;font-size:11px;padding:1px 7px}
+.hl-q{font-weight:600}
+.hl-path{opacity:.85;font-size:11.5px}
+.hl-acts{gap:6px;justify-content:flex-end}
+.hl-list .hl-row{align-items:center;gap:10px}
+.hl-list .hl-row .t{min-width:0;flex:1}
+.hl-miss{color:var(--accent-text,var(--accent))}
+.hl-err{color:var(--bad,#e5484d)}
+.hl-noart{display:grid;place-items:center;color:var(--dim)}
+.hl-none{margin:12px 2px}
+@container hl (max-width:560px){.hl-file{grid-template-columns:40px minmax(0,1fr)}.hl-file .hl-acts{grid-column:1 / -1;justify-content:flex-start}.hl-list .hl-row{flex-wrap:wrap}.hl-list .hl-row .hl-acts{width:100%;justify-content:flex-start}.hl-art{width:40px;height:40px}}
+html.handset .hl-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+html.handset .hl-acts .btn{min-height:36px}
+/* tag & art editor */
+.tagedit-dlg .body{min-width:0}
+.te-body{container:te / inline-size;min-width:0}
+.te-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start}
+.te-cover{display:flex;flex-direction:column;gap:8px}
+.te-art{aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--panel2);box-shadow:0 6px 18px rgba(0,0,0,.32)}
+.te-img{width:100%;height:100%;object-fit:cover;display:block}
+.te-cbtns{gap:6px}
+.te-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.te-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.te-f[data-f=title],.te-f[data-f=album]{grid-column:1 / -1}
+.te-l{font-size:12px;color:var(--dim);font-weight:600}
+.te-f input{width:100%;box-sizing:border-box}
+.te-f.mixed input::placeholder{font-style:italic}
+.te-f.dirty .te-l{color:var(--accent-text,var(--accent))}
+.te-write{margin:12px 0 4px;gap:8px;align-items:flex-start}
+.te-ro{margin:12px 0 4px;padding:8px 10px;border-radius:6px;background:var(--panel2);border-left:3px solid var(--accent)}
+.te-look{margin-top:14px}
+.te-sec{margin-top:4px}
+.te-cand{gap:10px;cursor:pointer}
+.te-cimg{width:44px;height:44px;border-radius:4px;object-fit:cover;flex:none;background:var(--panel2);display:inline-grid;place-items:center}
+.te-diffwrap{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.te-diff{width:100%}
+.te-diff .te-b{color:var(--dim);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--dim) 60%,transparent)}
+.te-diff .te-a{color:var(--ink);font-weight:600}
+.te-usecover{gap:8px;align-items:center;margin:10px 0}
+.te-ok{color:var(--accent-text,var(--accent));font-weight:600}
+.te-songs{margin-top:14px}
+.te-slist{margin:6px 0 0;padding-left:18px;max-height:160px;overflow:auto}
+.tagedit-dlg footer .te-undo{margin-right:auto}
+@container te (max-width:520px){.te-grid{grid-template-columns:1fr}.te-cover{flex-direction:row;flex-wrap:wrap;align-items:center}.te-art{width:96px;flex:none}.te-cnote{flex:1;min-width:120px}.te-cbtns{width:100%}.te-fields{grid-template-columns:1fr 1fr}}
+html.handset .te-f input{font-size:16px}
+html.tv .te-f input{font-size:18px}
+@media (hover:hover) and (pointer:fine){.sr-top:hover{border-color:var(--accent)}}
+@media (hover:hover) and (pointer:fine){.te-cand:hover{background:var(--hl)}}
 /* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones
    too). Soft lacquered panels, cards and buttons with a top highlight and a soft drop shadow; 160 ms press / fade. The tag / chip style is NOT
    touched (receiver-style 9 px caps, 3 px square corners, 1 px outline, no fill). html.noblur (Soft effects Off, or Auto on a TV / Pi):

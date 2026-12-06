@@ -43,7 +43,7 @@ public sealed class KeepPlayingService
         else id = null;
         var c = new Config { Mode = mode, Id = id, Name = name };
         if (mode == "off") _db.DeleteSetting(Key(gid)); else _db.SetSetting(Key(gid), JsonSerializer.Serialize(c, J));
-        lock (_l) _cache[gid] = c;
+        lock (_l) { _cache[gid] = c; _station.Remove(gid); }   // any change of Keep playing ends "station" rules (Start station sets them again)
         _ev.Publish("queue"); return null;
     }
     public void Forget(string gid) { lock (_l) _cache.Remove(gid); }
@@ -143,8 +143,12 @@ public sealed class KeepPlayingService
     /// <summary>The random source for every other choice (tests and simulations seed it).</summary>
     public Random Rng { get; set; } = Random.Shared;
     private readonly Dictionary<string, List<string>> _recentArtists = new();   // group -> the last few Keep playing artists (normalized)
+    private readonly HashSet<string> _station = new();   // 0.8.2: groups started with Start station: never the same artist twice in a row
+    /// <summary>0.8.2 Start station: this group's Similar music follows station rules (no same artist back to back) until Keep playing changes.</summary>
+    public void MarkStation(string gid, bool on = true) { lock (_l) { if (on) _station.Add(gid); else _station.Remove(gid); } }
+    public bool IsStation(string gid) { lock (_l) return _station.Contains(gid); }
 
-    private sealed record Row(long Id, string Artist, string AlbumArtist, string Title, string Genre, int? Year);
+    private sealed record Row(long Id, string Artist, string AlbumArtist, string Title, string Genre, int? Year, int Stars = 0, long Plays = 0, int? Bpm = null, bool Fav = false);
     private sealed record Gen(HashSet<string> Parts, HashSet<string> Tokens);
     private readonly Dictionary<string, Gen> _gcache = new();
     private static readonly HashSet<string> NoGenre = new() { "", "other", "unknown", "misc", "miscellaneous", "various", "unclassifiable", "blank", "none", "general", "genre" };
@@ -181,8 +185,28 @@ public sealed class KeepPlayingService
         return false;
     }
 
-    private List<Row> LoadLibrary() => _db.Query("SELECT id, artist, album_artist, title, COALESCE(genre,''), year FROM track WHERE missing=0",
-        r => new Row(r.GetInt64(0), ArtKey(r.IsDBNull(1) ? "" : r.GetString(1)), ArtKey(r.IsDBNull(2) ? "" : r.GetString(2)), (r.IsDBNull(3) ? "" : r.GetString(3)).Trim().ToLowerInvariant(), r.GetString(4), r.IsDBNull(5) || r.GetInt32(5) <= 0 ? null : r.GetInt32(5)));
+    // 0.8.2: + stars, plays, BPM (only when the file had the tag) and favorite, for the weighted pick below
+    private List<Row> LoadLibrary() => _db.Query(@"SELECT t.id, t.artist, t.album_artist, t.title, COALESCE(t.genre,''), t.year, COALESCE(rt.stars,0), COALESCE(st.play_count,0), t.bpm,
+            EXISTS(SELECT 1 FROM favorite f WHERE f.kind='track' AND f.ref=CAST(t.id AS TEXT))
+        FROM track t LEFT JOIN track_rating rt ON rt.track_id=t.id LEFT JOIN track_stats st ON st.track_id=t.id WHERE t.missing=0",
+        r => new Row(r.GetInt64(0), ArtKey(r.IsDBNull(1) ? "" : r.GetString(1)), ArtKey(r.IsDBNull(2) ? "" : r.GetString(2)), (r.IsDBNull(3) ? "" : r.GetString(3)).Trim().ToLowerInvariant(), r.GetString(4), r.IsDBNull(5) || r.GetInt32(5) <= 0 ? null : r.GetInt32(5),
+            r.GetInt32(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetInt32(8), r.GetInt64(9) != 0));
+
+    /// <summary>0.8.2: how much a candidate is favored: favorites and 4-5 stars up, 1-2 stars down, a song played a lot a little down (variety),
+    /// and - only when both songs have a BPM tag - a close tempo up (half / double time counts as close). 1.0 = neutral.</summary>
+    private static double Weight(Row r, int? seedBpm)
+    {
+        double w = 1;
+        if (r.Fav) w += 0.6;
+        w += r.Stars switch { 5 => 0.8, 4 => 0.45, 3 => 0.1, 0 => 0, _ => -0.5 };
+        if (r.Plays > 0) w /= 1 + 0.15 * Math.Log(1 + r.Plays);
+        if (seedBpm is int sb && sb > 0 && r.Bpm is int rb && rb > 0)
+        {
+            double d = Math.Abs(Math.Log(rb / (double)sb)); d = Math.Min(d, Math.Min(Math.Abs(d - Math.Log(2)), Math.Abs(d + Math.Log(2))));
+            w *= d < 0.08 ? 1.35 : d > 0.25 ? 0.7 : 1;
+        }
+        return Math.Max(0.05, w);
+    }
 
     private List<(long? Id, string Artist, string Title, DateTime T)> RecentHistory(string gid)
     {
@@ -217,6 +241,8 @@ public sealed class KeepPlayingService
         if (self >= 0 && _db.Query("SELECT artist, COALESCE(genre,''), COALESCE(album_artist,''), year FROM track WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? (int?)null : r.GetInt32(3)), ("$i", self)).FirstOrDefault() is { Item1: not null } row)
         { seedArtistRaw = row.Item1; seedGenre = row.Item2; seedAlbumArtist = row.Item3; seedYear ??= row.Item4; }
         if (seedYear is <= 0) seedYear = null;
+        int? seedBpm = self >= 0 ? _db.Scalar("SELECT bpm FROM track WHERE id=$i", ("$i", self)) is long sbp ? (int)sbp : null : null;
+        var maxRun = IsStation(gid) ? 1 : MaxRun;   // 0.8.2 Start station: never the same artist back to back
         string seedKey = ArtKey(seedArtistRaw), seedAaKey = ArtKey(seedAlbumArtist); var seedGen = GenreOf(seedGenre); var co = CoArtists(seedArtistRaw);
 
         // what played lately: queue (most recent last), this service's own picks, and the persisted play history
@@ -258,12 +284,20 @@ public sealed class KeepPlayingService
             if ((seedGen.Tokens.Count > 0 && g.Tokens.Overlaps(seedGen.Tokens)) || (seedYear is int sy && r.Year is int ry && Math.Abs(ry - sy) <= 3)) C.Add(r);
         }
 
-        Row? Pick1(IReadOnlyList<Row> rows) => rows.Count == 0 ? null : rows[Rng.Next(rows.Count)];
+        Row? Pick1(IReadOnlyList<Row> rows)
+        {
+            if (rows.Count == 0) return null;
+            var ws = rows.Select(r => Weight(r, seedBpm)).ToArray();
+            if (ws.All(x => x == ws[0])) return rows[Rng.Next(rows.Count)];      // nothing rated / favorited / tagged: the same even pick as 0.8.1
+            double tot = ws.Sum(), d = Rng.NextDouble() * tot;
+            for (int i = 0; i < rows.Count; i++) { if (d < ws[i]) return rows[i]; d -= ws[i]; }
+            return rows[^1];
+        }
         List<Row> Fresh(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid) => tier.Where(r => !x.Contains(r.Id) && !(r.Title.Length > 0 && recentTitles.Contains(r.Artist + "|" + r.Title)) && !(honorAvoid && r.Artist.Length > 0 && avoid.Contains(r.Artist))).ToList();
         Row? Ladder(HashSet<long> x)
         {
             var fa = Fresh(A, x, false);
-            if (fa.Count > 0 && run < MaxRun && Roll() < StayClose) return Pick1(fa);                                   // stay close: the playing artist's other song
+            if (fa.Count > 0 && run < maxRun && Roll() < StayClose) return Pick1(fa);                                   // stay close: the playing artist's other song
             var roam = new List<(List<Row> Rows, double W)>();
             foreach (var (tier, w) in new[] { (B, 0.55), (C, 0.35), (A, 0.10) }) { var f = Fresh(tier, x, true); if (f.Count > 0) roam.Add((f, w)); }
             if (roam.Count > 0)
@@ -272,16 +306,16 @@ public sealed class KeepPlayingService
                 return Pick1(roam[^1].Rows);
             }
             if (Fresh(B.Concat(C), x, false) is { Count: > 0 } near) return Pick1(near);                                // related songs by an artist just heard
-            if (fa.Count > 0 && run < MaxRun) return Pick1(fa);                                                       // the playing artist's other songs
+            if (fa.Count > 0 && run < maxRun) return Pick1(fa);                                                       // the playing artist's other songs
             if (Fresh(lib.Where(r => r.Id != self), x, true) is { Count: > 0 } wide) return Pick1(wide);                // the whole library
-            if (Fresh(lib.Where(r => r.Id != self && !(run >= MaxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
+            if (Fresh(lib.Where(r => r.Id != self && !(run >= maxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
             return null;
         }
         var pick = Ladder(x0) ?? Ladder(x1);
         if (pick == null)
         {   // a library smaller than the window: the song played longest ago (never played first)
             var rank = new Dictionary<long, int>(); for (int i = 0; i < recent.Count; i++) rank[recent[i]] = i;
-            var capped = run >= MaxRun;   // never a third song in a row by the same artist while anything else is left
+            var capped = run >= maxRun;   // never a third song in a row by the same artist while anything else is left
             var cand = lib.Where(r => r.Id != self).ToList();
             if (capped && cand.Where(r => !SameArtist(r.Artist, seedKey)).ToList() is { Count: > 0 } other) cand = other;
             var old = cand.OrderBy(r => r.Artist.Length > 0 && avoid.Contains(r.Artist) ? 1 : 0).ThenByDescending(r => rank.TryGetValue(r.Id, out var k) ? k : int.MaxValue).ThenBy(_ => Rng.Next()).Take(Math.Max(1, Math.Min(25, lib.Count / 4))).ToList();

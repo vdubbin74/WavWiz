@@ -143,6 +143,18 @@ public sealed class Db
         """
         ALTER TABLE track ADD COLUMN bits INTEGER;
         """,
+        // v14 (0.8.2 search / Library health / tag editor): BPM (only when the file has the tag; NULL otherwise), songs hidden from the library
+        // (by path, so a rescan keeps them hidden; the file is never touched), files the scan could not read, edits kept in the database for
+        // files WavWiz cannot write (a read-only share; a rescan re-applies them), and the editor's job kind + backup folder for Undo.
+        """
+        ALTER TABLE track ADD COLUMN bpm INTEGER;
+        CREATE TABLE track_hidden(path TEXT PRIMARY KEY, title TEXT, artist TEXT, reason TEXT, hidden_at TEXT NOT NULL);
+        CREATE TABLE scan_error(path TEXT PRIMARY KEY, root_id INTEGER, error TEXT NOT NULL, seen_at TEXT NOT NULL);
+        CREATE TABLE tag_override(path TEXT NOT NULL, field TEXT NOT NULL, value TEXT, job_id INTEGER, PRIMARY KEY(path, field));
+        ALTER TABLE tag_fix_job ADD COLUMN kind TEXT NOT NULL DEFAULT 'scan';
+        ALTER TABLE tag_fix_job ADD COLUMN backup_dir TEXT;
+        ALTER TABLE tag_fix_item ADD COLUMN target TEXT;
+        """,
     };
 
     public SqliteConnection Open()

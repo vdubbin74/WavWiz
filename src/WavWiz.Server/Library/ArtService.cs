@@ -18,7 +18,8 @@ public sealed class ArtService
     private static readonly string[] Exts = { ".jpg", ".jpeg", ".png", ".webp" };
     public static readonly int[] Sizes = { 96, 192, 384, 768 };
 
-    public ArtService(LibraryService lib, string dataDir, string ffmpeg) { _lib = lib; _cache = Path.Combine(dataDir, "artcache"); _ffmpeg = ffmpeg; Directory.CreateDirectory(_cache); if (UpgradeCache(_cache)) _none.Clear(); _gen = ReadGen(); }
+    private readonly string _custom;
+    public ArtService(LibraryService lib, string dataDir, string ffmpeg) { _custom = Path.Combine(dataDir, "covers-custom"); _lib = lib; _cache = Path.Combine(dataDir, "artcache"); _ffmpeg = ffmpeg; Directory.CreateDirectory(_cache); if (UpgradeCache(_cache)) _none.Clear(); _gen = ReadGen(); }
     private int ReadGen() { try { var g = Path.Combine(_cache, "rebuild.gen"); return File.Exists(g) && int.TryParse(File.ReadAllText(g).Trim(), out var n) ? n : 0; } catch { return 0; } }
 
     // ---- 0.3.1 B19: corrupted (magenta/green striped) thumbnails. The decoder used to conceal damaged / unsupported data and the result was cached
@@ -100,6 +101,8 @@ public sealed class ArtService
     {
         try
         {
+            // 0.8.2 tag editor: a cover set in WavWiz for files it cannot write (read-only share) wins over what the files carry
+            if (CustomPath(t.AlbumArtist, t.Album) is { } cp && File.Exists(cp)) { var ci = new FileInfo(cp); return ("cst|" + cp + "|" + ci.Length + "|" + ci.LastWriteTimeUtc.Ticks, () => File.ReadAllBytes(cp)); }
             var fi = new FileInfo(t.Path); if (!fi.Exists) return null;
             // embedded art wins (it is what the tagger chose for this exact file); its key is this file
             if (HasEmbedded(t)) return ("emb|" + t.Path + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks, () => ReadEmbedded(t.Path));
@@ -114,6 +117,23 @@ public sealed class ArtService
         }
         catch { }
         return null;
+    }
+
+    /// <summary>0.8.2: where a cover set in the tag editor (kept in WavWiz, not in the files) is stored for one album (album artist + album).</summary>
+    public string? CustomPath(string? albumArtist, string? album)
+    {
+        if (OnlineArt.IsUnknown(album ?? "")) return null;
+        var key = OnlineArt.Norm(albumArtist ?? "") + "\u001f" + OnlineArt.Norm(album ?? "");
+        return Path.Combine(_custom, Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant()[..24] + ".img");
+    }
+    /// <summary>Saves (bytes) or removes (null) the album's WavWiz-only cover; returns the old bytes (for Undo).</summary>
+    public byte[]? SetCustom(string albumArtist, string album, byte[]? bytes)
+    {
+        var p = CustomPath(albumArtist, album); if (p == null) return null;
+        byte[]? old = null; try { if (File.Exists(p)) old = File.ReadAllBytes(p); } catch { }
+        if (bytes == null) { try { File.Delete(p); } catch { } }
+        else { Directory.CreateDirectory(_custom); var tmp = p + ".tmp"; File.WriteAllBytes(tmp, bytes); File.Move(tmp, p, true); }
+        return old;
     }
 
     static bool SameAlbum((string Artist, string Album) a, TrackRow t) => OnlineArt.Norm(a.Album) == OnlineArt.Norm(t.Album);

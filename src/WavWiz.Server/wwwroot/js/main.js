@@ -43,6 +43,7 @@ import { openAbout, maybeWhatsNew } from './about.js';
 import { libraryView } from './library.js';
 import { artPushed, setArtCv, artCv, reconcileSmoothPosition, npCover } from './art.js';
 import { playlistsView } from './playlists.js';
+import { healthView } from './health.js';   // 0.8.2 Library health
 import { cleanupView } from './cleanup.js';
 import { diagnosticsView, roomPill, checklistDismissedLocal } from './diag.js';
 import { netBanner, showBanner, fetchNet, shouldAutoOpenPublic, markAutoOpened, setNetSkipped, BANNER_POLL_MS } from './netstep.js';   // F273: Public network banner + Getting started
@@ -191,7 +192,7 @@ const NAV = [
   ['scenes', '🎬', 'Scenes & Schedules'], ['tags', '🏷', 'Tag & cover fix', false, true], ['rip', '💿', 'CD ripper', false, true], ['remote', '🔐', 'Away-from-home', false, true],
   ['cleanup', '🧹', 'Tidy up library', false, true], ['diag', '🩺', 'Diagnostics', false, true], ['about', 'ℹ', 'About & credits']];
 // NAV kept for page titles; phone hamburger uses createPhoneDrawerNav. 0.2.0 item 2: the "This phone as a device" page is gone.
-const PAGE_TITLES = { playlists: 'Playlists', radio: 'Internet radio', devices: 'Devices & zones', cleanup: 'Tidy up library', diag: 'Diagnostics', about: 'About WavWiz', scenes: 'Scenes & Schedules', finder: 'Radio finder', tags: 'Tag & cover fix', rip: 'CD ripper', remote: 'Away-from-home access' };
+const PAGE_TITLES = { playlists: 'Playlists', radio: 'Internet radio', devices: 'Devices & zones', cleanup: 'Tidy up library', diag: 'Diagnostics', about: 'About WavWiz', scenes: 'Scenes & Schedules', finder: 'Radio finder', tags: 'Tag & cover fix', health: 'Library health', rip: 'CD ripper', remote: 'Away-from-home access' };
 const views = {};
 let pairReqs = null;   // 0.6.9 #15
 let desk, drawerEl, tabs, nowc, devv, devp, listt, libC, libpanel, statusbar, netHost = null, content, navButtons = [], pageDlg = null, minicol = null, miniInst = null;
@@ -260,7 +261,7 @@ function createPhoneLibrary() {
         let loading = null;
         // An initial source/RS refresh can arrive together. Coalesce only this
         // adapter's reload so smartSection cannot append twice to one draw.
-        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })) };
+        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })), setFilter: q => view.setFilter(q), open: id => view.open(id) };
       }
       return playlists;
     }
@@ -289,10 +290,14 @@ async function startMain() {
 
   views.library = createPhoneLibrary(); views.playlists = playlistsView(S); views.cleanup = cleanupView(S); views.diag = diagnosticsView(S);
   views.queue = { el: h('div', { id: 'p-list', class: 'phone-queue' }), reload: drawQueue, hide: hidePhoneQueue, show: showPhoneQueue }; views.radio = radioTab(S, act);   // 0.3.5 J9: one Radio page (stations + finder)
-  views.finder = radioFinderView(S, act); views.tags = tagsView(S); views.rip = ripView(S); views.remote = remoteView(S);
+  views.finder = radioFinderView(S, act); views.tags = tagsView(S); views.health = healthView(S); views.rip = ripView(S); views.remote = remoteView(S);
   views.devices = { el: devv.el, reload: () => devv.draw(), hide: () => devv.hide() }; views.about = { el: h('div', { id: 'p-about' }), reload: () => openAboutInto(views.about.el) };
   // 0.3.5 J9: the desktop Library panel hosts Playlists, Radio and (expanded) the tools as tabs
-  libC = libraryView(S, { compact: true, extras: { playlists: playlistsView(S), radio: radioTab(S, act), inputs: inputsView(S), rip: ripView(S), tags: tagsView(S), cleanup: cleanupView(S) } });
+  libC = libraryView(S, { compact: true, extras: { playlists: playlistsView(S), radio: radioTab(S, act), inputs: inputsView(S), rip: ripView(S), tags: tagsView(S), health: healthView(S), cleanup: cleanupView(S) } });
+  // 0.8.2 Library health "Open folder": the folder opens in the Library's Folders view (desktop panel, or the phone Library page)
+  window.addEventListener('wavwiz:openfolder', ev => { const f = ev.detail?.folder; if (!f) return;
+    if (wide()) { if (pageDlg) { pageDlg.close(); pageDlg = null; } toggleLib(false); libC.openFolder(f); }
+    else { go('library'); views.library.openFolder?.(f); } });
   content = h('main', { class: 'view', id: 'view', tabindex: -1 });
   S.view = wide() ? 'library' : 'now';
 
@@ -692,7 +697,7 @@ export function go(k, force) {
     if (k === 'playlists') { toggleLib(false); libC.showTab('playlists'); return; }
     if (k === 'radio') { if (!desk.classList.contains('libexpanded')) toggleLibExpanded(true); libC.showTab('radio'); return; }
     if (k === 'rip' && !ripAllowed()) return;   // 0.4.8 F57
-    if (k === 'rip' || k === 'tags' || k === 'cleanup') { if (!desk.classList.contains('libexpanded')) toggleLibExpanded(true); libC.showTab(k); return; }
+    if (k === 'rip' || k === 'tags' || k === 'health' || k === 'cleanup') { if (!desk.classList.contains('libexpanded')) toggleLibExpanded(true); libC.showTab(k); return; }
     if (k === 'eq') return showEq();     // Playback > Sound / EQ = the center EQ panel (0.3.7: one function for every EQ entry point)
     if (k === 'queue') return openQueue();
     return openPage(k);

@@ -72,6 +72,12 @@ public sealed class WavWizServer : IAsyncDisposable
         s.Speakers = new Features.SpeakerFollowService(db, zones, dsp, events) { Log = u._log.Write };
         s.RadioFinder = new Features.RadioFinderService(db);
         s.TagFix = new Features.TagFixService(db, lib, s.Art, events, ffmpeg);
+        s.TagFix.DataDir = cfg.DataDir;      // 0.8.2 tag editor: backups for Undo live in <data>/tag-backups
+        s.Search = new Library.SearchIndex(db, () => s.Smart.All().Select(x => (x.Id, x.Name)));
+        lib.Changed += s.Search.Invalidate;
+        events.Published += t => { if (t is "library" or "playlists" or "radio" or "smart") s.Search.Invalidate(); };
+        _ = Task.Run(() => { try { s.Search.Warm(); } catch { } });
+        s.Health = new Library.LibraryHealth(db, lib, s.Art);
         s.CdRip = new Features.CdRipService(db, cfg, lib, events, ffmpeg) { Log = u._log.Write };
         zones.AfterOutputsChanged = () => s.Speakers.OnOutputsChanged();
         s.ServerId = db.Setting("server.id") is string sid0 && sid0.Length > 4 ? System.Text.Json.JsonSerializer.Deserialize<string>(sid0)! : NewServerId(db);

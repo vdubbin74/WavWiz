@@ -17,8 +17,11 @@ public sealed class EventHub
     public void Unsubscribe(int id) { if (_subs.TryRemove(id, out var c)) c.Writer.TryComplete(); }
     public int Count => _subs.Count;
 
+    /// <summary>0.8.2: in-process listeners (the search index rebuilds on library / playlists / radio changes).</summary>
+    public event Action<string>? Published;
     public void Publish(string type, object? data = null)
     {
+        try { Published?.Invoke(type); } catch { }
         var msg = JsonSerializer.Serialize(new { type, data }, Json);
         foreach (var c in _subs.Values) c.Writer.TryWrite(msg);
     }

@@ -105,7 +105,7 @@ test('0.2.1 F8: five menus with one home per item; Settings tabs Appearance/Devi
   for (const t of ['File', 'Library', 'Playback', 'Devices', 'Help']) assert.match(m, new RegExp(`'${t}'`));
   assert.doesNotMatch(m, /'View'|'Theme…'|'Visualizer…'|'Display size'|'Radio finder'|\['Playlist',/);
   const block = k => m.split(`    ${k}: [`)[1].split('\n    ],')[0];
-  assert.deepEqual([...block('library').matchAll(/\['([^']+)'/g)].map(x => x[1]), ['Browse library', 'Playlists…', 'Radio', 'Queue', 'Rescan folders', 'CD ripper', 'Tag & cover fix', 'Tidy up library']   /* 0.3.5 J16 menus */);
+  assert.deepEqual([...block('library').matchAll(/\['([^']+)'/g)].map(x => x[1]), ['Browse library', 'Playlists…', 'Radio', 'Queue', 'Rescan folders', 'CD ripper', 'Tag & cover fix', 'Library health', 'Tidy up library']   /* 0.3.5 J16 menus; 0.8.2 + Library health */);
   assert.deepEqual([...block('playback').matchAll(/\['([^']+)'/g)].map(x => x[1]), ['Now Playing', 'Play / Pause', 'Next', 'Previous', 'Sound / EQ', 'Sleep timer', 'Start Jukebox…']);   // 0.6.8: Now Playing kept after views half removed from narrow PC
   assert.deepEqual([...block('devices').matchAll(/\['([^']+)'/g)].map(x => x[1]), ['Devices & zones', 'New zone', 'Add speaker', 'Master volume', 'Speakers', 'Zones', 'Scenes', 'Schedules & alarms', 'Calibrate speakers…', 'Phone role…', 'Mini player', 'Fullscreen', 'Pair a player', 'Away-from-home access']);   // 0.3.5 J16; later: Master volume + Fullscreen (0.7.0); New zone + Add speaker (0.8.0)
   assert.deepEqual([...block('help').matchAll(/\[(?:'([^']+)'|"([^"]+)")/g)].map(x => x[1] ?? x[2]), ['Getting started', "What's new", 'Keyboard shortcuts', 'Diagnostics', 'About WavWiz']);   // 0.3.5 J16

@@ -21,6 +21,22 @@ public sealed partial class LibraryService
     public Db Db => _db;
     public object? Scalar(string sql, params (string, object?)[] p) => _db.Scalar(sql, p);
     public bool Scanning { get; private set; }
+    /// <summary>0.8.2: raised after a scan or an edit changed what is in the library (the search index rebuilds on its next query).</summary>
+    public event Action? Changed;
+    public void NotifyChanged() => Changed?.Invoke();
+    private static string ShortError(Exception e)
+    {
+        var m = e switch
+        {
+            TagLib.CorruptFileException => "The file is damaged or is not really an audio file.",
+            TagLib.UnsupportedFormatException => "WavWiz cannot read this kind of file.",
+            UnauthorizedAccessException => "WavWiz is not allowed to read this file.",
+            IOException => "The file could not be opened (it may be in use or on a disconnected drive).",
+            _ => "The file could not be read.",
+        };
+        var d = (e.Message ?? "").Trim(); if (d.Length > 160) d = d[..160] + "…";
+        return d.Length > 0 && d != m ? m + " (" + d + ")" : m;
+    }
     public (int Done, int Total, string Root)? Progress { get; private set; }
     public event Action<object>? ScanProgress;
 
@@ -91,6 +107,8 @@ public sealed partial class LibraryService
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND isrc IS NULL AND missing=0", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.bitsread") == null)   // 0.8.2: lossless rows from before the bits column: re-read once for the quality badge (usually the same pass as the ISRC re-read)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND bits IS NULL AND missing=0 AND " + LosslessSql, r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
+                if (_db.Setting("library.bpmread") == null)    // 0.8.2: BPM tag for Start station (the same pass as the ISRC re-read on an upgrade from 0.8.1)
+                    foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND bpm IS NULL AND missing<>1", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.f24reread") == null)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND artist='Unknown Artist'", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -111,8 +129,16 @@ public sealed partial class LibraryService
                     if (existing.TryGetValue(f.FullName, out var ex) && ex.Size == f.Length && ex.Mtime == mtime && !upgrade.Contains(f.FullName)) { same++; }
                     else
                     {
-                        try { Upsert(c, root.Id, f, mtime, existing.ContainsKey(f.FullName), aliases); if (existing.ContainsKey(f.FullName)) updated++; else added++; }
-                        catch (Exception e) { errors++; if (msgs.Count < 20) msgs.Add($"{f.FullName}: {e.Message}"); }
+                        try
+                        {
+                            Upsert(c, root.Id, f, mtime, existing.ContainsKey(f.FullName), aliases); if (existing.ContainsKey(f.FullName)) updated++; else added++;
+                            Db.Exec(c, "DELETE FROM scan_error WHERE path=$p", null, ("$p", f.FullName));
+                        }
+                        catch (Exception e)
+                        {   // 0.8.2 Library health: remember files the scan could not read (broken / not really audio / locked), so they can be listed later
+                            errors++; if (msgs.Count < 20) msgs.Add($"{f.FullName}: {e.Message}");
+                            try { Db.Exec(c, "INSERT INTO scan_error(path,root_id,error,seen_at) VALUES($p,$r,$e,$t) ON CONFLICT(path) DO UPDATE SET root_id=$r,error=$e,seen_at=$t", null, ("$p", f.FullName), ("$r", root.Id), ("$e", ShortError(e)), ("$t", DateTimeOffset.UtcNow.ToString("O"))); } catch { }
+                        }
                     }
                     if (++n % 200 == 0) { Progress = (n, files.Count, root.Path); ScanProgress?.Invoke(new { done = n, total = files.Count, root = root.Path }); }
                 }
@@ -121,10 +147,13 @@ public sealed partial class LibraryService
                     {
                         Db.Exec(c, "UPDATE track SET missing=1 WHERE path=$p", null, ("$p", gone)); missing++;
                     }
+                if (!ct.IsCancellationRequested)   // a file that is gone is no longer "unreadable"
+                    foreach (var bad in Db.Query(c, "SELECT path FROM scan_error WHERE root_id=$r", r => r.GetString(0), ("$r", root.Id)).Where(p => !seen.Contains(p)).ToList())
+                        Db.Exec(c, "DELETE FROM scan_error WHERE path=$p", null, ("$p", bad));
                 Db.Exec(c, "UPDATE library_root SET last_scan_at=$t, last_error=NULL WHERE id=$i", null, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", root.Id));
             }
         }
-        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); _db.SetSetting("library.bitsread", "true"); } catch { } }
+        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); _db.SetSetting("library.bitsread", "true"); _db.SetSetting("library.bpmread", "true"); } catch { } Changed?.Invoke(); }
         ScanProgress?.Invoke(new { done = 0, total = 0, root = "", finished = true });
         return new ScanResult(added, updated, same, missing, errors, sw.Elapsed, msgs);
     }
@@ -135,7 +164,7 @@ public sealed partial class LibraryService
     private static void Upsert(SqliteConnection c, long rootId, FileInfo f, long mtime, bool exists, Dictionary<string, string> aliases)
     {
         string title = Path.GetFileNameWithoutExtension(f.Name), artist = "Unknown Artist", album = "Unknown Album", albumArtist = "", genre = "", codec = f.Extension.TrimStart('.').ToLowerInvariant();
-        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null, bits = null; long dur = 0; int flags = 0, art = 0; string isrc = "";
+        int? trackNo = null, disc = null, year = null, sr = null, ch = null, br = null, bits = null, bpm = null; long dur = 0; int flags = 0, art = 0; string isrc = "";
         using (var tf = TagLib.File.Create(f.FullName, TagLib.ReadStyle.Average))      // read-only open
         {
             var t = tf.Tag;
@@ -147,7 +176,8 @@ public sealed partial class LibraryService
             if (t.Track > 0) trackNo = (int)t.Track; else flags |= TagFlags.TrackNo;
             if (t.Disc > 0) disc = (int)t.Disc; if (t.Year > 0) year = (int)t.Year; else flags |= TagFlags.Year;
             try { if (t.Pictures.Length > 0) art = 1; } catch { }
-            try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }       // 0.8.2: playlist import matches by ISRC
+            try { isrc = PlaylistFormats.CleanIsrc(t.ISRC) ?? ""; } catch { }
+            try { if (t.BeatsPerMinute is > 20 and < 400) bpm = (int)t.BeatsPerMinute; } catch { }   // 0.8.2: Start station uses it only when the tag exists (no audio analysis)       // 0.8.2: playlist import matches by ISRC
             dur = (long)tf.Properties.Duration.TotalMilliseconds; sr = tf.Properties.AudioSampleRate; ch = tf.Properties.AudioChannels; br = tf.Properties.AudioBitrate;
             try { if (tf.Properties.BitsPerSample > 0) bits = tf.Properties.BitsPerSample; } catch { }   // 0.8.2: quality badge (lossless files; lossy ones report 0)
             if (!string.IsNullOrWhiteSpace(tf.Properties.Description)) codec = tf.Properties.Description;
@@ -164,13 +194,41 @@ public sealed partial class LibraryService
         if (aliases.TryGetValue(artist, out var ca)) artist = ca; if (aliases.TryGetValue(albumArtist, out var cb)) albumArtist = cb;
         var search = string.Join(' ', title, artist, albumArtist, album, genre).ToLowerInvariant();
         Db.Exec(c, """
-            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags,isrc,bits)
-            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,0,$se,$ra,$rb,$fo,$hx,$tg,$is,$bi)
+            INSERT INTO track(path,root_id,size,mtime,title,artist,album_artist,album,track_no,disc_no,duration_ms,codec,sample_rate,channels,bitrate,genre,year,added_at,missing,search,raw_artist,raw_album_artist,folder,has_art,tag_flags,isrc,bits,bpm)
+            VALUES($p,$r,$s,$m,$ti,$ar,$aa,$al,$tn,$dn,$du,$co,$sr,$ch,$br,$ge,$ye,$ad,CASE WHEN EXISTS(SELECT 1 FROM track_hidden WHERE path=$p) THEN 2 ELSE 0 END,$se,$ra,$rb,$fo,$hx,$tg,$is,$bi,$bp)
             ON CONFLICT(path) DO UPDATE SET root_id=$r,size=$s,mtime=$m,title=$ti,artist=$ar,album_artist=$aa,album=$al,track_no=$tn,disc_no=$dn,duration_ms=$du,codec=$co,
-              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=0,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg,isrc=$is,bits=$bi
+              sample_rate=$sr,channels=$ch,bitrate=$br,genre=$ge,year=$ye,missing=CASE WHEN EXISTS(SELECT 1 FROM track_hidden WHERE path=$p) THEN 2 ELSE 0 END,search=$se,raw_artist=$ra,raw_album_artist=$rb,folder=$fo,has_art=$hx,tag_flags=$tg,isrc=$is,bits=$bi,bpm=$bp
             """, null, ("$p", f.FullName), ("$r", rootId), ("$s", f.Length), ("$m", mtime), ("$ti", title), ("$ar", artist), ("$aa", albumArtist), ("$al", album), ("$tn", trackNo), ("$dn", disc),
-            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags), ("$is", isrc), ("$bi", bits));
+            ("$du", dur), ("$co", codec), ("$sr", sr), ("$ch", ch), ("$br", br), ("$ge", genre), ("$ye", year), ("$ad", DateTimeOffset.UtcNow.ToString("O")), ("$se", search), ("$ra", rawArtist), ("$rb", rawAlbumArtist), ("$fo", f.DirectoryName ?? ""), ("$hx", art), ("$tg", flags), ("$is", isrc), ("$bi", bits), ("$bp", bpm));
+        ApplyOverrides(c, f.FullName, aliases);
     }
+
+    /// <summary>0.8.2 tag editor: fields edited in WavWiz for a file it could not write (read-only share) are kept in tag_override and
+    /// laid over what the file says after every read, so a rescan does not undo them.</summary>
+    internal static void ApplyOverrides(SqliteConnection c, string path, Dictionary<string, string>? aliases = null)
+    {
+        var o = Db.Query(c, "SELECT field,value FROM tag_override WHERE path=$p", r => (F: r.GetString(0), V: r.IsDBNull(1) ? null : r.GetString(1)), ("$p", path));
+        if (o.Count == 0) return;
+        foreach (var (f, v) in o)
+        {
+            var col = OverrideColumn(f); if (col == null) continue;
+            object? val = col is "track_no" or "disc_no" or "year" ? (int.TryParse(v, out var n) && n > 0 ? n : null) : (v ?? "");
+            if (col == "artist") Db.Exec(c, "UPDATE track SET artist=$v, raw_artist=$v WHERE path=$p", null, ("$v", val), ("$p", path));
+            else if (col == "album_artist") Db.Exec(c, "UPDATE track SET album_artist=$v, raw_album_artist=$v WHERE path=$p", null, ("$v", val), ("$p", path));
+            else Db.Exec(c, $"UPDATE track SET {col}=$v WHERE path=$p", null, ("$v", val), ("$p", path));
+        }
+        if (aliases != null)
+        {
+            Db.Exec(c, "UPDATE track SET artist=COALESCE((SELECT canonical FROM artist_alias WHERE name=track.artist),artist), album_artist=COALESCE((SELECT canonical FROM artist_alias WHERE name=track.album_artist),album_artist) WHERE path=$p", null, ("$p", path));
+        }
+        Db.Exec(c, "UPDATE track SET search=LOWER(title||' '||artist||' '||album_artist||' '||album||' '||COALESCE(genre,'')) WHERE path=$p", null, ("$p", path));
+    }
+    /// <summary>Editable field name -> track column (null = not a tag field).</summary>
+    public static string? OverrideColumn(string field) => field switch
+    {
+        "title" => "title", "artist" => "artist", "albumArtist" or "album_artist" => "album_artist", "album" => "album",
+        "trackNo" or "track_no" => "track_no", "discNo" or "disc_no" => "disc_no", "year" => "year", "genre" => "genre", _ => null,
+    };
 
     /// <summary>0.4.4 F24: "Artist - Title" (also "01 - Artist - Title", "01. Artist - Title") from a file name; (null, null) when it does not look like that.</summary>
     public static (string? Artist, string? Title) FromFileName(string stem)

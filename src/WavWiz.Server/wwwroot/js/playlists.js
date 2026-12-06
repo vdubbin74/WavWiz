@@ -96,5 +96,6 @@ export function playlistsView(S, opts = {}) {
   // F250-P2: a lazy phone Library adapter owns its first/serialized reload.
   // Direct routes and desktop retain the original eager initialization.
   if (!opts.deferInitial) drawList();
-  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; } };
+  // 0.8.2: open(id) - a search result opens that playlist on the next reload (the Library then switches to Playlists)
+  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; } };
 }

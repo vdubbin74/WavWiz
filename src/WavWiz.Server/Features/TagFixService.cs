@@ -6,7 +6,7 @@ using WavWiz.Server.Api;
 namespace WavWiz.Server.Features;
 
 /// <summary>B9 / 0.0.5: MusicBrainz + Cover Art Archive + optional AcoustID/Chromaprint tag/cover fills; approve before write; undoable.</summary>
-public sealed class TagFixService
+public sealed partial class TagFixService
 {
     /// <summary>0.2.0 item 18: built from WavWizInfo.Version (Directory.Build.props), so a version bump updates it with no code edit.</summary>
     public static string UserAgent => $"WavWiz/{WavWiz.Core.WavWizInfo.Version} (home LAN tag fixer; +https://github.com/vdubbin74/wavwiz)";
@@ -94,6 +94,7 @@ public sealed class TagFixService
                     }
                     if (q != null)
                     {
+                        await Library.MbGate.WaitAsync();
                         using var resp = await _http.GetAsync("https://musicbrainz.org/ws/2/recording/?query=" + Uri.EscapeDataString(q) + "&fmt=json&limit=1");
                         if (resp.IsSuccessStatusCode)
                         {
@@ -105,7 +106,7 @@ public sealed class TagFixService
                                     releaseId = rels[0].Str("id");
                             }
                         }
-                        await Task.Delay(1100); // MusicBrainz rate limit ~1 req/s
+                        // MusicBrainz rate limit: Library.MbGate (1 req / 1.1 s, shared server-wide)
                     }
                 }
                 else await Task.Delay(350); // AcoustID is more permissive; still be polite
@@ -276,6 +277,7 @@ public sealed class TagFixService
 
     public string? Undo(long jobId)
     {
+        if (_db.Scalar("SELECT kind FROM tag_fix_job WHERE id=$i", ("$i", jobId)) as string == "edit") return UndoEdit(jobId);   // 0.8.2 tag editor
         var items = _db.Query("SELECT id,track_id,field,old_value,new_value FROM tag_fix_item WHERE job_id=$j AND applied=1",
             r => (Id: r.GetInt64(0), Track: r.GetInt64(1), Field: r.GetString(2), Old: r.IsDBNull(3) ? null : r.GetString(3), New: r.IsDBNull(4) ? null : r.GetString(4)), ("$j", jobId));
         if (items.Count == 0) return "nothing to undo";

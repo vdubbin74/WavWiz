@@ -91,6 +91,13 @@ export function favActionForTrack(S, trackId, title = '') {
   if (!canControl(S)) return { text, disabled: true, title: 'Only Control or Admin access can change favorites.' };
   return { text, onclick: () => toggleFav(S, 'track', trackId) };
 }
+/** 0.8.2: the song menu's own rows (desktop menu and phone song sheet): Start station, Edit tags… (Admin only - shown, disabled, to others). */
+export function songMenuItems(S, id, title = '') {
+  return [
+    { id: 'station', label: 'Start station', onclick: () => import('./libpremium.js').then(m => m.startStation(S, { trackId: id })) },
+    { id: 'edittags', label: 'Edit tags…', disabled: !isAdmin(S), hint: isAdmin(S) ? undefined : ADMIN_HINT, onclick: () => import('./tagedit.js').then(m => m.openTagEditor(S, [id], { title })) },
+  ];
+}
 export function attachItem(S, el, ref, title, { menu = [], more = true, count = null, kind = '', phoneSong = null } = {}) {
   // Desktop right-click used to open sheet() — a centered dialog (far from the cursor).
   // Now: shared openCtx at the pointer; keyboard / ⋯ anchors to the focused control; phone keeps the existing bottom sheet.
@@ -105,11 +112,14 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
       { id: 'playlist', ic: 'plus', label: 'Add to playlist…', disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined, onclick: () => pickPlaylist(S, ref) },
       ...[fav].filter(Boolean).map(a => ({ id: 'favorite', label: String(a.text || '').replace(/^[♡♥]  /, ''), disabled: a.disabled, hint: a.title, onclick: a.onclick })),
       ...menu.filter(Boolean).map((a, i) => ({ id: 'extra:' + i, label: a.text, disabled: a.disabled, hint: a.title, danger: a.danger, onclick: a.onclick })),
+      ...songItems(),
       // 0.8.2: one local song -> a Rate row (5 stars, filled in after the menu opens) + Clear rating
       ...(rateId() != null ? [{ sep: true }, { id: '__rate', label: 'Rate' }, { id: 'clearrating', label: 'Clear rating', disabled: !getRating(rateId()), onclick: () => setRating(S, rateId(), 0) }] : []),
     ].map(a => a.sep ? a : ({ ...a, disabled: a.disabled || !canControl(S) }));
   };
   const rateId = () => { const t = trackIdFromRef(ref); return Number.isInteger(t) && !isRemoteRef(ref) ? t : null; };
+  // 0.8.2: one local song -> Start station (rolling Similar music queue from this song) and Edit tags… (Admin; the tag & art editor)
+  const songItems = () => { const id = rateId(); return id == null ? [] : songMenuItems(S, id, title); };
   const openPhoneSheet = () => {
     const fav = favItem();
     if (phoneSong) {
@@ -121,7 +131,8 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
         { id: 'add', label: 'Add to queue', onclick: () => addToQueue(ref) },
         { id: 'playlist', label: 'Add to playlist…', keepOpen: true, disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined },
         ...[favActionForTrack(S, trackIdFromRef(ref), title)].filter(Boolean).map(a => ({ ...a, id: 'favorite', label: a.text.replace(/^[♡♥]  /, ''), hint: a.title })),
-        ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title }))
+        ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title })),
+        ...songItems()
       ].map(a => ({ ...a, disabled: a.disabled || !canControl(S) }));
       // 0.8.2: big stars at the top of the sheet + a Clear rating item (one local song only)
       const rid = rateId(), top = rid != null && canControl(S) ? h('div', { class: 'lb-rate-sheet' }, h('span', { class: 'lb-rate-l' }, 'Rate'), starsEl(S, { trackId: rid, cls: 'big', label: 'Rate ' + (title || 'this song') })) : null;

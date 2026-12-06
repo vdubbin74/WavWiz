@@ -32,6 +32,8 @@ public sealed class Services
     public Features.SpeakerFollowService Speakers = null!;
     public Features.RadioFinderService RadioFinder = null!;
     public Features.TagFixService TagFix = null!;
+    public Library.SearchIndex Search = null!;      // 0.8.2: one search box (songs, albums, artists, playlists, radio)
+    public Library.LibraryHealth Health = null!;   // 0.8.2: duplicates, missing tags / art, unreadable files, hidden songs
     public Features.CdRipService CdRip = null!;
     public Receivers.AirPlayReceiver? AirPlay; public Receivers.SpotifyReceiver? Spotify; public Receivers.ZoneReceivers? ZoneRecv; public AirPlay.AirPlayBrowser? AirPlayBrowse; public AirPlay.AirPlayOutputs? AirPlayOut;      // 0.5.0 AirPlay sender stage 1 (started on demand by the admin dev card)      // 0.4.0 Stage 4: one name per zone
     public bool? LanClientSeen;

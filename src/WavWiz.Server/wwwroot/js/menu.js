@@ -104,6 +104,8 @@ function menuActions(S, ctl, desktop = false) {
       ...(ripAllowed() ? [['CD ripper', () => go('rip'), () => !admin()]] : []),   // 0.4.8 F57: PC app only
       // 0.7.1 t2121u: Tag & cover fix and Tidy up library are hidden on a real phone (html.handset), not on a narrow PC window.
       ['Tag & cover fix', () => go('tags'), () => !admin(), () => htmlHandset()],
+      // 0.8.2: Library health works on a phone too (Control can look; Hide / Fix tags are Admin)
+      ['Library health', () => go('health'), () => !control()],
       ['Tidy up library', () => go('cleanup'), () => !admin(), () => htmlHandset()],
     ],
     playback: [

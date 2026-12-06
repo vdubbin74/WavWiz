@@ -147,29 +147,34 @@ public static class PlaybackApi
             cd.PlayItems(items, index, start); MarkFirstSound(s); return Results.Json(new { ok = true, queueUndo = undo });
         }).Req(Role.Control);
 
-        // 0.8.2 "Start station" (album / artist page): a rolling queue seeded from the album or artist. There is no separate station engine: it plays
+        // 0.8.2 "Start station" (album / artist page, song menu): a rolling queue seeded from the album, artist or song. There is no separate station engine: it plays
         // the seed's best songs (rating, then plays) followed by songs picked by Keep playing's "Similar music" logic around that seed, and turns Keep
         // playing to Similar music for this zone so the queue keeps rolling. The response says what Keep playing was, so the page can tell the user.
         g.MapPost("/stream/station", async (HttpContext c) =>
         {
             var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad;
-            var artist = (b.Str("artist") ?? "").Trim(); var album = b.Str("album")?.Trim();
-            if (artist.Length == 0) return Ext.Bad("artist is required");
-            var seed = s.Library.StationSeed(artist, string.IsNullOrEmpty(album) ? null : album, 2);
+            var artist = (b.Str("artist") ?? "").Trim(); var album = b.Str("album")?.Trim(); var trackId = b.Long("trackId");
+            List<long> seed;
+            if (trackId is long tid) seed = s.Library.Track(tid) is { Missing: false } ? new List<long> { tid } : new();   // 0.8.2: Start station from one song (song menu)
+            else
+            {
+                if (artist.Length == 0) return Ext.Bad("artist is required");
+                seed = s.Library.StationSeed(artist, string.IsNullOrEmpty(album) ? null : album, 1);
+            }
             if (seed.Count == 0) return Ext.Bad("Nothing to start a station from.");
             var items = s.Conductor.TracksToItems(seed).ToList(); if (items.Count == 0) return Ext.Bad("Nothing to start a station from.");
-            var anchor = items[0];
+            if (NoLiveInJukebox(s, cd, items) is { } live0) return live0;
+            var was = s.Keep.Get(cd.GroupId).Mode;
+            if (was != "similar") s.Keep.Set(cd.GroupId, "similar", null);
+            s.Keep.MarkStation(cd.GroupId);       // station rules: never the same artist twice in a row (Keep playing keeps them while it tops up)
             for (int i = 0; i < StationPicks; i++)
             {
-                var next = s.Keep.SimilarPick(cd.GroupId, anchor, items); if (next == null) break;
+                var next = s.Keep.SimilarPick(cd.GroupId, items[^1], items); if (next == null) break;     // rolling: each pick is seeded from the one before
                 if (items.Any(x => x.Kind == "track" && x.RefId == next)) break;
                 var it = s.Conductor.TracksToItems(new[] { next.Value }).FirstOrDefault(); if (it == null) break; items.Add(it);
             }
-            if (NoLiveInJukebox(s, cd, items) is { } live) return live;
-            var was = s.Keep.Get(cd.GroupId).Mode;
             var undo = s.QHistory.Snapshot(cd, "Before Start station");
             cd.PlayItems(items, 0, 0); MarkFirstSound(s);
-            if (was != "similar") s.Keep.Set(cd.GroupId, "similar", null);
             return Results.Json(new { ok = true, queued = items.Count, keepWas = was, keep = "similar", queueUndo = undo });
         }).Req(Role.Control);
 
