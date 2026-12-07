@@ -1,6 +1,7 @@
 // WavWiz 0.3.0 §1: guest phone page (/jukebox.html?j=<code>).
 // 0.3.4 H6/H7: the page is built ONCE (name + search inputs never leave the DOM); refreshes and new results only replace the slots
 // around them, so typing a whole multi-word search keeps focus and the caret. H4: Modern or Retro CD (maroon) look, from the host's setting.
+import './modok.js';   // 0.8.2 older LG TV: must stay the first import (js/legacyboot.js checks the flag it sets)
 import { applyTheme, PRESETS } from './theme.js';
 import { guestId, guestApi, groupHead, artistLine, albumLine, albumName, mineLine, minePicks, playsLine, playsLeft, NAME_KEY, selNo, addedLine, picksLeftLine, voteInfo, livePos, EMPTY_LIBRARY_GUEST, reachHint, SAME_WIFI_HINT } from './jukebox-core.js';
 import { renderResults, el, artBox, rowsSig, artFailed } from './jukebox-view.js';
@@ -24,6 +25,8 @@ const artOf = x => x?.trackId ? art(x.trackId) : x?.art ? `${x.art}?size=128&j=$
 const songKey = s => s.id ?? s.rid;
 
 const name = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
+/** 0.8.2: the on-screen text when this browser can't run the page (not a network problem). */
+const scriptFailText = e => `This browser couldn't run the Jukebox page: ${(e && (e.name || 'Error'))}: ${(e && e.message) || e}. ${navigator.userAgent}`;
 function ended(text) { endedNow = true; app.dataset.ready = '1'; app.replaceChildren(el('section', { class: 'jb-card' }, el('h1', {}, 'WavWiz Jukebox'), el('p', {}, text))); built = false; }
 
 // ---- the fixed frame (built once) ----
@@ -202,7 +205,11 @@ async function refresh() {
     if (tv) { paintTv(); return; }
     if (lastStyle !== board.style) { lastStyle = board.style; queueSig = null; paintBody(); }   // results restyle only when the host switches style
     else if (tab === 'queue') paintQueue();   // 0.6.9 J4: the Queue view follows the board live
-  } catch (e) { if (e.status === 403 || !built) ended(e.message || reachHint(location.host, location.origin + '/jukebox.html')); else if (e.message) flash(e.message); }
+  } catch (e) {
+    // 0.8.2: a script error on this browser (no HTTP status) is not "can't reach" - say what broke so a photo of the screen tells us
+    if (e.status === undefined && !built) { ended(scriptFailText(e)); return; }
+    if (e.status === 403 || !built) ended(e.message || reachHint(location.host, location.origin + '/jukebox.html')); else if (e.message) flash(e.message);
+  }
 }
 if (!code) ended('Scan the QR code on the big screen to join.');
 else { refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 3000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }); }
