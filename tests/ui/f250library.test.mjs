@@ -176,11 +176,11 @@ test('P2 Remote 0/1/2+ servers: remembered themed selector, real search, offline
   for(const n of [0,1,2]){
     const p=await fixture({servers:n});try{
       await source(p,'remote');
-      assert.equal(await p.locator('.phone-library .libsrv').count(),n>=2?1:0);
+      assert.equal(await p.locator('.phone-library .libsrv.wwdd').count(),n>=2?1:0);   // 0.8.2: ONE dropdown on the count line (2+); one library = a plain label
       if(!n){assert.match(await p.locator('.libcontent').innerText(),/No remote libraries yet/);await shot(p,'phone-390-remote-empty');continue;}
-      if(n===2){await p.locator('.phone-library .libsrv').click();await p.locator('.ctxmenu button').filter({hasText:'P2 remote 2'}).click();await p.waitForFunction(()=>localStorage.getItem('wavwiz.libRsid')==='s2');await p.waitForSelector('.phone-library .libsrv.rsoff');}
+      if(n===2){await p.locator('.phone-library .libsrv.wwdd').click();await p.locator('.ctxmenu button').filter({hasText:'P2 remote 2'}).click();await p.waitForFunction(()=>localStorage.getItem('wavwiz.libRsid')==='s2');await p.waitForSelector('.phone-library .libsrv.rsoff');}
       await category(p,'albums');await p.waitForSelector('.phone-library .tg-albums .tile');
-      assert.equal(await p.locator('.phone-library .libcount').textContent(),'1 result');
+      assert.equal(await p.locator('.phone-library .libcount .libcn').textContent(),'1 result');
       await p.evaluate(()=>desk.scrollTop=0);await shot(p,`phone-390-remote-${n}-top`);
       const search=p.locator('.phone-library .libsearch input');await search.fill('remote query');
       await p.waitForFunction(()=>calls.some(c=>c.path.endsWith('/search')&&new URLSearchParams(c.query).get('q')==='remote query'));

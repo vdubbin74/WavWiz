@@ -15,7 +15,7 @@ assert.ok(!/placeSearch\(expanded/.test(src), 'search not moved into category he
 assert.ok(!/headRow\)/.test(src.match(/placeSearch[\s\S]*?};/)[0]), 'placeSearch never targets headRow');
 const drawTools = src.slice(src.indexOf('function drawTools'), src.indexOf('function drawTools') + 900);
 assert.ok(!/Playlists/.test(drawTools), 'drawTools has no source labels');
-assert.match(drawTools, /libsrv/, 'server chip stays in tools');
+assert.match(src, /function rsPick\(\)[\s\S]*?'libsrv/, 'the Remote library dropdown (0.8.2: on the count line, not a tools-row chip)');
 assert.match(css, /\.libsrc-tabs\.xtabs button\.on/, 'underline selected source CSS');
 assert.match(css, /border-bottom-color:var\(--hl/, 'xtabs accent underline');
 assert.match(css, /t2544u/, 'expand stay-put CSS note');

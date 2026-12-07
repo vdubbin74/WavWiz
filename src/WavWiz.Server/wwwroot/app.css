@@ -8225,6 +8225,15 @@ html.noblur .pr-arm{filter:none!important}
 @container pm (max-width:300px){html:not(.handset) .pm-albpage .pm-th{display:none}}
 /* 0.8.2: the search Top result card in the skinniest Library panel (~200 px at 200 % scaling): smaller cover and Play button so the name keeps room */
 @container sr (max-width:240px){html:not(.handset) .sr-top{gap:8px;padding:8px}html:not(.handset) .sr-top .sr-cv{width:44px;height:44px}html:not(.handset) .sr-top .sr-play{min-width:36px;min-height:36px;width:36px;height:36px}html:not(.handset) .sr-name{font-size:16px}}
+/* 0.8.2 Remote tab: the Remote library dropdown shares the results-count line (count left, dropdown right), so the tiles start at the same y as Local.
+   The pill is drawn compact and pulled into the line (negative margin) so the row is no taller than Local's count text; the touch target is widened with ::before. */
+.libcount.withrs{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.libcount.withrs .libcn{flex:1 1 auto;min-width:0;white-space:nowrap}
+.libcount .libsrv,.libtools .libsrv{flex:0 1 auto;min-width:0;max-width:60%;margin-left:auto}
+.libcount .libsrv.wwdd{position:relative;min-height:0;height:22px;margin:-3px 0;padding:0 8px;font-size:12px;line-height:1}
+.libcount .libsrv.wwdd::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
+.libcount .libsrvone,.libtools .libsrvone{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.libtools .libsrv.wwdd{max-width:240px}
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small
    accent caps, 11px / 800 / 1.6px letter spacing, a 34px row with the thin divider under it. Devices reads DEVICES (as on the PC panel); the
    Library keeps its zone chip on the right. The phone look of a narrow PC window, narrow screens and TV are unchanged.

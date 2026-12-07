@@ -233,6 +233,7 @@ export function libraryView(S, opts = {}) {
   let inputsN = 0;
   const loadInputsN = async () => { try { const r = await api('/inputs'), n = (r?.inputs || []).length, ch = n !== inputsN; inputsN = n; return ch; } catch { return false; } };
   let RS = [];      // F174/F235/F239: /remote/servers rows — server chip on tools row when Remote + 2+ servers (never source tabs)
+  const RS_ALL = 'all';   // 0.8.2: the Remote dropdown's "All remote libraries" (saved in the same rsid pref)
   const rsById = id => RS.find(x => x.id === id) || null;
   const loadRS = async () => { try { const r = await api('/remote/servers'), nx = r?.servers || [], sig = l => JSON.stringify(l.map(x => [x.id, x.label, !!x.lastError])), ch = sig(nx) !== sig(RS); RS = nx; return ch; } catch { return false; } };
   const saveTab = () => { if (compact) S.libTabC = st.tab; else S.libTab = st.tab; };
@@ -548,21 +549,21 @@ export function libraryView(S, opts = {}) {
   const rartistDrag = (el, sid, a, more = false) => attachItem(S, el, { kind: 'remote', server: sid, artist: a.id }, a.name, { more, count: a.albums ?? null, kind: 'Remote artist' });
   const rsongDrag = (el, sid, t) => attachItem(S, el, { kind: 'remote', server: sid, songs: [rsong(t)] }, t.title, { more: !!phone, count: 1, kind: 'Remote song', phoneSong: phone ? { ...t, kind: 'remote' } : null });
   const rbadge = () => h('span', { class: 'small dim rbadge' }, ' · Remote');
-  const ralbumRow = sid => al => { const el = h('li', { class: 'item', onclick: () => push({ title: al.album, kind: null, load: () => remoteAlbumPage(sid, al) }) }, cover(al.artUrl, 'sm', '♫', { album: al.album, artist: al.artist }),
+  const ralbumRow = sid0 => al => { const sid = sid0 ?? al._sid; const el = h('li', { class: 'item', onclick: () => push({ title: al.album, kind: null, load: () => remoteAlbumPage(sid, al) }) }, cover(al.artUrl, 'sm', '♫', { album: al.album, artist: al.artist }),
       h('div', { class: 't' }, h('div', { class: 't1 ell' }, al.album), h('div', { class: 't2 ell' }, [al.artist, al.year || null, al.tracks != null ? `${al.tracks} song${al.tracks === 1 ? '' : 's'}` : null].filter(Boolean).join(' • '), rbadge())),
       canControl(S) ? h('button', { type: 'button', class: 'btn sm', 'aria-label': `Play ${al.album}`, onclick: ev => { ev.stopPropagation(); playNow({ kind: 'remote', server: sid, album: al.id }); } }, '▶') : null); return rdrag(el, sid, al, true); };
-  const rartistRow = sid => a => { const el = h('li', { class: 'item', onclick: () => rartistOpen(sid, a) },
+  const rartistRow = sid0 => a => { const sid = sid0 ?? a._sid; const el = h('li', { class: 'item', onclick: () => rartistOpen(sid, a) },
     cover(a.artUrl, 'sm rnd', '♪', { portrait: a.name }), h('div', { class: 't' }, h('div', { class: 't1 ell' }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'}`, rbadge()))); return rartistDrag(el, sid, a, true); };
   // F172: remote tiles (same tilegrid / tile size as the local Library): albums square, artists round
   const ralbumOpen = (sid, al) => push({ title: al.album, kind: null, load: () => remoteAlbumPage(sid, al) });
-  const ralbumTile = sid => al => rdrag(h('li', { class: 'tile', onclick: () => ralbumOpen(sid, al) },
+  const ralbumTile = sid0 => al => { const sid = sid0 ?? al._sid; return rdrag(h('li', { class: 'tile', onclick: () => ralbumOpen(sid, al) },
     h('div', { class: 'tileart' }, cover(al.artUrl, 'lg', '♫', { album: al.album, artist: al.artist }),
       canControl(S) ? h('button', { type: 'button', class: 'tileplay', 'aria-label': `Play ${al.album}`, onclick: ev => { ev.stopPropagation(); playNow({ kind: 'remote', server: sid, album: al.id }); } }, '▶') : null),
-    h('div', { class: 't1 ell', title: al.album }, al.album), h('div', { class: 't2 ell' }, albumSub(al), rbadge())), sid, al);
+    h('div', { class: 't1 ell', title: al.album }, al.album), h('div', { class: 't2 ell' }, albumSub(al), rbadge())), sid, al); };
   const rartistOpen = (sid, a) => push({ title: a.name, kind: 'remote', load: async () => { const rows = await api(`/remote/${sid}/artist/${encodeURIComponent(a.id)}`); return [rows.length ? rlist(sid, 'albums', rows) : empty('No albums.')]; } });
-  const rartistTile = sid => a => rartistDrag(h('li', { class: 'tile atile', onclick: () => rartistOpen(sid, a) },
+  const rartistTile = sid0 => a => { const sid = sid0 ?? a._sid; return rartistDrag(h('li', { class: 'tile atile', onclick: () => rartistOpen(sid, a) },
     h('div', { class: 'tileart rnd' }, cover(a.artUrl, 'lg rnd', '♪', { portrait: a.name })),
-    h('div', { class: 't1 ell', title: a.name }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'}`, rbadge())), sid, a);
+    h('div', { class: 't1 ell', title: a.name }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'}`, rbadge())), sid, a); };
   /** F172: remote Albums / Newest / Artists honor the Library view (own P.sort/flip/views.remote; never touches local views.artists / albums). */
   function rlist(sid, mode, rows) {
     st.kind = 'remote'; st.count = rows.length;
@@ -575,6 +576,7 @@ export function libraryView(S, opts = {}) {
     if (P.flip[sk]) sorted.reverse();
     const grid = gridOn('remote');
     const ul = h('ul', { class: grid ? 'tilegrid ' + (art ? 'tg-artists' : 'tg-albums') : 'list' }, sorted.map(art ? (grid ? rartistTile(sid) : rartistRow(sid)) : (grid ? ralbumTile(sid) : ralbumRow(sid))));
+    if (sid == null) sorted.forEach((x, i) => { const li = ul.children[i]; if (li && x._lab) li.title = `${art ? x.name : x.album} - ${x._lab}`; });   // 0.8.2 All remote libraries: the library name rides in the tooltip, tile height untouched
     // 0.6.9 #1: the same A–Z rail as Local on a long name-sorted Remote list (album name / artist / artist name)
     const lk = art ? (key === 'name' ? 'name' : null) : (key === 'name' || key === 'artist' ? key : null);
     if (lk && sorted.length >= (expanded ? 20 : 40)) {
@@ -612,25 +614,48 @@ export function libraryView(S, opts = {}) {
     st.rsid = sv.id; saveRsid();
     const mode = st.rmode || tabToRmode(st.tab) || 'albums'; st.rmode = mode;
     // F235: category strip (Artists / Albums / Recently added) replaces the in-page Albums A–Z / Newest / Artists seg
-    const head = h('div', { class: 'row wrap', style: 'gap:8px;margin:4px 0 8px' }, h('b', null, sv.label), h('span', { class: 'small ' + (sv.lastError ? 'err' : 'dim') }, sv.lastError || 'Remote library'));
+    // 0.8.2: no per-library header row (it pushed the tiles below Local's); the library lives in the dropdown on the count line
     try {
-      if (mode === 'artists') { const rows = await api(`/remote/${sv.id}/artists`); st.count = rows.length; return [head, rows.length ? rlist(sv.id, 'artists', rows) : empty('No artists on this server.')]; }
+      if (mode === 'artists') { const rows = await api(`/remote/${sv.id}/artists`); st.count = rows.length; return [rows.length ? rlist(sv.id, 'artists', rows) : empty('No artists on this server.')]; }
       const rows = await api(`/remote/${sv.id}/albums?type=${mode === 'newest' ? 'newest' : 'alphabeticalByName'}&size=500`); st.count = rows.length;
-      return [head, rows.length ? rlist(sv.id, mode === 'newest' ? 'newest' : 'albums', rows) : empty('No albums on this server.')];
+      return [rows.length ? rlist(sv.id, mode === 'newest' ? 'newest' : 'albums', rows) : empty('No albums on this server.')];
     } catch (e) { loadRS().then(ch => { if (ch) draw(); });
-      return [head, h('p', { class: 'dim roffline' }, e.message + ' Your local library is not affected.')]; }
+      return [h('p', { class: 'dim roffline' }, `${sv.label}: ${e.message} Your local library is not affected.`)]; }
+  }
+  /** 0.8.2 "All remote libraries": every server's artists / albums merged into one list (each row keeps its server id in _sid, so play / menus / drag / open
+   *  work as for one library; the library name is the tile's tooltip). A server that is offline is skipped; if none answers the message shows instead. */
+  async function remoteAllPage() {
+    const mode = st.rmode || tabToRmode(st.tab) || 'albums'; st.rmode = mode;
+    const path = sv => mode === 'artists' ? `/remote/${sv.id}/artists` : `/remote/${sv.id}/albums?type=${mode === 'newest' ? 'newest' : 'alphabeticalByName'}&size=500`;
+    const res = await Promise.allSettled(RS.map(sv => api(path(sv))));
+    const rows = [], bad = [];
+    res.forEach((r, i) => { if (r.status === 'fulfilled') for (const x of r.value || []) rows.push({ ...x, _sid: RS[i].id, _lab: RS[i].label }); else bad.push(`${RS[i].label}: ${r.reason?.message || 'offline'}`); });
+    st.count = rows.length;
+    if (!rows.length) return [bad.length ? h('p', { class: 'dim roffline' }, bad.join(' ') + ' Your local library is not affected.') : empty(mode === 'artists' ? 'No artists on these servers.' : 'No albums on these servers.')];
+    return [rlist(null, mode === 'artists' ? 'artists' : mode === 'newest' ? 'newest' : 'albums', rows)];
   }
   /** F235 Remote source: 0 servers → Settings empty; 1 → auto; 2+ → selected chip (tools row). */
   async function remoteSourcePage() {
     await loadRS();
     if (!RS.length) { st.rsid = null; st.kind = null; return [empty('No remote libraries yet. An administrator can add a Navidrome (Subsonic / OpenSubsonic) server in Settings > Library > Remote libraries.')]; }
+    if (st.rsid === RS_ALL && RS.length >= 2) { saveRsid(); return remoteAllPage(); }
     let sv = rsById(st.rsid);
     if (!sv) sv = RS.length === 1 ? RS[0] : (RS.find(x => !x.lastError) || RS[0]);
     st.rsid = sv.id; saveRsid();
     return remoteServerPage(sv);
   }
   async function remotePage() { return remoteSourcePage(); }
+  async function remoteFindAll(q) {   // 0.8.2 All remote libraries: one result page, a list per section across every library; songs stay per library (one queue = one server)
+    const got = await Promise.allSettled(RS.map(sv => api(`/remote/${sv.id}/search?q=${encodeURIComponent(q)}`).then(r => ({ sv, r })))), ok = got.filter(g => g.status === 'fulfilled').map(g => g.value);
+    const tag = (rows, sv) => (rows || []).map(x => ({ ...x, _sid: sv.id, _lab: sv.label })), out = [];
+    const artists = ok.flatMap(({ sv, r }) => tag(r.artists, sv)), albums = ok.flatMap(({ sv, r }) => tag(r.albums, sv));
+    if (artists.length) out.push(h('div', { class: 'sec' }, 'Artists'), h('ul', { class: 'list' }, artists.map(rartistRow(null))));
+    if (albums.length) out.push(h('div', { class: 'sec' }, 'Albums'), h('ul', { class: 'list' }, albums.map(ralbumRow(null))));
+    for (const { sv, r } of ok) if (r.tracks?.length) out.push(h('div', { class: 'sec' }, ok.length > 1 ? `Songs - ${sv.label}` : 'Songs'), rsongList(sv.id, r.tracks));
+    return out.length ? out : [empty(`Nothing found on the remote libraries for “${q}”.`)];
+  }
   async function remoteFind(sid, q) {
+    if (sid === RS_ALL) return remoteFindAll(q);
     const r = await api(`/remote/${sid}/search?q=${encodeURIComponent(q)}`), out = [];
     if (r.artists.length) out.push(h('div', { class: 'sec' }, 'Artists'), h('ul', { class: 'list' }, r.artists.map(rartistRow(sid))));
     if (r.albums.length) out.push(h('div', { class: 'sec' }, 'Albums'), h('ul', { class: 'list' }, r.albums.map(ralbumRow(sid))));
@@ -668,19 +693,28 @@ export function libraryView(S, opts = {}) {
     return st.tab;
   };
 
-  /** F239: tools = Remote server chip (2+) + Sort / flip / tiles — sources live in libsrcslot above search. */
+  /** 0.8.2: ONE Remote library dropdown (replaces the per-library header rows and the extra chip row): each library by name, plus "All remote libraries" when there are 2+.
+   *  One library = a compact label, not a control. Saved in the same rsid pref. Only on a library's top level (a detail page has its own crumbs). */
+  function rsPick() {
+    if (st.source !== 'remote' || !RS.length || st.stack.length) return null;
+    const many = RS.length >= 2, isAll = many && st.rsid === RS_ALL, cur = isAll ? null : (rsById(st.rsid) || RS[0]), off = !!cur?.lastError;
+    if (!many) return h('span', { class: 'libsrv libsrvone small dim' + (off ? ' rsoff' : ''), title: 'Remote library' }, cur.label + (off ? ' (offline)' : ''));
+    return ddBtn('libsrv' + (off ? ' rsoff' : ''), 'Remote library', isAll ? 'All remote libraries' : cur.label,
+      [[RS_ALL, 'All remote libraries'], ...RS.map(sv => [sv.id, sv.label + (sv.lastError ? ' (offline)' : '')])], isAll ? RS_ALL : cur.id,
+      id => { st.rsid = id; saveRsid(); st.stack = []; draw(); });
+  }
+  /** The count line (phone / side panel): "36 results" on the left, the Remote library dropdown on the right of the SAME line. */
+  function paintCount(txt) {
+    const pk = expanded ? null : rsPick();
+    countEl.classList.toggle('withrs', !!pk);
+    countEl.replaceChildren(...(txt || pk ? [h('span', { class: 'libcn' }, txt || ''), pk] : []).filter(x => x != null));
+  }
+  /** F239: tools = Sort / flip / tiles — sources live in libsrcslot above search. */
   function drawTools(kind) {
     // Phone adapters expose their own supported controls. Do not advertise
     // a Library sort/view/filter that cannot operate their station/playlist DOM.
     if ((phone && st.source === 'playlists') || st.source === 'inputs') { tools.replaceChildren(); return; }
     const kids = [];
-    if (st.source === 'remote' && RS.length >= 2) {
-      const cur = rsById(st.rsid) || RS[0];
-      const off = !!cur?.lastError;
-      kids.push(ddBtn('libsrv' + (off ? ' rsoff' : ''), 'Remote server', cur?.label || 'Server',
-        RS.map(sv => [sv.id, sv.label + (sv.lastError ? ' (offline)' : '')]), st.rsid || cur?.id,
-        id => { st.rsid = id; saveRsid(); st.stack = []; draw(); }));
-    }
     const sk = kind === 'remote' && st.source === 'remote' && !st.q ? remoteSortKind(st.rmode, st.stack.length > 0) : kind;   // 0.6.9 #4
     if (sk && SORTS[sk]) {
       const sel = ddBtn('libsort', 'Sort', (SORTS[sk].find(([v]) => v === P.sort[sk]) || SORTS[sk][0])[1], SORTS[sk], P.sort[sk], v => { P.sort[sk] = v; if (sk === 'radio' && v === 'custom') P.flip.radio = false; save(); draw(); });
@@ -697,6 +731,7 @@ export function libraryView(S, opts = {}) {
     }
     kids.push(h('span', { class: 'grow' }));
     if (expanded && st.count != null) kids.push(h('span', { class: 'small dim libn' }, `${st.count} ${COUNT_LABEL[kind] || (kind ? 'results' : '')}`));
+    if (expanded) kids.push(rsPick());   // 0.8.2: the Remote library dropdown sits right of the results count (expanded: in the tools row; otherwise in the count line, paintCount)
     tools.replaceChildren(...kids.filter(x => x != null));
   }
 
@@ -720,7 +755,7 @@ export function libraryView(S, opts = {}) {
   async function draw() {
     if (!visible()) { st.dirty = true; return; }       // hidden copy (phone vs desktop layout): draw when it is shown
     st.dirty = false; const my = ++drawing; loading = true; st.count = null; jump = null; stripPlan = null; strip.hidden = true; strip.replaceChildren();
-    if (phone) countEl.textContent = '';  // no stale count while a different source/detail loads
+    if (phone) paintCount('');  // no stale count while a different source/detail loads
     root.classList.toggle('expanded', expanded); root.classList.toggle('compact', compact && !expanded); root.dataset.tiles = P.tileSize;
     root.dataset.source = st.source;
     srcSlot.replaceChildren(srcTabs());
@@ -763,7 +798,7 @@ export function libraryView(S, opts = {}) {
       content.classList.toggle('grid', !!content.querySelector('.tilegrid'));
       restoreScroll(); requestAnimationFrame(() => { if (my !== drawing) return; restoreScroll(); loading = false; });   // 0.8.1: back where you were (again after layout)
       const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
-      countEl.textContent = ((compact && !expanded && !st.stack.length) || phone) && st.count != null && !st.q && lab ? `${st.count} ${lab}` : '';
+      paintCount(((compact && !expanded && !st.stack.length) || phone) && st.count != null && !st.q && lab ? `${st.count} ${lab}` : '');
     } catch (e) { if (my === drawing) { content.replaceChildren(h('p', { class: 'err' }, e.message)); loading = false; } }
   }
   window.addEventListener('wavwiz:library', () => { loadRS().finally(() => draw()); });   // F174: servers added / removed / renamed -> tabs follow
