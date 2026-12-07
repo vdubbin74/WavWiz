@@ -14,6 +14,10 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 - **Radio search also looks up the station directory.** The search box at the top of Radio still filters your saved stations first. After two characters, a More stations list appears underneath with matches from the same directory Find stations uses. Each result has Play (plays without saving) and Save (the heart starts off). Already-saved stations are left out. Phones and TVs can use the same list; Play and Save are keyboard-reachable.
 
+### Changed
+
+- **Start station and Similar music put genre first.** Starting a station from a song, an artist or an album, and Keep playing's Similar music when the queue runs out, prefer songs in the same genre, then a nearby genre (for example Rock and Alternative Rock), and only then artist, year or tempo. The opening station queue aims for 20 songs, or as many as the library has, with no repeats. The same artist is not played twice in a row. Songs without a genre tag still use the previous similarity rules.
+
 ### Fixed
 
 - **Library Home shelves scroll sideways with the mouse wheel.** On a PC, the wheel over a shelf (Jump back in, Recently added, Rediscover, Your smart playlists) moves the cards left and right. A trackpad or Shift+wheel already going sideways is left alone. When the shelf is at the end in that direction, the page scrolls as usual. Phones and TVs are unchanged (swipe and the arrows still work).

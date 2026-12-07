@@ -6,7 +6,7 @@ namespace WavWiz.Server.Api;
 public static class PlaybackApi
 {
     /// <summary>0.8.2: songs a new station queues up front (Keep playing adds one at a time after that).</summary>
-    public const int StationPicks = 10;
+    public const int StationPicks = 20;   // 0.8.3: aim for a 20-song opening queue
     private static object QueueDto(Services s, Conductor cond)
     {
         var q = cond.Queue(); var now = cond.Now(); Dictionary<string, string>? labels = null;
@@ -164,9 +164,10 @@ public static class PlaybackApi
             cd.PlayItems(items, index, start); MarkFirstSound(s); return Results.Json(new { ok = true, queueUndo = undo });
         }).Req(Role.Control);
 
-        // 0.8.2 "Start station" (album / artist page, song menu): a rolling queue seeded from the album, artist or song. There is no separate station engine: it plays
-        // the seed's best songs (rating, then plays) followed by songs picked by Keep playing's "Similar music" logic around that seed, and turns Keep
-        // playing to Similar music for this zone so the queue keeps rolling. The response says what Keep playing was, so the page can tell the user.
+        // 0.8.2 / 0.8.3 "Start station" (album / artist / song): a rolling queue seeded from the album, artist or song. There is no separate station engine:
+        // it plays the seed's best song (rating, then plays) followed by songs picked by Keep playing's "Similar music" logic (0.8.3: genre first) around
+        // that seed, aiming for 20 songs, and turns Keep playing to Similar music for this zone so the queue keeps rolling. The response says what Keep
+        // playing was, so the page can tell the user.
         g.MapPost("/stream/station", async (HttpContext c) =>
         {
             var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad;
@@ -183,7 +184,7 @@ public static class PlaybackApi
             if (NoLiveInJukebox(s, cd, items) is { } live0) return live0;
             var was = s.Keep.Get(cd.GroupId).Mode;
             if (was != "similar") s.Keep.Set(cd.GroupId, "similar", null);
-            s.Keep.MarkStation(cd.GroupId);       // station rules: never the same artist twice in a row (Keep playing keeps them while it tops up)
+            s.Keep.MarkStation(cd.GroupId);       // station session: Keep playing tops up with the same genre-first, no-repeat rules
             for (int i = 0; i < StationPicks; i++)
             {
                 var next = s.Keep.SimilarPick(cd.GroupId, items[^1], items); if (next == null) break;     // rolling: each pick is seeded from the one before

@@ -140,7 +140,7 @@ public class KeepVariety081Tests(ITestOutputHelper o)
     }
 
     [Fact]
-    public async Task The_same_artist_is_never_played_more_than_twice_in_a_row_even_when_staying_close()
+    public async Task The_same_artist_is_never_played_twice_in_a_row_even_when_staying_close()
     {
         await using var f = await ServerFixture.StartAsync(); var S = f.Server.S; var db = S.Db;
         var xs = Enumerable.Range(0, 10).Select(i => KeepPlayingTests.Track(db, "X" + i, "Xena", "Rock")).ToList();
@@ -149,7 +149,7 @@ public class KeepVariety081Tests(ITestOutputHelper o)
         var rng = new Random(1); typeof(KeepPlayingService).GetProperty("Rng")?.SetValue(S.Keep, rng); S.Keep.Roll = () => 0.0;   // always wants to stay with Xena
         var last = S.Conductor.TracksToItems(new[] { xs[0] }).Single(); var q = new List<QueueItem> { last }; int run = 1, max = 1;
         var seqs = new List<string>(); for (int i = 0; i < 40; i++) { var p = S.Keep.SimilarPick("run", last, q)!.Value; seqs.Add(art[p]); var next = S.Conductor.TracksToItems(new[] { p }).Single(); run = art[p] == last.Artist ? run + 1 : 1; max = Math.Max(max, run); last = next; q.Add(last); }
-        Assert.True(max <= 2, "run " + max + ": " + string.Join(", ", seqs));
+        Assert.True(max <= 1, "run " + max + ": " + string.Join(", ", seqs));
     }
 
     /// <summary>Opt-in: WW_KEEP_SAMPLE = JSON [[id, artistIndex, genre, year, titleHash], ...] (an anonymised export of a real library's metadata).</summary>

@@ -133,8 +133,11 @@ public sealed class KeepPlayingService
     // Now: candidates come in tiers - the artist's own songs (A), strong neighbours (B: a shared genre, or an artist heard next to this one in the play
     // history or on a playlist), related songs (C: a shared genre word such as Rock / Alternative Rock, or a year within 3) - and, only when those are
     // used up, the whole library (D). Nothing is repeated inside the window (the last 50 songs, 3 hours, anything still in the queue; the play history
-    // survives restarts), the same artist is not played back to back more than twice, and a library with little metadata widens to the whole library
+    // survives restarts), the same artist is not played back to back, and a library with little metadata widens to the whole library
     // (shuffled) instead of looping. If even that is used up, the song played longest ago goes next.
+    // 0.8.3: when the seed (or the last few songs) has a real genre, that comes first — exact genre, then a related / neighbouring genre
+    // (shared words such as Rock / Alternative Rock), with artist, album artist, year and BPM only as tie-breakers. Missing or "Other"
+    // tags still use the 0.8.1 artist-then-neighbours ladder. Start station and Similar music share this pick.
     // ------------------------------------------------------------------------------------------------------------------------------
     public static readonly TimeSpan SimilarWindow = TimeSpan.FromHours(3);
     public const int SimilarWindowTracks = 50, MaxRun = 2, RecentArtists = 4; public const double StayClose = 0.35;
@@ -212,7 +215,7 @@ public sealed class KeepPlayingService
     {
         try
         {
-            return _db.Query("SELECT track_id, artist, title, started_at FROM play_history WHERE group_id=$g ORDER BY id DESC LIMIT 100",
+            return _db.Query("SELECT track_id, artist, title, started_at FROM play_history WHERE group_id=$g ORDER BY id DESC LIMIT 400",
                 r => (r.IsDBNull(0) ? (long?)null : r.GetInt64(0), r.GetString(1), r.GetString(2),
                       DateTimeOffset.TryParse(r.GetString(3), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d.UtcDateTime : DateTime.MinValue), ("$g", gid));
         }
@@ -232,7 +235,7 @@ public sealed class KeepPlayingService
         set.Remove(""); return set;
     }
 
-    /// <summary>The next "Similar music" song id (see the notes above), or null only when the library has no song at all.</summary>
+    /// <summary>The next "Similar music" / Start station song id (see the notes above), or null only when the library has no song at all. 0.8.3: genre-first when the seed has a real genre.</summary>
     public long? SimilarPick(string gid, QueueItem? last, IReadOnlyList<QueueItem> q)
     {
         var t = Clock(); var lib = LoadLibrary(); if (lib.Count == 0) return null;
@@ -242,7 +245,7 @@ public sealed class KeepPlayingService
         { seedArtistRaw = row.Item1; seedGenre = row.Item2; seedAlbumArtist = row.Item3; seedYear ??= row.Item4; }
         if (seedYear is <= 0) seedYear = null;
         int? seedBpm = self >= 0 ? _db.Scalar("SELECT bpm FROM track WHERE id=$i", ("$i", self)) is long sbp ? (int)sbp : null : null;
-        var maxRun = IsStation(gid) ? 1 : MaxRun;   // 0.8.2 Start station: never the same artist back to back
+        var maxRun = 1;   // 0.8.3: Start station and Similar music — never the same artist twice in a row
         string seedKey = ArtKey(seedArtistRaw), seedAaKey = ArtKey(seedAlbumArtist); var seedGen = GenreOf(seedGenre); var co = CoArtists(seedArtistRaw);
 
         // what played lately: queue (most recent last), this service's own picks, and the persisted play history
@@ -273,31 +276,110 @@ public sealed class KeepPlayingService
         foreach (var grp in lastArtists.Where(a => a.Length > 0).GroupBy(a => a)) if (grp.Count() >= 2) avoid.Add(grp.Key);
         int run = 0; while (seedKey.Length > 0 && run < seqArtists.Count && seqArtists[run] == seedKey) run++;
 
+        // 0.8.3: a genre profile from the last few songs (the one playing now counts most). Empty / "Other" tags are ignored.
+        var genreSeeds = new List<(Gen G, double W)>();
+        void OfferGenre(string? raw, double w)
+        {
+            var g = GenreOf(raw);
+            if (g.Parts.Count == 0 && g.Tokens.Count == 0) return;
+            genreSeeds.Add((g, w));
+        }
+        OfferGenre(seedGenre, 1);
+        int offered = 0;
+        void OfferFromId(long id, double w)
+        {
+            if (id == self || !byId.TryGetValue(id, out var rr)) return;
+            OfferGenre(rr.Genre, w); offered++;
+        }
+        for (int i = q.Count - 1; i >= 0 && offered < 4; i--)
+            if (q[i] is { Kind: "track", RefId: long qid }) OfferFromId(qid, 0.55 * Math.Pow(0.65, offered));
+        if (offered < 4)
+            foreach (var h in hist)
+            {
+                if (offered >= 4) break;
+                if (h.Id is long hid) OfferFromId(hid, 0.35 * Math.Pow(0.65, offered));
+            }
+        bool genreFirst = genreSeeds.Count > 0;
+
         // the tiers
-        List<Row> A = new(), B = new(), C = new();
+        List<Row> A = new(), B = new(), C = new(), Exact = new(), Related = new();
         foreach (var r in lib)
         {
             if (r.Id == self) continue;
-            if (SameArtist(r.Artist, seedKey) || SameArtist(r.AlbumArtist, seedKey) || (seedAaKey.Length > 0 && (r.Artist == seedAaKey || r.AlbumArtist == seedAaKey))) { A.Add(r); continue; }
-            var g = GenreOf(r.Genre); bool strong = r.Artist.Length > 0 && co.Contains(r.Artist) || (seedGen.Parts.Count > 0 && g.Parts.Overlaps(seedGen.Parts));
-            if (strong) { B.Add(r); continue; }
-            if ((seedGen.Tokens.Count > 0 && g.Tokens.Overlaps(seedGen.Tokens)) || (seedYear is int sy && r.Year is int ry && Math.Abs(ry - sy) <= 3)) C.Add(r);
+            if (SameArtist(r.Artist, seedKey) || SameArtist(r.AlbumArtist, seedKey) || (seedAaKey.Length > 0 && (r.Artist == seedAaKey || r.AlbumArtist == seedAaKey))) A.Add(r);
+            else
+            {
+                var g0 = GenreOf(r.Genre); bool strong = r.Artist.Length > 0 && co.Contains(r.Artist) || (seedGen.Parts.Count > 0 && g0.Parts.Overlaps(seedGen.Parts));
+                if (strong) B.Add(r);
+                else if ((seedGen.Tokens.Count > 0 && g0.Tokens.Overlaps(seedGen.Tokens)) || (seedYear is int sy0 && r.Year is int ry0 && Math.Abs(ry0 - sy0) <= 3)) C.Add(r);
+            }
+            if (!genreFirst) continue;
+            var g = GenreOf(r.Genre);
+            bool exact = false, rel = false;
+            foreach (var (sg, _) in genreSeeds)
+            {
+                if (sg.Parts.Count > 0 && g.Parts.Overlaps(sg.Parts)) { exact = true; break; }
+                if (sg.Tokens.Count > 0 && g.Tokens.Overlaps(sg.Tokens)) rel = true;
+            }
+            if (exact) Exact.Add(r);
+            else if (rel) Related.Add(r);
         }
 
+        double Secondary(Row r)
+        {
+            double s = 0;
+            if (SameArtist(r.Artist, seedKey) || SameArtist(r.AlbumArtist, seedKey) || (seedAaKey.Length > 0 && (r.Artist == seedAaKey || r.AlbumArtist == seedAaKey))) s += 1;
+            else if (r.Artist.Length > 0 && co.Contains(r.Artist)) s += 0.6;
+            if (seedYear is int sy && r.Year is int ry) { var d = Math.Abs(ry - sy); if (d <= 3) s += 0.4 * (1 - d / 4.0); }
+            return s;
+        }
         Row? Pick1(IReadOnlyList<Row> rows)
         {
             if (rows.Count == 0) return null;
-            var ws = rows.Select(r => Weight(r, seedBpm)).ToArray();
+            var ws = rows.Select(r => { var w = Weight(r, seedBpm); return genreFirst ? w * (1 + 0.2 * Secondary(r)) : w; }).ToArray();
             if (ws.All(x => x == ws[0])) return rows[Rng.Next(rows.Count)];      // nothing rated / favorited / tagged: the same even pick as 0.8.1
             double tot = ws.Sum(), d = Rng.NextDouble() * tot;
             for (int i = 0; i < rows.Count; i++) { if (d < ws[i]) return rows[i]; d -= ws[i]; }
             return rows[^1];
         }
         List<Row> Fresh(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid) => tier.Where(r => !x.Contains(r.Id) && !(r.Title.Length > 0 && recentTitles.Contains(r.Artist + "|" + r.Title)) && !(honorAvoid && r.Artist.Length > 0 && avoid.Contains(r.Artist))).ToList();
+        List<Row> Pool(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid, bool unheardOnly)
+        {
+            var f = Fresh(tier, x, honorAvoid);
+            if (unheardOnly) f = f.Where(r => !seenR.Contains(r.Id)).ToList();
+            if (run >= maxRun) f = f.Where(r => !SameArtist(r.Artist, seedKey)).ToList();
+            return f;
+        }
+        Row? Take(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid, bool unheardOnly)
+        {
+            var f = Pool(tier, x, honorAvoid, unheardOnly);
+            return f.Count > 0 ? Pick1(f) : null;
+        }
         Row? Ladder(HashSet<long> x)
         {
+            var rest = lib.Where(r => r.Id != self);
+            if (genreFirst)
+            {
+                var close = Pool(Exact, x, false, true).Where(r => SameArtist(r.Artist, seedKey) || (seedAaKey.Length > 0 && r.Artist == seedAaKey)).ToList();
+                if (run < maxRun && Roll() < StayClose && close.Count > 0) return Pick1(close);
+                // unheard first: exact genre, then a neighbour genre, then the rest of the library (so a long session does not loop one genre)
+                if (Take(Exact, x, true, true) is { } e) return e;
+                if (Take(Related, x, true, true) is { } r) return r;
+                if (run < maxRun && Take(Exact, x, false, true) is { } e2) return e2;
+                if (Take(B, x, true, true) is { } neigh) return neigh;   // co-artists / neighbours, after the genre
+                if (Take(C, x, true, true) is { } yr) return yr;
+                if (Take(rest, x, true, true) is { } u) return u;
+                if (Take(rest, x, false, true) is { } u2) return u2;
+                // every remaining song has been heard already: still prefer the genre, then anything fresh in the window
+                if (Take(Exact, x, true, false) is { } er) return er;
+                if (Take(Related, x, true, false) is { } rr) return rr;
+                if (run < maxRun && Take(Exact, x, false, false) is { } e3) return e3;
+                if (Take(rest, x, true, false) is { } w) return w;
+                if (Take(rest, x, false, false) is { } w2) return w2;
+                return null;
+            }
             var fa = Fresh(A, x, false);
-            if (fa.Count > 0 && run < maxRun && Roll() < StayClose) return Pick1(fa);                                   // stay close: the playing artist's other song
+            if (fa.Count > 0 && run < maxRun && Roll() < StayClose) return Pick1(fa);                                   // no genre tag: stay close as in 0.8.1
             var roam = new List<(List<Row> Rows, double W)>();
             foreach (var (tier, w) in new[] { (B, 0.55), (C, 0.35), (A, 0.10) }) { var f = Fresh(tier, x, true); if (f.Count > 0) roam.Add((f, w)); }
             if (roam.Count > 0)
@@ -307,8 +389,8 @@ public sealed class KeepPlayingService
             }
             if (Fresh(B.Concat(C), x, false) is { Count: > 0 } near) return Pick1(near);                                // related songs by an artist just heard
             if (fa.Count > 0 && run < maxRun) return Pick1(fa);                                                       // the playing artist's other songs
-            if (Fresh(lib.Where(r => r.Id != self), x, true) is { Count: > 0 } wide) return Pick1(wide);                // the whole library
-            if (Fresh(lib.Where(r => r.Id != self && !(run >= maxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
+            if (Fresh(rest, x, true) is { Count: > 0 } wide) return Pick1(wide);                                        // the whole library
+            if (Fresh(rest.Where(r => !(run >= maxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
             return null;
         }
         var pick = Ladder(x0) ?? Ladder(x1);
