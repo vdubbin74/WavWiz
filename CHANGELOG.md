@@ -8,7 +8,7 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
-## [0.8.3] - in progress (beta)
+## [0.8.3] - 2026-12-07 (beta)
 
 ### Added
 

@@ -2,10 +2,16 @@ import { h, dialog } from './util.js';
 import { wordmark } from './brand.js';
 import { LOGO, emblem } from './logo.js';   // 0.7.0 item 4
 
-export const WHATS_NEW_VERSION = '0.8.2';
+export const WHATS_NEW_VERSION = '0.8.3';
 // 0.2.0 item 25: shown once after the update (keyed on this version per browser) so nobody thinks something broke.
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
+  // 0.8.3
+  ['Pick several songs', 'On a PC, Ctrl-click or Shift-click songs in the Library, an album, search results or a playlist; a plain click still plays. On a phone, choose Select in a song\'s ⋯ menu, then tap more songs. A bar at the bottom has Play next, Add to queue, Add to playlist… and Clear. Dragging one picked song drags all of them.'],
+  ['Faster Add to playlist', 'The picker now has New playlist… at the top: type a name and press Enter to make it and add the songs in one step. The last playlists you used show first under Recent, then the rest; a Find box appears when the list is long.'],
+  ['More Home shelves', 'Home adds On repeat, Top rated and Haven\'t heard in a while, from the play counts and ratings you already have. A shelf with nothing to show is left out. Album pages get a More by this artist shelf of the artist\'s other albums.'],
+  ['Hi-res chip', 'On Local Albums and Recently added, a Hi-res chip shows only lossless albums that are 24-bit or above 48 kHz. The count follows, and it is not remembered after you leave.'],
+  ['Radio and Playlists', 'Radio search also looks up stations in the directory after two characters. Playlists has Playlists and Smart chips in the header, like Local\'s Artists and Albums. Radio and Playlists use the same search field and header height as Local. In a tight Library panel, Radio\'s + Add chip stays on screen.'],
   // 0.8.2
   ['Library Home', 'The Library opens on Home: shelves for Jump back in, Recently added, Rediscover and your smart playlists, plus new album and artist pages with Play, Shuffle and Start station.'],
   ['Search everything', 'One search box finds songs, albums, artists, playlists and radio stations, grouped under a Top result. It forgives typos and ignores accents and a leading "The".'],

@@ -1,5 +1,5 @@
 {
- "hash": "208b0fa29e7b8a4be5b247acb8be31898472b46157098d7dff57b355a2754b8b",
+ "hash": "1f05ad976b4b89b571c7d55a6f3f0fb431c414baf4c37bb7ae0d74345e83afe2",
  "inputs": [
   "src/WavWiz.Server/wwwroot/app.css",
   "src/WavWiz.Server/wwwroot/eq-premium.css",
@@ -103,6 +103,7 @@
   "src/WavWiz.Server/wwwroot/js/playlists.js",
   "src/WavWiz.Server/wwwroot/js/plcols.js",
   "src/WavWiz.Server/wwwroot/js/plimport.js",
+  "src/WavWiz.Server/wwwroot/js/plmru.js",
   "src/WavWiz.Server/wwwroot/js/plorder.js",
   "src/WavWiz.Server/wwwroot/js/popover.js",
   "src/WavWiz.Server/wwwroot/js/pwa.js",
@@ -127,6 +128,8 @@
   "src/WavWiz.Server/wwwroot/js/roomsched.js",
   "src/WavWiz.Server/wwwroot/js/scenesched.js",
   "src/WavWiz.Server/wwwroot/js/securestep.js",
+  "src/WavWiz.Server/wwwroot/js/selbar.js",
+  "src/WavWiz.Server/wwwroot/js/selection.js",
   "src/WavWiz.Server/wwwroot/js/serveros.js",
   "src/WavWiz.Server/wwwroot/js/settings.js",
   "src/WavWiz.Server/wwwroot/js/settingsui.js",
