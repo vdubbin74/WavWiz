@@ -21,6 +21,9 @@ const ledRamp = (lo, mid, hi, u) => { const [a, b, t] = u < 0.62 ? [lo, mid, u /
 export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50, interactive = true, locked = false, onChange = () => {}, onSelect = () => {} } = {}) {
   let isLocked = !!locked;
   let g = gains.slice(), sel = -1, glowLvl = glow, untap = null, meter = new Float64Array(10), peaks = new Float64Array(10), peakAt = new Float64Array(10), ledKey = '', ramp = null;
+  // 0.8.2 Analog dials: the tick ring around each dial is a live level meter (reuses the per-band meter below; no new audio path).
+  const rings = [], RN = 27, RSWEEP = 270;   // 27 ticks, 10 deg apart, 7:30 -> 4:30 clockwise; just the live level, no peak-hold tick
+  let rl = new Float64Array(10), rT = 0, rCol = null, rColAt = -1e9, ringMq = null;
   const leds = [], mkLed = i => { const c = h('canvas', { class: 'eqled', 'aria-hidden': 'true', 'data-led': i }); leds.push(c); return c; };
   const xOf = style === 'curve' ? hz => logX(hz) : hz => colX(hz);
   const flatChip = h('span', { class: 'eqa-flat', hidden: true, title: 'All bands at 0 dB' }, 'Flat');   // F107
@@ -52,7 +55,8 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
       for (let k = 0; k <= 10; k++) { const a = (-135 + k * 27) * Math.PI / 180, r2 = k === 5 ? 49.5 : 48; ring.append(svg('line', { class: k === 5 ? 'z' : '', x1: (50 + 44 * Math.sin(a)).toFixed(2), y1: (50 - 44 * Math.cos(a)).toFixed(2), x2: (50 + r2 * Math.sin(a)).toFixed(2), y2: (50 - r2 * Math.cos(a)).toFixed(2) })); }
       ring.append(svg('path', { class: 'eqd-arc' }), svg('circle', { class: 'eqd-tipdot', r: 2.6, cx: 50, cy: 10 }));
       const lk = h('span', { class: 'eqd-lock', 'aria-hidden': 'true' }); lk.innerHTML = iconSvg('lock');
-      const knob = h('div', { class: 'eqd-knob', 'aria-hidden': 'true' }, ring, h('span', { class: 'eqd-body' }, h('i', { class: 'eqd-ptr' }), h('b', { class: 'eqd-cap' })), lk);
+      const rc = h('canvas', { class: 'eqd-leds', 'aria-hidden': 'true', 'data-ring': i }); rings.push(rc);   // pointer-events:none in CSS
+      const knob = h('div', { class: 'eqd-knob', 'aria-hidden': 'true' }, ring, rc, h('span', { class: 'eqd-body' }, h('i', { class: 'eqd-ptr' }), h('b', { class: 'eqd-cap' })), lk);
       const col = h('div', { class: 'eqd', ...sliderAttrs(i) }, knob, h('span', { class: 'eqd-hz', title: hzText(i) }, EQ_LABELS[i]), h('span', { class: 'eqd-val' }));
       bandEls.push(col); dials.append(col);
     });
@@ -173,6 +177,47 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
       if (pk >= 0) { const y = hh - (pk + 1) * segH - pk * gap + segH / 2; x.globalAlpha = 1; x.fillStyle = '#fff'; if (glowK > 0) { x.shadowColor = '#fff'; x.shadowBlur = 8 * glowK; } x.beginPath(); x.arc(w / 2, y, Math.max(2.2, Math.min(w * 0.22, 4)), 0, Math.PI * 2); x.fill(); x.shadowBlur = 0; }
       x.globalAlpha = 1;
     });
+    if (rings.length) paintRings();
+  }
+  // --- Analog dials: live tick rings -------------------------------------------------------------------------------
+  // Animated only when the page is not a TV and the user has not asked for reduced motion; then the static 11 ticks give way to 27 live ticks
+  // (lit clockwise from the minimum in proportion to the band's level, accent colored, brighter + glowing toward the top).
+  const ringsOn = () => style === 'dials' && !globalThis.document?.documentElement.classList.contains('tv') && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function syncRingMode() { el.classList.toggle('eqr-on', ringsOn()); }
+  const mixW = (c, t) => c.map(v => Math.round(v + (255 - v) * t));
+  function ringColors(now) {
+    if (!rCol || now - rColAt > 600) { rColAt = now; const cs = getComputedStyle(el); const bg = hexRgb(cs.getPropertyValue('--bg') || '#14171a'); rCol = { a: hexRgb(cs.getPropertyValue('--accent')), hl: hexRgb(cs.getPropertyValue('--hl') || '#e8c87a'), light: (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000 > 140 }; }   // light themes: no white-hot top
+    return rCol;
+  }
+  function paintRings() {
+    if (!el.classList.contains('eqr-on') || globalThis.document?.hidden) return;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), now = performance.now(), { a, hl, light } = ringColors(now), noblur = globalThis.document.documentElement.classList.contains('noblur'), glowK = noblur ? 0 : glowLvl / 100;
+    rings.forEach((c, i) => {
+      const w = c.clientWidth, hh = c.clientHeight; if (!w || !hh) return;
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(hh * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
+      const x = c.getContext('2d'), u = w / 118;   // the canvas is 118 units wide: the dial's 100-unit box plus room for the glow
+      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, hh); x.translate(w / 2, hh / 2); x.lineCap = 'round';
+      const tick = (k, r1, r2, lw, rgb, alpha, glow) => {
+        const t = (-RSWEEP / 2 + k * RSWEEP / (RN - 1)) * Math.PI / 180, sn = Math.sin(t), cn = -Math.cos(t);
+        x.strokeStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; x.globalAlpha = alpha; x.lineWidth = lw * u;
+        if (glow > 0) { x.shadowColor = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; x.shadowBlur = glow * u; } else x.shadowBlur = 0;
+        x.beginPath(); x.moveTo(sn * r1 * u, cn * r1 * u); x.lineTo(sn * r2 * u, cn * r2 * u); x.stroke();
+      };
+      const pos = rl[i] * RN;
+      for (let k = 0; k < RN; k++) {
+        const f = Math.max(0, Math.min(1, pos - k)), top = k / (RN - 1), z = k === (RN - 1) / 2;
+        if (f <= 0) { tick(k, z ? 43.5 : 45, z ? 51 : 50, z ? 2.8 : 2.2, z ? mixW(hl, 0.35) : hl, z ? 0.85 : 0.3, 0); continue; }
+        const rgb = light ? a : mixW(a, Math.max(0, top - 0.45) * 1.5);   // the top ~45% fades toward white-hot
+        tick(k, z ? 43.5 : 45, z ? 51 : 50, z ? 2.8 : 2.4, rgb, 0.45 + 0.55 * f, glowK > 0 ? (3 + 7 * top) * glowK * f : 0);
+      }
+      x.shadowBlur = 0; x.globalAlpha = 1;
+    });
+  }
+  /** Smooth attack / release for the rings (on top of the shared meter smoothing). */
+  function stepRings(now) {
+    const dt = Math.max(0.005, Math.min(0.1, rT ? (now - rT) / 1000 : 0.033)); rT = now;
+    const ka = 1 - Math.exp(-dt / 0.03), kr = 1 - Math.exp(-dt / 0.1);
+    for (let i = 0; i < 10; i++) { const t = meter[i]; rl[i] += (t - rl[i]) * (t > rl[i] ? ka : kr); }
   }
   const tmp10 = new Float64Array(10);
   function onFrame(win, audible, bandBytes) {
@@ -182,23 +227,25 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
     else smooth(meter, tmp10.fill(0));
     const now = performance.now();
     for (let i = 0; i < 10; i++) { if (meter[i] >= peaks[i]) { peaks[i] = meter[i]; peakAt[i] = now; } else if (now - peakAt[i] > 700) peaks[i] = Math.max(meter[i], peaks[i] - 0.012); }
+    if (rings.length) stepRings(now);
     paintMeters();
   }
   /** A still example spectrum (Appearance preview, or before the first live frame). */
-  function exampleSpectrum() { for (let i = 0; i < 10; i++) { meter[i] = Math.max(0.1, 0.8 - i * 0.06 + (i % 3) * 0.05); peaks[i] = Math.min(1, meter[i] + 0.1); } }
+  function exampleSpectrum() { for (let i = 0; i < 10; i++) { meter[i] = Math.max(0.1, 0.8 - i * 0.06 + (i % 3) * 0.05); peaks[i] = Math.min(1, meter[i] + 0.1); rl[i] = meter[i]; } }
   function setGlow(v) { glowLvl = v; drawGlow(); }
   /** U9: Lock EQ - bands ignore wheel / drag / click / keys and look slightly dimmed with a small lock. */
   function setLocked(v) {
     isLocked = !!v; el.classList.toggle('locked', isLocked); lockMark.hidden = true; if (isLocked) el.title = 'EQ locked'; else el.removeAttribute('title');   // 0.3.2 F19: no dimming, no mark on the EQ itself
     bandEls.forEach(b => { if (isLocked) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); if (isLocked && b._drag) { b._drag = false; el.classList.remove('dragging'); } });
   }
-  function startLive(tap) { if (untap || !tap) return; untap = tap(onFrame); }
+  function startLive(tap) { if (untap || !tap) return; syncRingMode(); untap = tap(onFrame); }
   function stopLive() { untap?.(); untap = null; }   // 0.3.1 B15: off-screen previews stop listening
-  function destroy() { untap?.(); untap = null; ro?.disconnect(); }
+  function destroy() { untap?.(); untap = null; ro?.disconnect(); ringMq?.removeEventListener?.('change', syncRingMode); ringMq = null; }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => paintMeters()) : null; ro?.observe(field);
   // 0.5.1 fix: also watch each LED canvas + the EQ root; paintMeters() skips a 0-size canvas, so a canvas that
   // only gets its height later (large EQ window / DPI change) never repainted when only the field was watched.
-  if (ro) { leds.forEach(c => ro.observe(c)); ro.observe(el); }
+  if (ro) { leds.forEach(c => ro.observe(c)); rings.forEach(c => ro.observe(c)); ro.observe(el); }
+  if (rings.length) { syncRingMode(); try { ringMq = globalThis.matchMedia('(prefers-reduced-motion: reduce)'); ringMq.addEventListener?.('change', syncRingMode); } catch { ringMq = null; } }
   setGains(g); if (interactive) setLocked(isLocked);
   if (!interactive) { exampleSpectrum(); paintMeters(); requestAnimationFrame(paintMeters); }
   return { el, setGains, setResponse, setGlow, setLocked, get locked() { return isLocked; }, select, startLive, stopLive, destroy, exampleSpectrum: () => { exampleSpectrum(); drawGlow(); paintMeters(); }, get gains() { return g.slice(); } };

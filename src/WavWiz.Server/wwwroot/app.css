@@ -7576,6 +7576,10 @@ html.handset .eqa-dials{grid-template-columns:repeat(5,minmax(0,1fr))}
 .eqd-val{font:700 10px/1 ui-monospace,Consolas,monospace;padding:3px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--hl,var(--ink));white-space:nowrap}
 .eqd-val.neg{color:var(--accent2-text,var(--accent2))}
 .eqd.sel .eqd-body,.eqd:focus-visible .eqd-body{box-shadow:0 0 0 2px #0d1013,0 0 0 4px color-mix(in srgb,var(--accent) 55%,transparent),0 4px 10px rgba(0,0,0,.55)}
+/* 0.8.2: live tick ring (canvas over the dial's tick ring; never takes a click). Off on TV and with reduced motion: the static ticks stay. */
+.eqd-leds{display:none;position:absolute;left:-9%;top:-9%;width:118%;height:118%;pointer-events:none;z-index:1}
+.eqarea.eqr-on .eqd-leds{display:block}
+.eqarea.eqr-on .eqd-ring line{opacity:0}
 .eqarea.locked .eqd{cursor:not-allowed}
 .eqarea.locked .eqd-body{filter:saturate(.2) brightness(.85)} .eqarea.locked .eqd-ptr{background:var(--dim);box-shadow:none}
 .eqarea.locked .eqd-arc{opacity:.55} .eqarea.locked .eqd-lock{display:flex}
