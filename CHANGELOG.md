@@ -8,6 +8,12 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.8.3] - in progress (beta)
+
+### Fixed
+
+- **Library Home shelves scroll sideways with the mouse wheel.** On a PC, the wheel over a shelf (Jump back in, Recently added, Rediscover, Your smart playlists) moves the cards left and right. A trackpad or Shift+wheel already going sideways is left alone. When the shelf is at the end in that direction, the page scrolls as usual. Phones and TVs are unchanged (swipe and the arrows still work).
+
 ## [0.8.2] - 2026-12-06 (beta)
 
 ### Added

@@ -70,10 +70,42 @@ function smartCard(ctx, sp) {
   return h('div', { class: 'pm-card', role: 'listitem', tabindex: '0', onclick: () => ctx.openSmart?.(sp), onkeydown: ev => { if (ev.key === 'Enter') ctx.openSmart?.(sp); } },
     cov, h('div', { class: 't1 pm-ell', title: sp.name }, sp.name), h('div', { class: 't2 pm-ell' }, `${sp.count ?? 0} song${sp.count === 1 ? '' : 's'}`));
 }
-/** A shelf: title + subtitle, See all, scroll arrows (PC), one row of cards that scrolls sideways (swipe on a phone). */
+/** PC with a fine pointer (mouse / trackpad): a vertical wheel over a shelf can scroll it sideways. Phones and TVs stay on swipe / arrows. */
+export function canShelfWheel() {
+  const html = typeof document !== 'undefined' ? document.documentElement : null;
+  if (!html || html.classList.contains('handset') || html.classList.contains('tv')) return false;
+  if (typeof matchMedia === 'function' && !matchMedia('(hover: hover) and (pointer: fine)').matches) return false;
+  return true;
+}
+/**
+ * How many pixels to add to a shelf row's scrollLeft for this wheel event, or 0 to leave the event alone
+ * (native horizontal wheel already going sideways, the row does not overflow, or it is already at the end in that direction).
+ */
+export function shelfWheelDx(ev, row) {
+  const dxNat = ev.deltaX || 0, dy = ev.deltaY || 0;
+  if (Math.abs(dxNat) > Math.abs(dy) || !dy) return 0;
+  const max = (row.scrollWidth || 0) - (row.clientWidth || 0);
+  if (max <= 1) return 0;
+  let dx = dy;
+  if (ev.deltaMode === 1) dx *= 40;
+  else if (ev.deltaMode === 2) dx *= (row.clientWidth || 1);
+  const left = row.scrollLeft || 0;
+  if (dx > 0 && left >= max - 1) return 0;
+  if (dx < 0 && left <= 1) return 0;
+  return dx;
+}
+function onShelfWheel(ev, row) {
+  if (!canShelfWheel()) return;
+  const dx = shelfWheelDx(ev, row);
+  if (!dx) return;
+  ev.preventDefault();
+  row.scrollLeft = (row.scrollLeft || 0) + dx;
+}
+/** A shelf: title + subtitle, See all, scroll arrows (PC), one row of cards that scrolls sideways (mouse wheel on a PC, swipe on a phone). */
 export function shelf(title, sub, cards, { onAll = null, empty = '' } = {}) {
   const row = h('div', { class: 'pm-row', role: 'list', 'aria-label': title }, cards);
   const by = d => row.scrollBy({ left: d * Math.max(200, row.clientWidth * 0.85), behavior: 'smooth' });
+  row.addEventListener('wheel', ev => onShelfWheel(ev, row), { passive: false });
   return h('section', { class: 'pm-shelf' },
     h('div', { class: 'pm-sh' }, h('div', null, h('h2', null, title), sub ? h('div', { class: 'sub' }, sub) : null), h('span', { class: 'sp' }),
       onAll && cards.length ? h('button', { class: 'all', type: 'button', onclick: onAll }, 'See all ›') : null,
