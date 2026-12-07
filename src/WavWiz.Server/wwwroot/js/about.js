@@ -2,10 +2,16 @@ import { h, dialog } from './util.js';
 import { wordmark } from './brand.js';
 import { LOGO, emblem } from './logo.js';   // 0.7.0 item 4
 
-export const WHATS_NEW_VERSION = '0.8.1';
+export const WHATS_NEW_VERSION = '0.8.2';
 // 0.2.0 item 25: shown once after the update (keyed on this version per browser) so nobody thinks something broke.
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
+  // 0.8.2
+  ['Library Home', 'The Library opens on Home: shelves for Jump back in, Recently added, Rediscover and your smart playlists, plus new album and artist pages with Play, Shuffle and Start station.'],
+  ['Search everything', 'One search box finds songs, albums, artists, playlists and radio stations, grouped under a Top result. It forgives typos and ignores accents and a leading "The".'],
+  ['Playlists, ratings and stats', 'Import a playlist (M3U, PLS, XSPF or CSV) with a match report, export as M3U8 or CSV, rate songs 0–5 stars, and see play counts. Smart playlists get more rules, presets and a live preview.'],
+  ['Artwork polish', 'Bigger album tiles with a play button on hover, sharper covers, placeholders while a page loads, and a collage on genre and year tiles.'],
+  ['Fixes', 'On a TV, the leftover Now Playing band shows the album cover big. Speaker settings stay put when you nudge Delay. Sliders glow on hover so you can see when the wheel will fine-tune them. Announce no longer loses the first words, and Direct / Bit-perfect no longer look like two live switches.'],
   // 0.8.1
   ['Stereo pair', 'Each speaker has a Channel setting (Both, Left or Right) in Devices speaker settings. Put two speakers in one zone, set one to Left and one to Right, and use Trim to even out their levels.'],
   ['Visualizers on the phone', 'On phone Now Playing, tap the album art to swap it for your visualizer, drawn in the same square. Tap again for the cover.'],
