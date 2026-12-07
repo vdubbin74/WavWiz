@@ -23,4 +23,8 @@ test('the big cover is only on html.tv, contain-fit, and never a cropped fill', 
   assert.match(css, /html\.tv \.nowcol \.np-tvart \.cover img,html\.tv \.nowcol \.np-tvart \.cover \.cimg\{[^}]*object-fit:contain !important/);
   assert.doesNotMatch(css, /html\.tv \.np-tvart[^{]*\{[^}]*object-fit:\s*cover/);
   assert.doesNotMatch(css, /html\.tv \.np-vizpanel\{display:none\}/);
+  // Chrome 38 has no CSS grid: cap the bar in vh (definite) and shrink the cover with a vh max so it stays contain-fit.
+  assert.match(css, /@supports not \(display: grid\)/);
+  assert.match(css, /html\.tv \.np-ctlpanel\{flex:0 0 auto;max-height:50vh\}/);
+  assert.match(css, /max-height:46vh !important/);
 });

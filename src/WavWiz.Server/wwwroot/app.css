@@ -1053,15 +1053,32 @@ html.phonelook{
 .libtools select.libsort{height:28px;padding:2px 6px}
 /* 0.2.0 items 3 + 8 on TVs (lite mode): no visualizer panel; the Now Playing panel fills the screen with big art and remote-sized buttons */
 /* 0.8.2: on a TV the visualizer is hidden, so the empty band above the Now Playing bar shows the album cover, large, centered, contain-fit (no crop). Off-TV the band stays hidden, so phones and the regular PC layout are unchanged. */
-html.tv .np-vizpanel{display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;background:transparent;border:0}
+html.tv .np-vizpanel{display:flex;flex:1 1 auto;align-items:center;justify-content:center;min-height:0;overflow:hidden;background:transparent;border:0}
 html.tv .np-tvart{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;padding:20px 40px;box-sizing:border-box}
 .np-tvart{display:none}
 html.tv .nowcol .np-tvart .cover{position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:auto !important;height:100% !important;max-width:100% !important;max-height:100% !important;border-radius:8px;overflow:visible;background:transparent;box-shadow:none}
 html.tv .nowcol .np-tvart .cover img,html.tv .nowcol .np-tvart .cover .cimg{position:static !important;inset:auto !important;width:auto !important;height:auto !important;max-width:100% !important;max-height:100% !important;object-fit:contain !important;object-position:center !important;border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06)}
 html.tv .nowcol .np-tvart .cover:not(.loaded){width:auto;height:100%;max-width:100%}
 html.tv .nowcol .np-tvart .cover .gencover,html.tv .nowcol .np-tvart .cover .ic{position:absolute;left:0;top:0;right:0;bottom:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
-html.tv .nowcol.np12{justify-content:center}
-html.tv .np-ctlpanel{flex:1 1 auto} html.tv .np-ctlpanel .np-ctlbody{flex:1 1 auto;justify-content:center;max-height:none}
+/* 0.8.2: engines without display:contents (Chrome 38 / webOS 1-3) keep nowcol as a column, so the cover band flexes and the title/controls stay a compact bar at the bottom. On modern Chrome display:contents still places the children in the desk grid and this flex on nowcol is ignored. */
+html.tv .nowcol.np12{display:flex;flex-direction:column;justify-content:flex-end;min-height:0;height:100%}
+html.tv .np-ctlpanel{flex:0 0 auto} html.tv .np-ctlpanel .np-ctlbody{flex:0 0 auto;justify-content:center;max-height:none}
+/* Chrome 38 has no CSS grid, so the TV control panel would fill the page; cap it so the cover stays visible. Chrome 57+ (including 94 and modern) skip this and keep the footer bar's natural height. */
+@supports not (display: grid){
+  /* height:0 + flex:1 fills leftover and gives a definite height so shrinking works.
+     max-height in vh (not %) so the cap resolves on Chrome 38, where % of a flex item with height:auto does not. */
+  html.tv .desk{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:0}
+  html.tv .nowcol,html.tv .nowcol.np12{display:flex;flex-direction:column;flex:1 1 auto;justify-content:flex-end;min-height:0;height:0}
+  html.tv .np-vizpanel{flex:1 1 auto;min-height:0;min-width:0}
+  html.tv .np-ctlpanel{flex:0 0 auto;max-height:50vh}
+  html.tv .np-tvart{min-height:0;min-width:0;padding:8px 16px;box-sizing:border-box;height:100%}
+  html.tv .nowcol .np-tvart .cover,html.tv .nowcol .np-tvart .cover img,html.tv .nowcol .np-tvart .cover .cimg{min-width:0;min-height:0;width:auto !important;height:auto !important;max-width:90vw !important;max-height:46vh !important;object-fit:contain}
+  /* Without CSS grid the Now Playing bar stacks into a tall column and clips the transport on 720p. Flex recreates the art+meta row and a full-width transport row. */
+  html.tv .np-ctlpanel .np-tablemain{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;padding:16px 24px;gap:12px 20px}
+  html.tv .np-ctlpanel .pn-art{flex:none}
+  html.tv .np-ctlpanel .np-tablemeta,html.tv .np-ctlpanel .pn-meta{flex:1 1 200px;min-width:0}
+  html.tv .np-ctlpanel .pn-ctl{display:flex;flex:1 1 100%;justify-content:center;align-items:center;gap:24px}
+}
 html.tv .np-ctlpanel .np-tablemain{padding:40px 60px;gap:28px 48px;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto}
 html.tv .np-ctlpanel .pn-ctl{grid-column:1 / -1;justify-content:center;gap:48px}
 html.tv .np-ctlpanel .pn-art{width:clamp(180px,calc(34vh / var(--z,1)),420px);height:clamp(180px,calc(34vh / var(--z,1)),420px)}
