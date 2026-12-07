@@ -51,7 +51,7 @@ test('0.2.1 F2: no "Expanded library" menu item; Browse library always opens the
 test('0.2.1 F3: no VISUALIZER title and no look-name label on the visualizer panel; the small buttons stay', () => {
   const n = src('now.js');
   assert.doesNotMatch(n, /'VISUALIZER'/); assert.doesNotMatch(n, /np-vlabel/); assert.doesNotMatch(n, /vlabel\.textContent/);
-  assert.match(n, /const vizPanel = h\('section', \{ class: 'np-vizpanel', 'aria-label': 'Visualizer' \}, stage\);/);
+  assert.match(n, /const vizPanel = h\('section', \{ class: 'np-vizpanel', 'aria-label': 'Visualizer' \}, stage, tvArt\);/);
   // 0.3.1 B18: the small buttons became one icon group (Looks / Full screen / Pop out are tooltips + aria-labels)
   assert.match(n, /'Looks'/); assert.match(n, /'Full screen'/); assert.match(n, /'Pop out'/);
 });

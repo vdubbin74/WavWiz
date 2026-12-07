@@ -123,7 +123,9 @@ test('0.0.8 item 9: Display size factors and the CSS zoom rule; viewport units c
   assert.deepEqual(ui.SCALES.map(s => s[2]), [0.67, 1, 1.25]);   // 0.3.1 B16; 0.4.5 T2 added 67 %; F270 dropped the 75 % size (0.7.0 item 5c)
   assert.equal(ui.scaleFactor('large'), 1.25); assert.equal(ui.scaleFactor('nope'), 1);
   assert.match(css, /html\{zoom:var\(--z,1\)\}/);
-  const raw = css.replace(/\d+(\.\d+)?d?v[hw] \/ var\(--z,1\)/g, '').match(/\d+(\.\d+)?d?v[hw]\b/g) || [];
+  // Chrome 38 has no custom properties, so the no-grid TV cover caps use bare vh/vw; strip that block before the zoom lint.
+  const cssForZoom = css.replace(/@supports not \(display: grid\)\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, '');
+  const raw = cssForZoom.replace(/\d+(\.\d+)?d?v[hw] \/ var\(--z,1\)/g, '').match(/\d+(\.\d+)?d?v[hw]\b/g) || [];
   assert.deepEqual(raw, [], 'every vh/vw is divided by the zoom');
   assert.match(src('uiscale.js'), /wavwiz\.uiscale/);
 });
@@ -176,7 +178,7 @@ test('0.0.8 item 13: US English spelling in the UI', () => {
 test('0.0.8/0.1.2 item 14: Now Playing visualizer panel + control panel', () => {
   const n = src('now.js');
   for (const k of ['np-times', 'np-genre', 'np-eq', 'eqbtn', 'np-srcchip', 'np-vizpanel', 'np-ctlpanel']) assert.match(n, new RegExp(k), k);      // 0.2.1 F10: np-volbtn / np-volpop (⋯ menu) gone; F11: np-dot gone
-  assert.match(n, /h\('section', \{ class: 'np-vizpanel'[^]*stage\)/, 'the stage sits inside the visualizer panel');
+  assert.match(n, /h\('section', \{ class: 'np-vizpanel'[^]*stage(?:, tvArt)?\)/, 'the stage sits inside the visualizer panel');
   assert.match(n, /openEq/); assert.match(n, /Master volume/);   // volume and Sound stay reachable (0.2.1 F10: Stop is gone from the panel; Play/Pause covers it)
 });
 
