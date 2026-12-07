@@ -42,6 +42,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - Genre and year tile names no longer break in the middle of a word ("Downtemp-o", "Instrument-al"): names wrap only at spaces, a long single word shrinks to fit, and "…" is the last resort.
 - **Song rows in a skinny Library.** With the Library as a narrow side panel (Windows scaling at 200–300 %, or a half-snapped window), search results broke every song title one letter per line and album tracks wrapped every word. Song rows there now stack: the title and artist get the full width on one line each (with …), and the heart, star rating and time sit under them. The Top result card also shrinks to fit. Wide windows and phones are unchanged.
 - **Remote tab: one library dropdown.** The Remote tab no longer pushes its tiles down with a library header and an extra row of chips. There is one dropdown, on the same line as the results count ("36 results", right side), listing each remote library by name and, with two or more, "All remote libraries" (artists, albums and search merged; hover a tile to see which library it is from). Your choice is remembered. With one library its name is shown as a small label. Artists, Albums and Recently added now start at the same height as on Local.
+- **Devices header on a phone.** The thin line under the DEVICES title is gone on phones, with the Master volume row kept exactly where it was (no jump). PC and TV layouts are unchanged.
 
 ## [0.8.1] - 2026-12-05 (beta)
 
