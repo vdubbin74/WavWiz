@@ -85,7 +85,7 @@ test('CSS: theme variables only, phone tweaks on html.handset, hover gated, TV /
   assert.match(blk, /html\.tv \.libcontent\.pm-in/);
   assert.match(blk, /\.pm-acts \.pm-station \.lb\{display:none\}/, 'phone: Start station icon-only so the buttons fit one row');
   for (const m of blk.matchAll(/^[^@\n{]*:hover[^{]*\{/gm)) assert.fail('ungated hover: ' + m[0]);
-  assert.match(c, /@media \(min-width:1101px\)\{\n  \.desk\.libexpanded \.libpanel \.lib\[data-tiles=large\] :is\(\.tg-albums,\.tg-recent,\.tg-favorites\)\{grid-template-columns:repeat\(auto-fill,minmax\(176px,1fr\)\)!important/);
+  assert.match(c, /@media \(min-width:1101px\)\{\n  \.desk\.libexpanded \.libpanel \.lib\[data-tiles=large\] :is\(\.tg-albums,\.tg-recent,\.tg-favorites,\.tg-playlists\)\{grid-template-columns:repeat\(auto-fill,minmax\(176px,1fr\)\)!important/);
 });
 
 // ---- the real Library view on the tiny DOM

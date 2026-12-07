@@ -58,7 +58,7 @@ export function stationArt(r, size, cls) {
   const src = r.id != null
     ? radioArt(r.id, size)
     : remoteArt(r.faviconArt, size);
-  return cover(src, cls, '📻', { album: r.name || 'Station', artist: r.genre || r.tags || 'Radio' });
+  return cover(src, cls, '📻', { station: r.name || 'Radio' });   // 0.8.2: no logo -> a themed tile with the station's initials
 }
 
 async function ensureSavedId(r) {
@@ -169,7 +169,7 @@ export function savedStationRow(r, playing, { S, act, onChange }) {
   const can = canControl(S), on = playing === r.id;
   const el = h('li', { class: 'item radrow' + (on ? ' playing' : '') + (r.favorite ? ' rad-fav' : ''), 'data-station': String(r.id), 'data-i': r._i != null ? String(r._i) : undefined, title: stationTip(r) },
     r._grip ? radGrip(r) : null,
-    stationArt(r, 96, 'sm'),
+    stationArt(r, 160, 'sm'),   // 0.8.2: sharper logos in list rows at 200 / 300 %
     h('div', { class: 't', style: 'min-width:0' },
       h('div', { class: 't1 ell rad-t1' }, r.name, r.favorite ? favMark() : null),
       h('div', { class: 't2 ell rad-t2' }, stationSub(r))),
@@ -198,7 +198,7 @@ export function finderStationRow(r, { S, act, onChange, savedIds }) {
   const can = canControl(S);
   const saved = !!(r.url && savedIds?.has(r.url));
   const el = h('div', { class: 'card row radfind-row' + (saved ? ' rad-saved' : ''), 'data-station-uuid': r.stationuuid || '', title: stationTip(r) },
-    stationArt(r, 96, 'sm'),
+    stationArt(r, 160, 'sm'),   // 0.8.2: sharper logos in list rows at 200 / 300 %
     h('div', { class: 'grow', style: 'min-width:0' },
       h('b', { class: 'ell rad-t1' }, r.name || 'Station', saved ? h('span', { class: 'small dim' }, ' · Saved') : null),
       h('div', { class: 'dim small ell rad-t2' }, stationSub(r))),

@@ -2429,6 +2429,8 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 @keyframes k-dropin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .menupop,.menu .drop,.dd,.dropdown,.settings-sec.on,.dsettings,.k-fade{animation:k-fadein var(--glide-fade) var(--glide-ease) both}
 @media (prefers-reduced-motion:reduce){ .menupop,.menu .drop,.dd,.dropdown,.settings-sec.on,.dsettings,.k-fade,.chv svg{animation:none!important;transition:none!important} }
+/* artwork polish: no cover shimmer / fade-in with reduced motion (kept up here: the later look blocks are media-query free) */
+@media (prefers-reduced-motion:reduce){.lib .tile .cover.loading,.radiotab2 .cover.loading,.lib .tile .cover.loaded img,.radiotab2 .cover.loaded img,.lib .gblock .gart img,.ap-mos img{animation:none}}
 /* K15: the ONE pulse (theme accent) */
 @keyframes k-pulse{0%{box-shadow:0 0 0 0 var(--accent),inset 0 0 0 0 var(--accent-soft)}35%{box-shadow:0 0 0 3px var(--accent),0 0 22px 2px var(--accent),inset 0 0 22px var(--accent-soft)}100%{box-shadow:0 0 0 0 transparent,inset 0 0 0 0 transparent}}
 .k-pulse{animation:k-pulse 900ms ease-out 1;position:relative}
@@ -6718,8 +6720,8 @@ html.handset .wwinl-b{width:40px;height:40px;font-size:16px}   /* phone: finger-
 /* 0.8.2 library look: bigger album covers in the expanded Library (Albums / Recently added / Favorites), more air between them; later and
    as strong as the fixed sizes above so it wins. Reduced motion: no page fade / skeleton shimmer. */
 @media (min-width:1101px){
-  .desk.libexpanded .libpanel .lib[data-tiles=large] :is(.tg-albums,.tg-recent,.tg-favorites){grid-template-columns:repeat(auto-fill,minmax(176px,1fr))!important;gap:30px 24px}
-  .desk.libexpanded .libpanel .lib[data-tiles=medium] :is(.tg-albums,.tg-recent,.tg-favorites){grid-template-columns:repeat(auto-fill,minmax(148px,1fr))!important;gap:26px 20px}
+  .desk.libexpanded .libpanel .lib[data-tiles=large] :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists){grid-template-columns:repeat(auto-fill,minmax(176px,1fr))!important;gap:30px 24px}
+  .desk.libexpanded .libpanel .lib[data-tiles=medium] :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists){grid-template-columns:repeat(auto-fill,minmax(148px,1fr))!important;gap:26px 20px}
 }
 @media (prefers-reduced-motion:reduce){.libcontent.pm-in,.pm-sk .sh{animation:none}}
 :is(.lib.compact[data-tiles=large], .libpanel .lib[data-tiles=large]:not(.expanded)) :is(.tilegrid, .tilegrid.tg-radio, .radiotab2 .tilegrid){grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -7956,12 +7958,12 @@ html.tv .np-rateslot{display:none}   /* TV / lite: no extra focus stops in the r
 .pm-mini>.cover{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
 /* bigger album tiles (Albums / Recently added / Favorites in the expanded Library): square 4 px covers, gentle shadow, more air,
    title / artist / year + quality. Later than the 0.7.1 tile-size rules so it wins at the same !important weight. */
-.lib .tg-albums .tile .tileart,.lib .tg-recent .tile .tileart,.lib .tg-favorites .tile .tileart{border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
-:root[data-scheme=light] .lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .tileart{box-shadow:0 6px 16px rgba(40,30,20,.2),0 1px 2px rgba(40,30,20,.22)}
-.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t1{font-size:15px;font-weight:650;margin-top:10px}
-.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t2{font-size:12.5px;color:var(--dim);opacity:1}
-.lib :is(.tg-albums,.tg-recent,.tg-favorites) .tile .t3{font-size:11.5px;color:var(--dim);opacity:.8}
-.lib.expanded :is(.tg-albums,.tg-recent,.tg-favorites) .tile .tileplay{width:44px;height:44px}
+.lib .tg-albums .tile .tileart,.lib .tg-recent .tile .tileart,.lib .tg-favorites .tile .tileart,.lib .tg-playlists .tile .tileart{border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
+:root[data-scheme=light] .lib :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists) .tile .tileart{box-shadow:0 6px 16px rgba(40,30,20,.2),0 1px 2px rgba(40,30,20,.22)}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists) .tile .t1{font-size:15px;font-weight:650;margin-top:10px}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists) .tile .t2{font-size:12.5px;color:var(--dim);opacity:1}
+.lib :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists) .tile .t3{font-size:11.5px;color:var(--dim);opacity:.8}
+.lib.expanded :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists) .tile .tileplay{width:44px;height:44px}
 /* narrow (phone / small panel) */
 @container pm (max-width:560px){
   .pm-root{--cov:clamp(128px,38cqw,160px);--tile:140px}
@@ -8032,6 +8034,10 @@ html.handset .pm-card .t1{font-size:15px}
 .sr-more{margin:4px 0 10px}
 @container sr (max-width:420px){.sr-top{gap:12px;padding:10px}.sr-top .sr-cv{width:60px;height:60px}.sr-name{font-size:18px}.sr-top .sr-play span{display:none}}
 html.handset .sr-top{margin:4px 0 8px}
+/* the Play button keeps its triangle when the label is hidden (narrow / phone; phone CSS hides bare .ic in buttons) */
+.sr-top .sr-play .ic{display:inline-flex!important;width:16px;height:16px;align-items:center;justify-content:center}
+.sr-top .sr-play .ic svg{width:16px;height:16px}
+@container sr (max-width:420px){.sr-top .sr-play{min-width:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%}}
 html.tv .sr-name{font-size:26px}
 /* Library health */
 .hl-root{container:hl / inline-size;min-width:0;padding-bottom:20px}
@@ -8097,6 +8103,62 @@ html.handset .te-f input{font-size:16px}
 html.tv .te-f input{font-size:18px}
 @media (hover:hover) and (pointer:fine){.sr-top:hover{border-color:var(--accent)}}
 @media (hover:hover) and (pointer:fine){.te-cand:hover{background:var(--hl)}}
+/* ===== 0.8.2 artwork polish (approved previews Dec 6 2026): artwork only - no size, grid, click, menu, sort, drag or list change.
+   Covers load behind a soft shimmer and fade in; rounded corners and the album-tile shadow on Artists, Folders, Recently added, Genres,
+   Years, Playlists, Remote and Radio; genre / year tiles get a collage of their own covers under a theme tint; playlists a 2x2 mosaic;
+   stations with no logo a themed initials tile. TV and reduced motion: no shimmer / fade. ===== */
+@keyframes apFade{from{opacity:0}to{opacity:1}}
+@keyframes apShim{0%{background-position:-160px 0}100%{background-position:160px 0}}
+.lib .tile .cover.loading,.lib .list .item .cover.sm.loading,.radiotab2 .cover.loading{background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 6%,transparent) 0,color-mix(in srgb,var(--ink) 12%,transparent) 40%,color-mix(in srgb,var(--ink) 6%,transparent) 80%) 0 0/320px 100% repeat-x;animation:apShim 1.2s linear infinite}
+.lib .tile .cover.loaded img,.radiotab2 .cover.loaded img,.lib .gblock .gart img,.ap-mos img{animation:apFade .4s ease both}
+html.tv .lib .tile .cover.loading,html.tv .radiotab2 .cover.loading{animation:none}
+html.tv :is(.lib .tile .cover.loaded img,.radiotab2 .cover.loaded img,.lib .gblock .gart img,.ap-mos img){animation:none}
+/* Artists (Local and Remote): soft shadow and a thin light ring on the round picture */
+.lib .tg-artists .tile .tileart.rnd,.lib .tile.atile .tileart.rnd{box-shadow:0 8px 22px rgba(0,0,0,.38),0 1px 3px rgba(0,0,0,.4)}
+.lib .tg-artists .tile .tileart.rnd::after,.lib .tile.atile .tileart.rnd::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 10%,transparent);pointer-events:none}
+/* Folders: a tighter, rounded mosaic with the album shadow (the covers are now asked at 384 px, sharp at 200 / 300 %) */
+.lib .tg-folders .tile .tileart.fmosaic{gap:1px;border-radius:6px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
+/* Recently added / Remote albums: rounded like the album tiles */
+.lib :is(.tg-recent,.tg-remote,.tg-rrecent) .tile .tileart{border-radius:6px}
+/* Genres / Years / decades: a collage of their own album covers under a theme tint; the pattern stays faint on top; the text above all */
+.lib .tile .gblock.ap{border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35);isolation:isolate}
+.lib .gblock .gart{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);z-index:0;pointer-events:none}
+.lib .gblock .gart.n1{grid-template-columns:1fr} .lib .gblock .gart.n2{grid-template-columns:1fr 1fr} .lib .gblock .gart.n3{grid-template-columns:1fr 1fr 1fr}
+.lib .gblock .gart img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.8) brightness(.85)}
+.lib .gblock .gtint{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 62%,transparent),color-mix(in srgb,var(--accent2) 44%,transparent) 55%,color-mix(in srgb,var(--bg) 70%,transparent))}
+.lib .gblock.lead2 .gtint{background:linear-gradient(135deg,color-mix(in srgb,var(--accent2) 62%,transparent),color-mix(in srgb,var(--accent) 44%,transparent) 55%,color-mix(in srgb,var(--bg) 70%,transparent))}
+/* light themes: a pale wash so the dark name text stays readable over the covers */
+:root[data-scheme=light] .lib .gblock .gtint{background:linear-gradient(135deg,color-mix(in srgb,color-mix(in srgb,var(--accent) 28%,var(--bg)) 84%,transparent),color-mix(in srgb,color-mix(in srgb,var(--accent2) 24%,var(--bg)) 78%,transparent))}
+:root[data-scheme=light] .lib .gblock.lead2 .gtint{background:linear-gradient(135deg,color-mix(in srgb,color-mix(in srgb,var(--accent2) 28%,var(--bg)) 84%,transparent),color-mix(in srgb,color-mix(in srgb,var(--accent) 24%,var(--bg)) 78%,transparent))}
+.lib .gblock.ap .gpat{z-index:2;opacity:.22}
+.lib .gblock.ap .gname,.lib .gblock.ap .gcount{z-index:3}
+/* Genre / year names: wrap only between words (never "Downtemp|o"); a long single word shrinks to fit the tile, "…" only as a last resort.
+   The song count sits in the bottom-right corner, so every tile looks the same with a 1- or 2-line name (the phone's play button is bottom-left). */
+.lib .tile .gblock.j10{container:gb / inline-size}
+.lib .tile .gblock.j10 .gname.ell{overflow-wrap:normal;word-break:normal;hyphens:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;max-width:100%}
+.lib .tile .gblock.j10 .gnt.fit{font-size:clamp(9px,calc((100cqw - 16px) / (var(--wl) * .62)),1em)}
+.lib .tile .gblock.j10 .gcount{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 64px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:3;line-height:1.3}
+.lib.compact .tile .gblock.j10 .gcount{right:6px;bottom:6px;max-width:calc(100% - 44px)}
+@container gb (max-width:230px){.lib .tile .gblock.j10 .galb{display:none}}
+/* mouse PCs: the tile play button only shows on hover, so the chip may use the whole width until then */
+@media (hover:hover) and (pointer:fine){html:not(.handset) .lib .tile .gblock.j10 .gcount{max-width:calc(100% - 16px)}}
+@media (hover:hover) and (pointer:fine){html:not(.handset) .lib .tile:hover .gblock.j10 .gcount,html:not(.handset) .lib .tile:focus-within .gblock.j10 .gcount{max-width:calc(100% - 64px)}}
+/* Playlists: a 2x2 cover mosaic of the first songs (rows keep their 44 px square; tiles are album-size) */
+.cover.ap-has{padding:0;overflow:hidden}
+.lb-plrow .cover.sm.ap-has{box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.ap-mos{display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%;border-radius:inherit;overflow:hidden}
+.ap-mos.n1{grid-template-columns:1fr}
+.ap-mos img{width:100%;height:100%;object-fit:cover;display:block}
+.cover .ap-mos{position:absolute;inset:0;width:auto;height:auto}
+.cover .ap-mos img{position:static;inset:auto;width:100%;height:100%;min-width:0;min-height:0;transform:none}
+.tg-playlists .tile .tileart.plart{position:relative;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--panel2);box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
+.tg-playlists .tileart .plmos{position:absolute;inset:0;width:100%;height:100%;border-radius:0;display:grid;place-items:center}
+.tg-playlists .tileart .plmos .cover-ic{width:38%;height:38%;opacity:.6}
+.tg-playlists .tile .tilemore{position:absolute;top:6px;right:6px;z-index:2;background:color-mix(in srgb,var(--bg) 70%,transparent);border-radius:50%;width:30px;height:30px;min-height:0;padding:0}
+.tg-playlists .pl-t2{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+/* Radio: logos rounded with the album shadow; no logo = the station's initials on a theme tile */
+.radiotab2 .tile.radtile .tileart{border-radius:6px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.34),0 1px 3px rgba(0,0,0,.35)}
+.radiotab2 .list .item .cover.sm{border-radius:6px;overflow:hidden}
 /* 0.8.1 render 1A: Lacquer premium look (html.lacq, set by lacquer.js). Same layout; theme colors only (works on every preset, light ones
    too). Soft lacquered panels, cards and buttons with a top highlight and a soft drop shadow; 160 ms press / fade. The tag / chip style is NOT
    touched (receiver-style 9 px caps, 3 px square corners, 1 px outline, no fill). html.noblur (Soft effects Off, or Auto on a TV / Pi):

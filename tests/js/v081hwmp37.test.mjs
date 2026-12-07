@@ -23,7 +23,9 @@ test('HWMP-37: drawOne wraps the opened playlist in .plpage and keeps a ul.list 
   assert.match(pl, /class: 'row wrap plhead'/);
   assert.match(pl, /class: 'grow plname'/);
   assert.match(pl, /h\('ul', \{ class: 'list'/);
-  assert.doesNotMatch(pl, /tilegrid/);
+  // 0.8.2: the playlist LIST may show tiles (Tiles view), an opened playlist never does
+  const one = pl.slice(pl.indexOf('function drawOne'), pl.indexOf('function drawOne') + 6000); assert.ok(pl.includes('function drawOne'));
+  assert.doesNotMatch(one.slice(0, one.indexOf('\n  }\n') > 0 ? one.indexOf('\n  }\n') : one.length), /tilegrid/);
   // Opening a playlist is internal to playlists.js; a Tiles pick only reloads this view.
   assert.match(lib, /if \(k === 'radio' \|\| k === 'playlists'\) v\.setFilter\?/);
   assert.match(pl, /reload: \(\) => \(openId \? drawOne\(openId\) : drawList\(\)\)/);

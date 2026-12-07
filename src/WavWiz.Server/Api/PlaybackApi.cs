@@ -84,6 +84,23 @@ public static class PlaybackApi
         error = "unknown kind"; return new();
     }
 
+    /// <summary>0.8.2: per playlist, up to 4 song ids for its cover mosaic - its first songs, preferring different albums (one query for all playlists).</summary>
+    public static Dictionary<long, List<long>> PlaylistArt(Db db)
+    {
+        var rows = db.Query(@"SELECT x.playlist_id, x.track_id, t.album_artist || char(31) || t.album FROM
+                (SELECT playlist_id, track_id, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY position) rn FROM playlist_item WHERE track_id IS NOT NULL) x
+                JOIN track t ON t.id=x.track_id AND t.missing=0 WHERE x.rn<=40 ORDER BY x.playlist_id, x.rn",
+            r => (P: r.GetInt64(0), T: r.GetInt64(1), A: r.IsDBNull(2) ? "" : r.GetString(2)));
+        var res = new Dictionary<long, List<long>>();
+        foreach (var g in rows.GroupBy(x => x.P))
+        {
+            var pick = g.GroupBy(x => x.A).Select(a => a.First().T).Take(4).ToList();          // different albums first
+            foreach (var t in g.Select(x => x.T)) { if (pick.Count >= 4) break; if (!pick.Contains(t)) pick.Add(t); }
+            res[g.Key] = pick;
+        }
+        return res;
+    }
+
     public static List<QueueItem> PlaylistItems(Services s, long id)
     {
         var rows = s.Db.Query("SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), ("$p", id));
@@ -246,8 +263,8 @@ public static class PlaybackApi
 
         // ---- playlists ----
         // 0.8.2: imported / toReview / importedFrom feed the "Imported" and "N to review" pills (playlists without a report: imported = false)
-        g.MapGet("/playlists", () => { var imp = s.PlaylistImport.Summaries(); return Results.Json(s.Db.Query("SELECT p.id,p.name,p.updated_at,(SELECT COUNT(*) FROM playlist_item WHERE playlist_id=p.id) FROM playlist p ORDER BY p.name COLLATE NOCASE",
-            r => { var id = r.GetInt64(0); var has = imp.TryGetValue(id, out var x); return new { id, name = r.GetString(1), updatedAt = r.GetString(2), count = r.GetInt32(3), imported = has, toReview = has ? x.ToReview : 0, importedFrom = has ? x.FileName : null }; })); }).Req(Role.View);
+        g.MapGet("/playlists", () => { var imp = s.PlaylistImport.Summaries(); var art = PlaylistArt(s.Db); return Results.Json(s.Db.Query("SELECT p.id,p.name,p.updated_at,(SELECT COUNT(*) FROM playlist_item WHERE playlist_id=p.id) FROM playlist p ORDER BY p.name COLLATE NOCASE",
+            r => { var id = r.GetInt64(0); var has = imp.TryGetValue(id, out var x); return new { id, name = r.GetString(1), updatedAt = r.GetString(2), count = r.GetInt32(3), imported = has, toReview = has ? x.ToReview : 0, importedFrom = has ? x.FileName : null, artIds = art.GetValueOrDefault(id) ?? new List<long>() }; })); }).Req(Role.View);
 
         g.MapGet("/playlists/{id:long}", (long id) =>
         {

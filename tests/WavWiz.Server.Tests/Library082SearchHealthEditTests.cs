@@ -255,4 +255,22 @@ public class Library082SearchHealthEditTests
         S.Keep.Set(Playback.Conductor.DefaultGroupId, "off", null);
         Assert.False(S.Keep.IsStation(Playback.Conductor.DefaultGroupId));     // changing Keep playing ends the station rules
     }
+
+    [Fact]
+    public void Playlist_art_ids_are_the_first_songs_from_different_albums_skip_missing_files_and_stop_at_four()
+    {
+        var (d, db) = NewDb(); using var _ = d;
+        var a1 = T(db, "A1", "Ann", "One"); var a2 = T(db, "A2", "Ann", "One", trackNo: 2); var b1 = T(db, "B1", "Bo", "Two");
+        var gone = T(db, "C1", "Cy", "Three"); db.Exec("UPDATE track SET missing=2 WHERE id=$i", ("$i", gone));
+        var d1 = T(db, "D1", "Di", "Four"); var e1 = T(db, "E1", "Ed", "Five"); var f1 = T(db, "F1", "Fa", "Six");
+        var pl = db.Insert("INSERT INTO playlist(name,created_at,updated_at) VALUES('Mix','x','x')");
+        var pos = 0; foreach (var t in new[] { a1, a2, gone, b1, d1, e1, f1 }) db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,$n,$t)", ("$p", pl), ("$n", pos++), ("$t", t));
+        var small = db.Insert("INSERT INTO playlist(name,created_at,updated_at) VALUES('Two','x','x')");
+        db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,0,$t)", ("$p", small), ("$t", a1));
+        db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,1,$t)", ("$p", small), ("$t", a2));
+        var art = PlaybackApi.PlaylistArt(db);
+        Assert.Equal(new[] { a1, b1, d1, e1 }, art[pl]);          // one per album first, the missing file skipped, four at most
+        Assert.Equal(new[] { a1, a2 }, art[small]);               // fewer albums than four: fills with the next songs
+        Assert.False(art.ContainsKey(9999));
+    }
 }

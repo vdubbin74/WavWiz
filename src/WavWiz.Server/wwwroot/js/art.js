@@ -54,11 +54,15 @@ export function coverGlyph(glyph = '♪') {
     : 'note';
   return icon(name, 'cover-ic');
 }
+// 0.8.2: a station without a (loadable) logo gets the usual generated cover in the theme colours; frequency/number words are left out of the
+// initials so 'KEXP 90.3' reads 'KE', not 'K9'
+export const stationGenName = name => { const s = String(name || '').trim(), w = s.split(/\s+/).filter(x => /\p{L}/u.test(x)); return w.length ? w.join(' ') : (s || 'Radio'); };
+const stationInitials = name => genNode('album', stationGenName(name), 'Radio');
 export function cover(src, cls = '', glyph = '♪', gen = null) {
   // 0.3.6 K4: while the picture loads the tile shows the dark theme placeholder (never the generated cover, never an accent gradient); the <img> stays hidden
   // until it has loaded AND decoded, then fades in (~150 ms). The generated cover is drawn only AFTER a failed load (or when there is no picture at all).
   const box = h('div', { class: 'cover ' + cls + (gen ? ' gen' : '') + (src ? ' loading' : '') }, gen ? '' : coverGlyph(glyph));
-  const showGen = () => { box.classList.remove('loading'); if (gen && !box.querySelector('.gencover') && !box.classList.contains('loaded')) box.append(gen.portrait != null ? genNode('artist', gen.portrait) : genNode('album', gen.album, gen.artist)); };
+  const showGen = () => { box.classList.remove('loading'); if (gen && !box.querySelector('.gencover') && !box.classList.contains('loaded')) box.append(gen.station != null ? stationInitials(gen.station) : gen.portrait != null ? genNode('artist', gen.portrait) : genNode('album', gen.album, gen.artist)); };
   const load = u => {
     const img = h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async', class: 'cimg' }); img.onerror = () => { img.remove(); showGen(); };
     img.onload = () => {

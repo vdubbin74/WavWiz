@@ -1,7 +1,7 @@
 import { h, api, toast, dialog, fmtTime, fmtDur, ask } from './util.js';
 import { cover, coverGlyph, trackArt, isLive } from './art.js';
 import { smartSection } from './smartpl.js';
-import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG } from './ui.js';
+import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG, longPress } from './ui.js';
 import { attachCtx } from './ctxmenu.js';
 import { isFav, toggleFav } from './fav.js';
 import { attachPlaylistReorder, movePlaylistItems, playlistMenuItems, playlistItemRef } from './plorder.js';
@@ -9,7 +9,7 @@ import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './pli
 
 /** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
-  const root = h('div', { class: 'plroot' }); let openId = null, filter = '';   // 0.6.9 #4: filter = the Library search box text
+  const root = h('div', { class: 'plroot' }); let openId = null, filter = '', view = 'list';   // 0.8.2: view = the Library's Tiles / List pick for Playlists   // 0.6.9 #4: filter = the Library search box text
   // 0.8.2: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
   const afterImport = () => { openId ? drawOne(openId) : drawList(); };
   if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null, afterImport);
@@ -24,11 +24,12 @@ export function playlistsView(S, opts = {}) {
       canControl(S) ? h('div', { class: 'card' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow plname' }, nm), h('button', { class: 'btn primary', onclick: () => create(false) }, 'Create empty'), h('button', { class: 'btn', onclick: () => create(true) }, 'Save the queue'),
         h('button', { class: 'btn lb-import', type: 'button', 'data-act': 'import', onclick: () => chooseFile(S, afterImport) }, ico('import'), 'Import…')),
         h('div', { class: 'dim small lb-hint' }, 'Import an M3U, M3U8, PLS, XSPF or CSV playlist.', h('span', { class: 'lb-hint-drop' }, ' You can also drop the file anywhere in this window.'))) : null,
+      lists.length && view === 'grid' ? h('ul', { class: 'tilegrid tg-playlists' }, lists.map(p => plTile(p))) :
       lists.length ? h('ul', { class: 'list' }, lists.map(p => {
         // 0.8.2: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
         const more = h('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + p.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openPlaylistMenu(S, p, more, drawList); } }, '⋯');
         const card = h('li', { class: 'item lb-plrow', style: 'cursor:pointer', onclick: ev => { if (!ev.target.closest('button,a,input')) drawOne(p.id); } },
-          h('span', { class: 'cover sm' }, coverGlyph('note')),
+          plMosaic(p, 'cover sm', 96),
           h('div', { class: 't' }, h('div', { class: 't1 ell' }, p.name), h('div', { class: 't2' }, `${p.count} item${p.count === 1 ? '' : 's'}`, p.imported ? pill('Imported', 'accent') : null, p.toReview ? pill(`${p.toReview} to review`, 'warn') : null)),
           canControl(S) ? [h('button', { class: 'btn primary', onclick: () => act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id: p.id } })) }, '▶'), h('button', { class: 'btn', onclick: () => act(() => api('/queue/add', { method: 'POST', body: { kind: 'playlist', id: p.id } }), 'Added to the queue') }, '＋')] : null,
           more);
@@ -36,6 +37,20 @@ export function playlistsView(S, opts = {}) {
         return card;
       })) : h('p', { class: 'dim' }, filter && all ? `No playlist matches “${filter}”.` : 'No playlists yet.'));
     const sm = await smartSection(canControl(S), drawList, S); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
+  }
+  // 0.8.2: Tiles view - the same tile size and grid as album tiles, a 2x2 mosaic of the first songs' covers, the name, the item count and the
+  // Imported / to review pills. Tap opens it; ⋯, right-click and long-press open the same menu as the row; drop songs on it like on the row.
+  function plTile(p) {
+    const more = h('button', { class: 'more tilemore', type: 'button', 'aria-label': 'More for ' + p.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openPlaylistMenu(S, p, more, drawList); } }, '⋯');
+    const el = h('li', { class: 'tile pltile', tabindex: 0, onclick: ev => { if (!ev.target.closest('button,a,input')) drawOne(p.id); }, onkeydown: ev => { if (ev.key === 'Enter' && ev.target === el) drawOne(p.id); } },
+      h('div', { class: 'tileart plart' }, plMosaic(p, 'cover lg plmos', 384),
+        canControl(S) ? h('button', { type: 'button', class: 'tileplay', 'aria-label': `Play ${p.name}`, onclick: ev => { ev.stopPropagation(); act(() => api('/stream/play', { method: 'POST', body: { kind: 'playlist', id: p.id } })); } }, '▶') : null, more),
+      h('div', { class: 't1 ell', title: p.name }, p.name),
+      h('div', { class: 't2 pl-t2' }, `${p.count} item${p.count === 1 ? '' : 's'}`, p.imported ? pill('Imported', 'accent') : null, p.toReview ? pill(`${p.toReview} to review`, 'warn') : null));
+    el.addEventListener('contextmenu', ev => { ev.preventDefault(); openPlaylistMenu(S, p, more, drawList); });
+    longPress(el, () => openPlaylistMenu(S, p, more, drawList));
+    if (canControl(S)) dropTarget(el, ref => isRemoteRef(ref) ? toast(REMOTE_PL_MSG, true) : act(() => api(`/playlists/${p.id}/items`, { method: 'POST', body: ref }), `Added to ${p.name}`).then(drawList));
+    return el;
   }
 
   async function drawOne(id, focusIndex) {
@@ -97,5 +112,13 @@ export function playlistsView(S, opts = {}) {
   // Direct routes and desktop retain the original eager initialization.
   if (!opts.deferInitial) drawList();
   // 0.8.2: open(id) - a search result opens that playlist on the next reload (the Library then switches to Playlists)
-  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; } };
+  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; }, setView: v => { view = v === 'grid' ? 'grid' : 'list'; } };
+}
+
+/** 0.8.2: a playlist's art - a 2x2 mosaic of its first songs' covers (one cover when it has fewer than 4), else the note glyph.
+ *  The ids come with the /playlists reply (artIds), so no extra request per playlist. */
+export function plMosaic(p, cls, size) {
+  const ids = (p.artIds || []).filter(Number.isInteger), n = ids.length >= 4 ? 4 : ids.length ? 1 : 0;
+  if (!n) return h('span', { class: cls }, coverGlyph('note'));
+  return h('span', { class: cls + ' ap-has' }, h('span', { class: 'ap-mos n' + n, 'aria-hidden': 'true' }, ids.slice(0, n).map(id => h('img', { src: trackArt(id, size), alt: '', loading: 'lazy', decoding: 'async' }))));
 }

@@ -376,23 +376,29 @@ export function libraryView(S, opts = {}) {
   };
   // 0.3.5 J10: theme-colored tiles with a pattern per name (no album covers), a soft scrim behind the text, a bold title and a clear count
   const blockTile = key => n => {
-    const ref = refNode(key + ':' + n.name), t = tileSpec(n.name);
+    const ref = refNode(key + ':' + n.name), t = tileSpec(n.name), ga = gartEls(n.artTrackIds);
     const el = h('li', { class: 'tile btile', onclick: () => push({ title: n.name, kind: 'albums', load: () => albumsPage({ [key]: key === 'year' ? +n.name : n.name }) }) },
-      h('div', { class: `gblock j10 p-${t.pattern} lead${t.lead}`, style: `--gmix:${t.mix}%` }, tilePattern(t),
-        h('b', { class: 'gname ell', title: n.name }, n.name), tileCountEl(n), playBtn(ref, n.name)));
+      h('div', { class: `gblock j10 p-${t.pattern} lead${t.lead}` + (ga ? ' ap' : ''), style: `--gmix:${t.mix}%` }, ...(ga || []), tilePattern(t),
+        gnameEl(n.name), tileCountEl(n), playBtn(ref, n.name)));
     return attachItem(S, el, ref, n.name, { more: false, count: n.tracks ?? null, kind: key === 'year' ? 'Year' : 'Genre' });
   };
+  // 0.8.2 art polish: a genre / year tile shows a collage of its own album covers under the theme tint (the pattern stays faint on top)
+  const gartEls = ids => { const u = [...new Set((ids || []).filter(Number.isInteger))].slice(0, 4); if (!u.length) return null;
+    return [h('div', { class: 'gart n' + u.length, 'aria-hidden': 'true' }, u.map(id => h('img', { src: trackArt(id, 384), alt: '', loading: 'lazy', decoding: 'async' }))), h('div', { class: 'gtint', 'aria-hidden': 'true' })]; };
+  // 0.8.2: names wrap only between words; a long single word ("Instrumental") shrinks to fit the tile (--wl = its letters), "…" only as a last resort
+  const gnameEl = name => { const wl = Math.max(0, ...String(name).split(/\s+/).map(w => w.length));
+    return h('b', { class: 'gname ell', title: name }, h('span', { class: 'gnt' + (wl > 6 ? ' fit' : ''), style: wl > 6 ? `--wl:${wl}` : undefined }, name)); };
   const tileCountEl = n => h('span', { class: 'gsub gcount', title: tileCount(n) }, h('b', null, songsLabel(n.tracks)), h('span', { class: 'galb' }, ` · ${n.albums} album${n.albums === 1 ? '' : 's'}`));
   const genreTile = blockTile('genre');
   const yearTile = blockTile('year');
-  const decadeTile = (n, rows) => { const t = tileSpec(n.name);
+  const decadeTile = (n, rows) => { const t = tileSpec(n.name), ga = gartEls(rows.flatMap(r => r.artTrackIds || []));
     const el = h('li', { class: 'tile btile dtile', 'data-decade': n.name, onclick: () => push({ title: n.name, kind: 'years', load: async () => { st.decade = true; try { return [list('years', rows, countRow('📅', 'year'), yearTile)]; } finally { st.decade = false; } } }) },
-      h('div', { class: `gblock j10 p-${t.pattern} lead${t.lead}`, style: `--gmix:${t.mix}%` }, tilePattern(t), h('b', { class: 'gname ell' }, n.name), tileCountEl(n)));
+      h('div', { class: `gblock j10 p-${t.pattern} lead${t.lead}` + (ga ? ' ap' : ''), style: `--gmix:${t.mix}%` }, ...(ga || []), tilePattern(t), gnameEl(n.name), tileCountEl(n)));
     return attachItem(S, el, refNode('decade:' + n.name), n.name, { more: false, count: n.tracks, kind: 'Decade' }); };
   const folderTile = f => {
     const ids = (f.artTrackIds || []).slice(0, 4), name = f.name.split(/[\\/]/).filter(Boolean).pop() || f.name;
     const el = h('li', { class: 'tile ftile', onclick: () => push({ title: name, kind: 'folders', load: () => foldersPage(f.path), folder: f.path }) },
-      h('div', { class: 'tileart fmosaic' + (ids.length < 2 ? ' one' : '') }, ...(ids.length ? ids.map(id => cover(trackArt(id, 192), 'fm', '♫')) : [h('div', { class: 'cover fm' }, coverGlyph('folder'))]),
+      h('div', { class: 'tileart fmosaic' + (ids.length < 2 ? ' one' : '') }, ...(ids.length ? ids.map(id => cover(trackArt(id, 384), 'fm', '♫')) : [h('div', { class: 'cover fm' }, coverGlyph('folder'))]),
         h('span', { class: 'fbadge', 'aria-hidden': 'true' }, folderGlyph()), playBtn(refNode('folder:' + f.path), name)),
       h('div', { class: 't1 ell', title: f.name }, name), h('div', { class: 't2' }, `${f.tracks} track${f.tracks === 1 ? '' : 's'}`));
     return attachItem(S, el, refNode('folder:' + f.path), name, { more: false, count: f.tracks ?? null, kind: 'Folder' });
@@ -646,6 +652,7 @@ export function libraryView(S, opts = {}) {
     // 0.6.9 #5: Radio follows the Library's Tiles / List pick for THIS panel (the side panel's own pick, or the Expanded per-tab / session pick) - it
     // used to read only the Expanded per-tab pref, so the List button in the side panel (or with Remember off) did nothing.
     if (k === 'radio' && !phone) setRadioView(gridOn('radio') ? 'grid' : 'list');
+    if (k === 'playlists') v.setView?.(!phone && gridOn('playlists') ? 'grid' : 'list');   // 0.8.2: Tiles shows real playlist tiles (List = the rows, unchanged)
     // 0.6.9 #4: the search box above filters My stations / the playlists by name instead of saying "use the finder below"
     if (k === 'radio' || k === 'playlists') v.setFilter?.(st.source === k ? st.q : '');
     v.reload?.(); st.kind = null; st.count = null; return [h('div', { class: 'libextra', 'data-extra': k }, v.el)]; };

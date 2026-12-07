@@ -25,6 +25,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Start station from a song.** The song menu (PC) and the song sheet (phone) have Start station: a rolling queue from that song (same artist, similar genre, album artist and nearby years; favorites and higher-rated songs come up more often, songs played a lot a little less; a close tempo counts only when the files have a BPM tag). No song repeats and never the same artist twice in a row; Keep playing tops it up as it plays.
 - **Library health** (Library > Library health, on a phone too). Finds duplicate songs (same artist, title and length, with the format and bit rate of each copy and the best one marked Keep), songs missing an artist, title or album, albums without a cover, and files WavWiz could not read. Hide takes a song out of the WavWiz library (Show again brings it back; it stays hidden after a rescan), Open folder shows the folder in Folders, Copy path copies it, Fix tags opens the tag editor, and Download list saves a CSV. WavWiz never deletes or moves your files.
 - **Tag & art editor.** Edit title, artist, album artist, album, track and disc number, year and genre for one song (song menu > Edit tags…), a whole album (album ⋯ > Edit album tags…) or the songs Library health picked. Set a cover from a picture file, or press Look it up to find the album on MusicBrainz (one request a second) with its cover from the Cover Art Archive, check the before / after list, and save. The tags are written into the files with a backup, and Undo last edit puts them back. When the music is on a read-only share, WavWiz says so and keeps the edits in its own database instead (they stay after a rescan). Admin only; it extends Tag & cover fix (each edit is listed there too).
+- **Playlists as tiles.** The Tiles button on Playlists now shows real tiles (same size as album tiles) with a 2×2 cover mosaic, the name, the song count and the Imported / to review pills; click, ⋯ menu, right-click, long-press and drag-onto still work. List view is unchanged and the choice is remembered.
 
 ### Changed
 
@@ -32,10 +33,13 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 - **Loading** shows grey placeholders shaped like the page that is coming, and pages fade in instead of popping in.
 - The library scan now also reads the bit depth of lossless files (once, on the first scan after the update) for the quality badges.
 - **Smart playlists, improved.** Any number of rules, matched on All or Any, with rules on artist, album artist, album, genre, year or decade, rating, favorite, play count, last played, date added, length, format and folder. Optional limit with a sort (random, most played, recently added or highest rated), quick presets (Recently added, Most played, Never played, Favorites, Rediscover) and a live preview of the songs while you edit, on PC and phone. Smart playlists made in 0.8.1 and earlier are upgraded to the new rules automatically with the same songs.
+- **Artwork polish.** Sharper covers, rounded corners and a soft shadow on tiles, a shimmer while a picture loads and a short fade-in (no motion on TV or with reduced motion). Genre and year tiles show a collage of their own album covers under the theme tint; playlist rows show a cover mosaic; artist photos only where already cached (otherwise the name card). The Remote library and Radio get the same treatment; a station without a logo shows the themed generated cover with its initials (numbers left out, so "KEXP 90.3" reads KE).
+- **Genre and year tiles:** the song count sits in the bottom-right corner, so every tile looks the same whether the name takes one line or two.
 
 ### Fixed
 
 - **Queue drag-and-drop on a PC.** Dragging songs in the Queue now follows the pointer at every Display size (80–300%): the dragged row stays under the pointer, one drop line shows exactly where it will land with a matching label (Move here: #N, Move K songs here, Stays at #N), the list scrolls when you drag near the top or bottom, and Esc or letting go outside cancels. Dragging from the Library into the Queue lines up too.
+- Genre and year tile names no longer break in the middle of a word ("Downtemp-o", "Instrument-al"): names wrap only at spaces, a long single word shrinks to fit, and "…" is the last resort.
 
 ## [0.8.1] - 2026-12-05 (beta)
 
