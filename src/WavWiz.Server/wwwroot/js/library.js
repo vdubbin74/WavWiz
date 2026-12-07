@@ -12,6 +12,8 @@ import { setRadioView } from './radiostation.js';
 import { homePage, artistPage, skeleton, applyLook, qualityBadge, stationBtn, rndBtn, moreMenu } from './libpremium.js';   // 0.8.2 library look
 import { qualityOf, fmtTotal, tileLine } from './libquality.js';
 import { openSmartEditor } from './smartpl.js';
+import { selectionBar } from './selbar.js';
+import { clearSel } from './selection.js';
 
 const TABS = [['home', 'Home'], ['artists', 'Artists'], ['albums', 'Albums'], ['genres', 'Genres'], ['years', 'Years'], ['recent', 'Recently added'], ['folders', 'Folders'], ['favorites', '♥ Favorites'], ['playlists', 'Playlists'], ['radio', 'Radio'], ['remote', 'Remote']];
 // 0.3.5 J9: Playlists + Radio were category tabs; F235 made them sources; F239 promotes sources to top xtabs above search.
@@ -206,7 +208,8 @@ export function libraryView(S, opts = {}) {
   // 0.8.1: the phone Library page scrolls as a whole, so its top menu (sources, search, categories, sort / view, count, Back) sits in one
   // sticky block that stays pinned while the list scrolls under it. Desktop panels already scroll only the list.
   const topEl = phone ? h('div', { class: 'libtop' }, srcSlot, searchField, head, tools, countEl, crumbs) : null;
-  if (topEl) root.append(topEl, scrollEl, kbPad); else root.append(srcSlot, searchField, head, tools, countEl, crumbs, scrollEl, kbPad);
+  const selBar = selectionBar(S);   // 0.8.3: multi-select songs - the sticky bar (hidden until something is picked)
+  if (topEl) root.append(topEl, scrollEl, selBar, kbPad); else root.append(srcSlot, searchField, head, tools, countEl, crumbs, scrollEl, selBar, kbPad);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(azResize).observe(strip.parentElement);
   if (typeof window !== 'undefined') {
     window.addEventListener('scroll', azResize, true);
@@ -582,7 +585,7 @@ export function libraryView(S, opts = {}) {
         topEl = h('div', { class: 'sr-top', tabindex: 0, 'data-kind': t.kind, onclick: open, onkeydown: ev => { if (ev.key === 'Enter') open(); } }, art,
           h('div', { class: 't' }, h('div', { class: 'sr-kind' }, kindTxt), h('div', { class: 'sr-name ell' }, name), sub ? h('div', { class: 't2 ell' }, sub) : null),
           canControl(S) && play ? h('button', { type: 'button', class: 'btn primary sr-play', 'aria-label': `Play ${name}`, onclick: ev => { ev.stopPropagation(); playNow(play); } }, icon('play'), h('span', null, 'Play')) : null);
-        if (tr) attachItem(S, topEl, refTracks([tr.id]), tr.title, { more: false, phoneSong: phone ? { ...tr, kind: 'track', refId: tr.id } : null });
+        if (tr) attachItem(S, topEl, refTracks([tr.id]), tr.title, { more: false, select: false, phoneSong: phone ? { ...tr, kind: 'track', refId: tr.id } : null });
         else if (al || ar) attachItem(S, topEl, play, name, { more: false, kind: al ? 'Album' : 'Artist' });
         out.push(sec('top', 'Top result', 0), topEl);
       }
@@ -884,6 +887,7 @@ export function libraryView(S, opts = {}) {
     // 0.8.2: a new page shows skeleton placeholders shaped like what is coming (not "Loading…"); a refresh of the same page keeps what is on
     // screen until the new rows are ready (no flash)
     const key = myScrollKey(), fresh = key !== lastKey; lastKey = key;
+    if (fresh) clearSel();   // 0.8.3: a different page (tab, album, search, …) starts with nothing picked; a refresh of the same page keeps the picks
     if (fresh || !content.firstChild) content.replaceChildren(loadingNode(top, searching));
     drawTools(pageKind());
     try {

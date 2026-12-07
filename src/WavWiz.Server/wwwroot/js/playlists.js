@@ -9,6 +9,7 @@ import { attachPlaylistReorder, movePlaylistItems, playlistMenuItems, playlistIt
 import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './plimport.js';
 import { openSongSheet } from './songsheet.js';
 import { genNode } from './gencover.js';
+import { bindSelectable, isSelected, selActive, toggleSel } from './selection.js';
 
 /** Remembered Playlists header chip (Playlists / Smart), same idea as the Library source tab. */
 export const LIB_PLKIND_KEY = 'wavwiz.libPlKind';
@@ -190,7 +191,11 @@ export function playlistsView(S, opts = {}) {
         });
       }
       const fav = x.kind === 'track' && x.refId != null ? (() => { const on = isFav('track', x.refId); return { id: 'favorite', label: on ? 'Remove from Favorites' : 'Add to Favorites', disabled: !canControl(S), hint: canControl(S) ? undefined : 'Only Control or Admin access can change favorites.', on, refId: x.refId }; })() : null;
-      attachCtx(el, () => playlistMenuItems({ i, n: items.length, can: canControl(S), kind: x.kind, favorite: fav }).map(it => it.sep ? it : { ...it, onclick: () => runMenu(it, i) }), x.title || 'Song');
+      // 0.8.3: songs in an opened playlist can be multi-selected too (Ctrl/Shift-click; "Select" in the menu on a phone)
+      const pickable = canControl(S) && x.kind === 'track' && Number.isInteger(x.refId);
+      if (pickable) bindSelectable(el, x.refId);
+      attachCtx(el, () => [...playlistMenuItems({ i, n: items.length, can: canControl(S), kind: x.kind, favorite: fav }).map(it => it.sep ? it : { ...it, onclick: () => runMenu(it, i) }),
+        ...(pickable ? [{ sep: true }, { id: 'select', label: isSelected(x.refId) ? 'Deselect' : 'Select', onclick: () => toggleSel(x.refId) }] : [])], x.title || 'Song');
       ul.append(el);
     });
     if (canControl(S) && items.length >= 2) attachPlaylistReorder(ul, { can: () => canControl(S), onMove: mv => move(mv.from, mv.to) });

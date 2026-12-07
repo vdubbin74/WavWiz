@@ -8320,6 +8320,24 @@ html.noblur .pr-arm{filter:none!important}
 .libcount .libsrv.wwdd::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
 .libcount .libsrvone,.libtools .libsrvone{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 .libtools .libsrv.wwdd{max-width:240px}
+/* ---- 0.8.3 multi-select songs (selection.js / selbar.js) ---- */
+.item.selected,.pm-tr.selected{background:color-mix(in srgb,var(--accent) 20%,var(--panel2));box-shadow:inset 3px 0 0 var(--accent)}
+.item.selected .t1::before,.pm-tr.selected .t1::before{content:"✓ ";color:var(--accent-text,var(--accent));font-weight:800}
+html.selecting [data-tid]{user-select:none;-webkit-user-select:none}
+.selbar{position:sticky;bottom:6px;z-index:30;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0 0;padding:8px 10px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.selbar[hidden]{display:none}
+.selbar .selhead{display:flex;align-items:center;gap:8px}
+.selbar .selcount{flex:1;min-width:0;font-weight:700;color:var(--accent-text,var(--accent))}
+.selbar .selacts{display:flex;gap:6px;flex-wrap:wrap}
+.selbar .selacts .btn{flex:1 1 auto;white-space:nowrap}
+.lib.expanded .selbar{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;position:relative;bottom:auto;margin:6px 0 0}
+.lib.expanded .selbar .selhead{order:2;justify-content:flex-end}
+.lib.expanded .selbar .selhead .selcount{display:none}
+.lib.expanded .selbar::before{content:attr(data-count);font-weight:700;color:var(--accent-text,var(--accent))}
+html.handset .selbar{bottom:8px;padding:10px;border-radius:14px}
+html.handset .selbar .selacts .btn{min-height:40px}
+html.handset .selbar .selclear{min-height:36px}
+
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */

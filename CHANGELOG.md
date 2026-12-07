@@ -12,6 +12,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Added
 
+- **Pick several songs at once.** On a PC, Ctrl-click (or Cmd-click) song rows to pick them, Shift-click to pick a range, in the Library's songs lists, album pages, search results and the songs inside a playlist; a plain click still plays. On a phone, open a song's ⋯ menu and choose Select, then tap (or long-press) more songs. A bar at the bottom of the Library shows how many are picked with Play next, Add to queue, Add to playlist… and Clear (Esc also clears). Dragging any picked song drags all of them, in list order, to the queue or onto Playlists. Albums, artists and remote songs are not pickable.
+
 - **Radio search also looks up the station directory.** The search box at the top of Radio still filters your saved stations first. After two characters, a More stations list appears underneath with matches from the same directory Find stations uses. Each result has Play (plays without saving) and Save (the heart starts off). Already-saved stations are left out. Phones and TVs can use the same list; Play and Save are keyboard-reachable.
 
 ### Changed

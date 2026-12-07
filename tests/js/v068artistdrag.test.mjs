@@ -15,7 +15,7 @@ test('local artists / genres / years / folders attach a node ref for drag', () =
   assert.match(lib, /refNode\('decade:' \+ n\.name\)/);
   // attachItem is what sets draggable + MIME payload
   assert.match(ui, /el\.draggable = true/);
-  assert.match(ui, /setData\(MIME, JSON\.stringify\(ref\)\)/);
+  assert.match(ui, /setData\(MIME, JSON\.stringify\(dref\)\)/);   // 0.8.3: dref = the picked songs when a picked row is dragged, else ref
 });
 
 test('remote artists use attachItem with {kind:remote, artist} like albums use album', () => {

@@ -39,7 +39,7 @@ test('F10 UI: Editing: picker, no (controlling) on queue options', () => {
 
 test('F8 dragInfo.ref stashed for WebKit drop; listtable accepts lib drag without MIME in types', () => {
   const u = src('ui'), l = src('listtable');
-  assert.match(u, /dragInfo\.ref = ref/);
+  assert.match(u, /dragInfo\.ref = dref/);
   assert.match(l, /libDragging/);
   assert.match(l, /dragInfo\.ref \? JSON\.stringify\(dragInfo\.ref\)/);
 });

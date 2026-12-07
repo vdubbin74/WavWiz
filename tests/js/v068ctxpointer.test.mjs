@@ -56,7 +56,7 @@ test('attachCtx right-click uses clientX/clientY; Menu key anchors to the focuse
 
 test('Library attachItem opens openCtx at the pointer; sheet/song sheet stay phone-only', () => {
   const u = js('ui.js');
-  const block = u.match(/export function attachItem[\s\S]*?longPress\(el, openMenu\);/);
+  const block = u.match(/export function attachItem[\s\S]*?longPress\(el, ev => \(tid != null && selActive\(\) \? toggleSel\(tid\) : openMenu\(ev\)\)\);/);
   assert.ok(block, 'attachItem block');
   const s = block[0];
   assert.match(u, /import { openCtx } from '\.\/ctxmenu\.js'/);

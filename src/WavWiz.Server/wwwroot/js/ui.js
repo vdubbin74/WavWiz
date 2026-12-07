@@ -4,6 +4,7 @@ import { openCtx } from './ctxmenu.js';
 import { h, api, toast, dialog, getApiZone } from './util.js';
 import { isFav, toggleFav } from './fav.js';
 import { starsEl, getRating, setRating } from './rating.js';
+import { bindSelectable, isSelectableRef, isSelected, selActive, selCount, selIds, toggleSel, inListOrder, onScreenOrder } from './selection.js';
 
 export const canControl = S => S.auth && S.auth.role !== 'view';
 /** 0.2.0 item 28: admin-only controls are shown READ-ONLY (disabled, with this hint) to everyone else - never hidden. */
@@ -46,7 +47,7 @@ export const isRemoteRef = ref => ref?.kind === 'remote';
 /** 0.3.5 J9 #8: Add to playlist = a small dropdown next to the song row (no window); "New playlist…" is typed in place. */
 let lastPt = { x: 0, y: 0 };
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', ev => { lastPt = { x: ev.clientX, y: ev.clientY }; }, true);
-export async function pickPlaylist(S, ref, title = 'Add to playlist', scope = null) {
+export async function pickPlaylist(S, ref, title = 'Add to playlist', scope = null, onAdded = null) {   // 0.8.3: onAdded(result) runs after the songs were added (the selection bar clears itself then)
   if (scope && !scope.valid()) return null;
   if (isRemoteRef(ref)) return toast(REMOTE_PL_MSG, true);   // F175
   let lists = []; try { lists = await api('/playlists'); } catch (e) { return toast(e.message, true); }
@@ -55,7 +56,7 @@ export async function pickPlaylist(S, ref, title = 'Add to playlist', scope = nu
   let closed = false;
   const close = reason => { if (closed) return; closed = true; box.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); scope?.onClose?.(reason); };
   const outside = ev => { if (!box.contains(ev.target)) close(); }, esc = ev => { if (ev.key === 'Escape') { if (scope) { ev.preventDefault(); ev.stopImmediatePropagation(); } close(scope ? 'escape' : undefined); } };
-  const add = async id => { if (scope && (closed || !scope.valid())) { close(); return; } try { const r = await api(`/playlists/${id}/items`, { method: 'POST', body: ref }); toast(`Added ${r.added} item(s)`); close('done'); window.dispatchEvent(new CustomEvent('wavwiz:playlists')); } catch (e) { toast(e.message, true); } };
+  const add = async id => { if (scope && (closed || !scope.valid())) { close(); return; } try { const r = await api(`/playlists/${id}/items`, { method: 'POST', body: ref }); toast(`Added ${r.added} item(s)`); close('done'); window.dispatchEvent(new CustomEvent('wavwiz:playlists')); try { onAdded?.(r); } catch { /* caller's problem */ } } catch (e) { toast(e.message, true); } };
   const nm = h('input', { type: 'text', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name', onkeydown: ev => { if (ev.key === 'Enter') create(); } });
   const create = async () => { if (scope && (closed || !scope.valid())) { close(); return; } const name = nm.value.trim(); if (!name) { nm.focus(); return; } try { const p = await api('/playlists', { method: 'POST', body: { name } }); await add(p.id); } catch (e) { toast(e.message, true); } };
   const newRow = h('div', { class: 'pl-new', hidden: true }, nm, h('button', { class: 'btn sm primary', type: 'button', onclick: create }, 'Add'));
@@ -98,7 +99,16 @@ export function songMenuItems(S, id, title = '') {
     { id: 'edittags', label: 'Edit tags…', disabled: !isAdmin(S), hint: isAdmin(S) ? undefined : ADMIN_HINT, onclick: () => import('./tagedit.js').then(m => m.openTagEditor(S, [id], { title })) },
   ];
 }
-export function attachItem(S, el, ref, title, { menu = [], more = true, count = null, kind = '', phoneSong = null } = {}) {
+export function attachItem(S, el, ref, title, { menu = [], more = true, count = null, kind = '', phoneSong = null, select = true } = {}) {
+  // 0.8.3 multi-select: a single local song row can be picked (Ctrl/Shift-click on a PC, "Select" in its menu then tap / long-press on a phone)
+  const tid = select && canControl(S) && isSelectableRef(ref) ? ref.ids[0] : null;
+  if (tid != null) bindSelectable(el, tid);
+  const selLabel = () => (isSelected(tid) ? 'Deselect' : 'Select');
+  // Dragging a picked song drags every picked song (in list order); an unpicked row drags only itself.
+  const multi = () => tid != null && isSelected(tid) && selCount() > 1;
+  const dragRef = () => (multi() ? refTracks(inListOrder(selIds(), onScreenOrder())) : ref);
+  const dragTitle = () => (multi() ? `${selCount()} selected` : title);
+  const dragCount = () => (multi() ? selCount() : (count ?? (ref?.kind === 'tracks' ? ref.ids.length : null)));
   // Desktop right-click used to open sheet() — a centered dialog (far from the cursor).
   // Now: shared openCtx at the pointer; keyboard / ⋯ anchors to the focused control; phone keeps the existing bottom sheet.
   const isPhone = () => typeof document !== 'undefined' && !!document.documentElement?.classList?.contains('handset');   // 0.7.1: a real phone only (html.handset) - a narrow PC window keeps the desktop menu
@@ -110,6 +120,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
       { id: 'next', ic: 'queue', label: 'Play next', onclick: () => playNext(ref) },
       { id: 'add', ic: 'plus', label: 'Add to queue', onclick: () => addToQueue(ref) },
       { id: 'playlist', ic: 'plus', label: 'Add to playlist…', disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined, onclick: () => pickPlaylist(S, ref) },
+      ...(tid != null ? [{ id: 'select', label: selLabel(), onclick: () => toggleSel(tid) }] : []),
       ...[fav].filter(Boolean).map(a => ({ id: 'favorite', label: String(a.text || '').replace(/^[♡♥]  /, ''), disabled: a.disabled, hint: a.title, onclick: a.onclick })),
       ...menu.filter(Boolean).map((a, i) => ({ id: 'extra:' + i, label: a.text, disabled: a.disabled, hint: a.title, danger: a.danger, onclick: a.onclick })),
       ...songItems(),
@@ -130,6 +141,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
         { id: 'next', label: 'Play next', onclick: () => playNext(ref) },
         { id: 'add', label: 'Add to queue', onclick: () => addToQueue(ref) },
         { id: 'playlist', label: 'Add to playlist…', keepOpen: true, disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined },
+        ...(tid != null ? [{ id: 'select', label: selLabel(), onclick: () => toggleSel(tid) }] : []),
         ...[favActionForTrack(S, trackIdFromRef(ref), title)].filter(Boolean).map(a => ({ ...a, id: 'favorite', label: a.text.replace(/^[♡♥]  /, ''), hint: a.title })),
         ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title })),
         ...songItems()
@@ -163,18 +175,18 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
   if (more) el.append(h('button', { class: 'more', 'aria-label': 'More actions for ' + title, onclick: ev => { ev.stopPropagation(); openMenu(ev); } }, '⋯'));
   el.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); openMenu(ev); });
   el.addEventListener('keydown', ev => { if ((ev.key === 'F10' && ev.shiftKey) || ev.key === 'ContextMenu') { ev.preventDefault(); openMenu(ev); } });
-  longPress(el, openMenu);
+  longPress(el, ev => (tid != null && selActive() ? toggleSel(tid) : openMenu(ev)));   // 0.8.3: while selecting, a long-press picks / un-picks the song (no menu)
   if (canControl(S)) {   // 0.4.5 F8: pointer-event drag too (touch / pen everywhere; every input in the WavWiz Player window, where HTML5 DnD did not reach the queue)
     el.classList.add('ldrag');   // 0.4.5: grab cursor on every draggable Library row / tile (songs and categories)
-    const mode = dndMode(), mkGhost = () => { const n = count ?? (ref?.kind === 'tracks' ? ref.ids.length : null); return h('div', { class: 'dragghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, title), h('span', { class: 'small dim' }, [kind, n != null ? songsLabel(n) : null].filter(Boolean).join(' · '))), n != null ? h('span', { class: 'dgbadge' }, String(n)) : null); };
-    pointerDragSource(el, () => ({ lib: true, ref, title }), { mode, ghost: mkGhost,
-      onStart: () => { dragInfo.count = count ?? (ref?.kind === 'tracks' ? ref.ids.length : null); dragInfo.title = title; dragInfo.kind = kind; dragInfo.ref = ref; phoneNowDrops(); },
+    const mode = dndMode(), mkGhost = () => { const n = dragCount(); return h('div', { class: 'dragghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, dragTitle()), h('span', { class: 'small dim' }, [multi() ? '' : kind, n != null ? songsLabel(n) : null].filter(Boolean).join(' · '))), n != null ? h('span', { class: 'dgbadge' }, String(n)) : null); };
+    pointerDragSource(el, () => ({ lib: true, ref: dragRef(), title: dragTitle() }), { mode, ghost: mkGhost,
+      onStart: () => { dragInfo.count = dragCount(); dragInfo.title = dragTitle(); dragInfo.kind = multi() ? '' : kind; dragInfo.ref = dragRef(); phoneNowDrops(); },
       onEnd: () => { dragInfo.count = null; dragInfo.title = ''; dragInfo.kind = ''; dragInfo.ref = null; phoneNowDropsOff(); } });
     if (mode === 'pointer') return el; }
-  if (canControl(S)) { el.draggable = true; el.addEventListener('dragstart', ev => { ev.dataTransfer.setData(MIME, JSON.stringify(ref)); ev.dataTransfer.setData('text/plain', title); ev.dataTransfer.effectAllowed = 'copy'; el.classList.add('dragging');
-    const n = count ?? (ref?.kind === 'tracks' ? ref.ids.length : null); dragInfo.count = n; dragInfo.title = title; dragInfo.kind = kind; dragInfo.ref = ref;
+  if (canControl(S)) { el.draggable = true; el.addEventListener('dragstart', ev => { const dref = dragRef(), dtitle = dragTitle(); ev.dataTransfer.setData(MIME, JSON.stringify(dref)); ev.dataTransfer.setData('text/plain', dtitle); ev.dataTransfer.effectAllowed = 'copy'; el.classList.add('dragging');
+    const n = dragCount(); dragInfo.count = n; dragInfo.title = dtitle; dragInfo.kind = multi() ? '' : kind; dragInfo.ref = dref;
     // 0.3.5 J11: a small ghost - title, kind · N songs, and a count badge
-    try { const g = h('div', { class: 'dragghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, title), h('span', { class: 'small dim' }, [kind, n != null ? songsLabel(n) : null].filter(Boolean).join(' · '))), n != null ? h('span', { class: 'dgbadge' }, String(n)) : null);
+    try { const g = h('div', { class: 'dragghost' }, h('div', { class: 'dg-t' }, h('b', { class: 'ell' }, dtitle), h('span', { class: 'small dim' }, [multi() ? '' : kind, n != null ? songsLabel(n) : null].filter(Boolean).join(' · '))), n != null ? h('span', { class: 'dgbadge' }, String(n)) : null);
       document.body.append(g); ev.dataTransfer.setDragImage?.(g, 14, 14); setTimeout(() => g.remove(), 0); } catch { /* old browsers: default ghost */ } });
     el.addEventListener('dragend', () => { el.classList.remove('dragging'); dragInfo.count = null; dragInfo.title = ''; dragInfo.kind = ''; dragInfo.ref = null; }); }
   return el;

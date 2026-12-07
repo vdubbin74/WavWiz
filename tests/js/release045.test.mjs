@@ -34,7 +34,7 @@ test('F8 dragStarts: mouse after ~5 px (a click still opens a category); touch/p
 });
 test('F8 wiring: Library items are pointer drag sources with a grab cursor; queue body + header and playlist targets accept pointer drops', () => {
   const u = src('ui'), l = src('listtable'), c = css();
-  assert.match(u, /pointerDragSource\(el, \(\) => \(\{ lib: true, ref, title \}\)/); assert.match(u, /classList\.add\('ldrag'\)/);
+  assert.match(u, /pointerDragSource\(el, \(\) => \(\{ lib: true, ref: dragRef\(\), title: dragTitle\(\) \}\)/); assert.match(u, /classList\.add\('ldrag'\)/);
   assert.match(u, /if \(mode === 'pointer'\) return el;/);   // the Player window does not also make rows natively draggable
   assert.match(u, /export function dropTarget[^\n]*\n\s*pointerDropTarget\(el/);
   assert.equal((l.match(/pointerDropTarget\((wrap|head),/g) || []).length, 2);
