@@ -24,12 +24,35 @@ public sealed class AnnounceMixer : ITimedFrameMixer
     private PeakLimiter? _lim; private int _limRate;
     private float _hold; private int _holdLeft;
 
+    // 0.8.2 LEVEL: the announcement lands at about the loudness of the music it plays over. Before it starts the mixer listens to the music (frames that pass untouched);
+    // the voice is measured as it arrives (speech blocks only). The chime and the voice are then scaled so their RMS = the music's RMS + LevelDb, with a soft clip on the peaks.
+    // Why: the voice was added at unity gain on top of a music bed that is ducked 12 dB, and a phone microphone (auto gain + noise suppression) delivers a hot signal, so
+    // an announcement came out several dB above the music and 15+ dB above the ducked bed. The zone / speaker volume is applied downstream to the whole mix, so music and
+    // voice already share it; only the level of the voice itself was wrong.
+    public const double DefaultMusicRmsDb = -16, MaxTargetDb = -11, SpeechFloorDb = -50, MinVoiceGainDb = -24, MaxVoiceGainDb = 12, MusicFloorDb = -60;
+    public const int MinMusicBlocks = 40, ColdPreRollMs = 1200;
+    /// <summary>User offset from "same loudness as the music", dB (setting <c>announce.levelDb</c>, -12 .. +6, default 0).</summary>
+    public double LevelDb { get; set; }
+    /// <summary>On = the chime and voice are matched to the music (AnnounceService turns it on); off = the voice is mixed as sent (unity), as before 0.8.2.</summary>
+    public bool MatchLevel { get; set; }
+    private double _musicSum; private int _musicBlocks;                 // 10 ms mean-square blocks of the music heard before the announcement starts
+    private double _vSumSq; private long _vN;                           // speech blocks (above SpeechFloorDb): energy and sample count
+    private double _chimeGain = 1, _voiceGain = 1; private bool _chimeGainSet, _voiceGainSet;
+    private int _preSamples, _chimeSamples; private long _consumed;
+    /// <summary>Gain (linear) applied to the chime / the voice once set; tests and the log read them.</summary>
+    public double VoiceGain { get { lock (_l) return _voiceGain; } }
+    public double ChimeGain { get { lock (_l) return _chimeGain; } }
+    /// <summary>The music's level heard so far (dBFS RMS, gated), or <see cref="DefaultMusicRmsDb"/> when there was not enough of it.</summary>
+    public double MusicRmsDb { get { lock (_l) return MusicDbNoLock(); } }
+    private double MusicDbNoLock() => _musicBlocks >= MinMusicBlocks ? 10 * Math.Log10(_musicSum / _musicBlocks) : DefaultMusicRmsDb;
+    private double TargetDbNoLock() => Math.Min(MaxTargetDb, MusicDbNoLock()) + Math.Clamp(LevelDb, -12, 6);
+
     /// <summary>0.8.1 (t2775u): server monotonic time (microseconds) at which this announcement starts to be HEARD. Frames that play before it pass through untouched (no duck,
     /// no chime, no voice), so every zone's announcement starts at the same moment no matter how deep its buffer is or whether it was playing. 0 = start at the next frame.</summary>
     public long StartAtUs { get; set; }
     public bool Waiting(long playAtUs) => StartAtUs > 0 && playAtUs < StartAtUs;
     /// <summary>Timed mix: nothing happens until the frame's play time reaches <see cref="StartAtUs"/>.</summary>
-    public void Mix(Span<float> buf, int frames, int rate, long playAtUs) { if (Waiting(playAtUs)) return; Mix(buf, frames, rate); }
+    public void Mix(Span<float> buf, int frames, int rate, long playAtUs) { if (Waiting(playAtUs)) { lock (_l) HearMusic(buf, frames, rate); return; } Mix(buf, frames, rate); }
 
     public double DuckGain => _duck;
     public bool Done { get { lock (_l) return _done; } }
@@ -42,8 +65,21 @@ public sealed class AnnounceMixer : ITimedFrameMixer
     public AnnounceMixer(bool chime = true, double duckDb = DefaultDuckDb)
     {
         _duck = Math.Pow(10, Math.Clamp(duckDb, -40, 0) / 20);
-        if (chime) { var c = Chime(VoiceRate); _chunks.Enqueue(c); _queued += c.Length; }
+        if (chime) { var c = Chime(VoiceRate); _chunks.Enqueue(c); _queued += c.Length; _chimeSamples = c.Length; }
     }
+
+    /// <summary>0.8.2: leading silence before the chime for a zone whose speakers are not streaming yet (AirPlay / Cast / DLNA sessions, player buffers start cold), so the first
+    /// words are not eaten while the outputs wake up. Only before anything has played.</summary>
+    public void SetPreRoll(int ms)
+    {
+        lock (_l)
+        {
+            if (ms <= 0 || _consumed > 0 || _preSamples > 0) return;
+            var sil = new float[(long)ms * VoiceRate / 1000]; var rest = _chunks.ToArray(); _chunks.Clear(); _chunks.Enqueue(sil); foreach (var c in rest) _chunks.Enqueue(c);
+            _queued += sil.Length; _preSamples = sil.Length;
+        }
+    }
+    public int PreRollSamples { get { lock (_l) return _preSamples; } }
 
     /// <summary>Voice from the talker (48 kHz mono, -1..1). Ignored after <see cref="End"/> or past <see cref="MaxVoiceSeconds"/>.</summary>
     public void Push(ReadOnlySpan<float> mono)
@@ -54,6 +90,7 @@ public sealed class AnnounceMixer : ITimedFrameMixer
             if (_ended) return;
             if (_pushed + mono.Length > (long)MaxVoiceSeconds * VoiceRate) { _ended = true; return; }
             _pushed += mono.Length; _chunks.Enqueue(mono.ToArray()); _queued += mono.Length;
+            if (!_voiceGainSet) MeasureSpeech(mono);
         }
     }
 
@@ -69,13 +106,15 @@ public sealed class AnnounceMixer : ITimedFrameMixer
             double down = (1 - _duck) / (DuckDownMs * 0.001 * rate), up = (1 - _duck) / (FadeBackMs * 0.001 * rate);
             // the voice starts once a little is buffered (no stutter at the start), or right away for the chime / a short last bit
             if (!_started && (Queued >= PrebufferMs * VoiceRate / 1000 || _ended || _chunks.Count > 0 && _pushed == 0)) _started = true;
+            if (!_chimeGainSet) HearMusic(buf, frames, rate);          // an untimed mixer (tests, the first frame) still listens before it speaks
+            if (_started && !_chimeGainSet) SetChimeGain();
             for (int i = 0; i < frames; i++)
             {
                 float v = 0; bool have = false;
                 if (_started)
                 {
                     if (_holdLeft > 0) { v = _hold; _holdLeft--; have = true; }
-                    else if (NextVoice(out var s)) { _hold = s; _holdLeft = hold - 1; v = s; have = true; }
+                    else if (NextVoice(out var s)) { s = Level(s); _hold = s; _holdLeft = hold - 1; v = s; have = true; }
                 }
                 bool releasing = _ended && !have && _holdLeft == 0 && _cur == null && _chunks.Count == 0;
                 if (releasing && _tailLeft < 0) _tailLeft = TailMs * rate / 1000;
@@ -90,6 +129,57 @@ public sealed class AnnounceMixer : ITimedFrameMixer
         }
     }
     private static readonly LimiterSettings LimiterDefaults = new();
+
+    /// <summary>Scale one queued sample by region: lead-in silence, chime, voice (the voice gain is fixed when the voice starts, from everything that has arrived by then).</summary>
+    private float Level(float s)
+    {
+        long n = _consumed++;
+        if (!MatchLevel || n < _preSamples) return s;
+        if (n < _preSamples + _chimeSamples) return SoftClip(s * (float)_chimeGain);
+        if (!_voiceGainSet) SetVoiceGain();
+        return SoftClip(s * (float)_voiceGain);
+    }
+    private void SetChimeGain()
+    {
+        _chimeGainSet = true; if (_chimeSamples == 0) return;
+        double chimeDb = ChimeRmsDb(); _chimeGain = Math.Min(1, Math.Pow(10, (TargetDbNoLock() - chimeDb) / 20));
+    }
+    private void SetVoiceGain()
+    {
+        _voiceGainSet = true; if (_vN < VoiceRate / 20) return;       // under 50 ms of speech heard: leave it as it came
+        double voiceDb = 10 * Math.Log10(_vSumSq / _vN);
+        _voiceGain = Math.Pow(10, Math.Clamp(TargetDbNoLock() - voiceDb, MinVoiceGainDb, MaxVoiceGainDb) / 20);
+    }
+    private static double _chimeRms = double.NaN;
+    private static double ChimeRmsDb() { if (double.IsNaN(_chimeRms)) { var c = Chime(VoiceRate); double e = 0; foreach (var x in c) e += (double)x * x; _chimeRms = 10 * Math.Log10(e / c.Length); } return _chimeRms; }
+    /// <summary>Transparent below 0.7, rounds the peaks off toward 0.95 (never past it).</summary>
+    public static float SoftClip(float x)
+    {
+        float a = Math.Abs(x); if (a <= 0.7f) return x;
+        float y = 0.7f + 0.25f * (float)Math.Tanh((a - 0.7f) / 0.25f);
+        return x < 0 ? -y : y;
+    }
+    /// <summary>10 ms mean-square blocks of the music passing by (stereo, L/R averaged); silence below <see cref="MusicFloorDb"/> is ignored.</summary>
+    private void HearMusic(Span<float> buf, int frames, int rate)
+    {
+        int blk = Math.Max(1, rate / 100);
+        for (int o = 0; o < frames; o += blk)
+        {
+            int n = Math.Min(blk, frames - o); double e = 0;
+            for (int i = o; i < o + n; i++) { double l = buf[i * 2], r = buf[i * 2 + 1]; e += (l * l + r * r) * 0.5; }
+            e /= n; if (e > 1e-6) { _musicSum += e; _musicBlocks++; }
+        }
+    }
+    private void MeasureSpeech(ReadOnlySpan<float> x)
+    {
+        const int blk = VoiceRate / 50;                                  // 20 ms
+        for (int o = 0; o < x.Length; o += blk)
+        {
+            int n = Math.Min(blk, x.Length - o); double e = 0;
+            for (int i = o; i < o + n; i++) e += (double)x[i] * x[i];
+            if (e / n > 1e-5) { _vSumSq += e; _vN += n; }              // above -50 dBFS RMS
+        }
+    }
 
     private bool NextVoice(out float s)
     {

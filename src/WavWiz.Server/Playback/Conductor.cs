@@ -89,6 +89,8 @@ public sealed class Conductor : IDisposable
         public bool Ended => m.Done;
         public int Read(Span<float> dst, int frames) { if (m.Done || m.Queued == 0 && !m.Ended) return 0; dst[..(frames * 2)].Clear(); return frames; }
     }
+    /// <summary>0.8.2: true when nothing is streaming in this group, so an announcement starts a fresh stream and the speakers (AirPlay / Cast / DLNA, player buffers) start cold.</summary>
+    public bool AnnounceCold { get { lock (_l) return !(_state == PlayState.Playing && Engine.Playing); } }
     /// <summary>True while an announcement is playing (or fading back) on this group.</summary>
     public bool Announcing { get { lock (_l) return _announce != null; } }
     /// <summary>Starts an announcement here. Playing music keeps playing (ducked); when stopped or paused a short voice-only stream starts and the
@@ -98,7 +100,14 @@ public sealed class Conductor : IDisposable
         lock (_l)
         {
             _announce?.End(); _announce = m; Engine.Mixer = m;
-            if (!(_state == PlayState.Playing && Engine.Playing)) StartAnnounceOnlyNoLock();
+            if (!(_state == PlayState.Playing && Engine.Playing))
+            {
+                // 0.8.2: cold outputs (AirPlay / Cast / DLNA sessions, player buffers start at zero) get a lead-in of silence so the first words are not lost while they wake up.
+                // The stream starts that much EARLIER, so the chime / voice is still heard at the common start time with the zones that were already playing.
+                m.SetPreRoll(Announce.AnnounceMixer.ColdPreRollMs);
+                if (m.StartAtUs > 0) m.StartAtUs = Math.Max(Clock.NowUs, m.StartAtUs - Announce.AnnounceMixer.ColdPreRollMs * 1000L);
+                StartAnnounceOnlyNoLock();
+            }
             Arm();
         }
     }

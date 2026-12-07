@@ -12,6 +12,8 @@ namespace WavWiz.Server.Announce;
 public sealed class AnnounceService : IDisposable
 {
     public const string ChimeKey = "announce.chime";
+    /// <summary>0.8.2: dB offset from "as loud as the music" (-12 .. +6, default 0).</summary>
+    public const string LevelKey = "announce.levelDb";
     public const string Everywhere = "everywhere";
     /// <summary>No audio for this long = the page went away without saying so: end the announcement.</summary>
     public const int IdleEndMs = 4000;
@@ -38,6 +40,9 @@ public sealed class AnnounceService : IDisposable
     /// <summary>Saved setting; anything but an explicit <c>false</c> means on.</summary>
     public bool ChimeDefault() { try { return _s.Db.Setting(ChimeKey)?.Trim() != "false"; } catch { return true; } }
 
+    /// <summary>Saved loudness offset, clamped; anything unreadable means 0 (the same loudness as the music).</summary>
+    public double LevelDb() { try { return double.TryParse(_s.Db.Setting(LevelKey), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, -12, 6) : 0; } catch { return 0; } }
+
     /// <summary>The groups a target means: "everywhere" = every group a speaker is listening to; "g:&lt;zone id&gt;" / a group id = that zone's group;
     /// null = the house group. Groups nobody listens to are left out.</summary>
     public List<Conductor> Targets(string? zone)
@@ -59,8 +64,10 @@ public sealed class AnnounceService : IDisposable
             var targets = Targets(zone); if (targets.Count == 0) return (null, NoSpeakersText);
             _cur?.Mixers.ForEach(m => m.Mix.End());
             bool ch = chime ?? ChimeDefault();
-            long startAt = CommonStartUs(targets);
-            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch) { StartAtUs = startAt })).ToList(), LastDataMs = NowMs(), StartMs = NowMs() };
+            long startAt = CommonStartUs(targets); double lvl = LevelDb();
+            var ses = new Session { Id = "a" + Interlocked.Increment(ref _seq), By = by, Zone = zone, Mixers = targets.Select(c => (c, new AnnounceMixer(ch) { StartAtUs = startAt, LevelDb = lvl, MatchLevel = true })).ToList(), LastDataMs = NowMs(), StartMs = NowMs() };
+            // 0.8.2: one log line per announcement so the first (cold) and the next (warm) can be compared: which groups started cold (and got the lead-in), when it is heard
+            try { _s.Log?.Invoke($"announce: begin {ses.Id} zone={zone ?? "house"} groups={targets.Count} cold={targets.Count(c => c.AnnounceCold)} preRollMs={AnnounceMixer.ColdPreRollMs} startInMs={Math.Max(0, (startAt - targets[0].Clock.NowUs) / 1000)} levelDb={lvl:0.#}"); } catch { /* logging never blocks an announcement */ }
             foreach (var (c, m) in ses.Mixers) c.BeginAnnounce(m);
             _cur = ses;
             Publish(ses, true);

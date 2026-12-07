@@ -10,6 +10,7 @@ import * as Z from './zones40.js';
 import { localPlaybackTargets, peekSharedCtx } from './room.js';
 import { createTalker, MAX_TALK_MS } from './announcetalk.js';
 import { isTapClick } from './hovermode.js';
+import { wwSelect } from './wwselect.js';
 
 export const ANNOUNCE_TITLE = 'Hold to announce';
 export const TO_KEY = 'wavwiz.announceTo';
@@ -40,6 +41,9 @@ export const levelOf = f32 => { let p = 0; for (let i = 0; i < f32.length; i++) 
 /** The secure address of this page on the server's HTTPS port (from /tls/info), or null when HTTPS is off. */
 export const secureUrl = (info, loc) => info && info.enabled && info.httpsPort ? `https://${info.host || loc.hostname}:${info.httpsPort}/` : null;
 /** The live label while recording (nothing plays until you send it). */
+/** 0.8.2: shown from the press until the microphone delivers its first audio (iOS can take a second or two the first time). */
+export const startLabel = () => 'Starting microphone…';
+export const START_HINT = 'wait for Recording, then talk';
 export const talkLabel = (target, zoneName) => target === 'everywhere' ? 'Recording for every zone' : `Recording for ${zoneName || 'this zone'}`;
 /** The button tooltip, also for someone else announcing. */
 export const buttonTitle = (busyBy, target, zoneName, tap = false) => busyBy ? `${busyBy} is announcing` : `${tap ? 'Tap to announce' : ANNOUNCE_TITLE} (${target === 'everywhere' ? 'every zone' : zoneName || 'this zone'})`;
@@ -160,8 +164,8 @@ export function pageTalker() {
     const bar = h('i', { class: 'ann-lvl' });
     const stopBtn = h('button', { type: 'button', class: 'ann-stop', 'aria-label': 'Send the announcement' }, h('span', { class: 'ann-x', 'aria-hidden': 'true' }, '➤'), h('span', { class: 'ann-stoplbl' }, STOP_LABEL));
     const cancelBtn = h('button', { type: 'button', class: 'ann-cancel', 'aria-label': 'Cancel the announcement (nothing is sent)' }, h('span', { class: 'ann-stoplbl' }, CANCEL_LABEL));
-    const lbl = h('b', null, label), hint = h('span', { class: 'small dim ann-hint' }, touchUi() ? TAP_STOP_HINT : HOLD_STOP_HINT);
-    const el = h('div', { class: 'ann-live', role: 'status', 'aria-live': 'polite', title: 'Tap to send' }, h('span', { class: 'ann-dot' }), lbl, hint, h('span', { class: 'ann-meter' }, bar), cancelBtn, stopBtn);
+    const lbl = h('b', null, label), hint = h('span', { class: 'small dim ann-hint' }, START_HINT);
+    const el = h('div', { class: 'ann-live starting', role: 'status', 'aria-live': 'polite', title: 'Tap to send' }, h('span', { class: 'ann-dot' }), lbl, hint, h('span', { class: 'ann-meter' }, bar), cancelBtn, stopBtn);
     el.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onStop(); });          // the whole pill and the Send button both send
     cancelBtn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); onCancel?.(); });
     el.addEventListener('pointerdown', ev => ev.stopPropagation());
@@ -171,7 +175,9 @@ export function pageTalker() {
     const off = () => document.removeEventListener('keydown', esc, true);
     return {
       setLevel: p => { bar.style.width = Math.round(p * 100) + '%'; },
-      setPhase: kind => { if (kind !== 'sending') return; off(); el.classList.add('sending'); el.title = ''; lbl.textContent = SENDING_LABEL; el.setAttribute('aria-label', SENDING_LABEL); bar.style.width = '0'; },   // the mic is released: a short "Sending…"
+      setPhase: (kind, text) => {
+        if (kind === 'live') { el.classList.remove('starting'); lbl.textContent = text || label; hint.textContent = touchUi() ? TAP_STOP_HINT : HOLD_STOP_HINT; return; }
+        if (kind !== 'sending') return; off(); el.classList.add('sending'); el.title = ''; lbl.textContent = SENDING_LABEL; el.setAttribute('aria-label', SENDING_LABEL); bar.style.width = '0'; },   // the mic is released: a short "Sending…"
       close: () => { off(); el.classList.add('done'); el.setAttribute('aria-hidden', 'true'); setTimeout(() => el.remove(), 900); },
     };
   };
@@ -185,7 +191,7 @@ export function pageTalker() {
     holdMs: HOLD_MS, maxMs: MAX_TALK_MS, shortHint: SHORT_HINT,
     now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t), setInterval: (f, ms) => setInterval(f, ms), clearInterval: t => clearInterval(t),
     secure: () => !!window.isSecureContext && !!navigator.mediaDevices?.getUserMedia, insecure: () => insecureSheet(),
-    target: () => announceTarget(loadPref(), getApiZone()), label: target => talkLabel(target, Z.current?.()?.name),
+    target: () => announceTarget(loadPref(), getApiZone()), startLabel, label: target => talkLabel(target, Z.current?.()?.name),
     targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target); },
     isHidden: () => document.visibilityState === 'hidden',
     toast, setButton, setSending: on => document.querySelectorAll('.annbtn').forEach(b => b.classList.toggle('sending', on)), showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
@@ -273,4 +279,17 @@ export function announceSettingsRow(settings, admin, put) {
       h('span', { class: 'setterms', hidden: true }, 'announce announcement intercom talk speak hold to talk chime ding duck page')),
     h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: !admin, 'aria-label': 'Chime before announcements', 'data-setting': 'announce.chime',
       onchange: async ev => { try { await put({ 'announce.chime': ev.target.checked }); } catch (e) { ev.target.checked = !ev.target.checked; toast(e.message, true); } } }), h('span', { 'aria-hidden': 'true' })));
+}
+
+/** 0.8.2 Settings > Playback: how loud an announcement is next to the music. The server matches the chime and voice to the music's loudness (0 dB = about the same);
+ *  this is only the offset. */
+export const LEVEL_KEY = 'announce.levelDb';
+export const LEVEL_CHOICES = [[-6, 'Quieter (−6 dB)'], [-3, 'A little quieter (−3 dB)'], [0, 'Same loudness as the music'], [3, 'A little louder (+3 dB)'], [6, 'Louder (+6 dB)']];
+export const levelChoice = v => { const n = Number(v); if (!Number.isFinite(n)) return 0; return LEVEL_CHOICES.reduce((b, [d]) => Math.abs(d - n) < Math.abs(b - n) ? d : b, 0); };
+export function announceLevelRow(settings, admin, put) {
+  const sel = wwSelect({ label: 'Announcement loudness', value: levelChoice(settings?.[LEVEL_KEY]), disabled: !admin, options: LEVEL_CHOICES.map(([value, label]) => ({ value, label })),
+    onChange: async (v, b) => { try { await put({ [LEVEL_KEY]: Number(v) }); } catch (e) { b.value = levelChoice(settings?.[LEVEL_KEY]); toast(e.message, true); } } });
+  return h('div', { class: 'setrow', id: 'set-announce-level' },
+    h('div', { class: 'grow' }, h('div', null, 'Announcement loudness'), h('div', { class: 'small dim' }, 'Announcements are matched to the music\'s loudness, so they are not much louder or quieter than what is playing. Nudge it here if your speakers need it.'),
+      h('span', { class: 'setterms', hidden: true }, 'announce announcement loudness volume level quieter louder intercom page')), sel);
 }

@@ -41,7 +41,7 @@ const record = async (W, blocks = 5) => { W.talker.start('tap'); await W.tick(30
 test('while recording NOTHING is sent: no socket, no audio frame, the phone\'s own copy stays muted, the banner says it is recording', async () => {
   const W = world(); await record(W, 40);
   assert.equal(W.talker.state(), 'live'); assert.equal(W.sockets.length, 0); assert.equal(W.local, 'muted');
-  assert.match(W.banner.label, /^Recording for /); assert.equal(W.banner.phase, 'recording');
+  assert.match(W.banner.label, /^Recording for /); assert.equal(W.banner.phase, 'live');   // 0.8.2: starting -> live when audio flows
   assert.ok(!W.log.includes('ws:open') && !W.log.includes('ws:send'));
 });
 
@@ -103,7 +103,7 @@ test('contract: no live-streaming path is left - blocks are only kept while reco
   assert.match(tk, /my\.chunks\.push\(env\.pcm\(x\)\)/);
   assert.match(tk, /env\.setTimeout\(\(\) => openSend\(sd\), RELEASE_WAIT_MS\)/);
   assert.match(ann, /export const STOP_LABEL = 'Send'/); assert.match(ann, /export const CANCEL_LABEL = 'Cancel'/); assert.match(ann, /export const SENDING_LABEL = 'Sending…'/);
-  assert.match(ann, /class: 'ann-cancel'/); assert.match(ann, /ev\.key === 'Escape'/); assert.match(ann, /setPhase: kind =>/);
+  assert.match(ann, /class: 'ann-cancel'/); assert.match(ann, /ev\.key === 'Escape'/); assert.match(ann, /setPhase: \(kind, text\) =>/);
   assert.match(ann, /'Recording for every zone'|Recording for \$\{zoneName/);
   assert.match(css, /\.ann-live\.sending :is\(\.ann-cancel,\.ann-stop,\.ann-meter,\.ann-hint\)\{display:none\}/);
   assert.match(css, /html\.phonelook \.ann-live \.ann-cancel\{/, 'phone look is gated on html.phonelook, never a width query');

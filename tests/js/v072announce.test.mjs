@@ -67,7 +67,7 @@ test('0.7.2 C: wiring - Devices header button, announce events, Settings > Playb
   assert.match(tree, /h\('span', \{ class: 'zadd-lbl' \}, 'Add speaker'\)/);
   assert.match(main, /m\.type === 'announce'\) window\.dispatchEvent\(new CustomEvent\('wavwiz:' \+ m\.type/);
   assert.match(ann, /addEventListener\('wavwiz:announce'/);
-  assert.match(set, /import \{ announceSettingsRow \} from '\.\/announce\.js'/);
+  assert.match(set, /import \{ announceSettingsRow(, announceLevelRow)? \} from '\.\/announce\.js'/);
   assert.match(set, /id: 'sec-announce'[\s\S]*?announceSettingsRow\(settings, admin, putSettings\)/);
   assert.match(ann, /settings\['announce\.chime'\] !== false/);                         // on by default
   assert.match(ann, /'data-setting': 'announce\.chime'/);

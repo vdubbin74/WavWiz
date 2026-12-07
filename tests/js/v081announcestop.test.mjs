@@ -69,7 +69,7 @@ test('start then stop releases the track, the nodes, the context and the button,
   W.graphs[0].onBlock(new Float32Array([0.2])); assert.equal(W.sockets.length, 0);
   W.talker.stop(null, 'stop'); await settle();
   assert.ok(stopped(W), 'the tracks are stopped first'); assert.equal(W.session, 'playback'); assert.equal(W.sockets.length, 0, 'still no socket: the mic is released, iOS gets a moment');
-  assert.equal(W.talker.state(), 'sending'); assert.deepEqual(W.phases, ['sending']);
+  assert.equal(W.talker.state(), 'sending'); assert.deepEqual(W.phases, ['live', 'sending']);   // 0.8.2: 'live' once real audio arrived, then 'sending'
   const ws = await sendOut(W);
   assert.equal(ws.sent.length, 2, 'one frame with the whole clip, then end'); assert.equal(ws.sent[0].byteLength, 3 * 2); assert.equal(ws.sent.at(-1), 'end');
   allReleased(W);

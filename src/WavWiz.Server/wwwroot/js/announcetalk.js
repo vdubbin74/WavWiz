@@ -23,6 +23,7 @@ export const RESUME_WAIT_MS = 2000;      // iOS can leave AudioContext.resume() 
 export const RELEASE_WAIT_MS = 400;      // after the microphone is released, let iOS leave play-and-record before anything is played
 export const SEND_READY_MS = 8000;       // the server must say "ready" within this, or the send is given up
 export const SEND_DONE_MS = 15000;       // after "end", wait this long for the server's "done" (a long clip on a slow link) before closing the socket
+export const LIVE_FALLBACK_MS = 2500;   // 0.8.2: if the microphone only ever delivers silence, say "Recording" anyway after this long (a truly quiet room)
 export const FRAME_SAMPLES = 24000;      // the clip goes out in frames of about half a second (48 KB)
 /** Why a recording ended decides whether it is sent. Everything else (cancel, error, hidden page, zone gone, mis-tap) sends nothing. */
 export const SEND_REASONS = ['stop', 'tap', 'banner', 'timeout'];
@@ -47,7 +48,8 @@ export function createTalker(env) {
     if (!env.secure()) { env.insecure(); return null; }
     const my = st = { id: ++seq, mode, t0: env.now(), target: env.target(), released: false, live: false, chunks: [], samples: 0, rate: 48000, miss: 0 };
     env.setButton(true);
-    my.banner = safe(() => env.showBanner(env.label(my.target), () => stop(my, 'banner'), () => end(my, 'cancel')));   // the banner is up at once and always has a Send and a Cancel
+    // the banner is up at once and always has a Send and a Cancel, but it says "Starting microphone…" (not "Recording") until the first real audio arrives (0.8.2)
+    my.banner = safe(() => env.showBanner(env.startLabel ? env.startLabel(my.target) : env.label(my.target), () => stop(my, 'banner'), () => end(my, 'cancel')));
     my.maxT = env.setTimeout(() => { if (cur(my)) { env.toast('The announcement reached ' + Math.round(env.maxMs / 1000) + ' seconds, so it was sent.'); end(my, 'timeout'); } }, env.maxMs);
     my.dog = env.setInterval(() => watch(my), WATCHDOG_MS);
     run(my).catch(e => fail(my, e));
@@ -56,14 +58,18 @@ export function createTalker(env) {
 
   async function run(my) {
     my.ducked = env.duck(); safe(() => env.audioSession('play-and-record')); env.hold();
+    // 0.8.2 COLD START: the AudioContext is created and resumed NOW, inside the press (iOS only lets a context start from the gesture, and the first resume can sit
+    // pending for seconds), while the microphone permission / session opens in parallel - they used to run one after the other, which is what ate the start of the first
+    // announcement. The second press was fast because everything was already warm.
+    const c = env.context(); my.ctx = c.ctx; my.shared = !!c.shared;
+    let waitT; const resumed = Promise.race([Promise.resolve().then(() => c.ctx.resume?.()).catch(() => {}), new Promise(r => { waitT = env.setTimeout(r, RESUME_WAIT_MS); })]).then(() => env.clearTimeout(waitT));
     let stream;
     try { stream = await env.getUserMedia(); }
     catch (e) { if (cur(my)) { env.toast(e && e.name === 'NotAllowedError' ? 'The microphone is blocked for this page. Allow it in the browser, then try Announce again.' : 'Could not open the microphone: ' + (e?.message || e), true); teardown(my); } return; }
     my.stream = stream;                                  // recorded first, so teardown (now or already done) stops every track
     if (my.released) { stopTracks(stream); return; }     // let go while the permission / mic was opening: release the late stream
     env.hold();
-    const c = env.context(); my.ctx = c.ctx; my.shared = !!c.shared;
-    let waitT; await Promise.race([Promise.resolve().then(() => c.ctx.resume?.()).catch(() => {}), new Promise(r => { waitT = env.setTimeout(r, RESUME_WAIT_MS); })]); env.clearTimeout(waitT);
+    await resumed;
     if (my.released) return;                             // teardown already closed my.ctx (when ours) and stopped the stream
     my.rate = my.ctx.sampleRate || 48000;
     if (my.hiddenWhileOpening && env.isHidden?.()) { end(my, 'hidden'); return; }   // the page went away while the mic was opening and has not come back
@@ -74,11 +80,16 @@ export function createTalker(env) {
   /** Recording only: keep the block (and show the level). Nothing leaves the page until the clip is finished. */
   function onBlock(my, x) {
     if (!cur(my)) return;
-    try { my.banner?.setLevel(env.level(x)); my.chunks.push(env.pcm(x)); my.samples += x.length; } catch (e) { fail(my, e); }
+    try {
+      const lv = env.level(x);
+      if (!my.heard && lv > 0) { my.heard = true; my.heardMs = env.now() - my.t0; safe(() => my.banner?.setPhase?.('live', env.label(my.target))); }   // 0.8.2: "Recording" only once real audio frames are flowing
+      my.banner?.setLevel(lv); my.chunks.push(env.pcm(x)); my.samples += x.length;   // every block is kept, including the first: nothing is dropped
+    } catch (e) { fail(my, e); }
   }
 
   function watch(my) {
     if (!cur(my)) return;
+    if (my.live && !my.heard && env.now() - my.t0 > LIVE_FALLBACK_MS) { my.heard = true; my.heardMs = env.now() - my.t0; safe(() => my.banner?.setPhase?.('live', env.label(my.target))); }   // a silent microphone: stop saying Starting
     if (env.targetAlive(my.target)) { my.miss = 0; return; }
     if (++my.miss >= 2) { env.toast('That zone is gone, so the announcement was cancelled.'); end(my, 'zone-gone'); }
   }
