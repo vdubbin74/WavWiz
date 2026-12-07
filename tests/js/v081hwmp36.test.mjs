@@ -50,7 +50,7 @@ test('volstore: zone and Master moves skip a fixed bit-perfect speaker, like the
 
 test('speaker settings: the Volume bar is locked at 100 % for fixed bit-perfect and the saved level comes back', () => {
   const s = rd('spkset.js'), v = rd('volstore.js');
-  assert.match(s, /import \{ bitPerfectCard, bpVolumeLocked \} from '\.\/bitperfect\.js'/);
+  assert.match(s, /import \{ bitPerfectCard, bpVolumeLocked(, [A-Za-z_, ]+)? \} from '\.\/bitperfect\.js'/);
   assert.match(s, /paintVolLock\(bpVolumeLocked\(cur\(\)\)\)/);
   const fn = s.slice(s.indexOf('function paintVolLock'), s.indexOf('function paintDirect'));
   assert.match(fn, /r\.value = '100'/); assert.match(fn, /r\.disabled = true/); assert.match(fn, /'100%'/);
