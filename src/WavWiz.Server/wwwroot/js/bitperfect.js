@@ -30,11 +30,22 @@ export function bpVolumeLocked(o) {
 /** The same for a speaker row (zone) of /zones: its active output. */
 export const zoneBpLocked = z => bpVolumeLocked((z?.outputs || []).find(o => o.active));
 
-/** The chips shown while on (like Direct's). Pure. */
+/** 0.8.2: Bit-perfect is ON and the device is NOT known to have refused it ("Bit-perfect not active ..."), so the output plays untouched (or will, the moment it is in
+ *  use): every processing stage is skipped and the Direct card has nothing left to do. Pure. o = the output (OutputDto). */
+export const bpSkipsProcessing = o => !!o && !!o.bitPerfect && !o.bitPerfectCannot && !/^Bit-perfect not active/.test(o.bitPerfectState || '');
+/** 0.8.2: Bit-perfect is ON but the device could not be opened exclusively, so the output plays through the normal shared path - there Direct (when its saved value is on) is
+ *  what applies. Pure. */
+export const bpFellBack = o => !!o && !!o.bitPerfect && !o.bitPerfectCannot && /^Bit-perfect not active/.test(o.bitPerfectState || '');
+export const DIRECT_BP_NOTE = 'Bit-perfect already skips all processing. Your Direct choice is kept and applies again if Bit-perfect is turned off.';
+export const DIRECT_BP_FALLBACK_OFF_NOTE = 'Bit-perfect could not open this device exclusively and is playing through the normal path. Turn Direct on if you want no processing there.';
+export const DIRECT_BP_FALLBACK_NOTE = 'Bit-perfect could not open this device exclusively and is playing through the normal path, so Direct applies to it instead.';
+
+/** The chips shown while Bit-perfect is really engaged (like Direct's): the rate and "No processing". The volume choice is NOT a chip - the segmented control below shows it
+ *  (0.8.2: it used to appear twice). None on a fallback (nothing bit-perfect is happening). Pure. */
 export function bpChips(o) {
-  if (!o?.bitPerfect || o.bitPerfectCannot) return [];
+  if (!o?.bitPerfect || o.bitPerfectCannot || bpFellBack(o)) return [];
   const m = /(\d+(?:\.\d)?) kHz/.exec(o.bitPerfectState || '');
-  return [['bp-rate', m ? m[1] + ' kHz' : 'Native rate'], ['bp-dsp', 'No processing'], ['bp-vol', o.bitPerfectVolume === 'fixed' ? 'Fixed 100 %' : 'DAC volume']];
+  return [['bp-rate', m ? m[1] + ' kHz' : 'Native rate'], ['bp-dsp', 'No processing']];
 }
 
 /** The card. cur() = the active output; tune = may change the sound; onChange() after a save (the caller refreshes). */
@@ -66,7 +77,8 @@ export function bitPerfectCard({ cur, tune, onChange, onError, hint = 'Only this
     sub.textContent = on ? BP_ON_SUB : BP_OFF_SUB;
     chips.replaceChildren(...bpChips(o).map(([k, t]) => h('span', { class: 'spk-chip ' + k }, t)));
     seg.hidden = !on;
-    segBtns.forEach(b => { const sel = (o?.bitPerfectVolume || 'dac') === b.dataset.vol; b.classList.toggle('on', sel); b.setAttribute('aria-checked', String(sel)); b.disabled = !can; });
+    // 0.8.2: a DAC with no volume control shows what really happens (Fixed 100 %); the saved choice is not changed
+    segBtns.forEach(b => { const sel = (bpVolumeLocked(o) ? 'fixed' : (o?.bitPerfectVolume || 'dac')) === b.dataset.vol; b.classList.toggle('on', sel); b.setAttribute('aria-checked', String(sel)); b.disabled = !can; });
     const l = bpLine(o); line.className = 'small spk-bp-line ' + l.cls; line.textContent = l.text; line.hidden = !l.text;
     note.textContent = l.note || ''; note.hidden = !l.note;
   }

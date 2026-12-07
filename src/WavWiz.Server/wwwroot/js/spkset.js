@@ -11,7 +11,7 @@ import { loadEqPrefs, ownEqName, loadEqLock, saveEqLock } from './eqstyle.js';
 import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
-import { bitPerfectCard, bpVolumeLocked } from './bitperfect.js';   // 0.8.0
+import { bitPerfectCard, bpVolumeLocked, bpSkipsProcessing, bpFellBack, DIRECT_BP_NOTE, DIRECT_BP_FALLBACK_NOTE, DIRECT_BP_FALLBACK_OFF_NOTE } from './bitperfect.js';   // 0.8.0
 import { setLocal, watchVol, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35 rest: live preview on every other bar
 import { TEXT_MS, SAVED_FADE_MS, SAVED_TEXT, FAIL_TEXT, snapSpeaker, snapDiff, speakerWriter, textDebounce, fieldHold } from './spkautosave.js';
 import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
@@ -421,8 +421,8 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   dspBits.forEach(e => e.classList.add('spk-dsp'));
   const directOn = h('button', { type: 'button', class: 'onpill spk-directon', role: 'switch', 'data-act': 'direct', 'aria-label': 'Direct (no processing) on or off', onclick: () => { if (!real || !tune) return; edit(c => { c.direct = !c.direct; }); paintDirect(); } }, h('span', { class: 'op-off' }, 'OFF'), h('span', { class: 'op-on' }, 'ON'));
   ro(directOn, tune, 'Only this device’s own owner or an admin can change the sound.');
-  const directSub = h('div', { class: 'spk-direct-sub' }), directChips = h('div', { class: 'spk-direct-chips' });
-  const directCard = h('div', { class: 'spk-direct', 'data-act': 'spk-direct' }, h('div', { class: 'spk-direct-h' }, h('span', { class: 'dlbl' }, 'DIRECT (NO PROCESSING)'), directOn), directSub, directChips);
+  const directSub = h('div', { class: 'spk-direct-sub' }), directChips = h('div', { class: 'spk-direct-chips' }), directBpNote = h('div', { class: 'small spk-direct-bpnote' });
+  const directCard = h('div', { class: 'spk-direct', 'data-act': 'spk-direct' }, h('div', { class: 'spk-direct-h' }, h('span', { class: 'dlbl' }, 'DIRECT (NO PROCESSING)'), directOn), directSub, directChips, directBpNote);
   const bpCard = bitPerfectCard({ cur, tune: mayTune, onChange: () => { paintDirect(); parts.onBitPerfect?.(z); markEdit('bitPerfect'); showStatus('saved'); }, onError: () => showStatus('error') });   // 0.8.0 per-output bit-perfect
   const directNote = h('div', { class: 'small dim spk-direct-note' }, 'EQ, Bass / Treble, Balance, Trim, Loudness, Auto pre-gain and Limiter are off while Direct is on. Your settings are kept.');
   const volNote = h('div', { class: 'small spk-direct-vol' });
@@ -433,17 +433,24 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     else if (volLocked) { volLocked = false; r.value = String(Math.round(z.volume)); vol.querySelector('.spk-v').textContent = Math.round(z.volume) + '%'; delete r.dataset.bpLocked; r.title = ''; volBar.classList.remove('bp-locked'); paintCap(); if (can) { r.disabled = false; r.removeAttribute('aria-disabled'); } }
   }
   function paintDirect() {
-    bpCard._paint(); const bp = bpCard._on(); root.classList.toggle('spk-bp-on', bp);   // 0.8.0: bit-perfect bypasses the processing like Direct
+    bpCard._paint(); const bp = bpSkipsProcessing(cur()), fell = bpFellBack(cur()); root.classList.toggle('spk-bp-on', bp);   // 0.8.0: bit-perfect bypasses the processing like Direct (0.8.2: only while it is not known to have fallen back to the shared path)
     const dOn = !!real?.cur?.direct, on = dOn || bp;
     directOn.classList.toggle('on', dOn); directOn.setAttribute('aria-checked', String(dOn));
     root.classList.toggle('spk-direct-on', dOn);
+    // 0.8.2: Direct and Bit-perfect can no longer look like two live switches. While Bit-perfect skips the processing the Direct card is grayed and its switch locked (the saved
+    // value is kept and shown as it is); when Bit-perfect fell back to the shared path, Direct is live again and the card says it is the one that applies.
+    const lockD = bp; directCard.classList.toggle('bp-gray', lockD); directCard.classList.toggle('bp-fallback', fell);
+    if (tune) { directOn.disabled = lockD; directOn.classList.toggle('ro', lockD); if (lockD) directOn.setAttribute('aria-disabled', 'true'); else directOn.removeAttribute('aria-disabled'); directOn.title = lockD ? DIRECT_BP_NOTE : ''; }
+    directSub.hidden = lockD;   // the grayed card says one thing: Bit-perfect already skips all processing
+    directBpNote.textContent = lockD ? DIRECT_BP_NOTE : fell ? (dOn ? DIRECT_BP_FALLBACK_NOTE : DIRECT_BP_FALLBACK_OFF_NOTE) : ''; directBpNote.hidden = !directBpNote.textContent;
     [balance, bass, treble, trim, ...dspBits].forEach(e => { e.inert = on; });
     directSub.textContent = dOn ? 'All sound processing is off for this speaker: EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain and the limiter. Your settings are kept and come back when you turn this off.'
       : 'Turn off all sound processing (EQ, Bass / Treble, Balance, Trim, Loudness, pre-gain, limiter) and play the music as decoded.';
-    directChips.replaceChildren(...(dOn ? directChipList(z) : []).map(([k, t, tip]) => h('span', { class: 'spk-chip ' + k, title: tip || '' }, t)));
+    directChips.replaceChildren(...(dOn && !lockD ? directChipList(z) : [])   // 0.8.2: no stale shared-mode chips (resampled / Windows shared mode / volume scaled) while Bit-perfect plays the device untouched
+      .map(([k, t, tip]) => h('span', { class: 'spk-chip ' + k, title: tip || '' }, t)));
     paintVolLock(bpVolumeLocked(cur()));   // 0.8.1 HWMP-36: fixed 100 % bit-perfect - the Volume bar shows 100 % and is locked; the saved level is kept
-    const v = Math.round(z.volume ?? 100); volNote.hidden = !on || (!bp && v >= 100);
-    volNote.textContent = bp ? (cur()?.bitPerfectVolume === 'fixed' ? 'Bit-perfect, fixed 100 %: use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
+    const v = Math.round(z.volume ?? 100); volNote.hidden = !on || (!bp && v >= 100);   // 0.8.2: the hint follows the REAL state: locked at 100 % (DAC without volume control, or the Fixed choice) vs the DAC's own control
+    volNote.textContent = bp ? (bpVolumeLocked(cur()) ? 'Bit-perfect: fixed at 100 %, use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
   }
   const right = h('div', { class: 'spk-right' }, directNote, eqHead, presetRow, eqHost, extraSw, h('div', { class: 'dlbl' }, 'OUTPUT DEVICE'), outHost?.el || h('p', { class: 'small dim' }, 'No output yet.'), calLine, btns, parts.extra ? parts.extra(z) : null);
   const wakeRow = eiscpWakeRow(z, { can, onSaved: () => { markEdit('eiscpWake'); showStatus('saved'); }, onError: () => showStatus('error') });

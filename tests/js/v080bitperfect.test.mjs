@@ -24,11 +24,11 @@ test('bpLine: off, cannot, starting, active, refused, fixed', () => {
   assert.equal(fx.text, '● Bit-perfect 96 kHz (exclusive)'); assert.match(fx.note, /amplifier/);
 });
 
-test('bpChips: rate, no processing, volume; none when off or impossible', () => {
+test('bpChips: rate and no processing (the volume choice is the segmented control, not a chip - 0.8.2); none when off, impossible or fallen back', () => {
   assert.deepEqual(B.bpChips({ bitPerfect: false }), []);
   assert.deepEqual(B.bpChips({ bitPerfect: true, bitPerfectCannot: 'x' }), []);
-  assert.deepEqual(B.bpChips({ bitPerfect: true, bitPerfectState: 'Bit-perfect 44.1 kHz (exclusive)' }).map(c => c[1]), ['44.1 kHz', 'No processing', 'DAC volume']);
-  assert.deepEqual(B.bpChips({ bitPerfect: true, bitPerfectVolume: 'fixed' }).map(c => c[1]), ['Native rate', 'No processing', 'Fixed 100 %']);
+  assert.deepEqual(B.bpChips({ bitPerfect: true, bitPerfectState: 'Bit-perfect 44.1 kHz (exclusive)' }).map(c => c[1]), ['44.1 kHz', 'No processing']);
+  assert.deepEqual(B.bpChips({ bitPerfect: true, bitPerfectVolume: 'fixed' }).map(c => c[1]), ['Native rate', 'No processing']);
   assert.deepEqual(B.BP_VOL.map(v => v[0]), ['dac', 'fixed']);
 });
 
