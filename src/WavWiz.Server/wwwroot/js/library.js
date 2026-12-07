@@ -9,7 +9,7 @@ import { heartBtn, albumRef, loadFavs } from './fav.js';
 import { rateChip, loadRatings } from './rating.js';
 import { openCtx } from './ctxmenu.js';
 import { setRadioView } from './radiostation.js';
-import { homePage, artistPage, skeleton, applyLook, qualityBadge, stationBtn, rndBtn, moreMenu } from './libpremium.js';   // 0.8.2 library look
+import { homePage, artistPage, moreByShelf, skeleton, applyLook, qualityBadge, stationBtn, rndBtn, moreMenu } from './libpremium.js';   // 0.8.2 library look
 import { qualityOf, fmtTotal, tileLine } from './libquality.js';
 import { openSmartEditor } from './smartpl.js';
 import { selectionBar } from './selbar.js';
@@ -499,7 +499,9 @@ export function libraryView(S, opts = {}) {
   // 0.8.2 album page: big cover over a soft backdrop made from the cover (its tint colors the backdrop only; buttons keep the theme
   // accent), year / songs / length / a quality badge, Play / Shuffle / Start station / Like / more, then the song list with rating chips.
   async function tracksPage(al) {
-    const rows = await api(`/library/tracks?artist=${encodeURIComponent(al.artist)}&album=${encodeURIComponent(al.album)}`);
+    // 0.8.3: the artist's other albums (album artist = this album's artist) load alongside the songs for the More by shelf; a failure just means no shelf
+    const [rows, others] = await Promise.all([api(`/library/tracks?artist=${encodeURIComponent(al.artist)}&album=${encodeURIComponent(al.album)}`),
+      api(`/library/albums?artist=${encodeURIComponent(al.artist)}&sort=year&limit=40`).catch(() => [])]);
     const ids = rows.map(t => t.id), ref = refNode(albumNode(al.artist, al.album)), can = canControl(S);
     const year = al.year || rows.find(t => t.year)?.year, ms = rows.reduce((a, t) => a + (t.durationMs || 0), 0);
     const artId = al.artTrackId ?? ids[0], q = qualityOf(al), n = rows.length;
@@ -527,7 +529,7 @@ export function libraryView(S, opts = {}) {
       added && !isNaN(added) ? 'Added ' + added.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null].filter(Boolean).join(' · ');
     return [h('div', { class: 'pm-root pm-albpage' }, head,
       h('div', { class: 'pm-th', 'aria-hidden': 'true' }, h('span', { class: 'num' }, '#'), h('span', { class: 'grow' }, 'TITLE'), h('span', { class: 'rt' }, 'RATING'), h('span', { class: 'dur' }, 'TIME')),
-      trackList(rows, 'songs', true), h('div', { class: 'pm-foot' }, foot))];
+      trackList(rows, 'songs', true), h('div', { class: 'pm-foot' }, foot), moreByShelf(pctx, al, others))];
   }
   const isPlayingTrack = t => { const it = S.now?.item; return !!it && (it.refId === t.id || (it.kind === 'track' && it.id === t.id)) && it.kind !== 'radio'; };
   const trackList = (rows, kind = 'songs', albumPage = false) => list(kind, rows, songRow(albumPage));

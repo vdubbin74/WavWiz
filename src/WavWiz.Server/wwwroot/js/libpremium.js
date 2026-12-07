@@ -113,6 +113,17 @@ export function shelf(title, sub, cards, { onAll = null, empty = '' } = {}) {
     cards.length ? row : h('p', { class: 'pm-empty' }, empty));
 }
 
+// ---------- More by this artist (album page, 0.8.3) ----------
+/** Pure: the artist's other albums (the album being shown is left out; "Various Artists" never gets a shelf). */
+export const otherAlbums = (albums, al) => /^various( artists)?$/i.test(String(al?.artist || '').trim()) ? [] : (Array.isArray(albums) ? albums : []).filter(x => !(x.artist === al.artist && x.album === al.album));
+/** The "More by <artist>" shelf under an album's songs: the same shelf as Home. null (no shelf at all) when the artist has no other album. */
+export function moreByShelf(ctx, al, albums) {
+  const list = otherAlbums(albums, al);
+  if (!list.length) return null;
+  const title = `More by ${al.artist}`;
+  return shelf(title, 'Other albums in your library', list.map(a => albumCard(ctx, a, { t3: tileLine(a) })), { onAll: () => ctx.seeAll(title, list) });
+}
+
 // ---------- Home ----------
 export async function homePage(ctx) {
   const [d0, smart] = await Promise.all([api('/library/home'), api('/smart').catch(() => [])]); const d = d0 && typeof d0 === 'object' ? d0 : {};

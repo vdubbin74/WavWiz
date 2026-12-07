@@ -12,6 +12,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Added
 
+- **More by this artist on album pages.** Under an album's songs, a shelf lists the artist's other albums in your library (the open album is left out; it uses the album artist) with the same scrolling cards and See all as Home. If the artist has no other album, or the album is by Various Artists, there is no shelf.
+
 - **Three more Home shelves.** *On repeat* (albums you've played the most, among those you played in the last 30 days), *Top rated* (albums with songs you rated 4★ or 5★) and *Haven't heard in a while* (songs you played 3+ times but not in the last 3 months). They are built from the play counts and ratings WavWiz already keeps, scroll and open like the other shelves (See all included), and a shelf with nothing to show is simply left out. Note: WavWiz keeps a total play count and the last-played time for each song, not a date for every play, so On repeat ranks by total plays among albums played in the last 30 days rather than counting only the last 30 days.
 
 - **Add to playlist is faster.** The picker (for a song, an album, an artist, the queue, or several picked songs) now has New playlist… right at the top: type a name, press Enter, and it makes the playlist and adds the songs in one step. The last playlists you added to show first under Recent (up to five, remembered on each device), then All playlists; a Find box appears when you have more than eight playlists.

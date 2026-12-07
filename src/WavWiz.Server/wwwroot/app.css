@@ -8007,6 +8007,7 @@ html.tv .np-rateslot{display:none}   /* TV / lite: no extra focus stops in the r
 .pm-albpage .list>.item.playing{background:color-mix(in srgb,var(--accent) 11%,transparent)}
 .pm-albpage .list>.item.playing .t1,.pm-albpage .list>.item.playing>.num{color:var(--accent-text,var(--accent))}
 .pm-foot{padding:12px 10px;font-size:12.5px;color:var(--dim)}
+.pm-albpage .pm-shelf{margin:14px 0 6px}   /* 0.8.3 More by this artist */
 /* grids (artist albums, See all) */
 .pm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:34px 26px;padding:4px 2px}
 .pm-grid .pm-card{flex:none;width:auto}
