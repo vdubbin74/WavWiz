@@ -40,6 +40,7 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 - **Queue drag-and-drop on a PC.** Dragging songs in the Queue now follows the pointer at every Display size (80–300%): the dragged row stays under the pointer, one drop line shows exactly where it will land with a matching label (Move here: #N, Move K songs here, Stays at #N), the list scrolls when you drag near the top or bottom, and Esc or letting go outside cancels. Dragging from the Library into the Queue lines up too.
 - Genre and year tile names no longer break in the middle of a word ("Downtemp-o", "Instrument-al"): names wrap only at spaces, a long single word shrinks to fit, and "…" is the last resort.
+- **Song rows in a skinny Library.** With the Library as a narrow side panel (Windows scaling at 200–300 %, or a half-snapped window), search results broke every song title one letter per line and album tracks wrapped every word. Song rows there now stack: the title and artist get the full width on one line each (with …), and the heart, star rating and time sit under them. The Top result card also shrinks to fit. Wide windows and phones are unchanged.
 
 ## [0.8.1] - 2026-12-05 (beta)
 

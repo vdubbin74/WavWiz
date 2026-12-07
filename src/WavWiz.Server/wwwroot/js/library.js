@@ -471,7 +471,7 @@ export function libraryView(S, opts = {}) {
   // 0.8.2: one song row maker for song lists and the search results (which keep their best-match order instead of the Songs sort)
   const songRow = albumPage => (t, i, shown) => {
     const on = isPlayingTrack(t);
-    const el = h('li', { class: 'item' + (on ? ' playing' : ''), onclick: ev => { if (on) pulse(ev.currentTarget); return canControl(S) ? playNow({ kind: 'tracks', ids: shown.map(x => x.id), index: i }) : toast('Your access is view-only.'); } }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1), h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))),
+    const el = h('li', { class: 'item songrow' + (on ? ' playing' : ''), onclick: ev => { if (on) pulse(ev.currentTarget); return canControl(S) ? playNow({ kind: 'tracks', ids: shown.map(x => x.id), index: i }) : toast('Your access is view-only.'); } }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1), h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))),
       heartBtn(S, 'track', t.id, t.title), Number.isInteger(t.id) ? rateChip(t.id) : null, h('span', { class: 'dur' }, fmtTime(t.durationMs)));   // 0.8.2: star count chip before the length
     return attachItem(S, el, refTracks([t.id]), t.title, { phoneSong: phone ? { ...t, kind: 'track', refId: t.id } : null });
   };
@@ -586,7 +586,7 @@ export function libraryView(S, opts = {}) {
   }
   const rsongList = (sid, rows, albumPage = false) => h('ul', { class: 'list' }, rows.map((t, i) => {
     const it = S.now?.item, on = !!it && it.kind === 'remote' && it.title === t.title && it.album === t.album;
-    return rsongDrag(h('li', { class: 'item' + (on ? ' playing' : ''), onclick: () => rplay(sid, rows, i) }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1),
+    return rsongDrag(h('li', { class: 'item songrow' + (on ? ' playing' : ''), onclick: () => rplay(sid, rows, i) }, h('span', { class: 'num' }, on ? '▮▮▮' : t.trackNo ?? i + 1),
       h('div', { class: 't' }, h('div', { class: 't1 ell' }, t.title), h('div', { class: 't2 ell' }, (albumPage ? [t.artist] : [t.artist, t.album]).filter(Boolean).join(' • '))), h('span', { class: 'dur' }, fmtTime(t.durationMs))), sid, t); }));
   async function remoteAlbumPage(sid, al) {
     // F238: same albhead / albcover chrome as local tracksPage (not cover 'lg' — that is width:100% and giant)

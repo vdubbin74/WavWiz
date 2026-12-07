@@ -8205,6 +8205,26 @@ html.noblur .pr-arm{filter:none!important}
 @media (hover:hover) and (pointer:fine){.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):hover:not([disabled]){background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}}
 .dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):active:not([disabled]){background:color-mix(in srgb,var(--accent) 36%,var(--panel2))}
 .dvol-master :is(.mastermute,.dmixbtn):focus-visible{outline:2px solid var(--hl,var(--accent));outline-offset:2px}
+/* 0.8.2 compact song rows. In a skinny Library (the side panel at 200-300 % Windows scaling or a half-snapped window, ~235 px wide) a song row
+   (# / title + artist / heart / rating / time / ⋯ on ONE line) left the title ~20 px, so search results broke one letter per line and album
+   tracks wrapped every word. Below 300 px of list width the row stacks: # | title (artist under it, one line each, ellipsis, no mid-word
+   break) | ⋯ on the first lines, and heart / rating / time tuck under the title. The list itself is the size container (rows can never see the
+   panel width otherwise). Wide desktop and the phone (html.handset) rows are untouched. */
+.list:has(>.item.songrow){container:songs / inline-size}
+@container songs (max-width:300px){
+  html:not(.handset) .lib .list>.item.songrow{display:grid;grid-template-columns:22px auto auto auto minmax(0,1fr) auto;column-gap:6px;row-gap:0;align-items:center;padding:6px 4px;min-height:0}
+  html:not(.handset) .lib .list>.item.songrow>.num{grid-column:1;grid-row:1 / span 2;width:auto;text-align:center;align-self:center}
+  html:not(.handset) .lib .list>.item.songrow>.t{grid-column:2 / 6;grid-row:1;min-width:0}
+  html:not(.handset) .lib .list>.item.songrow>.t .t1.ell,html:not(.handset) .lib .list>.item.songrow>.t .t2.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;hyphens:manual}
+  html:not(.handset) .lib .list>.item.songrow>.heart{grid-column:2;grid-row:2;order:0;display:inline-flex;align-items:center;justify-self:start}
+  html:not(.handset) .lib .list>.item.songrow>.lb-chip{grid-column:3;grid-row:2;order:0;justify-self:start;min-width:0}
+  html:not(.handset) .lib .list>.item.songrow>.dur{grid-column:4;grid-row:2;order:0;text-align:left;justify-self:start}
+  html:not(.handset) .lib .list>.item.songrow>.more{grid-column:6;grid-row:1 / span 2;order:0;align-self:center;padding:6px 4px}
+}
+/* the album page's column header (# TITLE RATING TIME) belongs to the one-line rows, so it goes with them */
+@container pm (max-width:300px){html:not(.handset) .pm-albpage .pm-th{display:none}}
+/* 0.8.2: the search Top result card in the skinniest Library panel (~200 px at 200 % scaling): smaller cover and Play button so the name keeps room */
+@container sr (max-width:240px){html:not(.handset) .sr-top{gap:8px;padding:8px}html:not(.handset) .sr-top .sr-cv{width:44px;height:44px}html:not(.handset) .sr-top .sr-play{min-width:36px;min-height:36px;width:36px;height:36px}html:not(.handset) .sr-name{font-size:16px}}
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small
    accent caps, 11px / 800 / 1.6px letter spacing, a 34px row with the thin divider under it. Devices reads DEVICES (as on the PC panel); the
    Library keeps its zone chip on the right. The phone look of a narrow PC window, narrow screens and TV are unchanged.
