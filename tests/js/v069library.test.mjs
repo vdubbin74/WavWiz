@@ -45,7 +45,7 @@ test('#5: Radio follows the Library Tiles / List pick (side panel and Expanded),
   const rs = readFileSync(join(js, 'radiostation.js'), 'utf8');
   assert.match(rs, /export const setRadioView = v =>/);
   assert.match(rs, /if \(viewPick\) return viewPick === 'grid';/);
-  assert.match(src, /if \(k === 'radio' && !phone\) setRadioView\(gridOn\('radio'\) \? 'grid' : 'list'\);/);
+  assert.match(src, /if \(k === 'radio'\) setRadioView\(gridOn\('radio'\) \? 'grid' : 'list'\);/);
   assert.match(readFileSync(join(js, 'radiotab.js'), 'utf8'), /function setFilter\(q\)/);
   assert.match(readFileSync(join(js, 'playlists.js'), 'utf8'), /setFilter: q =>/);
 });

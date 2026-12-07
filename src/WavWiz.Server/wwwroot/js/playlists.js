@@ -1,6 +1,7 @@
 import { h, api, toast, dialog, fmtTime, fmtDur, ask } from './util.js';
 import { cover, coverGlyph, trackArt, isLive } from './art.js';
-import { smartSection } from './smartpl.js';
+import { smartSection, openSmartEditor } from './smartpl.js';
+import { popAt, closePop } from './popover.js';
 import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG, longPress } from './ui.js';
 import { attachCtx } from './ctxmenu.js';
 import { isFav, toggleFav } from './fav.js';
@@ -9,21 +10,47 @@ import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './pli
 
 /** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
-  const root = h('div', { class: 'plroot' }); let openId = null, filter = '', view = 'list';   // 0.8.2: view = the Library's Tiles / List pick for Playlists   // 0.6.9 #4: filter = the Library search box text
+  const root = h('div', { class: 'plroot' }); let openId = null, filter = '', view = 'list', lastCounts = null;   // 0.8.2: view = the Library's Tiles / List pick for Playlists   // 0.6.9 #4: filter = the Library search box text
   // 0.8.2: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
   const afterImport = () => { openId ? drawOne(openId) : drawList(); };
   if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null, afterImport);
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
+  const onPhone = () => typeof document !== 'undefined' && !!document.documentElement.classList.contains('handset');
+  const listHint = () => canControl(S)
+    ? (onPhone() ? "Add songs from any song's ⋯ menu or long-press." : "Add songs from any song's ⋯ menu, or drag them onto the Playlists tab.")
+    : 'Your access is view-only.';
+  async function createPlaylist(name, fromQueue) {
+    const n = String(name || '').trim();
+    if (!n) { toast('Type a name first.', true); return false; }
+    return !!(await act(() => api('/playlists', { method: 'POST', body: { name: n, fromQueue } }), 'Playlist created'));
+  }
+  function openNamePrompt(anchor, { title, ok, fromQueue, extra }) {
+    const nm = h('input', { type: 'text', class: 'grow plname', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name' });
+    const go = async () => { if (await createPlaylist(nm.value, fromQueue)) pop.close('done'), drawList(); };
+    nm.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } });
+    const kids = [h('div', { class: 'field' }, nm), h('button', { type: 'button', class: 'btn primary', onclick: go }, ok)];
+    if (extra) kids.push(extra);
+    const body = h('div', { class: 'pladd-pop' }, ...kids);
+    const pop = popAt(anchor, body, { title, cls: 'pladd-popwrap', initialFocus: nm });
+  }
+  const newBtn = h('button', { type: 'button', class: 'librad-chip libpl-new', 'aria-haspopup': 'dialog', onclick: ev => {
+    ev.stopPropagation();
+    const smart = h('button', { type: 'button', class: 'btn', 'data-act': 'newsmart', onclick: () => { closePop(); openSmartEditor(null, drawList, S); } }, 'New smart playlist…');
+    openNamePrompt(newBtn, { title: 'New playlist', ok: 'Create empty', fromQueue: false, extra: canControl(S) ? smart : null });
+  } }, '+ New');
+  const saveBtn = h('button', { type: 'button', class: 'librad-chip libpl-save', 'aria-haspopup': 'dialog', onclick: ev => {
+    ev.stopPropagation();
+    openNamePrompt(saveBtn, { title: 'Save the queue', ok: 'Save queue', fromQueue: true });
+  } }, 'Save queue');
+  const importBtn = h('button', { type: 'button', class: 'librad-chip libpl-import lb-import', 'data-act': 'import', onclick: ev => { ev.stopPropagation(); chooseFile(S, afterImport); } }, 'Import…');
+  const chips = h('div', { class: 'tabs libpl-chips', role: 'toolbar', 'aria-label': 'Playlist actions' }, ...(canControl(S) ? [newBtn, saveBtn, importBtn] : []));
 
   async function drawList() {
     openId = null; let lists = []; try { lists = await api('/playlists'); } catch (e) { root.replaceChildren(h('p', { class: 'err' }, e.message)); return; }
     const all = lists.length; if (filter) lists = lists.filter(p => String(p.name || '').toLowerCase().includes(filter.toLowerCase()));   // 0.6.9 #4: Library search box
-    const nm = h('input', { type: 'text', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name' });
-    const create = async fromQueue => { const name = nm.value.trim(); if (!name) return toast('Type a name first.', true); if (await act(() => api('/playlists', { method: 'POST', body: { name, fromQueue } }), 'Playlist created')) { nm.value = ''; drawList(); } };
-    root.replaceChildren(h('h2', null, 'Playlists'), h('p', { class: 'dim small' }, canControl(S) ? 'Drag songs, albums or artists from the Library onto a playlist (or use the ⋯ menu / long-press on a phone).' : 'Your access is view-only.'),
-      canControl(S) ? h('div', { class: 'card' }, h('div', { class: 'row wrap' }, h('div', { class: 'grow plname' }, nm), h('button', { class: 'btn primary', onclick: () => create(false) }, 'Create empty'), h('button', { class: 'btn', onclick: () => create(true) }, 'Save the queue'),
-        h('button', { class: 'btn lb-import', type: 'button', 'data-act': 'import', onclick: () => chooseFile(S, afterImport) }, ico('import'), 'Import…')),
-        h('div', { class: 'dim small lb-hint' }, 'Import an M3U, M3U8, PLS, XSPF or CSV playlist.', h('span', { class: 'lb-hint-drop' }, ' You can also drop the file anywhere in this window.'))) : null,
+    lastCounts = { shown: lists.length, all, q: filter };
+    // 0.8.3: heading and create form moved to the Library header (count line + + New / Save queue / Import… chips)
+    root.replaceChildren(h('p', { class: 'dim small pl-hint' }, listHint()),
       lists.length && view === 'grid' ? h('ul', { class: 'tilegrid tg-playlists' }, lists.map(p => plTile(p))) :
       lists.length ? h('ul', { class: 'list' }, lists.map(p => {
         // 0.8.2: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
@@ -36,7 +63,7 @@ export function playlistsView(S, opts = {}) {
         if (canControl(S)) dropTarget(card, ref => isRemoteRef(ref) ? toast(REMOTE_PL_MSG, true) : act(() => api(`/playlists/${p.id}/items`, { method: 'POST', body: ref }), `Added to ${p.name}`).then(drawList));
         return card;
       })) : h('p', { class: 'dim' }, filter && all ? `No playlist matches “${filter}”.` : 'No playlists yet.'));
-    const sm = await smartSection(canControl(S), drawList, S); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
+    const sm = await smartSection(canControl(S), drawList, S, filter); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
   }
   // 0.8.2: Tiles view - the same tile size and grid as album tiles, a 2x2 mosaic of the first songs' covers, the name, the item count and the
   // Imported / to review pills. Tap opens it; ⋯, right-click and long-press open the same menu as the row; drop songs on it like on the row.
@@ -112,7 +139,7 @@ export function playlistsView(S, opts = {}) {
   // Direct routes and desktop retain the original eager initialization.
   if (!opts.deferInitial) drawList();
   // 0.8.2: open(id) - a search result opens that playlist on the next reload (the Library then switches to Playlists)
-  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; }, setView: v => { view = v === 'grid' ? 'grid' : 'list'; } };
+  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; lastCounts = null; }, setView: v => { view = v === 'grid' ? 'grid' : 'list'; }, counts: () => openId ? null : lastCounts, chips: () => chips };
 }
 
 /** 0.8.2: a playlist's art - a 2x2 mosaic of its first songs' covers (one cover when it has fewer than 4), else the note glyph.

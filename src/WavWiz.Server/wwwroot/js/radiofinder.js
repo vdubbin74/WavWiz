@@ -1,11 +1,9 @@
-// B6 radio finder (Radio Browser). RADIO-1 (Nov 9 2026): full-width search row - name + Genre + Country pickers (the themed F152
-// wsel, filled from /radio/finder/tags + /countries, which the server already proxies), a friendly empty state before the first
-// search, finder favorites only when there are some, podcast list without the always-open Add form (radiotab hosts a quiet toggle).
-// RADIO-2: search results follow the Radio tiles/list toggle; right-click menu; drag to queue; no star/X buttons on result rows.
+// B6 radio finder leftovers (Radio Browser favorites + podcast RSS lists).
+// 0.8.3: the Find stations form (name + genre + country + Search + empty state) moved to the Library header
+// (search bar + Any genre / Any country chips). This file keeps Finder favorites and the podcast list.
 import { h, api, toast } from './util.js';
 import { canControl } from './ui.js';
-import { wsel } from './wwselect.js';
-import { radioGridOn, finderStationTile, finderStationRow, radioPlayGuard, radioPlayTip } from './radiostation.js';
+import { radioPlayGuard, radioPlayTip } from './radiostation.js';
 import { radioBlockedNow, RADIO_JB_TIP } from './zones40.js';
 import { attachCtx } from './ctxmenu.js';
 
@@ -24,53 +22,10 @@ export function pinCountries(cs, pinned = ['US', 'USA']) {
 
 export function radioFinderView(S, act, { onSaved } = {}) {
   const root = h('div');
-  const q = h('input', { type: 'search', placeholder: 'Station name', class: 'grow', 'aria-label': 'Station name', onkeydown: ev => { if (ev.key === 'Enter') search(); } });
-  const tag = wsel({ 'aria-label': 'Genre', class: 'radpick', onchange: () => { if (searched) search(); } }, h('option', { value: '' }, 'Any genre'));
-  const country = wsel({ 'aria-label': 'Country', class: 'radpick', onchange: () => { if (searched) search(); } }, h('option', { value: '' }, 'Any country'));
-  const results = h('div', { class: 'radresults', 'aria-live': 'polite' }); const favs = h('div'); const pods = h('div');
-  let searched = false, listsLoaded = false, lastRows = [], savedUrls = new Set();
+  const favs = h('div'); const pods = h('div');
+  let savedUrls = new Set();
 
-  function setSavedUrls(set) { savedUrls = set || new Set(); if (searched && lastRows.length) paintStations(results, lastRows); }
-
-  async function loadLists() {
-    if (listsLoaded) return; listsLoaded = true;
-    try {
-      const tags = await api('/radio/finder/tags?limit=80');
-      tag.replaceChildren(h('option', { value: '' }, 'Any genre'), ...(tags || []).map(t => h('option', { value: t.name }, t.name)));
-    } catch { listsLoaded = false; }
-    try {
-      const cs = await api('/radio/finder/countries');
-      country.replaceChildren(h('option', { value: '' }, 'Any country'), ...pinCountries(cs).map(c => h('option', { value: c.code }, c.name || c.code)));
-    } catch { listsLoaded = false; }
-  }
-
-  function emptyState() {
-    return h('div', { class: 'radempty' },
-      h('span', { class: 'radempty-ic', 'aria-hidden': 'true' }, '📻'),
-      h('b', null, 'Find something to listen to'),
-      h('span', { class: 'small' }, 'Search by name, or pick a genre or country and press Search. Leave it all blank for the most popular stations.'));
-  }
-
-  async function search() {
-    searched = true;
-    results.replaceChildren(h('p', { class: 'dim' }, 'Searching…'));
-    try {
-      const rows = await api(`/radio/finder/search?name=${encodeURIComponent(q.value)}&tag=${encodeURIComponent(tag.value)}&country=${encodeURIComponent(country.value)}`);
-      lastRows = rows || [];
-      paintStations(results, lastRows);
-    } catch (e) { results.replaceChildren(h('p', { class: 'err' }, e.message)); }
-  }
-
-  function paintStations(el, rows) {
-    if (!rows?.length) { el.replaceChildren(h('p', { class: 'dim' }, 'No stations found.')); return; }
-    const opts = { S, act, onChange: () => { onSaved?.(); loadFavs(); }, savedIds: savedUrls };
-    const grid = radioGridOn();
-    if (grid) {
-      el.replaceChildren(h('ul', { class: 'tilegrid tg-radio radfind-grid' }, rows.map(r => finderStationTile(r, opts))));
-    } else {
-      el.replaceChildren(h('div', { class: 'radfind-list' }, ...rows.map(r => finderStationRow(r, opts))));
-    }
-  }
+  function setSavedUrls(set) { savedUrls = set || new Set(); }
 
   async function loadFavs() {
     try {
@@ -137,14 +92,8 @@ export function radioFinderView(S, act, { onSaved } = {}) {
   }
 
   function draw() {
-    root.replaceChildren(
-      h('div', { class: 'sec' }, 'Find stations'),
-      h('p', { class: 'dim small' }, 'Search community radio stations (Radio Browser). Direct stream URLs and podcast RSS work too.'),
-      h('div', { class: 'radsearch' }, q, tag, country, h('button', { class: 'btn primary', onclick: search }, 'Search')),
-      results, favs, pods);
-    if (!searched) results.replaceChildren(emptyState());
-    else if (lastRows.length) paintStations(results, lastRows);
-    loadLists(); loadFavs(); loadPods();
+    root.replaceChildren(favs, pods);
+    loadFavs(); loadPods();
   }
   draw();
   return { el: root, reload: draw, reloadPods: loadPods, setSavedUrls };

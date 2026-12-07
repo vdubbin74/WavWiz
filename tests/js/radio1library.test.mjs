@@ -12,31 +12,33 @@ const css = () => readFileSync(join(www, 'app.css'), 'utf8');
 
 test('RADIO-1 My stations section comes before the finder and keeps Library tiles/list', () => {
   const t = js('radiotab.js');
-  assert.ok(t.indexOf("'radcol radsaved'") < t.indexOf("'radcol radfind'"), 'saved stations first');
+  assert.match(t, /'radcol radsaved'[\s\S]*findSec/, 'saved stations first in the page');
   assert.match(t, /tilegrid tg-radio' : 'list'/);
   assert.match(t, /savedStationTile/);
   assert.match(js('radiostation.js'), /savedStationTile|stationArt/);
 });
 
-test('RADIO-1 Add station / Add podcast are quiet toggles, forms collapsed by default', () => {
+test('RADIO-1 / 0.8.3: + Add lives on the header chip row; Find stations form and bottom add toggles are gone', () => {
   const t = js('radiotab.js'), f = js('radiofinder.js');
-  assert.match(t, /let openKey = null;/);
-  assert.match(t, /class: 'btn sm quiet', 'data-radadd': k, 'aria-expanded'/);
-  assert.match(t, /toggle\('station', 'Add station'\), toggle\('podcast', 'Add podcast'\)/);
-  assert.match(t, /openKey \? forms\[openKey\]\(\) : ''/);
-  assert.doesNotMatch(f, /'Add feed'/, 'finder no longer renders an always-open podcast form');
+  assert.match(t, /class: 'tabs librad-chips'/);
+  assert.match(t, /'\+ Add'/);
+  assert.match(t, /Stream URL or podcast RSS/);
+  assert.doesNotMatch(t, /data-radadd/);
+  assert.doesNotMatch(t, /toggle\('station', 'Add station'\)/);
+  assert.doesNotMatch(f, /class: 'radsearch'/);
+  assert.doesNotMatch(f, /emptyState/);
+  assert.doesNotMatch(f, /'Add feed'/, 'finder does not render an always-open podcast form');
   assert.match(f, /reloadPods: loadPods/);
 });
 
-test('RADIO-1 finder: full-width row with Genre + Country pickers fed by the server lists, empty state first', () => {
-  const f = js('radiofinder.js');
-  assert.match(f, /wsel\(\{ 'aria-label': 'Genre'/);
-  assert.match(f, /wsel\(\{ 'aria-label': 'Country'/);
-  assert.match(f, /api\('\/radio\/finder\/tags\?limit=80'\)/);
-  assert.match(f, /api\('\/radio\/finder\/countries'\)/);
-  assert.match(f, /h\('div', \{ class: 'radsearch' \}, q, tag, country,/);
-  assert.match(f, /if \(!searched\) results\.replaceChildren\(emptyState\(\)\)/);
-  assert.match(f, /tag=\$\{encodeURIComponent\(tag\.value\)\}&country=\$\{encodeURIComponent\(country\.value\)\}/);
+test('RADIO-1 / 0.8.3: Genre and Country pickers live in the Radio header chip row and are fed by the server lists', () => {
+  const t = js('radiotab.js');
+  assert.match(t, /wsel\(\{ 'aria-label': 'Genre'/);
+  assert.match(t, /wsel\(\{ 'aria-label': 'Country'/);
+  assert.match(t, /api\('\/radio\/finder\/tags\?limit=80'\)/);
+  assert.match(t, /api\('\/radio\/finder\/countries'\)/);
+  assert.match(t, /pinCountries\(cs\)/);
+  assert.match(t, /tag=\$\{encodeURIComponent\(tagV\)\}&country=\$\{encodeURIComponent\(countryV\)\}/);
 });
 
 test('RADIO-1 / RADIO-2: no danger ✕ on stations; podcast remove stays ww-close; padding + phone sizes in CSS', () => {
@@ -46,8 +48,7 @@ test('RADIO-1 / RADIO-2: no danger ✕ on stations; podcast remove stays ww-clos
   assert.match(f, /class: 'btn ww-close', 'aria-label': 'Remove podcast /);
   assert.match(s, /\/\* ===== RADIO-1/);
   assert.match(s, /\.radiotab2 \.radadd\{margin-top:20px\}/);
-  assert.match(s, /\.radiotab2 \.radsearch\{display:flex;flex-wrap:wrap/);
   assert.match(s, /\.radiotab2 \.btn\.quiet\{background:transparent/);
-  assert.match(s, /radiotab2 \.radsearch \.wwdd\.radpick/);
-  assert.match(s, /radiotab2 \.radsearch input\[type=search\]/);
+  assert.match(s, /\.lib \.libhead \.librad-chips/);
+  assert.match(s, /\.view \.phone-library \.libhead \.librad-chip/);
 });

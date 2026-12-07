@@ -162,8 +162,10 @@ export function openSmartEditor(sp, onSaved, S = null) {
 }
 
 /** The Smart playlists card list for the Playlists page. */
-export async function smartSection(can, onChange, S = null) {
+export async function smartSection(can, onChange, S = null, filter = '') {
   let list = []; try { list = await api('/smart') || []; } catch { return null; }
+  const q = String(filter || '').trim().toLowerCase();
+  if (q) list = list.filter(sp => String(sp.name || '').toLowerCase().includes(q));
   const act = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message, true); } };
   return h('div', { class: 'smart-sec' }, h('h3', null, 'Smart playlists'),
     can ? h('button', { class: 'btn', 'data-act': 'newsmart', onclick: () => openSmartEditor(null, onChange, S) }, 'New smart playlist…') : null,
@@ -173,5 +175,5 @@ export async function smartSection(can, onChange, S = null) {
         h('button', { class: 'btn', 'aria-label': 'Add ' + sp.name + ' to the queue', onclick: () => act(() => api('/queue/add', { method: 'POST', body: { kind: 'smart', id: sp.id } }), 'Added to the queue') }, '＋'),
         h('button', { class: 'btn', onclick: () => openSmartEditor(sp, onChange, S) }, 'Edit'),
         h('button', { class: 'btn danger', 'aria-label': 'Delete ' + sp.name, onclick: async () => { if (await ask(`Delete “${sp.name}”?`, 'The songs stay in your library.', { ok: 'Delete', danger: true })) act(async () => { await api('/smart/' + sp.id, { method: 'DELETE' }); onChange?.(); }); } }, '✕')] : null))
-      : h('p', { class: 'dim small' }, 'No smart playlists yet. They fill themselves from rules like genre, year or recently added.'));
+      : h('p', { class: 'dim small' }, q ? `No smart playlist matches “${filter}”.` : 'No smart playlists yet. They fill themselves from rules like genre, year or recently added.'));
 }

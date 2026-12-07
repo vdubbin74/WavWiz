@@ -2,7 +2,8 @@ import { h, api, toast, fmtTime } from './util.js';
 import { cover, coverGlyph, trackArt, artistCover } from './art.js';
 import { icon } from './icons.js';
 import { pulse } from './motion.js';
-import { attachItem, refTracks, refNode, albumNode, canControl, isAdmin, playNow, playShuffled, addToQueue, playNext, chunked, pickPlaylist, songsLabel } from './ui.js';
+import { attachItem, refTracks, refNode, albumNode, canControl, isAdmin, playNow, playShuffled, addToQueue, playNext, chunked, pickPlaylist, songsLabel, MIME } from './ui.js';
+import { PD, pointerDropTarget } from './pdrag.js';
 import { SORTS, loadLibPrefs, saveLibPrefs, sortRows, isLetterSort, letterIndex, LETTERS, fitAzLetters, visibleCssHeight, tabView, VIEW_TABS, blockColors, tileSpec, tileCount, byDecade } from './libsort.js';
 import { heartBtn, albumRef, loadFavs } from './fav.js';
 import { rateChip, loadRatings } from './rating.js';
@@ -52,7 +53,7 @@ export const remoteSortKind = (rmode, stacked = false) => stacked ? 'remote' : r
 /** F174 leftover key "rs:{serverId}" — still recognized for saved-tab migration (F235 drops the tabs). */
 export const isRsTab = k => typeof k === 'string' && k.startsWith('rs:');
 const GRID_KINDS = new Set(['albums', 'recent', 'favorites', 'artists', 'genres', 'years', 'remote', 'radio', 'playlists']);
-const COUNT_LABEL = { artists: 'artists', albums: 'albums', genres: 'genres', years: 'years', recent: 'albums', folders: 'folders', favorites: 'favorites', songs: 'songs', radio: 'stations', playlists: 'playlists' };
+const COUNT_LABEL = { artists: 'artists', albums: 'albums', genres: 'genres', years: 'years', recent: 'albums', folders: 'folders', favorites: 'favorites', songs: 'songs', radio: 'stations', playlists: 'playlists', inputs: 'inputs' };
 
 const folderGlyph = () => icon('folder', 'fold-ic');
 /** 0.2.1 F13: round artist photo (MusicBrainz / Wikidata via the server, cached); a generated portrait until / unless one is found. */
@@ -224,9 +225,61 @@ export function libraryView(S, opts = {}) {
     srcSlot.after(searchField);
     if (had) { search.focus({ preventScroll: true }); try { search.setSelectionRange(a, b); } catch { /* type=search */ } }
   };
-  const srcTabs = () => h('div', { class: 'tabs xtabs libsrc-tabs', role: 'tablist', 'aria-label': 'Library source' },
-    ...[['local', 'Local'], ['remote', 'Remote'], ['radio', 'Radio'], ['playlists', 'Playlists'], ...(showInputsTab(inputsN) || st.source === 'inputs' ? [['inputs', 'Inputs']] : [])].map(([k, l]) =>
-      h('button', { type: 'button', role: 'tab', 'data-src': k, class: st.source === k ? 'on' : '', 'aria-selected': String(st.source === k), onclick: () => setSource(k) }, l)));
+  // 0.8.3: hover the Playlists tab for ~500 ms while dragging Library items to switch there and drop on a playlist.
+  // PC only (html.handset / TV keep ⋯ / long-press). Stay on Playlists after a drop. Esc still cancels the drag.
+  const SPRING_MS = 500;
+  const springPark = h('div', { class: 'lib-drag-park', hidden: true, 'aria-hidden': 'true' });
+  let springTimer = 0, springKeepSrc = false;
+  const springOk = () => !document.documentElement.classList.contains('handset') && !document.documentElement.classList.contains('tv');
+  const libDragOn = ev => {
+    if (!springOk()) return false;
+    if (PD.active?.payload?.lib) return true;
+    if (ev?.dataTransfer?.types) return ev.dataTransfer.types.includes(MIME);
+    return false;
+  };
+  const disarmSpring = () => { clearTimeout(springTimer); springTimer = 0; srcSlot.querySelector('[data-src=playlists]')?.classList.remove('lib-spring'); };
+  function springToPlaylists() {
+    disarmSpring();
+    if (st.source === 'playlists' || !springOk()) return;
+    const row = root.querySelector('.dragging');
+    if (row) springPark.append(row);   // keep pointer-capture / HTML5 drag source alive across the redraw
+    st.source = 'playlists'; saveSource();
+    st.stack = []; st.q = ''; search.value = '';
+    springKeepSrc = true;
+    Promise.resolve(draw()).finally(() => { springKeepSrc = false; });
+  }
+  function armSpring(btn) {
+    if (st.source === 'playlists' || !springOk()) return;
+    btn.classList.add('lib-spring');
+    if (springTimer) return;
+    springTimer = setTimeout(() => { springTimer = 0; springToPlaylists(); }, SPRING_MS);
+  }
+  const srcTabs = () => {
+    const row = h('div', { class: 'tabs xtabs libsrc-tabs', role: 'tablist', 'aria-label': 'Library source' },
+      ...[['local', 'Local'], ['remote', 'Remote'], ['radio', 'Radio'], ['playlists', 'Playlists'], ...(showInputsTab(inputsN) || st.source === 'inputs' ? [['inputs', 'Inputs']] : [])].map(([k, l]) =>
+        h('button', { type: 'button', role: 'tab', 'data-src': k, class: st.source === k ? 'on' : '', 'aria-selected': String(st.source === k), onclick: () => setSource(k) }, l)));
+    const pl = row.querySelector('[data-src=playlists]');
+    if (pl && canControl(S)) {
+      pl.addEventListener('dragenter', ev => { if (libDragOn(ev)) { ev.preventDefault(); armSpring(pl); } });
+      pl.addEventListener('dragover', ev => { if (libDragOn(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; armSpring(pl); } });
+      pl.addEventListener('dragleave', ev => { if (!pl.contains(ev.relatedTarget)) disarmSpring(); });
+      pl.addEventListener('drop', ev => { disarmSpring(); ev.preventDefault(); });   // drop belongs on a playlist row, not the tab
+      pointerDropTarget(pl, {
+        accept: p => !!p?.lib && st.source !== 'playlists' && springOk(),
+        over: () => armSpring(pl),
+        leave: () => disarmSpring(),
+        drop: () => { disarmSpring(); },
+      });
+    }
+    return row;
+  };
+  const clearSpringPark = () => { if (!PD.active) springPark.replaceChildren(); };
+  root.append(springPark);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('dragend', () => { disarmSpring(); clearSpringPark(); }, true);
+    window.addEventListener('pointerup', () => setTimeout(clearSpringPark, 0), true);
+    window.addEventListener('keydown', ev => { if (ev.key === 'Escape') disarmSpring(); }, true);
+  }
 
   const extras = opts.extras || {};
   // 0.7.2: how many audio inputs the server PC has (the Inputs source tab appears only then); refreshed when the list changes
@@ -676,14 +729,31 @@ export function libraryView(S, opts = {}) {
   for (const k of EXTRA_TABS) rootPage[k] = async () => { const v = extras[k]; if (!v) return [empty('Not available here.')];
     // 0.6.9 #5: Radio follows the Library's Tiles / List pick for THIS panel (the side panel's own pick, or the Expanded per-tab / session pick) - it
     // used to read only the Expanded per-tab pref, so the List button in the side panel (or with Remember off) did nothing.
-    if (k === 'radio' && !phone) setRadioView(gridOn('radio') ? 'grid' : 'list');
-    if (k === 'playlists') v.setView?.(!phone && gridOn('playlists') ? 'grid' : 'list');   // 0.8.2: Tiles shows real playlist tiles (List = the rows, unchanged)
+    // 0.6.9 #5 / 0.8.3: Radio and Playlists follow the Library Tiles / List pick on every layout, including the phone
+    if (k === 'radio') setRadioView(gridOn('radio') ? 'grid' : 'list');
+    if (k === 'playlists') v.setView?.(gridOn('playlists') ? 'grid' : 'list');   // 0.8.2: Tiles shows real playlist tiles (List = the rows, unchanged)
     // 0.6.9 #4: the search box above filters My stations / the playlists by name instead of saying "use the finder below"
     if (k === 'radio' || k === 'playlists') v.setFilter?.(st.source === k ? st.q : '');
-    v.reload?.(); st.kind = null; st.count = null; return [h('div', { class: 'libextra', 'data-extra': k }, v.el)]; };
+    await v.reload?.();
+    // 0.8.3: the Library count line (same spot as "1249 artists") shows "My stations · 37" / "12 playlists"
+    if (k === 'radio' && typeof v.counts === 'function') { const c = v.counts(); st.kind = 'radio'; st.count = c ? c.all : null; }
+    else if (k === 'playlists' && typeof v.counts === 'function') { const c = v.counts(); st.kind = c ? 'playlists' : null; st.count = c ? c.all : null; }
+    else if (k === 'inputs' && v.count != null) { st.kind = 'inputs'; st.count = v.count; }
+    else { st.kind = null; st.count = null; }
+    if (k === 'radio' && v.el && !v._countHook) {
+      v._countHook = true;
+      v.el.addEventListener('wavwiz:radiocount', () => {
+        if (st.source !== 'radio') return;
+        const c = v.counts?.(); if (c) st.count = c.all;
+        const onLine = (compact && !expanded && !st.stack.length) || phone;
+        paintCount(onLine ? pageCountLabel() : '');
+        if (expanded) drawTools('radio');
+      });
+    }
+    return [h('div', { class: 'libextra', 'data-extra': k }, v.el)]; };
   const extraPage = k => rootPage[k]();
   const pageKind = () => {
-    if (st.q) return null;
+    if (st.q && st.source !== 'radio' && st.source !== 'playlists') return null;
     if (st.stack.length) return st.stack[st.stack.length - 1].kind;
     if (st.source === 'radio') return 'radio';
     if (st.source === 'playlists') return 'playlists';
@@ -703,6 +773,24 @@ export function libraryView(S, opts = {}) {
       [[RS_ALL, 'All remote libraries'], ...RS.map(sv => [sv.id, sv.label + (sv.lastError ? ' (offline)' : '')])], isAll ? RS_ALL : cur.id,
       id => { st.rsid = id; saveRsid(); st.stack = []; draw(); });
   }
+  /** 0.8.3: Radio uses "My stations · 37" (or "2 of 37" while filtering) in the same count line as "1249 artists". */
+  function pageCountLabel() {
+    if (st.source === 'radio' && !st.stack.length) {
+      const c = extras.radio?.counts?.();
+      if (!c) return st.count != null ? `My stations · ${st.count}` : '';
+      if (c.filtering) {
+        return c.more != null ? `${c.shown} saved · ${c.more} more` : `${c.shown} saved`;
+      }
+      return `My stations · ${c.all}`;
+    }
+    if (st.source === 'playlists' && !st.stack.length) {
+      const c = extras.playlists?.counts?.();
+      if (!c) return st.count != null ? `${st.count} playlist${st.count === 1 ? '' : 's'}` : '';
+      return c.q ? `${c.shown} of ${c.all} playlist${c.all === 1 ? '' : 's'}` : `${c.all} playlist${c.all === 1 ? '' : 's'}`;
+    }
+    const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
+    return lab && st.count != null ? `${st.count} ${lab}` : '';
+  }
   /** The count line (phone / side panel): "36 results" on the left, the Remote library dropdown on the right of the SAME line. */
   function paintCount(txt) {
     const pk = expanded ? null : rsPick();
@@ -711,9 +799,8 @@ export function libraryView(S, opts = {}) {
   }
   /** F239: tools = Sort / flip / tiles — sources live in libsrcslot above search. */
   function drawTools(kind) {
-    // Phone adapters expose their own supported controls. Do not advertise
-    // a Library sort/view/filter that cannot operate their station/playlist DOM.
-    if ((phone && st.source === 'playlists') || st.source === 'inputs') { tools.replaceChildren(); return; }
+    // Inputs has no sort or tiles/list. Radio and Playlists use the same tools row as Local, including on a phone.
+    if (st.source === 'inputs') { tools.replaceChildren(); return; }
     const kids = [];
     const sk = kind === 'remote' && st.source === 'remote' && !st.q ? remoteSortKind(st.rmode, st.stack.length > 0) : kind;   // 0.6.9 #4
     if (sk && SORTS[sk]) {
@@ -722,7 +809,7 @@ export function libraryView(S, opts = {}) {
       const flip = canFlip ? h('button', { type: 'button', class: 'chipbtn libflip' + (P.flip[sk] ? ' on' : ''), 'aria-pressed': String(P.flip[sk]), title: P.flip[sk] ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: () => { P.flip[sk] = !P.flip[sk]; save(); draw(); } }, P.flip[sk] ? 'Z–A ↑' : 'A–Z ↓') : null;
       kids.push(expanded ? h('span', { class: 'small dim' }, 'Sort:') : null, sel, flip);
     }
-    const canGrid = kind && !(phone && kind === 'radio') && ((expanded ? VIEW_TABS.includes(kind) : GRID_KINDS.has(kind) || kind === 'albums'));
+    const canGrid = kind && ((expanded ? VIEW_TABS.includes(kind) : GRID_KINDS.has(kind) || kind === 'albums'));
     if (canGrid) {
       const cur = gridOn(kind) ? 'grid' : 'list';
       kids.push(h('span', { class: 'seg libview', role: 'group', 'aria-label': 'Tiles or list' },
@@ -730,7 +817,7 @@ export function libraryView(S, opts = {}) {
         h('button', { type: 'button', class: cur === 'list' ? 'on' : '', 'aria-pressed': String(cur === 'list'), 'aria-label': 'List', title: 'List', onclick: () => setView(kind, 'list') }, '☰')));
     }
     kids.push(h('span', { class: 'grow' }));
-    if (expanded && st.count != null) kids.push(h('span', { class: 'small dim libn' }, `${st.count} ${COUNT_LABEL[kind] || (kind ? 'results' : '')}`));
+    if (expanded) { const lab = pageCountLabel(); if (lab) kids.push(h('span', { class: 'small dim libn' }, lab)); }
     if (expanded) kids.push(rsPick());   // 0.8.2: the Remote library dropdown sits right of the results count (expanded: in the tools row; otherwise in the count line, paintCount)
     tools.replaceChildren(...kids.filter(x => x != null));
   }
@@ -758,11 +845,25 @@ export function libraryView(S, opts = {}) {
     if (phone) paintCount('');  // no stale count while a different source/detail loads
     root.classList.toggle('expanded', expanded); root.classList.toggle('compact', compact && !expanded); root.dataset.tiles = P.tileSize;
     root.dataset.source = st.source;
-    srcSlot.replaceChildren(srcTabs());
+    if (springKeepSrc && srcSlot.querySelector('[data-src]')) {
+      srcSlot.querySelectorAll('[data-src]').forEach(b => {
+        const on = b.dataset.src === st.source;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+    } else srcSlot.replaceChildren(srcTabs());
+    // 0.8.3: Radio / Playlists / Inputs keep the same header slots as Local (search, chip row, sort, count)
+    // so switching tabs does not jump. Radio chips = Any genre / Any country / + Add. Playlists chips = + New /
+    // Save queue / Import…. Inputs has nothing to search or filter, so the field stays hidden and the chip row
+    // is an empty spacer at the same height.
     const hideCats = PAGE_SOURCES.has(st.source);
-    head.hidden = phone && hideCats;
-    searchField.hidden = (phone && hideCats) || st.source === 'inputs';  // Radio keeps its real finder; Playlists its create/open tools; Inputs has nothing to search
-    tabsSlot.hidden = hideCats; if (!hideCats) tabsSlot.replaceChildren(tabs()); else tabsSlot.replaceChildren();
+    head.hidden = false;
+    searchField.hidden = st.source === 'inputs';
+    tabsSlot.hidden = false;
+    if (!hideCats) tabsSlot.replaceChildren(tabs());
+    else if (st.source === 'radio' && extras.radio?.chips) tabsSlot.replaceChildren(extras.radio.chips());
+    else if (st.source === 'playlists' && extras.playlists?.chips) tabsSlot.replaceChildren(extras.playlists.chips());
+    else tabsSlot.replaceChildren(h('div', { class: 'libcat-slot', 'aria-hidden': 'true' }));
     placeSearch();
     search.placeholder = searchPlaceholder(st.source);   // 0.6.9 #4: one wording per source, the same in the side panel and the Expanded view
     crumbs.replaceChildren();
@@ -797,8 +898,9 @@ export function libraryView(S, opts = {}) {
       else { strip._azIdx = null; strip.hidden = true; strip.replaceChildren(); hideAzBubble(); }
       content.classList.toggle('grid', !!content.querySelector('.tilegrid'));
       restoreScroll(); requestAnimationFrame(() => { if (my !== drawing) return; restoreScroll(); loading = false; });   // 0.8.1: back where you were (again after layout)
-      const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
-      paintCount(((compact && !expanded && !st.stack.length) || phone) && st.count != null && !st.q && lab ? `${st.count} ${lab}` : '');
+      const onLine = (compact && !expanded && !st.stack.length) || phone;
+      const allowQ = st.source === 'radio' || st.source === 'playlists';
+      paintCount(onLine && (allowQ || !st.q) ? pageCountLabel() : '');
     } catch (e) { if (my === drawing) { content.replaceChildren(h('p', { class: 'err' }, e.message)); loading = false; } }
   }
   window.addEventListener('wavwiz:library', () => { loadRS().finally(() => draw()); });   // F174: servers added / removed / renamed -> tabs follow

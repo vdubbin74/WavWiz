@@ -111,7 +111,7 @@ test('HWMP-23: Radio sort options live in the Library dropdown; My stations has 
   assert.match(t, /adoptMyOrder/);
   assert.doesNotMatch(t, /rad-libsort|rad-libflip|setRadioSort|toggleRadioFlip/);
   assert.match(lib, /canFlip = sk !== 'radio' \|\| \(P\.sort\[sk\] && P\.sort\[sk\] !== 'custom'\)/);
-  assert.match(lib, /phone && st\.source === 'playlists'/);
+  assert.match(lib, /if \(st\.source === 'inputs'\) \{ tools\.replaceChildren\(\); return; \}/);
   assert.doesNotMatch(lib, /phone && \(st\.source === 'radio' \|\| st\.source === 'playlists'\)/);
   assert.doesNotMatch(s, /html\.handset \.radiotab2 \.radsaved-acts,html\.tv \.radiotab2 \.radsaved-acts\{display:flex\}/);
   assert.match(s, /\.radiotab2 \.radsaved-acts\{display:none\}/);

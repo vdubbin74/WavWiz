@@ -10,12 +10,11 @@ const js = rel => readFileSync(join(www, 'js', rel), 'utf8');
 const css = () => readFileSync(join(www, 'app.css'), 'utf8');
 
 test('RADIO-2 search results use tilegrid when Radio view is grid', () => {
-  const f = js('radiofinder.js'), r = js('radiostation.js');
+  const t = js('radiotab.js'), r = js('radiostation.js');
   assert.match(r, /export const radioGridOn/);
-  assert.match(f, /radioGridOn\(\)/);
-  assert.match(f, /tilegrid tg-radio radfind-grid/);
-  assert.match(f, /finderStationTile/);
-  assert.match(f, /finderStationRow/);
+  assert.match(t, /radioGridOn\(\)/);
+  assert.match(t, /tilegrid tg-radio radfind-grid/);
+  assert.match(t, /function moreTile/);
 });
 
 test('RADIO-2 no star or X action buttons on My stations or Find results; favorite is indicator + menu only', () => {

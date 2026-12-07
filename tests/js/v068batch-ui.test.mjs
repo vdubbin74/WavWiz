@@ -164,7 +164,7 @@ test('Library folder and generic placeholders are themed SVGs, not emoji', () =>
 test('Radio Browser pins United States after Any country', () => {
   const src = js('radiofinder.js');
   assert.match(src, /export function pinCountries/);
-  assert.match(src, /pinCountries\(cs\)/);
+  assert.match(js('radiotab.js'), /pinCountries\(cs\)/);
   const pinCountries = loadExport(src, 'pinCountries');
   const cs = [
     { code: 'DE', name: 'Germany' },

@@ -31,6 +31,6 @@ test('server: an already-saved station is returned untouched (its heart is never
 test('client: no add path sends favorite: true; the heart stays the PUT /radio/{id} toggle', () => {
   for (const f of ['radiotab.js', 'radiofinder.js', 'radiostation.js']) assert.doesNotMatch(wd('js/' + f), /favorite:\s*true/, f);
   assert.match(wd('js/radiostation.js'), /act\(`\/radio\/\$\{r\.id\}`, \{ favorite: !r\.favorite \}, 'PUT'\)/);
-  assert.match(wd('js/radiotab.js'), /api\('\/radio', \{ method: 'POST', body: \{ name: name\.value, url: url\.value \} \}\)/);
+  assert.match(wd('js/radiotab.js'), /api\('\/radio', \{ method: 'POST', body: \{ name: stationNameFromUrl\(u\), url: u \} \}\)/);
   assert.match(wd('js/radiofinder.js'), /body: \{ name: e\.title, url: e\.url, genre: 'podcast' \}/);
 });

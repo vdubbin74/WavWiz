@@ -35,9 +35,9 @@ test('isSavedStation matches by stream URL (trailing slash / case) or uuid, and 
 test('wiring: Radio search uses the directory endpoint, debounces, plays without saving, and Save leaves the heart off', () => {
   const t = src('radiotab.js'), lib = src('library.js');
   assert.match(lib, /source === 'radio' \? 'Search stations…'/);
-  assert.match(t, /\/radio\/finder\/search\?name=\$\{encodeURIComponent\(q\)\}/);
+  assert.match(t, /\/radio\/finder\/search\?name=\$\{encodeURIComponent\(q\)\}&tag=\$\{encodeURIComponent\(tagV\)\}&country=\$\{encodeURIComponent\(countryV\)\}/);
   assert.match(t, /MORE_DEBOUNCE_MS = 350/);
-  assert.match(t, /q\.length < 2/);
+  assert.match(t, /filter\.length >= 2/);
   assert.match(t, /if \(gen !== moreGen\) return/);
   assert.match(t, /kind: 'url', url, name: r\.name/);
   assert.match(t, /api\('\/radio\/finder\/save', \{ method: 'POST', body: r \}\)/);
