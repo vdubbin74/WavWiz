@@ -2304,6 +2304,10 @@ dialog.settings-dlg>header{border-bottom:2px solid var(--accent)}
 .pldrop>button:focus-visible{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 @media (hover:hover) and (pointer:fine){.pldrop>button:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}}
 .pldrop .pl-h{padding:4px 10px}
+.pldrop .pl-sec{padding:8px 10px 2px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}.pldrop .pl-end{display:none}
+.pldrop .pl-find{margin:2px 6px 4px;width:calc(100% - 12px);min-width:0;flex:none}
+.pldrop>.pl-item,.pldrop>.pl-newbtn{flex:none}
+.pldrop .pl-newbtn{color:var(--accent-text,var(--accent));font-weight:600}
 .pldrop .pl-new{display:flex;gap:6px;padding:4px 6px}.pldrop .pl-new[hidden]{display:none}.pldrop .pl-new input{flex:1;min-width:0}
 .qsave{gap:6px}.qsave-in{width:180px}
 /* J8: Sleep timer menu (Now Playing) */

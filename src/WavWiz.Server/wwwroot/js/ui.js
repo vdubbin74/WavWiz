@@ -4,6 +4,7 @@ import { openCtx } from './ctxmenu.js';
 import { h, api, toast, dialog, getApiZone } from './util.js';
 import { isFav, toggleFav } from './fav.js';
 import { starsEl, getRating, setRating } from './rating.js';
+import { readMru, recordMru, splitPlaylists, FILTER_AFTER } from './plmru.js';
 import { bindSelectable, isSelectableRef, isSelected, selActive, selCount, selIds, toggleSel, inListOrder, onScreenOrder } from './selection.js';
 
 export const canControl = S => S.auth && S.auth.role !== 'view';
@@ -56,14 +57,32 @@ export async function pickPlaylist(S, ref, title = 'Add to playlist', scope = nu
   let closed = false;
   const close = reason => { if (closed) return; closed = true; box.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); scope?.onClose?.(reason); };
   const outside = ev => { if (!box.contains(ev.target)) close(); }, esc = ev => { if (ev.key === 'Escape') { if (scope) { ev.preventDefault(); ev.stopImmediatePropagation(); } close(scope ? 'escape' : undefined); } };
-  const add = async id => { if (scope && (closed || !scope.valid())) { close(); return; } try { const r = await api(`/playlists/${id}/items`, { method: 'POST', body: ref }); toast(`Added ${r.added} item(s)`); close('done'); window.dispatchEvent(new CustomEvent('wavwiz:playlists')); try { onAdded?.(r); } catch { /* caller's problem */ } } catch (e) { toast(e.message, true); } };
+  const add = async id => { if (scope && (closed || !scope.valid())) { close(); return; } try { const r = await api(`/playlists/${id}/items`, { method: 'POST', body: ref }); toast(`Added ${r.added} item(s)`); recordMru(id); close('done'); window.dispatchEvent(new CustomEvent('wavwiz:playlists')); try { onAdded?.(r); } catch { /* caller's problem */ } } catch (e) { toast(e.message, true); } };
   const nm = h('input', { type: 'text', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name', onkeydown: ev => { if (ev.key === 'Enter') create(); } });
   const create = async () => { if (scope && (closed || !scope.valid())) { close(); return; } const name = nm.value.trim(); if (!name) { nm.focus(); return; } try { const p = await api('/playlists', { method: 'POST', body: { name } }); await add(p.id); } catch (e) { toast(e.message, true); } };
   const newRow = h('div', { class: 'pl-new', hidden: true }, nm, h('button', { class: 'btn sm primary', type: 'button', onclick: create }, 'Add'));
+  // 0.8.3: "New playlist…" first (type a name, Enter / Add makes it and adds the songs in one step), a Find box when the list is long,
+  // then the playlists you used last under "Recent", then the rest. The rows are direct children of the popover so the existing styles apply.
+  const item = p => h('button', { type: 'button', role: 'menuitem', class: 'pl-item', onclick: () => add(p.id) }, h('span', { class: 'grow ell' }, p.name), h('span', { class: 'small dim' }, String(p.count)));
+  const mru = readMru(), end = h('div', { class: 'pl-end', hidden: true });
+  const draw = q => {
+    for (const n of [...box.children]) if (n.classList.contains('pl-item') || n.classList.contains('pl-sec') || n.classList.contains('pl-none')) n.remove();
+    const g = splitPlaylists(lists, mru, q);
+    const rows = [];
+    if (g.headed) rows.push(h('div', { class: 'pl-h pl-sec small dim' }, 'Recent'));
+    rows.push(...g.recent.map(item));
+    if (g.headed) rows.push(h('div', { class: 'pl-h pl-sec small dim' }, 'All playlists'));
+    rows.push(...g.rest.map(item));
+    if (!rows.length) rows.push(h('div', { class: 'pl-h pl-none small dim' }, q ? 'No playlist by that name' : 'No playlists yet'));
+    for (const r of rows) box.insertBefore(r, end);
+  };
+  const find = lists.length > FILTER_AFTER ? h('input', { type: 'text', class: 'pl-find', placeholder: 'Find a playlist', 'aria-label': 'Find a playlist', autocomplete: 'off',
+    oninput: () => draw(find.value), onkeydown: ev => { if (ev.key === 'Enter') { const f = box.querySelector('.pl-item'); if (f) { ev.preventDefault(); f.click(); } } } }) : null;
   const box = h('div', { class: 'pldrop mpanel', role: 'menu', 'aria-label': title },
     h('div', { class: 'pl-h small dim' }, title),
-    ...lists.map(p => h('button', { type: 'button', role: 'menuitem', onclick: () => add(p.id) }, h('span', { class: 'grow ell' }, p.name), h('span', { class: 'small dim' }, String(p.count)))),
-    h('button', { type: 'button', role: 'menuitem', class: 'pl-newbtn', onclick: () => { newRow.hidden = false; nm.focus(); } }, 'New playlist…'), newRow);
+    h('button', { type: 'button', role: 'menuitem', class: 'pl-newbtn', onclick: () => { newRow.hidden = false; nm.focus(); } }, 'New playlist…'), newRow,
+    ...(find ? [find] : []), end);
+  draw('');
   (scope?.host || document.body).append(box);
   const r = box.getBoundingClientRect(), z = Number(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
   const vw = innerWidth / z, vh = innerHeight / z, x = lastPt.x / z, y = lastPt.y / z;
