@@ -1078,6 +1078,14 @@ html.tv .np-ctlpanel{flex:0 0 auto} html.tv .np-ctlpanel .np-ctlbody{flex:0 0 au
   html.tv .np-ctlpanel .pn-art{flex:none}
   html.tv .np-ctlpanel .np-tablemeta,html.tv .np-ctlpanel .pn-meta{flex:1 1 200px;min-width:0}
   html.tv .np-ctlpanel .pn-ctl{display:flex;flex:1 1 100%;justify-content:center;align-items:center;gap:24px}
+  /* Chrome 38 has no flex gap and no display:contents / :is(). Margin fallbacks and simple selectors only; modern skips this block. */
+  .np-ctlpanel.np-flat .np-aaline>*+*,.np-ctlpanel.np-flat .np-aapart>*+*{margin-left:6px}
+  .zlink>*+*{margin-left:3px}
+  .np-tablexport.transport>*+*{margin-left:8px}
+  .np-ctlpanel.np-flat .np-tablevol>*+*{margin-left:10px}
+  html.tv .np-ctlpanel .pn-ctl>*+*{margin-left:24px}
+  .np-ctlpanel.np-flat .np-tabletitles>.t2,.np-ctlpanel.np-flat .np-tabletitles>.np-album{display:none}
+  .np-ctlpanel .np-xheart{display:inline-flex;align-items:center;flex:none}
 }
 html.tv .np-ctlpanel .np-tablemain{padding:40px 60px;gap:28px 48px;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto}
 html.tv .np-ctlpanel .pn-ctl{grid-column:1 / -1;justify-content:center;gap:48px}

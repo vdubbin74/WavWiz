@@ -27,4 +27,9 @@ test('the big cover is only on html.tv, contain-fit, and never a cropped fill', 
   assert.match(css, /@supports not \(display: grid\)/);
   assert.match(css, /html\.tv \.np-ctlpanel\{flex:0 0 auto;max-height:50vh\}/);
   assert.match(css, /max-height:46vh !important/);
+  // Chrome 38: flex-gap and :is()/display:contents fallbacks (meta spacing, hide duplicate artist, show the transport heart)
+  assert.match(css, /@supports not \(display: grid\)[\s\S]*\.np-ctlpanel\.np-flat \.np-aaline>\*\+\*/);
+  assert.match(css, /@supports not \(display: grid\)[\s\S]*\.zlink>\*\+\*\{margin-left:3px\}/);
+  assert.match(css, /@supports not \(display: grid\)[\s\S]*\.np-ctlpanel\.np-flat \.np-tabletitles>\.t2/);
+  assert.match(css, /@supports not \(display: grid\)[\s\S]*\.np-ctlpanel \.np-xheart\{display:inline-flex/);
 });
