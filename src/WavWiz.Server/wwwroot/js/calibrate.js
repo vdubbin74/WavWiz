@@ -21,6 +21,18 @@ export const webIsBluetooth = z => !!z && (/bluetooth/i.test(z.link || '') || !!
 export const LOW_CONF = 0.4;
 export const isLowConfidence = p => !(Number.isFinite(p?.confidence) && p.confidence >= LOW_CONF && p.commit);
 
+/** 0.8.2: the By-ear ms field starts at this speaker's already-saved extra delay vs the reference, so a small nudge is possible. 0 when nothing is saved yet (not calibrated, or no output). Pure.
+ *  The slider and a typed value are 0–600, same as Speaker settings and the mixer Delay. A saved value from an older 0–1000 run is returned as-is (not capped) so opening the screen does not rewrite it;
+ *  earSliderMs is what the slider shows and what a later edit is clamped to. */
+export const EAR_MS_MIN = 0, EAR_MS_MAX = 600;
+export function earStartMs(out, referenceLatencyMs) {
+  if (!out || out.notCalibrated) return 0;
+  const extra = Math.round((Number(out.latencyMs) || 0) - (Number(referenceLatencyMs) || 0));
+  return Math.max(EAR_MS_MIN, extra);
+}
+export const earSliderMs = ms => Math.max(EAR_MS_MIN, Math.min(EAR_MS_MAX, Math.round(Number(ms) || 0)));
+
+
 // Calibrate speakers (0.2.5: calibration that just works). One screen, three ways, in this order:
 //   1. Use this PC's microphone - the WavWiz Player on a Windows PC records with its own microphone (WASAPI, no browser, no HTTPS, no prompt);
 //      the SERVER runs the whole measurement (reference x3, each speaker x3, the reference again, retry on low confidence) and this page only
@@ -281,8 +293,10 @@ export async function openCalibration(S, refresh, presetZoneId, opts = {}) {
     const show = () => {
       const z = zs[i]; if (!z) { endSession(); d.close(); return; }
       const base = refZ.outputs.find(o => o.active)?.latencyMs ?? 0, out = z.outputs.find(o => o.active);
-      const ms = h('input', { type: 'range', min: 0, max: 1000, step: 1, value: 0, 'aria-label': 'Extra delay', oninput: ev => { n.value = ev.target.value; } });
-      const n = h('input', { type: 'number', min: 0, max: 1000, value: 0, style: 'width:90px', oninput: ev => { ms.value = ev.target.value; } });
+      const start = earStartMs(out, base);   // 0.8.2: start at the saved extra delay, not always 0
+      const clamp = ev => { const v = earSliderMs(ev.target.value); ms.value = n.value = v; };   // 0.8.2: 0–600 once the user moves it; a saved value above 600 stays until then
+      const ms = h('input', { type: 'range', min: 0, max: 600, step: 1, value: earSliderMs(start), 'aria-label': 'Extra delay', oninput: clamp });
+      const n = h('input', { type: 'number', min: 0, max: 600, value: start, style: 'width:90px', oninput: clamp });
       const unlock = webNeedsUnlock(z) || webNeedsUnlock(refZ);
       const bt = webIsBluetooth(z) || webIsBluetooth(refZ);
       body.replaceChildren(h('h3', null, `${z.name} (${i + 1}/${zs.length})`),
