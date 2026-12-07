@@ -37,7 +37,7 @@ test('phone Playlists tiles are two per row, like albums', () => {
   assert.match(css, /\.view \.phone-library \.tilegrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
 
-test('setView("grid") renders mosaic tiles and setView("list") restores rows; smart playlists stay a list', async () => {
+test('setView("grid") renders mosaic tiles and setView("list") restores rows; the regular view has no Smart section', async () => {
   const doc = installDom();
   doc.defaultView = globalThis;
   globalThis.matchMedia ??= q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
@@ -65,12 +65,11 @@ test('setView("grid") renders mosaic tiles and setView("list") restores rows; sm
   assert.ok(tile.querySelector('.ap-mos'), 'mosaic art');
   assert.match(tile.textContent, /Imported/);
   assert.match(tile.textContent, /to review/);
-  assert.ok(v.el.querySelector('.smart-sec'), 'smart playlists section still renders in tile mode');
-  assert.equal(v.el.querySelectorAll('.smart-sec li.tile, .smart-sec .tilegrid').length, 0, 'smart playlists stay a list, not tiles');
-  assert.match(v.el.querySelector('.smart-sec').textContent, /New this week/);
+  assert.equal(v.el.querySelectorAll('.smart-sec, .plsmart-tile').length, 0, 'regular Playlists has no Smart section');
+  assert.doesNotMatch(v.el.textContent, /New this week/);
   v.setView('list');
   await v.reload();
   assert.ok(v.el.querySelector('ul.list'), 'list view is rows');
   assert.equal(v.el.querySelectorAll('ul.tilegrid.tg-playlists').length, 0);
-  assert.ok(v.el.querySelector('.smart-sec'));
+  assert.equal(v.el.querySelectorAll('.smart-sec, .plsmart-tile').length, 0);
 });

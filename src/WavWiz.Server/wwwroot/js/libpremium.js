@@ -127,7 +127,7 @@ export async function homePage(ctx) {
   r.append(shelf('Rediscover', 'Songs you rated 4★ or more and haven’t played in 6 months', d.rediscover.map(x => albumCard(ctx, x.album, { t3: lastPlayedLabel(x.lastPlayed, now) })),
     { onAll: () => ctx.seeAll('Rediscover', d.rediscover.map(x => x.album)),
       empty: d.hasRatings ? 'Nothing to rediscover yet: your 4★ and 5★ songs have all played in the last 6 months.' : 'Rate songs 4★ or 5★ and the ones you haven’t heard in 6 months show up here.' }));
-  if (smart?.length) r.append(shelf('Your smart playlists', 'Fill themselves from rules', smart.map(sp => smartCard(ctx, sp)), { onAll: () => ctx.openPlaylists?.() }));
+  if (smart?.length) r.append(shelf('Your smart playlists', 'Fill themselves from rules', smart.map(sp => smartCard(ctx, sp)), { onAll: () => ctx.openPlaylists?.({ smart: true }) }));
   return [r];
 }
 

@@ -1,59 +1,75 @@
 import { h, api, toast, dialog, fmtTime, fmtDur, ask } from './util.js';
 import { cover, coverGlyph, trackArt, isLive } from './art.js';
-import { smartSection, openSmartEditor } from './smartpl.js';
+import { openSmartEditor, ruleSummary } from './smartpl.js';
 import { popAt, closePop } from './popover.js';
 import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG, longPress } from './ui.js';
-import { attachCtx } from './ctxmenu.js';
+import { attachCtx, openCtx } from './ctxmenu.js';
 import { isFav, toggleFav } from './fav.js';
 import { attachPlaylistReorder, movePlaylistItems, playlistMenuItems, playlistItemRef } from './plorder.js';
 import { chooseFile, attachDropImport, openPlaylistMenu, ico, pill } from './plimport.js';
+import { openSongSheet } from './songsheet.js';
+import { genNode } from './gencover.js';
+
+/** Remembered Playlists header chip (Playlists / Smart), same idea as the Library source tab. */
+export const LIB_PLKIND_KEY = 'wavwiz.libPlKind';
+export const loadPlKind = (store = globalThis.localStorage) => { try { const k = store?.getItem(LIB_PLKIND_KEY); return k === 'smart' ? 'smart' : 'playlists'; } catch { return 'playlists'; } };
+export const savePlKind = (k, store = globalThis.localStorage) => { try { store?.setItem(LIB_PLKIND_KEY, k === 'smart' ? 'smart' : 'playlists'); } catch { /* private mode */ } };
 
 /** Saved playlists: create, play, rename, delete, add by drag/menu, and reorder / remove songs (drag the grip on any device, with auto-scroll; ▲▼ stay). */
 export function playlistsView(S, opts = {}) {
-  const root = h('div', { class: 'plroot' }); let openId = null, filter = '', view = 'list', lastCounts = null;   // 0.8.2: view = the Library's Tiles / List pick for Playlists   // 0.6.9 #4: filter = the Library search box text
+  const root = h('div', { class: 'plroot' }); let openId = null, filter = '', view = 'list', lastCounts = null, kind = loadPlKind();   // 0.8.3: kind = Playlists / Smart header chip
   // 0.8.2: drop a playlist file anywhere while the Playlists list is on screen (PC); the import lands in the list and its report opens
   const afterImport = () => { openId ? drawOne(openId) : drawList(); };
-  if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null, afterImport);
+  if (canControl(S)) attachDropImport(S, () => root.isConnected && root.getClientRects().length > 0 && openId == null && kind === 'playlists', afterImport);
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
   const onPhone = () => typeof document !== 'undefined' && !!document.documentElement.classList.contains('handset');
-  const listHint = () => canControl(S)
-    ? (onPhone() ? "Add songs from any song's ⋯ menu or long-press." : "Add songs from any song's ⋯ menu, or drag them onto the Playlists tab.")
-    : 'Your access is view-only.';
+  const fireKind = () => { try { window.dispatchEvent(new CustomEvent('wavwiz:plkind', { detail: { kind } })); } catch { /* node */ } };
+  const setKind = k => { const n = k === 'smart' ? 'smart' : 'playlists'; if (n !== kind) { openId = null; lastCounts = null; } kind = n; savePlKind(kind); };
+  const listHint = () => {
+    if (kind === 'smart') return 'Smart playlists fill themselves from rules.';
+    return canControl(S)
+      ? (onPhone() ? "Add songs from any song's ⋯ menu or long-press." : "Add songs from any song's ⋯ menu, or drag them onto the Playlists tab.")
+      : 'Your access is view-only.';
+  };
   async function createPlaylist(name, fromQueue) {
     const n = String(name || '').trim();
     if (!n) { toast('Type a name first.', true); return false; }
     return !!(await act(() => api('/playlists', { method: 'POST', body: { name: n, fromQueue } }), 'Playlist created'));
   }
-  function openNamePrompt(anchor, { title, ok, fromQueue, extra }) {
+  function openNamePrompt(anchor, { title, ok, fromQueue }) {
     const nm = h('input', { type: 'text', class: 'grow plname', placeholder: 'New playlist name', maxlength: 80, 'aria-label': 'New playlist name' });
-    const go = async () => { if (await createPlaylist(nm.value, fromQueue)) pop.close('done'), drawList(); };
+    const go = async () => { if (await createPlaylist(nm.value, fromQueue)) { pop.close('done'); setKind('playlists'); fireKind(); drawList(); } };
     nm.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } });
-    const kids = [h('div', { class: 'field' }, nm), h('button', { type: 'button', class: 'btn primary', onclick: go }, ok)];
-    if (extra) kids.push(extra);
-    const body = h('div', { class: 'pladd-pop' }, ...kids);
+    const body = h('div', { class: 'pladd-pop' }, h('div', { class: 'field' }, nm), h('button', { type: 'button', class: 'btn primary', onclick: go }, ok));
     const pop = popAt(anchor, body, { title, cls: 'pladd-popwrap', initialFocus: nm });
   }
-  const newBtn = h('button', { type: 'button', class: 'librad-chip libpl-new', 'aria-haspopup': 'dialog', onclick: ev => {
-    ev.stopPropagation();
-    const smart = h('button', { type: 'button', class: 'btn', 'data-act': 'newsmart', onclick: () => { closePop(); openSmartEditor(null, drawList, S); } }, 'New smart playlist…');
-    openNamePrompt(newBtn, { title: 'New playlist', ok: 'Create empty', fromQueue: false, extra: canControl(S) ? smart : null });
-  } }, '+ New');
-  const saveBtn = h('button', { type: 'button', class: 'librad-chip libpl-save', 'aria-haspopup': 'dialog', onclick: ev => {
-    ev.stopPropagation();
-    openNamePrompt(saveBtn, { title: 'Save the queue', ok: 'Save queue', fromQueue: true });
-  } }, 'Save queue');
-  const importBtn = h('button', { type: 'button', class: 'librad-chip libpl-import lb-import', 'data-act': 'import', onclick: ev => { ev.stopPropagation(); chooseFile(S, afterImport); } }, 'Import…');
-  const chips = h('div', { class: 'tabs libpl-chips', role: 'toolbar', 'aria-label': 'Playlist actions' }, ...(canControl(S) ? [newBtn, saveBtn, importBtn] : []));
-
+  function openNewMenu(anchor) {
+    const item = (label, fn) => h('button', { type: 'button', class: 'btn', onclick: () => { closePop(); fn(); } }, label);
+    const body = h('div', { class: 'plnew-menu' },
+      item('New playlist', () => openNamePrompt(anchor, { title: 'New playlist', ok: 'Create empty', fromQueue: false })),
+      item('New smart playlist…', () => openSmartEditor(null, () => { setKind('smart'); fireKind(); drawList(); }, S)),
+      item('Save queue', () => openNamePrompt(anchor, { title: 'Save the queue', ok: 'Save queue', fromQueue: true })),
+      item('Import…', () => { setKind('playlists'); fireKind(); chooseFile(S, afterImport); }));
+    popAt(anchor, body, { label: 'New', cls: 'plnew-pop' });
+  }
+  function pickKind(k) {
+    if ((k === 'smart' ? 'smart' : 'playlists') === kind && !openId) return;
+    setKind(k); fireKind(); drawList();
+  }
+  function chips() {
+    const tab = (k, label) => h('button', { type: 'button', role: 'tab', 'data-plkind': k, class: kind === k ? 'on' : '', 'aria-selected': String(kind === k), onclick: ev => { ev.stopPropagation(); pickKind(k); } }, label);
+    const newBtn = canControl(S) ? h('button', { type: 'button', class: 'librad-chip libpl-new', 'aria-haspopup': 'menu', 'aria-label': 'New', onclick: ev => { ev.stopPropagation(); openNewMenu(newBtn); } }, '+ New ▾') : null;
+    return h('div', { class: 'tabs libpl-chips', role: 'tablist', 'aria-label': 'Playlists or Smart' }, tab('playlists', 'Playlists'), tab('smart', 'Smart'), newBtn);
+  }
   async function drawList() {
-    openId = null; let lists = []; try { lists = await api('/playlists'); } catch (e) { root.replaceChildren(h('p', { class: 'err' }, e.message)); return; }
-    const all = lists.length; if (filter) lists = lists.filter(p => String(p.name || '').toLowerCase().includes(filter.toLowerCase()));   // 0.6.9 #4: Library search box
-    lastCounts = { shown: lists.length, all, q: filter };
-    // 0.8.3: heading and create form moved to the Library header (count line + + New / Save queue / Import… chips)
+    openId = null;
+    if (kind === 'smart') return drawSmart();
+    let lists = []; try { lists = await api('/playlists'); } catch (e) { root.replaceChildren(h('p', { class: 'err' }, e.message)); return; }
+    const all = lists.length; if (filter) lists = lists.filter(p => String(p.name || '').toLowerCase().includes(filter.toLowerCase()));
+    lastCounts = { shown: lists.length, all, q: filter, kind: 'playlists' };
     root.replaceChildren(h('p', { class: 'dim small pl-hint' }, listHint()),
       lists.length && view === 'grid' ? h('ul', { class: 'tilegrid tg-playlists' }, lists.map(p => plTile(p))) :
       lists.length ? h('ul', { class: 'list' }, lists.map(p => {
-        // 0.8.2: tapping the row opens it; Open became the ⋯ menu (Play, Shuffle, import report, Export, Rename, Delete); Imported / N to review pills
         const more = h('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + p.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openPlaylistMenu(S, p, more, drawList); } }, '⋯');
         const card = h('li', { class: 'item lb-plrow', style: 'cursor:pointer', onclick: ev => { if (!ev.target.closest('button,a,input')) drawOne(p.id); } },
           plMosaic(p, 'cover sm', 96),
@@ -63,7 +79,6 @@ export function playlistsView(S, opts = {}) {
         if (canControl(S)) dropTarget(card, ref => isRemoteRef(ref) ? toast(REMOTE_PL_MSG, true) : act(() => api(`/playlists/${p.id}/items`, { method: 'POST', body: ref }), `Added to ${p.name}`).then(drawList));
         return card;
       })) : h('p', { class: 'dim' }, filter && all ? `No playlist matches “${filter}”.` : 'No playlists yet.'));
-    const sm = await smartSection(canControl(S), drawList, S, filter); if (sm && openId == null) root.append(sm);   // rule-based lists, marked Smart
   }
   // 0.8.2: Tiles view - the same tile size and grid as album tiles, a 2x2 mosaic of the first songs' covers, the name, the item count and the
   // Imported / to review pills. Tap opens it; ⋯, right-click and long-press open the same menu as the row; drop songs on it like on the row.
@@ -78,6 +93,62 @@ export function playlistsView(S, opts = {}) {
     longPress(el, () => openPlaylistMenu(S, p, more, drawList));
     if (canControl(S)) dropTarget(el, ref => isRemoteRef(ref) ? toast(REMOTE_PL_MSG, true) : act(() => api(`/playlists/${p.id}/items`, { method: 'POST', body: ref }), `Added to ${p.name}`).then(drawList));
     return el;
+  }
+  function smartArt(sp, cls, size) {
+    if ((sp.artIds || []).some(Number.isInteger)) return plMosaic(sp, cls, size);
+    const wrap = h('span', { class: cls + ' ap-has plsmart-art' });
+    try { const g = genNode('album', sp.name, 'Smart playlist'); if (g) wrap.append(g); else wrap.append(coverGlyph('note')); }
+    catch { wrap.append(coverGlyph('note')); }
+    return wrap;
+  }
+  function openSmartMenu(sp, from) {
+    const can = canControl(S);
+    const items = [
+      { id: 'play', label: 'Play', ic: 'play', disabled: !can, hint: can ? undefined : 'Your access is view-only.' },
+      { id: 'add', label: 'Add to queue', disabled: !can },
+      { sep: true },
+      { id: 'edit', label: 'Edit', disabled: !can },
+      { id: 'delete', label: 'Delete', ic: 'del', danger: true, disabled: !can },
+    ];
+    const run = async it => {
+      try {
+        if (it.id === 'play') await api('/stream/play', { method: 'POST', body: { kind: 'smart', id: sp.id } });
+        else if (it.id === 'add') { await api('/queue/add', { method: 'POST', body: { kind: 'smart', id: sp.id } }); toast('Added to the queue'); }
+        else if (it.id === 'edit') openSmartEditor(sp, drawList, S);
+        else if (it.id === 'delete') { if (await ask(`Delete “${sp.name}”?`, 'The songs stay in your library.', { ok: 'Delete', danger: true })) { await api('/smart/' + sp.id, { method: 'DELETE' }); toast('Deleted'); drawList(); } }
+      } catch (e) { toast(e.message, true); }
+    };
+    if (onPhone()) return openSongSheet({ item: { title: sp.name, artist: `${sp.count ?? 0} song${sp.count === 1 ? '' : 's'} · Smart playlist` }, label: 'Smart playlist', items: () => items.filter(x => !x.sep), run, from });
+    const r = from.getBoundingClientRect();
+    return openCtx(r.right, r.bottom + 2, items.map(it => it.sep ? it : { ...it, onclick: () => run(it) }), { label: sp.name, from });
+  }
+  function smartTile(sp) {
+    const more = h('button', { class: 'more tilemore', type: 'button', 'aria-label': 'More for ' + sp.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openSmartMenu(sp, more); } }, '⋯');
+    const el = h('li', { class: 'tile pltile plsmart-tile', tabindex: 0, onclick: ev => { if (!ev.target.closest('button,a,input')) openSmartEditor(sp, drawList, S); }, onkeydown: ev => { if (ev.key === 'Enter' && ev.target === el) openSmartEditor(sp, drawList, S); } },
+      h('div', { class: 'tileart plart' }, smartArt(sp, 'cover lg plmos', 384), h('span', { class: 'tilebadge smart' }, 'Smart'),
+        canControl(S) ? h('button', { type: 'button', class: 'tileplay', 'aria-label': `Play ${sp.name}`, onclick: ev => { ev.stopPropagation(); act(() => api('/stream/play', { method: 'POST', body: { kind: 'smart', id: sp.id } })); } }, '▶') : null, more),
+      h('div', { class: 't1 ell', title: sp.name }, sp.name),
+      h('div', { class: 't2 pl-t2' }, `${sp.count ?? 0} song${sp.count === 1 ? '' : 's'}`));
+    el.addEventListener('contextmenu', ev => { ev.preventDefault(); openSmartMenu(sp, more); });
+    longPress(el, () => openSmartMenu(sp, more));
+    return el;
+  }
+  function smartRow(sp) {
+    const more = h('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + sp.name, 'aria-haspopup': 'menu', onclick: ev => { ev.stopPropagation(); openSmartMenu(sp, more); } }, '⋯');
+    return h('li', { class: 'item lb-plrow', style: 'cursor:pointer', onclick: ev => { if (!ev.target.closest('button,a,input')) openSmartEditor(sp, drawList, S); } },
+      smartArt(sp, 'cover sm', 96),
+      h('div', { class: 't' }, h('div', { class: 't1 ell' }, h('span', { class: 'qsrcpill smart', title: 'Smart playlist (rules)' }, 'Smart'), sp.name), h('div', { class: 't2 ell' }, `${sp.count ?? 0} song${sp.count === 1 ? '' : 's'}`, ruleSummary(sp.rules) ? ' • ' + ruleSummary(sp.rules) : '')),
+      canControl(S) ? h('button', { class: 'btn primary', onclick: ev => { ev.stopPropagation(); act(() => api('/stream/play', { method: 'POST', body: { kind: 'smart', id: sp.id } })); } }, '▶') : null,
+      more);
+  }
+  async function drawSmart() {
+    let lists = []; try { lists = await api('/smart') || []; } catch (e) { root.replaceChildren(h('p', { class: 'err' }, e.message)); return; }
+    const all = lists.length; if (filter) lists = lists.filter(sp => String(sp.name || '').toLowerCase().includes(filter.toLowerCase()));
+    lastCounts = { shown: lists.length, all, q: filter, kind: 'smart' };
+    root.replaceChildren(h('p', { class: 'dim small pl-hint' }, listHint()),
+      lists.length && view === 'grid' ? h('ul', { class: 'tilegrid tg-playlists' }, lists.map(sp => smartTile(sp))) :
+      lists.length ? h('ul', { class: 'list' }, lists.map(sp => smartRow(sp))) :
+      h('p', { class: 'dim' }, filter && all ? `No smart playlist matches “${filter}”.` : 'No smart playlists yet. They fill themselves from rules like genre, year or recently added.'));
   }
 
   async function drawOne(id, focusIndex) {
@@ -139,7 +210,7 @@ export function playlistsView(S, opts = {}) {
   // Direct routes and desktop retain the original eager initialization.
   if (!opts.deferInitial) drawList();
   // 0.8.2: open(id) - a search result opens that playlist on the next reload (the Library then switches to Playlists)
-  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; openId = id; lastCounts = null; }, setView: v => { view = v === 'grid' ? 'grid' : 'list'; }, counts: () => openId ? null : lastCounts, chips: () => chips };
+  return { el: root, reload: () => (openId ? drawOne(openId) : drawList()), setFilter: q => { const f = String(q || '').trim(); if (f !== filter) openId = null; filter = f; }, open: id => { filter = ''; setKind('playlists'); openId = id; lastCounts = null; }, setView: v => { view = v === 'grid' ? 'grid' : 'list'; }, setKind, kind: () => kind, counts: () => openId ? null : lastCounts, chips: () => chips() };
 }
 
 /** 0.8.2: a playlist's art - a 2x2 mosaic of its first songs' covers (one cover when it has fewer than 4), else the note glyph.

@@ -1,7 +1,7 @@
 // 0.8.3: Radio and Playlists use the same Library header as Local/Remote — the same
 // .libsearch field, a chip row in the category slot, the sort + tiles/list row, and
 // a count line where "1249 artists" sits. Radio chips = Any genre / Any country / + Add.
-// Playlists chips = + New / Save queue / Import….
+// Playlists chips = Playlists / Smart category chips plus a + New ▾ menu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ test('Radio uses the same Library search field as Local (not a second bar); only
   assert.match(lib, /const searchField = h\('form', \{ class: 'field libsearch'/);
   assert.match(lib, /searchField\.hidden = st\.source === 'inputs'/);
   assert.doesNotMatch(lib, /searchField\.hidden = \(phone && hideCats\)/);
-  assert.match(lib, /export const searchPlaceholder = source => source === 'radio' \? 'Search stations…'/);
+  assert.match(lib, /export const searchPlaceholder = \(source, plKind\) => source === 'radio' \? 'Search stations…'/);
   assert.doesNotMatch(radio, /class: 'field libsearch'/);
   assert.doesNotMatch(radio, /placeholder: 'Search (my )?stations/);
   assert.doesNotMatch(radio, /class: 'radsearch'/);
@@ -68,10 +68,16 @@ test('the count line shows “My stations · 37” or “N saved · M more”; l
   assert.doesNotMatch(radio, /radsaved-h/);
   assert.match(playlists, /counts: \(\) => openId \? null : lastCounts/);
   assert.doesNotMatch(playlists, /h\('h2', null, 'Playlists'\)/);
-  assert.match(playlists, /chips: \(\) => chips/);
-  assert.match(playlists, /'\+ New'/);
+  assert.match(playlists, /chips: \(\) => chips\(\)/);
+  assert.match(playlists, /'\+ New ▾'/);
+  assert.match(playlists, /'data-plkind': k/);
+  assert.match(playlists, /tab\('playlists', 'Playlists'\)/);
+  assert.match(playlists, /tab\('smart', 'Smart'\)/);
   assert.match(playlists, /Save queue/);
   assert.match(playlists, /Import…/);
+  assert.doesNotMatch(playlists, /class: 'librad-chip libpl-save'/);
+  assert.doesNotMatch(playlists, /class: 'librad-chip libpl-import/);
+  assert.doesNotMatch(playlists, /smartSection/);
   assert.match(playlists, /drag them onto the Playlists tab/);
   assert.match(playlists, /⋯ menu or long-press/);
 });

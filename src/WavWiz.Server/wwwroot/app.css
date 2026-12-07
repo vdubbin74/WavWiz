@@ -5357,6 +5357,13 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .radpaste:empty,.radpaste[hidden]{display:none}
 .radpaste-row{align-items:center;gap:8px}
 .pl-hint{margin:0 0 10px}
+.plnew-menu{display:flex;flex-direction:column;gap:6px;min-width:min(240px,100%)}
+.plnew-menu .btn{width:100%;justify-content:flex-start;text-align:left}
+html.handset .plnew-menu .btn{min-height:44px}
+html.handset .wwpop.plnew-pop .wwpop-b{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+.tg-playlists .tileart.plart>.gencover,.tg-playlists .plsmart-art>.gencover{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tg-playlists .tilebadge.smart{left:6px;top:6px;bottom:auto;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 70%,#000);letter-spacing:.05em;font-weight:800;opacity:1}
+
 html.handset .wwpop.radadd-popwrap .wwpop-b,html.handset .wwpop.pladd-popwrap .wwpop-b{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
 .radiotab2 .radadd:empty{display:none}
 .radiotab2 .radadd-btns{display:flex;flex-wrap:wrap;gap:6px}

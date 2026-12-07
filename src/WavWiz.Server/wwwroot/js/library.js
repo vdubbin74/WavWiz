@@ -47,7 +47,7 @@ export function libTabs(expanded, source = 'local') {
     : { main: ['home', 'artists', 'albums', 'recent', 'genres', 'folders'], row2: ['years', 'favorites'], more: [], tools: [] };   // 0.8.2: Home first (shelves)
 }
 /** 0.6.9 #4: the search box says the same thing on Local and Remote (both search songs, albums and artists); Radio filters My stations, Playlists the playlists. */
-export const searchPlaceholder = source => source === 'radio' ? 'Search stations…' : source === 'playlists' ? 'Search playlists…' : 'Search songs, albums and artists…';
+export const searchPlaceholder = (source, plKind) => source === 'radio' ? 'Search stations…' : source === 'playlists' ? (plKind === 'smart' ? 'Search smart playlists…' : 'Search playlists…') : 'Search songs, albums and artists…';
 /** 0.6.9 #4: Remote Artists sort by artist name / album count (the shared Remote sort said "Album name"); Remote Recently added keeps the server's newest-first order unless picked. */
 export const remoteSortKind = (rmode, stacked = false) => stacked ? 'remote' : rmode === 'artists' ? 'rartists' : rmode === 'newest' ? 'rrecent' : 'remote';
 /** F174 leftover key "rs:{serverId}" — still recognized for saved-tab migration (F235 drops the tabs). */
@@ -240,7 +240,12 @@ export function libraryView(S, opts = {}) {
   const disarmSpring = () => { clearTimeout(springTimer); springTimer = 0; srcSlot.querySelector('[data-src=playlists]')?.classList.remove('lib-spring'); };
   function springToPlaylists() {
     disarmSpring();
-    if (st.source === 'playlists' || !springOk()) return;
+    if (!springOk()) return;
+    const onSmart = extras.playlists?.kind?.() === 'smart';
+    if (st.source === 'playlists' && !onSmart) return;
+    // 0.8.3: land on regular Playlists (smart lists are not drop targets)
+    extras.playlists?.setKind?.('playlists');
+    if (st.source === 'playlists') { Promise.resolve(draw()); return; }
     const row = root.querySelector('.dragging');
     if (row) springPark.append(row);   // keep pointer-capture / HTML5 drag source alive across the redraw
     st.source = 'playlists'; saveSource();
@@ -249,7 +254,8 @@ export function libraryView(S, opts = {}) {
     Promise.resolve(draw()).finally(() => { springKeepSrc = false; });
   }
   function armSpring(btn) {
-    if (st.source === 'playlists' || !springOk()) return;
+    if (!springOk()) return;
+    if (st.source === 'playlists' && extras.playlists?.kind?.() !== 'smart') return;
     btn.classList.add('lib-spring');
     if (springTimer) return;
     springTimer = setTimeout(() => { springTimer = 0; springToPlaylists(); }, SPRING_MS);
@@ -402,7 +408,7 @@ export function libraryView(S, opts = {}) {
   // 0.8.2: the artist page (photo banner, top songs, bio, albums newest first) replaces the plain album list of an artist
   const openArtist = name => push({ title: name, kind: 'artist', premium: true, load: () => artistPage(pctx, name) });
   const pctx = {
-    S, openAlbum, openArtist, back: () => back(), pickTab: k => pick(k), openPlaylists: () => setSource('playlists'),
+    S, openAlbum, openArtist, back: () => back(), pickTab: k => pick(k), openPlaylists: opts => { extras.playlists?.setKind?.(opts?.smart ? 'smart' : 'playlists'); if (st.source === 'playlists') draw(); else setSource('playlists'); },
     seeAll: (title, albums) => push({ title, kind: 'shelf', load: async () => { st.count = albums.length; return [gridOn('albums') ? h('ul', { class: 'tilegrid tg-albums' }, albums.map(albumTile)) : h('ul', { class: 'list' }, albums.map(albumRow))]; } }),
     trackIds: async name => (await api('/library/tracks?artist=' + encodeURIComponent(name))).map(t => t.id), playShuffled,
     openSmart: sp => openSmartEditor(sp, () => draw(), S),
@@ -785,8 +791,10 @@ export function libraryView(S, opts = {}) {
     }
     if (st.source === 'playlists' && !st.stack.length) {
       const c = extras.playlists?.counts?.();
-      if (!c) return st.count != null ? `${st.count} playlist${st.count === 1 ? '' : 's'}` : '';
-      return c.q ? `${c.shown} of ${c.all} playlist${c.all === 1 ? '' : 's'}` : `${c.all} playlist${c.all === 1 ? '' : 's'}`;
+      const smart = c?.kind === 'smart' || extras.playlists?.kind?.() === 'smart';
+      const unit = smart ? 'smart playlist' : 'playlist';
+      if (!c) return st.count != null ? `${st.count} ${unit}${st.count === 1 ? '' : 's'}` : '';
+      return c.q ? `${c.shown} of ${c.all} ${unit}${c.all === 1 ? '' : 's'}` : `${c.all} ${unit}${c.all === 1 ? '' : 's'}`;
     }
     const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
     return lab && st.count != null ? `${st.count} ${lab}` : '';
@@ -865,7 +873,7 @@ export function libraryView(S, opts = {}) {
     else if (st.source === 'playlists' && extras.playlists?.chips) tabsSlot.replaceChildren(extras.playlists.chips());
     else tabsSlot.replaceChildren(h('div', { class: 'libcat-slot', 'aria-hidden': 'true' }));
     placeSearch();
-    search.placeholder = searchPlaceholder(st.source);   // 0.6.9 #4: one wording per source, the same in the side panel and the Expanded view
+    search.placeholder = searchPlaceholder(st.source, st.source === 'playlists' ? extras.playlists?.kind?.() : null);   // 0.6.9 #4 / 0.8.3: Playlists vs Smart wording
     crumbs.replaceChildren();
     if (st.stack.length && !(st.q && !onResult()))   // t2046u: the results page itself has no Back (it would pop a page under the results)
       crumbs.append(h('button', { class: 'btn', onclick: back }, '‹ Back'), h('b', { class: 'ell' }, st.stack[st.stack.length - 1].title));
@@ -908,6 +916,7 @@ export function libraryView(S, opts = {}) {
   window.addEventListener('wavwiz:favs', () => { if (st.tab === 'favorites' && !st.stack.length && !st.q && visible()) { clearTimeout(draw._f); draw._f = setTimeout(draw, 300); } });
   let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (st.dirty && visible()) draw(); }, 150); });   // 0.6.8e: a pending redraw waits until the drag ends (150 ms after the last resize), never mid-drag
   // 0.7.2: an input plugged in / the server PC's Player opening or closing shows or hides the Inputs tab (and leaves it if it was open and is now empty)
+  window.addEventListener('wavwiz:plkind', () => { if (st.source === 'playlists') draw(); });
   window.addEventListener('wavwiz:inputs', () => { loadInputsN().then(ch => { if (!ch) return; if (st.source === 'inputs' && !showInputsTab(inputsN)) setSource('local'); else draw(); }); });
   loadFavs(); loadRatings(); draw(); loadRS().then(ch => { if (ch) draw(); }); loadInputsN().then(ch => { if (st.source === 'inputs' && !showInputsTab(inputsN)) setSource('local'); else if (ch) draw(); });   // saved on Inputs but they are gone
   return { el: root, reload: draw, get dirty() { return st.dirty; }, get expanded() { return expanded; },

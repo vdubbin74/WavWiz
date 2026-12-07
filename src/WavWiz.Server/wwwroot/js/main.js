@@ -264,7 +264,7 @@ function createPhoneLibrary() {
         // adapter's reload so smartSection cannot append twice to one draw.
         // 0.8.3 t2878u: forward setView / chips / counts. The wrapper used to omit them, so the Playlists Tiles/List
         // toggle and header chips never reached this page (Tiles always stayed a list).
-        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })), setFilter: q => view.setFilter(q), setView: v => view.setView(v), open: id => view.open(id), counts: () => view.counts(), chips: () => view.chips() };
+        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })), setFilter: q => view.setFilter(q), setView: v => view.setView(v), setKind: k => view.setKind(k), kind: () => view.kind(), open: id => view.open(id), counts: () => view.counts(), chips: () => view.chips() };
       }
       return playlists;
     }
