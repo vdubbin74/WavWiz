@@ -24,6 +24,7 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
     public int MixRate { get; }
     public double ReportedLatencyMs { get; private set; }
     public string How { get; }
+    public string TimingNote { get; private set; } = "";
     public bool HasHardwareVolume { get; }
     public event Action<string>? Faulted;
 
@@ -53,7 +54,8 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
         catch (COMException e) { _client.Dispose(); _dev.Dispose(); throw new BitPerfectUnavailableException(Reason(e.HResult, rate)); }
         _client.SetEventHandle(_event.SafeWaitHandle.DangerousGetHandle());
         _bufferFrames = _client.BufferSize; _rc = _client.AudioRenderClient;
-        ReportedLatencyMs = _client.StreamLatency / 10_000.0 + _bufferFrames * 1000.0 / rate;
+        ReportedLatencyMs = SinkTiming.WriteToAudibleMs(_bufferFrames, rate, _client.StreamLatency);   // 0.8.2: the same definition as the shared sink (queue + stream latency)
+        TimingNote = SinkTiming.Describe("exclusive", _bufferFrames, rate, _client.StreamLatency);
         How = "exclusive" + (_fmt.Valid < 24 ? ", 16-bit DAC" : "");
         try
         {
@@ -119,7 +121,7 @@ public sealed class WasapiExclusiveSink : IAudioSink, IExactSink
                 if (!_event.WaitOne(200)) continue;
                 if (_stop) break;
                 int n = _bufferFrames;   // exclusive + event: the whole buffer each event (the other half is playing)
-                long dac = _clock.NowUs + (long)((double)n / MixRate * 1e6) + (long)(_client.StreamLatency / 10);
+                long dac = SinkTiming.ExclusiveDacUs(_clock.NowUs, n, MixRate, _client.StreamLatency);
                 int got = _render(stereo.AsSpan(0, n * 2), n, dac);
                 if (got < n) stereo.AsSpan(got * 2, (n - got) * 2).Clear();
                 var p = _rc.GetBuffer(n); WriteOut(p, stereo, n, _fmt); _rc.ReleaseBuffer(n, AudioClientBufferFlags.None);

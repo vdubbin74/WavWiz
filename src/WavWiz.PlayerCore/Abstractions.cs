@@ -9,6 +9,8 @@ public interface IAudioSink : IDisposable
     int MixRate { get; }
     /// <summary>Latency the driver reports for this output pipeline (informational; the render callback already gets the DAC time).</summary>
     double ReportedLatencyMs { get; }
+    /// <summary>0.8.2: one line about how this sink stamps DAC time (queue + stream latency, in ms), for the player log; empty when a sink has nothing to say.</summary>
+    string TimingNote => "";
     void Start();
     /// <summary>Raised from the audio thread when the device goes away or fails (unplugged, Bluetooth off, driver reset). The player stays up and asks the user to pick another output.</summary>
     event Action<string>? Faulted;

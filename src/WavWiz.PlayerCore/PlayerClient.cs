@@ -139,14 +139,15 @@ public sealed class PlayerClient : IAsyncDisposable
                 var s = ex.OpenExact(endpointId, rate, Render);
                 _engine.SetBitPerfect(true); _bpStatus = $"on:{rate}:{(s as IExactSink)?.How ?? "exclusive"}";
                 ApplyExactVolume(s, _lastZone);
-                Say($"bit-perfect: {endpointId} opened at {rate} Hz ({(s as IExactSink)?.How})");
+                Say($"bit-perfect: {endpointId} opened at {rate} Hz ({(s as IExactSink)?.How})"); if (s.TimingNote.Length > 0) Say("output timing - " + s.TimingNote);   // 0.8.2
                 return s;
             }
             catch (Exception e) { _bpStatus = "off:" + (e is BitPerfectUnavailableException ? e.Message : "the device could not be opened exclusively (" + e.Message + ")"); Say("bit-perfect unavailable: " + e.Message); }
         }
         else if (_bpWanted) _bpStatus = "off:this player cannot open devices exclusively";
         _engine.SetBitPerfect(false); _engine.SetExactMute(false); if (!_bpWanted) _bpStatus = null;
-        return _o.Outputs.Open(endpointId, Render);
+        var shared = _o.Outputs.Open(endpointId, Render); if (shared.TimingNote.Length > 0) Say("output timing - " + shared.TimingNote);   // 0.8.2: the shared line to compare with the bit-perfect one
+        return shared;
     }
     /// <summary>Volume while bit-perfect: the DAC's own control ("dac"), or 100 % with the amp doing it ("fixed"). Mute uses the DAC's mute, else silence.</summary>
     private void ApplyExactVolume(IAudioSink sink, ZoneUpdate? z)

@@ -18,6 +18,7 @@ public sealed class WasapiSink : IAudioSink
     private AudioRenderClient _rc = null!; private readonly int _channels; private readonly int _bufferFrames; private readonly bool _float; private readonly int _bits;
     public int MixRate { get; }
     public double ReportedLatencyMs { get; private set; }
+    public string TimingNote { get; private set; } = "";
     public event Action<string>? Faulted;
 
     public WasapiSink(string endpointId, SinkRender render, IMonotonicClock clock)
@@ -36,7 +37,8 @@ public sealed class WasapiSink : IAudioSink
         _client.SetEventHandle(_event.SafeWaitHandle.DangerousGetHandle());
         _bufferFrames = _client.BufferSize;
         _rc = _client.AudioRenderClient;
-        ReportedLatencyMs = _client.StreamLatency / 10_000.0;
+        ReportedLatencyMs = SinkTiming.WriteToAudibleMs(0, MixRate, _client.StreamLatency);   // shared: the stream latency (the queue varies per callback and is added to the stamp each time)
+        TimingNote = SinkTiming.Describe("shared", 0, MixRate, _client.StreamLatency) + $" (+ queued frames, buffer {_bufferFrames} frames)";
         _thread = new Thread(Loop) { IsBackground = true, Name = "wavwiz-wasapi", Priority = ThreadPriority.Highest };
     }
 
@@ -63,7 +65,7 @@ public sealed class WasapiSink : IAudioSink
                 int padding = _client.CurrentPadding; int avail = _bufferFrames - padding;
                 if (avail <= 0) continue;
                 // DAC time of the first frame we are about to write: now + what is already queued + the driver's stream latency
-                long dac = _clock.NowUs + (long)((double)padding / MixRate * 1e6) + (long)(_client.StreamLatency / 10);
+                long dac = SinkTiming.SharedDacUs(_clock.NowUs, padding, MixRate, _client.StreamLatency);
                 int got = _render(stereo.AsSpan(0, avail * 2), avail, dac);
                 if (got < avail) stereo.AsSpan(got * 2, (avail - got) * 2).Clear();
                 var p = _rc.GetBuffer(avail);

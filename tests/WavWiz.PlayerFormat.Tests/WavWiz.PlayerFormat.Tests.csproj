@@ -21,6 +21,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\WavWiz.Player\ExclusiveFormat.cs" Link="ExclusiveFormat.cs" />
+    <Compile Include="..\..\src\WavWiz.Player\SinkTiming.cs" Link="SinkTiming.cs" />   <!-- 0.8.2: the shared / exclusive DAC-time formulas -->
   </ItemGroup>
 
 </Project>
