@@ -257,7 +257,7 @@ public class Library082SearchHealthEditTests
     }
 
     [Fact]
-    public void Playlist_art_ids_are_the_first_songs_from_different_albums_skip_missing_files_and_stop_at_four()
+    public void Playlist_art_ids_are_the_first_songs_from_different_albums_skip_missing_files_and_stop_at_eight_candidates()
     {
         var (d, db) = NewDb(); using var _ = d;
         var a1 = T(db, "A1", "Ann", "One"); var a2 = T(db, "A2", "Ann", "One", trackNo: 2); var b1 = T(db, "B1", "Bo", "Two");
@@ -269,7 +269,7 @@ public class Library082SearchHealthEditTests
         db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,0,$t)", ("$p", small), ("$t", a1));
         db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id) VALUES($p,1,$t)", ("$p", small), ("$t", a2));
         var art = PlaybackApi.PlaylistArt(db);
-        Assert.Equal(new[] { a1, b1, d1, e1 }, art[pl]);          // one per album first, the missing file skipped, four at most
+        Assert.Equal(new[] { a1, b1, d1, e1, f1, a2 }, art[pl]); // 0.8.3: one per album first, the missing file skipped, then the next songs (up to eight candidates; the page keeps the first four that load)
         Assert.Equal(new[] { a1, a2 }, art[small]);               // fewer albums than four: fills with the next songs
         Assert.False(art.ContainsKey(9999));
     }

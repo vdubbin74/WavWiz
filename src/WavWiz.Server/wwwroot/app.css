@@ -997,7 +997,10 @@ html.phonelook{
 .lib .libhead .librad-chips::-webkit-scrollbar,.lib .libhead .libpl-chips::-webkit-scrollbar{display:none}
 .lib .libhead .librad-chip,.lib .libhead .libpl-chips .librad-chip{flex:none;box-sizing:border-box;cursor:pointer;white-space:nowrap}   /* padding, type and radius follow Local category chips (.tabs button, .lib button{font:inherit}, shared --btn-r) */
 .lib .libhead .librad-chip.on,.lib .libhead .libpl-chips .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
-.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;flex:1 1 0;min-width:0;max-width:12em;width:auto;height:auto;min-height:auto;padding:6px 13px;font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}   /* beat .wwdd.wwsel field chrome; specificity stays low so the 760px / phone tab metrics still apply */}
+.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;flex:0 1 auto;min-width:66px;max-width:15em;width:auto;height:auto;min-height:0;font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}   /* beat .wwdd.wwsel field chrome */
+.lib .libhead .librad-chip.wwdd.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}   /* a picked Genre / Country keeps the .on look over the field chrome above */
+/* 0.8.3 render fix: Radio and Playlists chips use exactly Local's category-chip metrics (.tabs.ctabs button: 5px 9px, 11px, .8px tracking, one line height) so all four tabs line up. Phone has its own 44px pills below. */
+.lib .libhead :is(.librad-chips,.libpl-chips)>:is(.librad-chip,button){padding:5px 9px;font-size:11px;letter-spacing:.8px;min-height:0;height:auto}
 .lib .libhead .librad-add{flex:0 0 auto}   /* 0.8.3: + Add stays on screen; genre/country share the leftover width and ellipsis (same row height, no hidden overflow) */
 .lib .libsrc-tabs [data-src=playlists].lib-spring{color:var(--accent-text,var(--accent));border-bottom-color:var(--hl,var(--accent))}
 .lib-drag-park{display:none}
@@ -4888,6 +4891,7 @@ html.phonelook{
   .view .phone-library .libhead .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
   .view .phone-library .libhead .librad-chips .librad-chip.wwdd.wwsel{flex:1 1 0;min-width:0}
   .view .phone-library .libhead .librad-add{flex:0 0 auto}
+  .view .phone-library .libhead .librad-chips{flex:1 1 100%;min-width:0}   /* 0.8.3: the row takes the full page width, Genre / Country share what + Add leaves */
   .view .phone-library .libhead .tabs{max-width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding:0 0 4px;scrollbar-width:thin}
   .view .phone-library .libhead .tabs button{flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none}
   .view .phone-library .libhead .tabs button.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
@@ -6002,6 +6006,15 @@ html.handset .adminchip.adminchip-tap:focus-visible{background:var(--accent-soft
    Side panel only: the expanded Library, the phone page and the stacked narrow layout keep their own rules. */
 .libpanel .libbody>.lib:not(.expanded)>.libscroll{margin-right:-10px}
 .libpanel .lib:not(.expanded)>.libscroll>.azstrip{margin-right:0}
+/* 0.8.3 render fix: the phone Library page never scrolls sideways. A long station name or wide row can't push the page (and its sticky header) out of the screen.
+   overflow-x:clip (not hidden) so the sticky header keeps working; the A-Z rail's sticky offset below the header is set by library.js. */
+@supports (overflow:clip){ .view .lib.phone-library{overflow-x:clip} }
+.view .lib.phone-library,.view .lib.phone-library>.libscroll,.view .lib.phone-library .libcontent,.view .lib.phone-library .radiotab2,.view .lib.phone-library .radmine,.view .lib.phone-library .radmore{min-width:0;max-width:100%}
+/* 0.8.3 render fix: Radio "More stations" are real tiles (art with a play overlay and a save heart) or saved-station rows, never wrapped cards */
+.radiotab2 .radmore .tilegrid{margin-top:2px}
+.radiotab2 .radmore .tile .heart{opacity:1}
+.radiotab2 .radmore .list{margin-top:2px}
+.radiotab2 .radmore .list .item.radrow .heart{flex:none}
 @media (pointer:coarse){
   .libscroll>.azstrip,.lib .azstrip{width:22px}
   .azstrip .azbubble{width:44px;height:44px;font-size:20px}
@@ -8328,8 +8341,8 @@ html.noblur .pr-arm{filter:none!important}
 .libcount .libsrv,.libtools .libsrv{flex:0 1 auto;min-width:0;max-width:60%;margin-left:auto}
 .libcount .libsrv.wwdd{position:relative;min-height:0;height:22px;margin:-3px 0;padding:0 8px;font-size:12px;line-height:1}
 .libcount .libsrv.wwdd::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
-/* 0.8.3 Hi-res chip: in the phone / side-panel count line it is 22px tall with -3px margins (like the Remote library dropdown) so the line never grows; a ::before widens the tap area */
-.libcount .libhires{position:relative;flex:none;height:22px;min-height:0;margin:-3px 0 -3px auto;padding:0 10px;font-size:12px;line-height:1;white-space:nowrap}
+/* 0.8.3 Hi-res chip: in the phone / side-panel count line it is 18px tall (inside the 17px text line, centered) so the line never grows; a ::before widens the tap area */
+.libcount .libhires{position:relative;flex:none;box-sizing:border-box;height:18px;min-height:0;margin:-1px 0 -1px auto;padding:0 8px;font-size:11px;line-height:16px;white-space:nowrap;align-self:center}   /* 0.8.3 render fix: compact, sits inside the count line (17px) and centers on its text */
 .libcount .libhires::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
 .libtools .libhires{padding:4px 8px;font-size:12px;white-space:nowrap}
 .lib .libhires.on{background:var(--panel2);color:var(--accent-text,var(--accent));border-color:var(--accent);font-weight:700}

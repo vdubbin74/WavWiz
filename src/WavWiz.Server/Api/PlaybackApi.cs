@@ -84,7 +84,7 @@ public static class PlaybackApi
         error = "unknown kind"; return new();
     }
 
-    /// <summary>0.8.2: per playlist, up to 4 song ids for its cover mosaic - its first songs, preferring different albums (one query for all playlists).</summary>
+    /// <summary>0.8.2: per playlist, song ids for its cover mosaic - its first songs, preferring different albums (one query for all playlists). 0.8.3: up to 8 candidates; the page shows the first four whose cover actually loads (a song with no art is skipped).</summary>
     public static Dictionary<long, List<long>> PlaylistArt(Db db)
     {
         var rows = db.Query(@"SELECT x.playlist_id, x.track_id, t.album_artist || char(31) || t.album FROM
@@ -94,8 +94,8 @@ public static class PlaybackApi
         var res = new Dictionary<long, List<long>>();
         foreach (var g in rows.GroupBy(x => x.P))
         {
-            var pick = g.GroupBy(x => x.A).Select(a => a.First().T).Take(4).ToList();          // different albums first
-            foreach (var t in g.Select(x => x.T)) { if (pick.Count >= 4) break; if (!pick.Contains(t)) pick.Add(t); }
+            var pick = g.GroupBy(x => x.A).Select(a => a.First().T).Take(8).ToList();          // different albums first
+            foreach (var t in g.Select(x => x.T)) { if (pick.Count >= 8) break; if (!pick.Contains(t)) pick.Add(t); }
             res[g.Key] = pick;
         }
         return res;

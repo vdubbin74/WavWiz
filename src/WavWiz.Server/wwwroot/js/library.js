@@ -125,13 +125,17 @@ export function libraryView(S, opts = {}) {
       }
       return best;
     };
+    // sticky offsets are measured inside the scroller's padding (the phone page scroller has 8px), the header's own top:-8px cancels it
+    const azScrollerPad = () => { for (let n = strip.parentElement; n && n !== document.documentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (/auto|scroll/.test(cs.overflowY)) return parseFloat(cs.paddingTop) || 0; } return 0; };
+    const azHeader = () => strip.closest?.('.lib')?.querySelector?.(':scope > .libtop') || null;   // phone only: the sticky header block
     const azClipHeight = el => {
       if (!el) return 0;
       const ch = el.clientHeight;
       const r = el.getBoundingClientRect?.();
       if (!r || !(r.height > 0)) return ch || 0;
       let vis = r.height;
-      const clip = (top, bot) => { vis = Math.min(vis, Math.max(0, Math.min(r.bottom, bot) - Math.max(r.top, top))); };
+      let lo = r.top, hi = r.bottom;   // 0.8.3: the visible band, kept so the phone header can be taken off its top
+      const clip = (top, bot) => { vis = Math.min(vis, Math.max(0, Math.min(r.bottom, bot) - Math.max(r.top, top))); lo = Math.max(lo, top); hi = Math.min(hi, bot); };
       for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
         const oy = n.ownerDocument?.defaultView?.getComputedStyle?.(n)?.overflowY || '';
         if (oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'clip') {
@@ -142,9 +146,13 @@ export function libraryView(S, opts = {}) {
       const win = el.ownerDocument?.defaultView, vv = win?.visualViewport;
       if (vv) clip(vv.offsetTop, vv.offsetTop + vv.height);
       else if (win) clip(0, win.innerHeight);
+      // 0.8.3: on the phone page the header (.libtop) is sticky over the list; the rail only gets the part of the list below it
+      const hdr = azHeader();
+      if (hdr) { const hb = hdr.getBoundingClientRect?.().bottom; if (hb > lo) vis = Math.min(vis, Math.max(0, hi - hb)); }
       return visibleCssHeight(ch, r.height, vis);
     };
     const paintAz = (idx) => {
+      const hdr = azHeader(); strip.style.top = hdr ? Math.max(0, (hdr.offsetHeight || 0) - azScrollerPad()) + 'px' : '';   // 0.8.3: sticky offset = header height, so no letters hide under it
       const hgt = azClipHeight(strip.parentElement);
       const plan = fitAzLetters(hgt);
       const nLet = plan.filter(it => it.kind === 'letter').length;
@@ -210,7 +218,7 @@ export function libraryView(S, opts = {}) {
   const topEl = phone ? h('div', { class: 'libtop' }, srcSlot, searchField, head, tools, countEl, crumbs) : null;
   const selBar = selectionBar(S);   // 0.8.3: multi-select songs - the sticky bar (hidden until something is picked)
   if (topEl) root.append(topEl, scrollEl, selBar, kbPad); else root.append(srcSlot, searchField, head, tools, countEl, crumbs, scrollEl, selBar, kbPad);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(azResize).observe(strip.parentElement);
+  if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(azResize).observe(strip.parentElement); if (topEl) new ResizeObserver(azResize).observe(topEl); }   // 0.8.3: header height changes (chips, count line) move the rail's top
   if (typeof window !== 'undefined') {
     window.addEventListener('scroll', azResize, true);
     window.addEventListener('resize', azResize);

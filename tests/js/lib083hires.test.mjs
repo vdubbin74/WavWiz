@@ -82,8 +82,8 @@ test('no hi-res albums: says so and keeps the chip so it can be turned off; othe
   const a = await open({}, 'artists'); assert.equal(a.el.querySelector('.libhires'), null, 'Artists: no chip');
 });
 
-test('wiring + CSS: the count-line chip keeps the line height (22px, -3px margins, wide tap area); on-state follows the accent', () => {
-  assert.match(css, /\.libcount \.libhires\{position:relative;flex:none;height:22px;min-height:0;margin:-3px 0 -3px auto;/);
+test('wiring + CSS: the count-line chip keeps the line height (18px inside the 17px line, centered, wide tap area); on-state follows the accent', () => {
+  assert.match(css, /\.libcount \.libhires\{position:relative;flex:none;box-sizing:border-box;height:18px;min-height:0;margin:-1px 0 -1px auto;padding:0 8px;font-size:11px;line-height:16px;white-space:nowrap;align-self:center\}/);
   assert.match(css, /\.libcount \.libhires::before\{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px\}/);
   assert.match(css, /\.lib \.libhires\.on\{background:var\(--panel2\);color:var\(--accent-text,var\(--accent\)\);border-color:var\(--accent\)/);
   const lib = readFileSync(join(js, 'library.js'), 'utf8');

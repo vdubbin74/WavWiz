@@ -10,7 +10,7 @@ import { pointerDropTarget } from './pdrag.js';
 import { popAt } from './popover.js';
 import { wsel } from './wwselect.js';
 import { radioFinderView, pinCountries } from './radiofinder.js';
-import { radioGridOn, savedStationTile, savedStationRow, stationArt, stationSub, stationTip, radioPlayGuard, radioPlayTip } from './radiostation.js';
+import { radioGridOn, savedStationTile, savedStationRow, wireStationChrome, stationArt, stationSub, stationTip, radioPlayGuard, radioPlayTip } from './radiostation.js';
 import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, gridDropIndex, dropLineRect } from './radorder.js';
 import { loadLibPrefs, saveLibPrefs } from './libsort.js';
 
@@ -66,6 +66,7 @@ export function radioTab(S, act) {
 
   let filter = '';   // 0.6.9 #4 / 0.8.3: the Library search box filters My stations, then looks up the station directory
   let moreGen = 0, moreT = 0, moreQ = null, moreCount = null;
+  let moreRows = [], moreReady = false;   // moreReady: the last directory lookup finished, so a tiles/list switch can repaint it
   let listsLoaded = false;
 
   async function addUrl(u) {
@@ -103,8 +104,9 @@ export function radioTab(S, act) {
     country.classList.toggle('on', !!country.value);
   }
   function onChipFilter() { paintChipState(); drawMine(false); scheduleMore({ immediate: true }); }
-  const tag = wsel({ 'aria-label': 'Genre', class: 'librad-chip librad-genre', onchange: onChipFilter }, h('option', { value: '' }, 'Any genre'));
-  const country = wsel({ 'aria-label': 'Country', class: 'librad-chip librad-country', onchange: onChipFilter }, h('option', { value: '' }, 'Any country'));
+  // 0.8.3 render fix: the closed chip says just "Genre" / "Country" until one is picked (so all three chips fit a 390px phone); the open list still starts with "Any genre" / "Any country".
+  const tag = wsel({ 'aria-label': 'Genre', class: 'librad-chip librad-genre', onchange: onChipFilter }, h('option', { value: '', 'data-chip': 'Genre' }, 'Any genre'));
+  const country = wsel({ 'aria-label': 'Country', class: 'librad-chip librad-country', onchange: onChipFilter }, h('option', { value: '', 'data-chip': 'Country' }, 'Any country'));
   const addBtn = h('button', { type: 'button', class: 'librad-chip librad-add', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: ev => { ev.stopPropagation(); openAdd(addBtn); } }, '+ Add');
   const chips = h('div', { class: 'tabs librad-chips', role: 'toolbar', 'aria-label': 'Radio filters' }, tag, country, canControl(S) ? addBtn : null);
   async function loadLists() {
@@ -112,13 +114,13 @@ export function radioTab(S, act) {
     try {
       const tags = await api('/radio/finder/tags?limit=80');
       const keep = tag.value;
-      tag.replaceChildren(h('option', { value: '' }, 'Any genre'), ...(tags || []).map(t => h('option', { value: t.name }, t.name)));
+      tag.replaceChildren(h('option', { value: '', 'data-chip': 'Genre' }, 'Any genre'), ...(tags || []).map(t => h('option', { value: t.name }, t.name)));
       if (keep) tag.value = keep;
     } catch { listsLoaded = false; }
     try {
       const cs = await api('/radio/finder/countries');
       const keep = country.value;
-      country.replaceChildren(h('option', { value: '' }, 'Any country'), ...pinCountries(cs).map(c => h('option', { value: c.code }, c.name || c.code)));
+      country.replaceChildren(h('option', { value: '', 'data-chip': 'Country' }, 'Any country'), ...pinCountries(cs).map(c => h('option', { value: c.code }, c.name || c.code)));
       if (keep) country.value = keep;
     } catch { listsLoaded = false; }
     paintChipState();
@@ -197,6 +199,7 @@ export function radioTab(S, act) {
     finder.setSavedUrls?.(new Set(rows.map(r => r.url).filter(Boolean)));
     paintPaste();
     syncFind();
+    refreshMore();   // a tiles / list switch re-lays the More stations too
   }
   // Reorder is a drop on this list (same payload the Queue and zones already accept), so a tile drag can go either way.
   // List rows: the ⋮⋮ handle still rearranges with a pointer drag; the rest of the row drags to the Queue or back onto the list.
@@ -287,60 +290,76 @@ export function radioTab(S, act) {
   }
   window.addEventListener('wavwiz:radio', () => { if (!dragging && Date.now() > ignoreEv) drawMine(true); });
 
-  function moreRow(r) {
-    const can = canControl(S);
+  // 0.8.3 render fix: "More stations" (directory hits) use the same tile / row chrome as My stations. Tiles: art with the play overlay and a small
+  // save heart, name and tags under it. List: the saved-station row (art, name, sub line) with a heart and ▶. Right-click / long-press / drag as before.
+  const afterMoreChange = async () => { await drawMine(true); refreshMore(); };
+  const saveHit = async (r, ev) => {
+    ev?.stopPropagation?.();
+    try { await api('/radio/finder/save', { method: 'POST', body: r }); toast('Saved to your stations'); await afterMoreChange(); }
+    catch (e) { toast(e.message, true); }
+  };
+  const saveHeart = r => h('button', { type: 'button', class: 'heart radmore-save', 'aria-label': 'Save ' + (r.name || 'station'), title: 'Save to My stations', onclick: ev => saveHit(r, ev) }, '♡');
+  const safeArt = (r, size, cls) => { try { return stationArt(r, size, cls); } catch { return h('div', { class: 'cover ' + cls, 'aria-hidden': 'true' }, '📻'); } };
+  const playHit = r => {   // Play never saves first
     const url = r.url || r.url_resolved || '';
-    const play = radioPlayGuard(async () => {
+    return radioPlayGuard(async () => {
       try { await act('/stream/play', { kind: 'url', url, name: r.name || 'Station' }); toast('Playing ' + (r.name || '')); }
       catch (e) { toast(e.message, true); }
     });
-    const save = async ev => {
-      ev?.stopPropagation?.();
-      try { await api('/radio/finder/save', { method: 'POST', body: r }); toast('Saved to your stations'); drawMine(); }
-      catch (e) { toast(e.message, true); }
-    };
-    let art; try { art = stationArt(r, 160, 'sm'); } catch { art = h('div', { class: 'cover sm', 'aria-hidden': 'true' }, '📻'); }
-    return h('div', { class: 'card row radmore-row', title: stationTip(r) },
-      art,
-      h('div', { class: 'grow', style: 'min-width:0' },
-        h('b', { class: 'ell rad-t1' }, r.name || 'Station'),
-        h('div', { class: 'dim small ell rad-t2' }, stationSub(r))),
-      can ? h('div', { class: 'radmore-acts' },
-        h('button', { type: 'button', class: 'btn primary', 'aria-label': 'Play ' + (r.name || 'station'), title: radioPlayTip(r.name), onclick: play }, 'Play'),
-        h('button', { type: 'button', class: 'btn', 'aria-label': 'Save ' + (r.name || 'station'), onclick: save }, 'Save')) : null);
-  }
+  };
   function moreTile(r) {
-    const row = moreRow(r);
-    row.className = 'tile radtile radmore-tile';
-    return h('li', { class: 'tile radmore-tile-wrap' }, row);
+    const can = canControl(S);
+    const el = h('li', { class: 'tile radtile radmore-tile', 'data-station-uuid': r.stationuuid || '', title: stationTip(r) },
+      h('div', { class: 'tileart' }, safeArt(r, 384, 'lg'),
+        can ? h('button', { type: 'button', class: 'tileplay', 'aria-label': 'Play ' + (r.name || 'station'), title: radioPlayTip(r.name), onclick: playHit(r) }, '▶') : null,
+        can ? saveHeart(r) : null),
+      h('div', { class: 't1 ell rad-t1' }, r.name || 'Station'),
+      h('div', { class: 't2 ell rad-t2' }, stationSub(r)));
+    wireStationChrome(el, r, { S, act, onChange: afterMoreChange, saved: false });
+    return el;
+  }
+  function moreRow(r) {
+    const can = canControl(S);
+    const el = h('li', { class: 'item radrow radmore-row', 'data-station-uuid': r.stationuuid || '', title: stationTip(r) },
+      safeArt(r, 160, 'sm'),
+      h('div', { class: 't', style: 'min-width:0' },
+        h('div', { class: 't1 ell rad-t1' }, r.name || 'Station'),
+        h('div', { class: 't2 ell rad-t2' }, stationSub(r))),
+      can ? saveHeart(r) : null,
+      can ? h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Play ' + (r.name || 'station'), title: radioPlayTip(r.name), onclick: playHit(r) }, '▶') : null);
+    wireStationChrome(el, r, { S, act, onChange: afterMoreChange, saved: false });
+    return el;
   }
   function paintMore(rows, err) {
     const kids = [h('div', { class: 'sec' }, 'More stations')];
     if (err) kids.push(h('p', { class: 'dim radmore-msg', role: 'status' }, "Couldn't reach the station directory."));
     else if (!rows.length) kids.push(h('p', { class: 'dim radmore-msg', role: 'status' }, 'No more stations found.'));
     else if (radioGridOn()) kids.push(h('ul', { class: 'tilegrid tg-radio radfind-grid' }, rows.map(moreTile)));
-    else kids.push(...rows.map(moreRow));
+    else kids.push(h('ul', { class: 'list radmore-list' }, rows.map(moreRow)));
     moreCount = err ? null : rows.length;
     more.replaceChildren(...kids); more.hidden = false;
     paintHeader(lastCounts.shown, lastCounts.all);
   }
+  const visibleMore = () => moreRows.filter(r => !isSavedStation(r, S.radio || []));
+  function refreshMore() { if (moreReady && !more.hidden && wantsMore()) paintMore(visibleMore()); }
   async function findMore(q, tagV, countryV, gen) {
     let rows;
     try { rows = await api(`/radio/finder/search?name=${encodeURIComponent(q)}&tag=${encodeURIComponent(tagV)}&country=${encodeURIComponent(countryV)}`); }
     catch { if (gen !== moreGen) return; paintMore([], true); return; }
     if (gen !== moreGen) return;
-    paintMore((rows || []).filter(r => !isSavedStation(r, S.radio || [])));
+    moreRows = rows || [];
+    paintMore(visibleMore()); moreReady = true;
   }
   function moreKey() { return [filter, tag.value || '', country.value || ''].join('\u001f'); }
   function wantsMore() { return filter.length >= 2 || !!tag.value || !!country.value; }
-  function hideMore() { moreGen++; more.hidden = true; more.replaceChildren(); moreCount = null; paintHeader(lastCounts.shown, lastCounts.all); }
+  function hideMore() { moreGen++; moreReady = false; more.hidden = true; more.replaceChildren(); moreCount = null; paintHeader(lastCounts.shown, lastCounts.all); }
   function scheduleMore({ immediate } = {}) {
     const key = moreKey();
     if (!immediate && key === moreQ) return;
     clearTimeout(moreT);
     moreQ = key;
     if (!wantsMore()) { hideMore(); return; }
-    more.hidden = false;
+    more.hidden = false; moreReady = false;
     more.replaceChildren(h('div', { class: 'sec' }, 'More stations'), h('p', { class: 'dim radmore-msg', role: 'status' }, 'Searching stations…'));
     const gen = ++moreGen, q = filter, tg = tag.value || '', co = country.value || '';
     const run = () => findMore(q, tg, co, gen);

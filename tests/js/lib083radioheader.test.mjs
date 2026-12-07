@@ -55,7 +55,8 @@ test('Radio chip row is Any genre, Any country and + Add, in the Local category 
 test('Radio + Add stays on the row in a tight panel: genre/country share leftover width; + Add does not shrink; one row', () => {
   // Cleanest fix: shrink the two dropdowns (they already ellipsis) and keep + Add at its natural size.
   // Hidden sideways scroll had no affordance, so + Add vanished at the default 1280 CSS-px panel (~269px).
-  assert.match(css, /\.lib \.libhead \.librad-chip\.wwdd\{[^}]*flex:1 1 0/);
+  assert.match(css, /\.lib \.libhead \.librad-chip\.wwdd\{[^}]*flex:0 1 auto;min-width:66px/);   // 0.8.3 render fix: PC chips are content-sized (like Local's), shrink with an ellipsis only when the panel is tight
+  assert.match(css, /\.view \.phone-library \.libhead \.librad-chips\{flex:1 1 100%;min-width:0\}/);   // phone: the row takes the page width, genre / country share what + Add leaves
   assert.match(css, /\.lib \.libhead \.librad-add\{flex:0 0 auto\}/);
   assert.match(css, /\.view \.lib \.libhead \.librad-chips \.librad-chip\.wwdd\{flex:1 1 0/);  // beats the 760px .tabs .wwdd{flex:none}
   assert.match(css, /\.view \.phone-library \.libhead \.librad-chips \.librad-chip\.wwdd\.wwsel\{flex:1 1 0/);

@@ -27,7 +27,7 @@ export function wsel(attrs, ...kids) {
     if (n.tagName === 'OPTION') out.push(n);
     else if (n.tagName === 'OPTGROUP') { const g = n.getAttribute('label') || ''; [...n.children].forEach((o, i) => { if (i === 0) o.dataset.group = g; o._grp = g; out.push(o); }); } }
     return out; };
-  const paint = () => { const o = opts[idx]; t.textContent = o ? o.textContent : ''; };
+  const paint = () => { const o = opts[idx]; t.textContent = o ? (o.dataset?.chip ?? o.textContent) : ''; };   // 0.8.3: an option may show a shorter label on the closed button (data-chip), the list keeps the full text
   const pickDefault = () => { const s = opts.findIndex(o => o.hasAttribute('selected') || o.selected); idx = s >= 0 ? s : (opts.findIndex(o => !o.disabled) >= 0 ? opts.findIndex(o => !o.disabled) : (opts.length ? 0 : -1)); paint(); };
   const setOpts = (list, keep) => { const prev = keep ? b.value : null; opts = ingest(list); pickDefault(); if (keep && prev != null && !opts.some(o => o.hasAttribute('selected'))) { const i = opts.findIndex(o => o.value === prev); if (i >= 0) { idx = i; paint(); } } };
   Object.defineProperties(b, {

@@ -221,7 +221,31 @@ export function playlistsView(S, opts = {}) {
 /** 0.8.2: a playlist's art - a 2x2 mosaic of its first songs' covers (one cover when it has fewer than 4), else the note glyph.
  *  The ids come with the /playlists reply (artIds), so no extra request per playlist. */
 export function plMosaic(p, cls, size) {
-  const ids = (p.artIds || []).filter(Number.isInteger), n = ids.length >= 4 ? 4 : ids.length ? 1 : 0;
-  if (!n) return h('span', { class: cls }, coverGlyph('note'));
-  return h('span', { class: cls + ' ap-has' }, h('span', { class: 'ap-mos n' + n, 'aria-hidden': 'true' }, ids.slice(0, n).map(id => h('img', { src: trackArt(id, size), alt: '', loading: 'lazy', decoding: 'async' }))));
+  // 0.8.3 render fix: the server sends up to 8 candidate song ids (different albums first). The first four that actually load fill the 2x2;
+  // a song without art (the image fails) is skipped and the next candidate takes its place. Fewer than four covers -> one cover; none -> the note glyph.
+  const ids = [...new Set((p.artIds || []).filter(Number.isInteger))];
+  if (!ids.length) return h('span', { class: cls }, coverGlyph('note'));
+  const wrap = h('span', { class: cls + ' ap-has' });
+  const mos = h('span', { class: 'ap-mos n' + (ids.length >= 4 ? 4 : 1), 'aria-hidden': 'true' });
+  wrap.append(mos);
+  const want = ids.length >= 4 ? 4 : 1;
+  let next = 0;
+  const lay = () => {   // after a failure: collapse to one cover if fewer than four remain, or the placeholder if none
+    const imgs = [...mos.querySelectorAll('img')];
+    if (!imgs.length) { wrap.classList.remove('ap-has'); wrap.replaceChildren(coverGlyph('note')); return; }
+    if (imgs.length < 4 && mos.classList.contains('n4')) { mos.className = 'ap-mos n1'; imgs.slice(1).forEach(im => im.remove()); }
+  };
+  const add = () => {
+    if (next >= ids.length) return false;
+    const id = ids[next++];
+    const im = h('img', { src: trackArt(id, size), alt: '', loading: 'lazy', decoding: 'async' });
+    im.addEventListener('error', () => {
+      if (next < ids.length) {   // replace in the same quadrant with the next candidate
+        const id2 = ids[next++]; im.setAttribute('src', trackArt(id2, size));
+      } else { im.remove(); lay(); }
+    });
+    mos.append(im); return true;
+  };
+  for (let k = 0; k < want; k++) add();
+  return wrap;
 }
