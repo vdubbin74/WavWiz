@@ -995,9 +995,9 @@ html.phonelook{
 /* 0.8.3: Radio / Playlists chips sit in the same row as Local's Home/Artists pills, same size and style; one line, scroll sideways if needed */
 .lib .libhead .librad-chips,.lib .libhead .libpl-chips{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .lib .libhead .librad-chips::-webkit-scrollbar,.lib .libhead .libpl-chips::-webkit-scrollbar{display:none}
-.lib .libhead .librad-chip,.lib .libhead .libpl-chips .librad-chip{flex:none;box-sizing:border-box;min-height:2.4em;padding:6px 10px;border:1px solid var(--line);border-radius:3px;background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.lib .libhead .librad-chip,.lib .libhead .libpl-chips .librad-chip{flex:none;box-sizing:border-box;cursor:pointer;white-space:nowrap}   /* padding, type and radius follow Local category chips (.tabs button, .lib button{font:inherit}, shared --btn-r) */
 .lib .libhead .librad-chip.on,.lib .libhead .libpl-chips .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
-.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;min-width:0;max-width:12em}
+.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;min-width:0;max-width:12em;width:auto;height:auto;min-height:auto;padding:6px 13px;font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}   /* beat .wwdd.wwsel field chrome; specificity stays low so the 760px / phone tab metrics still apply */}
 .lib .libsrc-tabs [data-src=playlists].lib-spring{color:var(--accent-text,var(--accent));border-bottom-color:var(--hl,var(--accent))}
 .lib-drag-park{display:none}
 .lib.expanded .libsrcslot{margin:0 0 4px}
@@ -4877,7 +4877,7 @@ html.phonelook{
   .view .phone-library .libhead{min-width:0;min-height:0;margin:0 0 10px}
   .view .phone-library .libhead .libcat-slot{min-height:48px} /* 0.8.3: 44px category pills + 4px tab padding, so Inputs lines up with Local */
   .view .phone-library .libhead .librad-chips,.view .phone-library .libhead .libpl-chips{flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding:0 0 4px;scrollbar-width:thin;max-width:100%}
-  .view .phone-library .libhead .librad-chip,.view .phone-library .libhead .libpl-chips .librad-chip{flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none;font-size:14px}
+  .view .phone-library .libhead .librad-chip,.view .phone-library .libhead .librad-chip.wwdd,.view .phone-library .libhead .librad-chip.wwdd.wwsel,.view .phone-library .libhead .libpl-chips .librad-chip{flex:none;min-height:44px;height:auto;min-width:0;width:auto;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none}   /* same 999px pill as Local's phone category chips */
   .view .phone-library .libhead .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
   .view .phone-library .libhead .tabs{max-width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding:0 0 4px;scrollbar-width:thin}
   .view .phone-library .libhead .tabs button{flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none}
@@ -8342,7 +8342,7 @@ html.handset:not(.tv) #p-zones .mallrow.mall3>.mall{flex:1 1 0;min-width:0;white
    Now Playing "Square" button style (Appearance > Now Playing) stays square. --seg-r is 22px, not 999px, so a single-row control is a full
    pill (the radius clamps to half its height) while a control that wraps to a second row stays a rounded box instead of a blob. */
 :root{--btn-r:999px;--ico-r:999px;--seg-r:22px;--tag-r:3px}
-:where(.btn,.chipbtn,button.chip,.tabs button,.appnav.subtabs button,.wwdd,.zsel,.tabmore,.zlink,.xpill,.addspk-tabs button.btn,.drawer-close,.zsback,.dexpand,.plp-sort,.wwinl-b,.vfbtn,.jbtv-chip):where(:not(.dtag,.tag,.chip,.rtag)){border-radius:var(--btn-r)!important}
+:where(.btn,.chipbtn,button.chip,.tabs button,.appnav.subtabs button,.wwdd,.zsel,.tabmore,.zlink,.xpill,.addspk-tabs button.btn,.drawer-close,.zsback,.dexpand,.plp-sort,.wwinl-b,.vfbtn,.jbtv-chip,.librad-chip):where(:not(.dtag,.tag,.chip,.rtag)){border-radius:var(--btn-r)!important}
 :where(.plus,.zbtn,.ib,.iconbtn:not(.logomenu),.scbtn,.tbtn,.mutebtn,.mixbtn,.np-volbtn,.infoi,.rip-info,.more,.heart,.np-phone-collapse,.np-phone-more,.np-phone-prev,.np-phone-next,.np-phone-play,.np-phone-shuffle,.np-phone-repeat,.ww-close,.mp-b,.mp-x,.rm,.sortchip-x,.zrefnote-x,.songsheet-close,.ss-play,.ss-day,.spk-fine):where(:not(.dtag,.tag,.chip)){border-radius:var(--ico-r)!important}
 :where(.seg,.spk-bp-vol,.onpill,.sw){border-radius:var(--seg-r)!important;overflow:hidden}
 :where(.seg,.spk-bp-vol)>:where(button,.segbtn){border-radius:0!important}

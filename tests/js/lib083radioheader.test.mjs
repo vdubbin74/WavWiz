@@ -40,6 +40,15 @@ test('Radio chip row is Any genre, Any country and + Add, in the Local category 
   assert.match(css, /\.lib \.libhead \.librad-chips,/);
   assert.match(css, /libpl-chips\{display:flex;flex-wrap:nowrap/);
   assert.match(css, /\.view \.phone-library \.libhead \.librad-chip/); assert.match(css, /min-height:44px/);
+  assert.match(css, /:where\([^)]*\.librad-chip[^)]*\):where\(:not\(\.dtag,\.tag,\.chip,\.rtag\)\)\{border-radius:var\(--btn-r\)!important\}/);
+  const chipRule = css.match(/\.lib \.libhead \.librad-chip,\.lib \.libhead \.libpl-chips \.librad-chip\{[^}]+\}/)[0];
+  assert.doesNotMatch(chipRule, /border-radius:\s*3px/, 'PC Radio/Playlists chips must not hardcode a 3px corner');
+  assert.doesNotMatch(chipRule, /font-size:13px/, 'do not force 13px; Local chips inherit 15px via .lib button');
+  assert.match(css, /\.lib \.libhead \.librad-chip\.wwdd\{[^}]*font:inherit/);
+  const phoneRule = css.match(/\.view \.phone-library \.libhead \.librad-chip,\.view \.phone-library \.libhead \.librad-chip\.wwdd,[^{]+\{[^}]+\}/)[0];
+  assert.match(phoneRule, /border-radius:999px/);
+  assert.match(phoneRule, /padding:8px 12px/);
+  assert.match(phoneRule, /min-height:44px/);
   assert.doesNotMatch(radio, /data-radadd/);
 });
 
