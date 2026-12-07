@@ -9,12 +9,23 @@ import { pointerDropTarget } from './pdrag.js';
 import { radioFinderView } from './radiofinder.js';
 import { radioGridOn, savedStationTile, savedStationRow } from './radiostation.js';
 import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, gridDropIndex, dropLineRect } from './radorder.js';
-import { loadLibPrefs, saveLibPrefs } from './libsort.js';
+import { loadLibPrefs, saveLibPrefs, SORTS } from './libsort.js';
+import { openCtx } from './ctxmenu.js';
 
-export function radioTab(S, act) {
+/** Pure (0.8.2): the sort choice the standalone Radio page shows, from the saved Library prefs: the key, its label, and whether A-Z / Z-A applies (not for My order). */
+export function radioSortState(p) {
+  const opts = SORTS.radio, key = opts.some(([v]) => v === p?.sort?.radio) ? p.sort.radio : 'custom';
+  return { key, label: opts.find(([v]) => v === key)[1], canFlip: key !== 'custom', flip: key !== 'custom' && !!p?.flip?.radio, opts };
+}
+/** Pure (0.8.2): the Library prefs after picking sort `key` (My order clears the reverse flag, like the Library toolbar), or after toggling the reverse flag. */
+export function withRadioSort(p, key) { const q = { ...p, sort: { ...(p?.sort || {}), radio: key }, flip: { ...(p?.flip || {}) } }; if (key === 'custom') q.flip.radio = false; return q; }
+export function withRadioFlip(p) { return { ...p, flip: { ...(p?.flip || {}), radio: !p?.flip?.radio } }; }
+
+/** opts.standalone: the Radio page opened from the menu / tab bar on a narrow window or phone (not hosted in the Library, so no Library toolbar): it carries its own Sort control. */
+export function radioTab(S, act, { standalone = false } = {}) {
   const mine = h('div', { class: 'radmine' }), finder = radioFinderView(S, act, { onSaved: () => drawMine() });
   const adds = h('div', { class: 'radadd' });
-  const root = h('div', { class: 'radiotab2' },
+  const root = h('div', { class: 'radiotab2' + (standalone ? ' radstandalone' : '') },
     h('section', { class: 'radcol radsaved', 'aria-label': 'My stations' }, h('div', { class: 'sec radsaved-h' }, h('span', { class: 'radsaved-t' }, 'My stations ', h('span', { class: 'cnt' })), h('span', { class: 'radsaved-acts' })), mine, adds),
     h('section', { class: 'radcol radfind' }, finder.el));
 
@@ -65,10 +76,19 @@ export function radioTab(S, act) {
     if (switched) try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ }
   }
   function moveHow(i, how) { const next = moveStation(allIds(), i, how); if (next !== S.radio && next.join() !== allIds().join()) putOrder(next); }
-  // The Library toolbar dropdown (.libtools .libsort) is the only sort control. The old My Stations header dropdown was a leftover.
+  // Hosted in the Library: the Library toolbar dropdown (.libtools .libsort) is the only sort control. The standalone page (no Library toolbar around it)
+  // carries the same Sort dropdown + A-Z / Z-A chip in its header, reading and writing the same saved Library prefs, so both always agree.
+  function saveSort(next) { saveLibPrefs(next); try { window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); } catch { /* node */ } }
+  function sortControls() {
+    const st = radioSortState(loadLibPrefs());
+    const dd = h('button', { type: 'button', class: 'wwdd libsort', 'aria-label': 'Sort', 'aria-haspopup': 'menu', title: 'Sort' }, h('span', { class: 'wwdd-t' }, st.label), h('span', { class: 'wwdd-c', 'aria-hidden': 'true' }, '▾'));
+    dd.onclick = () => { const r = dd.getBoundingClientRect(); openCtx(r.left, r.bottom + 2, st.opts.map(([v, t]) => ({ id: 'dd:' + v, label: (v === st.key ? '✓ ' : '') + t, onclick: () => saveSort(withRadioSort(loadLibPrefs(), v)) })), { label: 'Sort', from: dd }); };
+    const flip = st.canFlip ? h('button', { type: 'button', class: 'chipbtn libflip' + (st.flip ? ' on' : ''), 'aria-pressed': String(st.flip), title: st.flip ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: () => saveSort(withRadioFlip(loadLibPrefs())) }, st.flip ? 'Z–A ↑' : 'A–Z ↓') : null;
+    return [dd, flip].filter(Boolean);
+  }
   function paintHeader(shown, all, q) {
     const cnt = root.querySelector('.radsaved-h .cnt'); if (cnt) cnt.textContent = q ? `${shown} of ${all}` : String(all);
-    const acts = root.querySelector('.radsaved-acts'); if (acts) acts.replaceChildren();
+    const acts = root.querySelector('.radsaved-acts'); if (acts) acts.replaceChildren(...(standalone && all >= 2 ? sortControls() : []));
   }
   async function drawMine(load = true) {
     let rows = S.radio || []; if (load) try { rows = S.radio = await api('/radio'); } catch { /* keep */ }
@@ -180,6 +200,7 @@ export function radioTab(S, act) {
       addEventListener('pointermove', move, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
     });
   }
+  if (standalone) window.addEventListener('wavwiz:libprefs', () => { if (!dragging) drawMine(false); });   // the Sort changed here or in the Library
   window.addEventListener('wavwiz:radio', () => { if (!dragging && Date.now() > ignoreEv) drawMine(true); });
   return { el: root, reload: () => { drawMine(); finder.reload(); }, setFilter: q => { filter = String(q || '').trim(); } };
 }

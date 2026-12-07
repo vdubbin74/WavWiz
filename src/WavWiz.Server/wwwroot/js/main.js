@@ -289,7 +289,7 @@ async function startMain() {
     void import('./f262diag.js').then(m => m.installCapture()).catch(() => {}); // optional diagnostic init only
 
   views.library = createPhoneLibrary(); views.playlists = playlistsView(S); views.cleanup = cleanupView(S); views.diag = diagnosticsView(S);
-  views.queue = { el: h('div', { id: 'p-list', class: 'phone-queue' }), reload: drawQueue, hide: hidePhoneQueue, show: showPhoneQueue }; views.radio = radioTab(S, act);   // 0.3.5 J9: one Radio page (stations + finder)
+  views.queue = { el: h('div', { id: 'p-list', class: 'phone-queue' }), reload: drawQueue, hide: hidePhoneQueue, show: showPhoneQueue }; views.radio = radioTab(S, act, { standalone: true });   // 0.3.5 J9: one Radio page (stations + finder)
   views.finder = radioFinderView(S, act); views.tags = tagsView(S); views.health = healthView(S); views.rip = ripView(S); views.remote = remoteView(S);
   views.devices = { el: devv.el, reload: () => devv.draw(), hide: () => devv.hide() }; views.about = { el: h('div', { id: 'p-about' }), reload: () => openAboutInto(views.about.el) };
   // 0.3.5 J9: the desktop Library panel hosts Playlists, Radio and (expanded) the tools as tabs
