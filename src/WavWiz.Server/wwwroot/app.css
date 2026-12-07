@@ -8383,7 +8383,7 @@ html.handset:not(.tv) #p-zones>.pagetitle .pt-long{display:none}
 html.handset:not(.tv) #p-zones>.pagetitle .pt-pc{display:inline}
 html.handset:not(.tv) #p-zones>.pagetitle,html.handset:not(.tv) .view .phone-library .libpage-heading h1{font-size:11px;font-weight:800;letter-spacing:1.6px;line-height:1.2;text-transform:uppercase;color:var(--accent-text,var(--accent))}
 html.handset:not(.tv) #p-zones>.pagetitle{display:flex;align-items:center;min-height:34px;margin:0 0 6px;padding:0;border-bottom:0;box-sizing:border-box}   /* 0.8.2: no divider under DEVICES on a phone (same 34px row, so Master volume stays where it was); Library keeps its line */
-html.handset:not(.tv) .view .phone-library .libpage-heading{min-height:34px;margin:0 0 10px;padding:0 0 6px;border-bottom:1px solid var(--line);box-sizing:border-box}
+html.handset:not(.tv) .view .phone-library .libpage-heading{min-height:34px;margin:0 0 10px;padding:0 0 6px;border-bottom:0;box-sizing:border-box}   /* 0.8.3: no divider under the phone LIBRARY heading / zone chip row (same row height, like Devices in 0.8.2); PC has no such line */
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:0;flex:1 1 0;min-width:0;color:var(--accent-text,var(--accent))}
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall :is(svg,.ic){width:14px;height:14px;flex:none}
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall:disabled{opacity:.55}
