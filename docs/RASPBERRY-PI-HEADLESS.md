@@ -4,14 +4,14 @@ A walkthrough for flashing **Raspberry Pi OS (64-bit)**, copying the WavWiz `.de
 server, and (if you already have a main WavWiz on the network) running a **second test server** on ports 48800–48805. Then you claim
 it in the browser and, if you want, install the [WavWiz Player](LINUX-PLAYER.md) on the same Pi and pair it.
 
-This is the same 0.8.0 arm64 server and player described in [RASPBERRY-PI.md](RASPBERRY-PI.md) and [LINUX.md](LINUX.md).
+This is the same 0.8.2 arm64 server and player described in [RASPBERRY-PI.md](RASPBERRY-PI.md) and [LINUX.md](LINUX.md).
 **Tested on a Raspberry Pi 4 (4 GB).**
 
 You need a Raspberry Pi 3, 4 or 5 (4 or 5 recommended for a server), an Ethernet connection if you can (Wi-Fi works, but adds jitter
 for in-sync playback), and the arm64 packages:
 
-- `wavwiz-server_0.8.0_arm64.deb`
-- `wavwiz-player_0.8.0_arm64.deb` (only if this Pi will also be a speaker)
+- `wavwiz-server_0.8.2_arm64.deb`
+- `wavwiz-player_0.8.2_arm64.deb` (only if this Pi will also be a speaker)
 
 **32-bit Raspberry Pi OS is not supported.** In Imager, choose a **64-bit** image.
 
@@ -55,7 +55,7 @@ Replace `<pi-user>` **including the angle brackets** with the username you set i
 `.deb` files are not on the Desktop:
 
 ```powershell
-scp C:\Users\<you>\Desktop\wavwiz-server_0.8.0_arm64.deb C:\Users\<you>\Desktop\wavwiz-player_0.8.0_arm64.deb <pi-user>@WavWiz-Pi.local:~/
+scp C:\Users\<you>\Desktop\wavwiz-server_0.8.2_arm64.deb C:\Users\<you>\Desktop\wavwiz-player_0.8.2_arm64.deb <pi-user>@WavWiz-Pi.local:~/
 ```
 
 The first time you connect, OpenSSH asks you to trust the host fingerprint. Type `yes` and press Enter (just Enter is not enough).
@@ -74,7 +74,7 @@ Then check the files arrived:
 ls ~
 ```
 
-You should see `wavwiz-server_0.8.0_arm64.deb` and, if you copied it, `wavwiz-player_0.8.0_arm64.deb`. The rest of this guide is run
+You should see `wavwiz-server_0.8.2_arm64.deb` and, if you copied it, `wavwiz-player_0.8.2_arm64.deb`. The rest of this guide is run
 **on the Pi** (in that SSH session).
 
 ## 4. A second test server (ports 48800–48805)
@@ -119,7 +119,7 @@ created the drop-in first, the first start is already on the test ports).
 ```sh
 cd ~
 sudo apt update
-sudo apt install ./wavwiz-server_0.8.0_arm64.deb
+sudo apt install ./wavwiz-server_0.8.2_arm64.deb
 ```
 
 Check it is listening on the test ports:
@@ -161,7 +161,7 @@ Settings and the library database live in `/var/lib/wavwiz`. Music folders you a
 Only if this Pi should also be a speaker. The player package does **not** start the service until you pair it and enable it.
 
 ```sh
-sudo apt install ./wavwiz-player_0.8.0_arm64.deb
+sudo apt install ./wavwiz-player_0.8.2_arm64.deb
 ```
 
 On the claimed server, open **Settings > Devices > Pair a phone or a PC player** and copy the 6-digit code. Then, on the Pi, pair

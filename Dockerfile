@@ -1,6 +1,6 @@
 # F166/F167: WavWiz server (headless) for Linux. Multi-arch: linux/amd64, linux/arm64.
-#   docker build -t docker.io/vdubbin74/wavwiz-server:0.7.1 .
-#   docker buildx build --platform linux/amd64,linux/arm64 -t docker.io/vdubbin74/wavwiz-server:0.7.1 .
+#   docker build -t docker.io/vdubbin74/wavwiz-server:0.8.2 .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t docker.io/vdubbin74/wavwiz-server:0.8.2 .
 # See docs/DOCKER.md and docs/RASPBERRY-PI.md (0.7.0: arm64 = Raspberry Pi on 64-bit Pi OS; 0.8.0: Pi 3/4/5, Pi 4/5 recommended). 0.7.0: local audio output (ALSA) when started with --device /dev/snd --group-add <host audio GID>.
 
 # ---- build (runs on the build machine's own arch; cross-publishes for the target) ----

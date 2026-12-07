@@ -47,7 +47,7 @@ mkdir -p ~/wavwiz/wavwiz-data && cd ~/wavwiz && sudo chown 10001:10001 wavwiz-da
 ```yaml
 services:
   wavwiz:
-    image: docker.io/vdubbin74/wavwiz-server:0.8.0
+    image: docker.io/vdubbin74/wavwiz-server:0.8.2
     container_name: wavwiz
     network_mode: host          # needed for discovery, mDNS (AirPlay/Cast speakers) and Players finding the server
     user: "10001:10001"
@@ -72,10 +72,10 @@ The image is Ubuntu 24.04 based (`mcr.microsoft.com/dotnet/aspnet:10.0`) and inc
 
 ## Option B: without Docker (systemd)
 
-Download `wavwiz-server-0.8.0-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
+Download `wavwiz-server-0.8.2-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
 
 ```sh
-tar -xzf wavwiz-server-0.8.0-linux-arm64.tar.gz
+tar -xzf wavwiz-server-0.8.2-linux-arm64.tar.gz
 sudo ./wavwiz-server/install.sh
 ```
 
@@ -105,7 +105,7 @@ Music on a NAS: run `sudo wavwiz-server add-share` (or mount the share yourself 
 
 ## AirPlay and Spotify Connect *to* the Pi (0.8.0)
 
-The 0.8.0 Linux tarball, `.deb` and Docker image include the same receivers as Windows: **AirPlay 1** ("WavWiz – Everywhere" and per-zone
+The Linux tarball, `.deb` and Docker image (0.8.0 and later) include the same receivers as Windows: **AirPlay 1** ("WavWiz – Everywhere" and per-zone
 speakers on iPhone / Mac) and **Spotify Connect** (Premium). AirPlay 2 *receiving* is not included yet. Behind a strict firewall allow the home
 network to the Pi (the receivers pick their own ports; `wavwiz-firewall.sh` prints the commands).
 
