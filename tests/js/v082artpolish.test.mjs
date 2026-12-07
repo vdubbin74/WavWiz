@@ -32,7 +32,7 @@ test('Playlists grid tiles keep the row behaviour (menu, long-press, drop target
   const tile = s.slice(s.indexOf('function plTile'), s.indexOf('function plTile') + 2400);
   for (const k of ["'contextmenu'", 'longPress(el', 'dropTarget(el', "class: 'tileplay'", 'openPlaylistMenu', "'Imported'", 'to review']) assert.ok(tile.includes(k), k);
   assert.ok(s.includes("tilegrid tg-playlists"), 'grid view renders a tile grid');
-  assert.ok(src('library.js').includes("v.setView?.(!phone && gridOn('playlists') ? 'grid' : 'list')"), 'toggle state comes from the saved per-page view');
+  assert.ok(src('library.js').includes("v.setView?.(gridOn('playlists') ? 'grid' : 'list')"), 'Playlists Tiles/List follows the saved view on every layout, including the phone');
   assert.ok(CSS.includes(':is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists)'), 'playlist tiles use the album tile grid size');
 });
 

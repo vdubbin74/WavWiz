@@ -57,6 +57,7 @@ test('tiles/list and sort stay on the Radio and Playlists tools row, including o
   assert.doesNotMatch(lib, /phone && st\.source === 'playlists'/);
   assert.match(lib, /if \(st\.q && st\.source !== 'radio' && st\.source !== 'playlists'\) return null/);
   assert.match(lib, /if \(k === 'radio'\) setRadioView\(gridOn\('radio'\) \? 'grid' : 'list'\)/);
+  assert.match(lib, /if \(k === 'playlists'\) v\.setView\?\.\(gridOn\('playlists'\) \? 'grid' : 'list'\)/);
 });
 
 test('the count line shows “My stations · 37” or “N saved · M more”; large headings are gone', () => {

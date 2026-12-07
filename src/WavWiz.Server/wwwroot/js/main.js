@@ -262,7 +262,9 @@ function createPhoneLibrary() {
         let loading = null;
         // An initial source/RS refresh can arrive together. Coalesce only this
         // adapter's reload so smartSection cannot append twice to one draw.
-        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })), setFilter: q => view.setFilter(q), open: id => view.open(id) };
+        // 0.8.3 t2878u: forward setView / chips / counts. The wrapper used to omit them, so the Playlists Tiles/List
+        // toggle and header chips never reached this page (Tiles always stayed a list).
+        playlists = { el: view.el, reload: () => loading || (loading = view.reload().finally(() => { loading = null; })), setFilter: q => view.setFilter(q), setView: v => view.setView(v), open: id => view.open(id), counts: () => view.counts(), chips: () => view.chips() };
       }
       return playlists;
     }
@@ -705,6 +707,8 @@ export function go(k, force) {
   }
   if (k === 'scenes' || k === 'schedules' || k === 'alarms') return openScenesSchedules(S, refreshAll);   // phone sheet
   if (k === 'eq') return showEq();
+  // 0.8.3: on a phone, Playlists is the Library source (search, chips, sort, Tiles/List) — same as desktop, not a separate page without those tools
+  if (k === 'playlists') { go('library'); views.library.showTab('playlists'); return; }
   // F250-P5: one return bookmark on the existing router, not browser history.
   // Keep the prior DOM mounted under Now, preserving Library source/filter state.
   const returning = k === 'now:collapse' ? go.phoneNowReturn : null;

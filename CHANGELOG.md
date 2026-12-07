@@ -20,6 +20,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Fixed
 
+- **Playlists has a working Tiles view on a phone.** The Tiles/List buttons in the Playlists header now switch the list to the same cover tiles Albums uses (a 2×2 mosaic, play, ⋯, Imported / to-review pills) and back. On a phone the Library used to drop that pick, so Tiles did nothing. Phone and the compact PC panel share one Tiles/List choice across Playlists, Radio and Local, the same way Radio already did; the expanded Library still remembers Playlists on its own. Smart playlists stay a list under the tiles.
+
 - **Radio and Playlists chips follow the theme's button corners.** Genre, country, + Add, + New, Save queue and Import use the same radius, padding and type as Local's Home/Artists chips, so a rounded theme no longer leaves them square. On a phone they stay pills, same as Local.
 
 - **Radio header lines up with Local and Remote.** Radio uses the same search field at the top (same size, style and place; only the placeholder and what it searches are different). The chip row under it holds Any genre and Any country (the same size as Local's Home/Artists chips) and a + Add chip that opens a small popover (or a sheet on a phone) for a stream URL or podcast RSS. Typing in the search box, or picking a genre or country, filters your saved stations first and then shows More stations from the same directory Find stations used. Pasting a stream or feed URL offers Play / Add as a top result. The sort row and tiles/list buttons stay put, and the count line reads "My stations · 37" (or "N saved · M more" while searching) where Local shows "1249 artists". The large My stations heading and the old Find stations form are gone so the first row lines up with Local.
