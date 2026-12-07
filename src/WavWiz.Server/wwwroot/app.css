@@ -5265,11 +5265,6 @@ html:not([data-uiscale=compact]) :is(.libpanel,.nowcol,.devpanel,.listpanel,.np-
 .radiotab2 .radsaved-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .radiotab2 .radsaved-t{min-width:0}
 .radiotab2 .radsaved-acts{display:none}
-/* 0.8.2: the standalone Radio page (menu / tab bar on a narrow window or phone) has its own Sort dropdown + A-Z chip in the My stations header; hosted in the Library the toolbar has them */
-.radiotab2.radstandalone .radsaved-acts{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
-.radiotab2.radstandalone .radsaved-acts .wwdd{min-height:32px;max-width:170px}
-.radiotab2.radstandalone .radsaved-acts .libflip{min-height:32px}
-html.handset .radiotab2.radstandalone .radsaved-acts .wwdd,html.handset .radiotab2.radstandalone .radsaved-acts .libflip{min-height:40px}
 /* 0.8.1 t2732u / HWMP-23: list rows keep a plain ⋮⋮ grip to reorder. Tiles have no handle — the whole tile is the grab (desktop / browser only). Hidden on a real phone (html.handset) and on TV. */
 .radiotab2 .radgrip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:36px;margin:0 2px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:13px;letter-spacing:-2px;line-height:1;cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none}
 .radiotab2 .tile.radtile{position:relative}
