@@ -7,10 +7,12 @@ export const RAIL_PX = 30, NP_MIN = 420, GAP = 10;
 export const DEV_PX = 380;
 const LIBW = vw => Math.min(360, Math.max(230, vw * 0.21)), DEVW = () => DEV_PX;
 const base = v => (v === 'rail' ? 'rail' : 'normal');
+/** 0.8.2: a TV page (html.tv) starts with Now Playing OPEN until the user picks - the collapsed strip is tiny on a TV and (with the TV layout hiding the cover) left only a small bar. */
+const isTvPage = () => { try { return !!globalThis.document?.documentElement?.classList?.contains('tv'); } catch { return false; } };
 /** { lib: 'rail'|'normal', dev: 'rail'|'normal', exp: null|'lib'|'dev', list: 'open'|'collapsed', ctl: 'open'|'collapsed' } */
 export function normPanels(p) {
   p = p && typeof p === 'object' ? p : {};
-  return { lib: base(p.lib), dev: base(p.dev), exp: p.exp === 'lib' || p.exp === 'dev' ? p.exp : null, list: p.list === 'collapsed' ? 'collapsed' : p.list === 'expanded' ? 'expanded' : 'open', ctl: p.ctlSet ? (p.ctl === 'open' ? 'open' : 'collapsed') : 'collapsed', ...(p.ctlSet ? { ctlSet: true } : {}) };   // 0.3.6 K9: starts COLLAPSED until the user picks (then remembered)
+  return { lib: base(p.lib), dev: base(p.dev), exp: p.exp === 'lib' || p.exp === 'dev' ? p.exp : null, list: p.list === 'collapsed' ? 'collapsed' : p.list === 'expanded' ? 'expanded' : 'open', ctl: p.ctlSet ? (p.ctl === 'open' ? 'open' : 'collapsed') : (isTvPage() ? 'open' : 'collapsed'), ...(p.ctlSet ? { ctlSet: true } : {}) };   // 0.3.6 K9: starts COLLAPSED until the user picks (then remembered)
 }
 /** One key; the 0.2.x keys (wavwiz.libcollapsed, wavwiz.devsize, wavwiz.listcollapsed, wavwiz.npctlcollapsed, libprefs.expanded) move over once. */
 export function loadPanels(store = globalThis.localStorage) {
