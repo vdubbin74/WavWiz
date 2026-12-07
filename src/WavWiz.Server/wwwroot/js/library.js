@@ -10,7 +10,7 @@ import { rateChip, loadRatings } from './rating.js';
 import { openCtx } from './ctxmenu.js';
 import { setRadioView } from './radiostation.js';
 import { homePage, artistPage, moreByShelf, skeleton, applyLook, qualityBadge, stationBtn, rndBtn, moreMenu } from './libpremium.js';   // 0.8.2 library look
-import { qualityOf, fmtTotal, tileLine } from './libquality.js';
+import { qualityOf, fmtTotal, tileLine, isHires } from './libquality.js';
 import { openSmartEditor } from './smartpl.js';
 import { selectionBar } from './selbar.js';
 import { clearSel } from './selection.js';
@@ -470,8 +470,18 @@ export function libraryView(S, opts = {}) {
 
   // ---- lists (sorted, letter strip) ----
   let jump = null;
+  // 0.8.3 Hi-res chip: a session filter for Local Albums / Recently added. Phone + side panel: in the count line (right end, the Remote library
+  // dropdown's place, so no row gets taller); Expanded / wide: in the tools row after the order button.
+  let hiresOnly = false;
+  const hiresHere = k => st.source === 'local' && !st.q && (k === 'albums' || k === 'recent') && (expanded || phone || !compact || !st.stack.length);
+  const hiresChip = () => h('button', { type: 'button', class: 'chipbtn libhires' + (hiresOnly ? ' on' : ''), 'aria-pressed': String(hiresOnly), title: 'Only hi-res albums (24-bit or more, or above 48 kHz)', onclick: () => { hiresOnly = !hiresOnly; draw(); } }, 'Hi-res');
   let stripPlan = null; // applied only after draw() commits, so a stale list() cannot leak the rail onto tool pages
   function list(kind, rows, make, tile = make === albumRow ? albumTile : null) {
+    // 0.8.3 Hi-res chip: only hi-res albums on Local Albums / Recently added while the chip is on (the count follows)
+    if (hiresOnly && hiresHere(kind)) {
+      const all = rows.length; rows = rows.filter(isHires);
+      if (!rows.length) { st.count = 0; st.kind = kind; return empty(all ? `No hi-res albums here (24-bit or above 48 kHz). Turn Hi-res off to see all ${all}.` : 'No albums here.'); }
+    }
     const key = P.sort[kind], sorted = sortRows(kind, rows, key, P.flip[kind], seed); st.count = rows.length; st.kind = kind;
     const grid = !!tile && gridOn(kind);
     const mk = grid ? tile : make;
@@ -807,8 +817,9 @@ export function libraryView(S, opts = {}) {
   /** The count line (phone / side panel): "36 results" on the left, the Remote library dropdown on the right of the SAME line. */
   function paintCount(txt) {
     const pk = expanded ? null : rsPick();
-    countEl.classList.toggle('withrs', !!pk);
-    countEl.replaceChildren(...(txt || pk ? [h('span', { class: 'libcn' }, txt || ''), pk] : []).filter(x => x != null));
+    const hi = !expanded && (phone || compact) && hiresHere(pageKind()) ? hiresChip() : null;   // 0.8.3
+    countEl.classList.toggle('withrs', !!(pk || hi));
+    countEl.replaceChildren(...(txt || pk || hi ? [h('span', { class: 'libcn' }, txt || ''), pk, hi] : []).filter(x => x != null));
   }
   /** F239: tools = Sort / flip / tiles — sources live in libsrcslot above search. */
   function drawTools(kind) {
@@ -822,6 +833,7 @@ export function libraryView(S, opts = {}) {
       const flip = canFlip ? h('button', { type: 'button', class: 'chipbtn libflip' + (P.flip[sk] ? ' on' : ''), 'aria-pressed': String(P.flip[sk]), title: P.flip[sk] ? 'Reversed - tap for the normal order' : 'Tap to reverse the order', onclick: () => { P.flip[sk] = !P.flip[sk]; save(); draw(); } }, P.flip[sk] ? 'Z–A ↑' : 'A–Z ↓') : null;
       kids.push(expanded ? h('span', { class: 'small dim' }, 'Sort:') : null, sel, flip);
     }
+    if ((expanded || !(phone || compact)) && hiresHere(kind)) kids.push(hiresChip());   // 0.8.3 Hi-res chip (the count-line copy serves the phone / side panel)
     const canGrid = kind && ((expanded ? VIEW_TABS.includes(kind) : GRID_KINDS.has(kind) || kind === 'albums'));
     if (canGrid) {
       const cur = gridOn(kind) ? 'grid' : 'list';

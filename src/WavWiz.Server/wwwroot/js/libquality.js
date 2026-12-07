@@ -15,6 +15,8 @@ export function qualityOf(a = {}) {
   const hires = lossless && ((a.bits || 0) >= 24 || (a.rate || 0) > 48000);
   return { fmt, detail, lossless, hires };
 }
+/** 0.8.3 Hi-res chip: lossless with a bit depth of 24 or more, or a sample rate above 48 kHz (the same test as the HI-RES badge). */
+export const isHires = a => !!qualityOf(a || {})?.hires;
 /** The short quality text under an album tile: "FLAC 24-bit" (hi-res bit depth only), "FLAC", "MP3". */
 export function tileQuality(a = {}) { const q = qualityOf(a); if (!q) return ''; return q.lossless && (a.bits || 0) >= 24 ? `${q.fmt} ${a.bits}-bit` : q.fmt; }
 /** The album tile's third line: "2024 · FLAC 24-bit" (either half may be missing). */

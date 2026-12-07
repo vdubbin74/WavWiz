@@ -8323,6 +8323,11 @@ html.noblur .pr-arm{filter:none!important}
 .libcount .libsrv,.libtools .libsrv{flex:0 1 auto;min-width:0;max-width:60%;margin-left:auto}
 .libcount .libsrv.wwdd{position:relative;min-height:0;height:22px;margin:-3px 0;padding:0 8px;font-size:12px;line-height:1}
 .libcount .libsrv.wwdd::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
+/* 0.8.3 Hi-res chip: in the phone / side-panel count line it is 22px tall with -3px margins (like the Remote library dropdown) so the line never grows; a ::before widens the tap area */
+.libcount .libhires{position:relative;flex:none;height:22px;min-height:0;margin:-3px 0 -3px auto;padding:0 10px;font-size:12px;line-height:1;white-space:nowrap}
+.libcount .libhires::before{content:'';position:absolute;left:-4px;right:-4px;top:-11px;bottom:-11px}
+.libtools .libhires{padding:4px 8px;font-size:12px;white-space:nowrap}
+.lib .libhires.on{background:var(--panel2);color:var(--accent-text,var(--accent));border-color:var(--accent);font-weight:700}
 .libcount .libsrvone,.libtools .libsrvone{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 .libtools .libsrv.wwdd{max-width:240px}
 /* ---- 0.8.3 multi-select songs (selection.js / selbar.js) ---- */
