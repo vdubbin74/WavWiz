@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { canControl, playNow, refNode, albumNode, attachItem, refTracks, sheet, addToQueue, playNext, pickPlaylist } from './ui.js';
 import { rateChip } from './rating.js';
 import { openCtx } from './ctxmenu.js';
-import { qualityOf, artistQuality, tileLine, playedLabel, addedLabel, lastPlayedLabel, fmtTotal, tintOf } from './libquality.js';
+import { qualityOf, artistQuality, tileLine, playedLabel, addedLabel, lastPlayedLabel, playsLabel, ratedLabel, fmtTotal, tintOf } from './libquality.js';
 
 /** Generated cover / portrait; null where SVG parsing is not available (never breaks a page). */
 const gen = (...a) => { try { return genNode(...a); } catch { return null; } };
@@ -117,16 +117,22 @@ export function shelf(title, sub, cards, { onAll = null, empty = '' } = {}) {
 export async function homePage(ctx) {
   const [d0, smart] = await Promise.all([api('/library/home'), api('/smart').catch(() => [])]); const d = d0 && typeof d0 === 'object' ? d0 : {};
   const r = h('div', { class: 'pm-root pm-home' });
-  for (const k of ['jump', 'recent', 'rediscover']) if (!Array.isArray(d?.[k])) d[k] = [];
+  for (const k of ['jump', 'recent', 'rediscover', 'onRepeat', 'stale', 'topRated']) if (!Array.isArray(d?.[k])) d[k] = [];
   if (!d.recent.length) { r.append(h('p', { class: 'pm-empty' }, 'No music yet. Add a music folder in Settings > Library.')); return [r]; }
   const now = Date.now();
   r.append(shelf('Jump back in', 'Pick up where you left off', d.jump.map(x => albumCard(ctx, x.album, { t3: playedLabel(x.lastPlayed, now) })),
     { onAll: () => ctx.seeAll('Jump back in', d.jump.map(x => x.album)), empty: 'Albums you play show up here.' }));
+  // 0.8.3: shelves from the play stats and ratings; each is left out when it has nothing (no empty-state text).
+  // On repeat uses lifetime play counts for albums played in the last 30 days (WavWiz keeps a count and a last-played time per song, not every play's date).
+  const extra = (title, sub, list, t3) => { if (list.length) r.append(shelf(title, sub, list.map(x => albumCard(ctx, x.album, { t3: t3(x) })), { onAll: () => ctx.seeAll(title, list.map(x => x.album)) })); };
+  extra('On repeat', 'Most-played albums you’ve listened to in the last 30 days', d.onRepeat, x => playsLabel(x.plays));
   r.append(shelf('Recently added', 'New in your library', d.recent.map(x => x.album).map(a => albumCard(ctx, a, { t3: addedLabel(a.addedAt, now), badge: qualityOf(a)?.hires ? 'HI-RES' : null })),
     { onAll: () => ctx.pickTab('recent') }));
+  extra('Top rated', 'Albums with your 4★ and 5★ songs', d.topRated, x => ratedLabel(x.plays));
   r.append(shelf('Rediscover', 'Songs you rated 4★ or more and haven’t played in 6 months', d.rediscover.map(x => albumCard(ctx, x.album, { t3: lastPlayedLabel(x.lastPlayed, now) })),
     { onAll: () => ctx.seeAll('Rediscover', d.rediscover.map(x => x.album)),
       empty: d.hasRatings ? 'Nothing to rediscover yet: your 4★ and 5★ songs have all played in the last 6 months.' : 'Rate songs 4★ or 5★ and the ones you haven’t heard in 6 months show up here.' }));
+  extra('Haven’t heard in a while', 'Songs you played 3+ times but not in the last 3 months', d.stale, x => lastPlayedLabel(x.lastPlayed));
   if (smart?.length) r.append(shelf('Your smart playlists', 'Fill themselves from rules', smart.map(sp => smartCard(ctx, sp)), { onAll: () => ctx.openPlaylists?.({ smart: true }) }));
   return [r];
 }

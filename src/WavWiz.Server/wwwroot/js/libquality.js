@@ -43,6 +43,9 @@ const sameDay = (a, b) => { const x = new Date(a), y = new Date(b); return x.get
 export const playedLabel = (iso, now = Date.now()) => iso ? 'Played ' + agoText(iso, now) : '';
 export const addedLabel = (iso, now = Date.now()) => { const t = Date.parse(iso); if (!Number.isFinite(t)) return ''; return sameDay(t, now) ? 'Added today' : 'Added ' + agoText(t, now); };
 export const lastPlayedLabel = (iso, now = Date.now()) => iso ? 'Last played ' + agoText(iso, now) : 'Never played';
+/** 0.8.3 Home shelves: "6 plays" (On repeat) and "2 songs rated 4★+" (Top rated). */
+export const playsLabel = n => `${n} play${n === 1 ? '' : 's'}`;
+export const ratedLabel = n => `${n} song${n === 1 ? '' : 's'} rated 4★+`;
 /** 2520000 -> "42 min", 20460000 -> "5 h 41 min". */
 export function fmtTotal(ms) { const min = Math.max(1, Math.round((Number(ms) || 0) / 60000)); return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`; }
 /** Cover tint from RGBA pixels (a tiny downsample). Colorful, bright pixels are sorted into 12 hue buckets and the strongest bucket wins (an

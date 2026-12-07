@@ -6,7 +6,22 @@ namespace WavWiz.Server.Library;
 public sealed partial class LibraryService
 {
     public sealed record ShelfAlbum(AlbumRow Album, string? LastPlayed, int Plays);
-    public sealed record HomeShelves(List<ShelfAlbum> Jump, List<ShelfAlbum> Recent, List<ShelfAlbum> Rediscover, bool HasRatings, bool HasPlays);
+    public sealed record HomeShelves(List<ShelfAlbum> Jump, List<ShelfAlbum> Recent, List<ShelfAlbum> Rediscover, bool HasRatings, bool HasPlays,
+        List<ShelfAlbum> OnRepeat, List<ShelfAlbum> Stale, List<ShelfAlbum> TopRated);
+    /// <summary>0.8.3 shelves, all albums built from the stats WavWiz keeps per song (track_stats play_count / last_played_at, track_rating stars).
+    /// On repeat: albums played at least OnRepeatMinPlays times in total whose latest play was in the last OnRepeatDays days, most played first.
+    /// WavWiz stores lifetime counts and the last-played time, not a timestamp for every play (play_history keeps only the latest 500), so this is
+    /// "most played overall among what you played lately", not a true last-30-days count.
+    /// Haven't heard in a while: a song played at least StaleMinPlays times and not played for StaleDays days; its album, most played song first.
+    /// Top rated: albums with a 4 or 5 star song, best rating and most 4-5 star songs first.</summary>
+    public const int OnRepeatDays = 30, OnRepeatMinPlays = 2, StaleDays = 90, StaleMinPlays = 3;
+    List<ShelfAlbum> AlbumShelf(string sql, int perShelf, params (string, object?)[] ps)
+    {
+        var keys = _db.Query(sql, r => (r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3)), ps);
+        var o = new List<ShelfAlbum>();
+        foreach (var (ar, al, lp, n) in keys) { if (o.Count >= perShelf) break; if (AlbumByKey(ar, al) is { } row && !OnlineArt.IsUnknown(al)) o.Add(new(row, lp, n)); }
+        return o;
+    }
     /// <summary>The Rediscover preset (the same rules as the smart playlist editor's preset): rated 4 stars or more and not played in 180 days.</summary>
     public static Features.SmartPlaylistService.Rules RediscoverRules() => new()
     {
@@ -15,9 +30,10 @@ public sealed partial class LibraryService
     };
 
     /// <summary>Home shelves. rediscoverIds = the tracks the Rediscover preset resolves to (from the smart playlist resolver).</summary>
-    public HomeShelves Home(IReadOnlyCollection<long> rediscoverIds, int perShelf = 16)
+    public HomeShelves Home(IReadOnlyCollection<long> rediscoverIds, int perShelf = 16, DateTimeOffset? now = null)
     {
         perShelf = Math.Clamp(perShelf, 1, 60);
+        var at = (now ?? DateTimeOffset.UtcNow).ToUniversalTime();
         // Jump back in: one card per album, the album of the most recently played song first
         var jumpKeys = _db.Query($"""
             SELECT t.album_artist, t.album, MAX(s.last_played_at), SUM(s.play_count) FROM track_stats s JOIN track t ON t.id=s.track_id
@@ -39,7 +55,24 @@ public sealed partial class LibraryService
             foreach (var (ar, al, lp) in keys) if (AlbumByKey(ar, al) is { } row) redisc.Add(new(row, lp, 0));
         }
         bool rated = Convert.ToInt64(_db.Scalar("SELECT COUNT(*) FROM track_rating WHERE stars>=4")) > 0;
-        return new HomeShelves(jump, recent, redisc, rated, jumpKeys.Count > 0);
+        // 0.8.3 shelves (a few extra rows each; the albums are looked up like the Jump shelf, unknown albums skipped)
+        string iso(int days) => at.AddDays(-days).ToString("O");
+        var onRepeat = AlbumShelf($"""
+            SELECT t.album_artist, t.album, MAX(s.last_played_at), SUM(s.play_count) FROM track_stats s JOIN track t ON t.id=s.track_id
+            WHERE t.missing=0 AND s.last_played_at >= $since GROUP BY t.album_artist, t.album HAVING SUM(s.play_count) >= {OnRepeatMinPlays}
+            ORDER BY 4 DESC, 3 DESC LIMIT {perShelf * 2}
+            """, perShelf, ("$since", iso(OnRepeatDays)));
+        var stale = AlbumShelf($"""
+            SELECT t.album_artist, t.album, MAX(s.last_played_at), MAX(s.play_count) FROM track_stats s JOIN track t ON t.id=s.track_id
+            WHERE t.missing=0 AND s.play_count >= {StaleMinPlays} AND s.last_played_at < $before GROUP BY t.album_artist, t.album
+            ORDER BY 4 DESC, 3 ASC LIMIT {perShelf * 2}
+            """, perShelf, ("$before", iso(StaleDays)));
+        var topRated = AlbumShelf($"""
+            SELECT t.album_artist, t.album, NULL, SUM(CASE WHEN r.stars>=4 THEN 1 ELSE 0 END) FROM track t JOIN track_rating r ON r.track_id=t.id
+            WHERE t.missing=0 AND r.stars>=4 GROUP BY t.album_artist, t.album
+            ORDER BY MAX(r.stars) DESC, 4 DESC, t.album COLLATE NOCASE LIMIT {perShelf * 2}
+            """, perShelf);
+        return new HomeShelves(jump, recent, redisc, rated, jumpKeys.Count > 0, onRepeat, stale, topRated);
     }
 
     public sealed record TopSong(TrackRow Track, int Plays);
