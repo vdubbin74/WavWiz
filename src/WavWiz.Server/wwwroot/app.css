@@ -1056,10 +1056,10 @@ html.phonelook{
 html.tv .np-vizpanel{display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;background:transparent;border:0}
 html.tv .np-tvart{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;padding:20px 40px;box-sizing:border-box}
 .np-tvart{display:none}
-html.tv .np-tvart .cover{position:relative;flex:none;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:8px;overflow:hidden;background:var(--panel2);box-shadow:0 16px 48px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06)}
-html.tv .np-tvart .cover img,html.tv .np-tvart .cover .cimg{position:static;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;object-position:center;border-radius:inherit}
-html.tv .np-tvart .cover:not(.loaded){width:auto;height:100%;max-width:100%;aspect-ratio:1/1}
-html.tv .np-tvart .cover .gencover,html.tv .np-tvart .cover .ic{position:absolute;left:0;top:0;right:0;bottom:0;width:100%;height:100%}
+html.tv .nowcol .np-tvart .cover{position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:auto !important;height:100% !important;max-width:100% !important;max-height:100% !important;border-radius:8px;overflow:visible;background:transparent;box-shadow:none}
+html.tv .nowcol .np-tvart .cover img,html.tv .nowcol .np-tvart .cover .cimg{position:static !important;inset:auto !important;width:auto !important;height:auto !important;max-width:100% !important;max-height:100% !important;object-fit:contain !important;object-position:center !important;border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06)}
+html.tv .nowcol .np-tvart .cover:not(.loaded){width:auto;height:100%;max-width:100%}
+html.tv .nowcol .np-tvart .cover .gencover,html.tv .nowcol .np-tvart .cover .ic{position:absolute;left:0;top:0;right:0;bottom:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
 html.tv .nowcol.np12{justify-content:center}
 html.tv .np-ctlpanel{flex:1 1 auto} html.tv .np-ctlpanel .np-ctlbody{flex:1 1 auto;justify-content:center;max-height:none}
 html.tv .np-ctlpanel .np-tablemain{padding:40px 60px;gap:28px 48px;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto}

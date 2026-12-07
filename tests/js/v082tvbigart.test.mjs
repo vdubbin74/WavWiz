@@ -20,7 +20,7 @@ test('the big cover is only on html.tv, contain-fit, and never a cropped fill', 
   assert.match(css, /\.np-tvart\{display:none\}/);
   assert.match(css, /html\.tv \.np-vizpanel\{display:flex/);
   assert.match(css, /html\.tv \.np-tvart\{display:flex/);
-  assert.match(css, /html\.tv \.np-tvart \.cover img,html\.tv \.np-tvart \.cover \.cimg\{[^}]*object-fit:contain/);
+  assert.match(css, /html\.tv \.nowcol \.np-tvart \.cover img,html\.tv \.nowcol \.np-tvart \.cover \.cimg\{[^}]*object-fit:contain !important/);
   assert.doesNotMatch(css, /html\.tv \.np-tvart[^{]*\{[^}]*object-fit:\s*cover/);
   assert.doesNotMatch(css, /html\.tv \.np-vizpanel\{display:none\}/);
 });
