@@ -121,7 +121,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); markEdit('volcap'); writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT')).then(() => toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`))); } });
   const capTitle = () => capRow.querySelector('.spk-l span').textContent = 'Max volume';
   const delayRow = () => { const o = cur(); return slider({ label: 'Delay / sync offset', min: 0, max: 600, step: 1, value: Math.round(o?.latencyMs ?? 0), fmt: v => `${v >= 0 ? '+' : ''}${v} ms`, ok: !!o && tune, hint: 'Only this device’s own owner or an admin can change the delay.',
-    onChange: v => { const c = cur(); if (c) { c.latencyMs = v; markEdit('delay'); const did = c.deviceId, ms = v; writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: ms, playerId: z.playerId, live: true, method: 'manual' } }).then(() => ctl.refreshAll?.())); } } }); };
+    onChange: v => { const c = cur(); if (c) { c.latencyMs = v; markEdit('delay'); const did = c.deviceId, ms = v; writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: ms, playerId: z.playerId, live: true, method: 'manual' } }).then(() => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('wavwiz:zonesdata')); })); } } }); };
   // 0.4.6 F45: fine -/+ (1 ms per tap, press-and-hold repeats, accelerating) either side of the Delay value only. The wheel fine-tune stays.
   const fineDelay = row => { const r = row._input, out = row.querySelector('.spk-v'); if (!r || !out || r.disabled) return row;
     let commitT = 0, holdT = 0, n = 0;
@@ -304,14 +304,35 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   paintTitle(); paintTags();
   const savedEl = h('span', { class: 'spk-saved', hidden: true, role: 'status' });
   let statusT = 0;
-  showStatus = kind => {
-    clearTimeout(statusT);
-    if (kind === 'saved') {
-      savedEl.hidden = false; savedEl.classList.remove('is-err'); savedEl.textContent = SAVED_TEXT;
-      statusT = setTimeout(() => { savedEl.hidden = true; }, SAVED_FADE_MS);
-    } else if (kind === 'error') {
-      savedEl.hidden = false; savedEl.classList.add('is-err'); savedEl.textContent = FAIL_TEXT;
+  // 0.8.2: a delay nudge / slider drag / typed value (and the other auto-save rows) must not bump the page or steal focus.
+  // Remember every ancestor's scrollTop and put it back after a paint, and put focus back without scrolling to it.
+  const pinScroll = fn => {
+    const nodes = [];
+    for (let n = root; n; n = n.parentElement || n.parentNode) {
+      if (n.nodeType !== 1 && n !== (typeof document !== 'undefined' ? document.scrollingElement : null)) continue;
+      const top = n.scrollTop || 0, left = n.scrollLeft || 0;
+      if (top || left || ((n.scrollHeight || 0) - (n.clientHeight || 0) > 1)) nodes.push([n, top, left]);
     }
+    const se = typeof document !== 'undefined' ? document.scrollingElement : null;
+    if (se && !nodes.some(x => x[0] === se)) nodes.push([se, se.scrollTop || 0, se.scrollLeft || 0]);
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    try { fn(); } finally {
+      for (const [n, top, left] of nodes) { if (n.scrollTop !== top) n.scrollTop = top; if (n.scrollLeft !== left) n.scrollLeft = left; }
+      if (active && root.contains(active) && (typeof document === 'undefined' || document.activeElement !== active)) {
+        try { active.focus({ preventScroll: true }); } catch { active.focus(); }
+      }
+    }
+  };
+  showStatus = kind => {
+    pinScroll(() => {
+      clearTimeout(statusT);
+      if (kind === 'saved') {
+        savedEl.hidden = false; savedEl.classList.remove('is-err'); savedEl.textContent = SAVED_TEXT;
+        statusT = setTimeout(() => { pinScroll(() => { savedEl.hidden = true; }); }, SAVED_FADE_MS);
+      } else if (kind === 'error') {
+        savedEl.hidden = false; savedEl.classList.add('is-err'); savedEl.textContent = FAIL_TEXT;
+      }
+    });
   };
   const flushSession = async () => {
     previewEq.cancel?.();
@@ -432,7 +453,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     if (on) { volLocked = true; r.value = '100'; vol.querySelector('.spk-v').textContent = '100%'; r.disabled = true; r.setAttribute('aria-disabled', 'true'); r.dataset.bpLocked = '1'; r.title = 'Bit-perfect, fixed 100 %: use your amplifier’s volume.'; volBar.classList.add('bp-locked'); paintCap(); }
     else if (volLocked) { volLocked = false; r.value = String(Math.round(z.volume)); vol.querySelector('.spk-v').textContent = Math.round(z.volume) + '%'; delete r.dataset.bpLocked; r.title = ''; volBar.classList.remove('bp-locked'); paintCap(); if (can) { r.disabled = false; r.removeAttribute('aria-disabled'); } }
   }
-  function paintDirect() {
+  function paintDirect() { pinScroll(() => {
     bpCard._paint(); const bp = bpSkipsProcessing(cur()), fell = bpFellBack(cur()); root.classList.toggle('spk-bp-on', bp);   // 0.8.0: bit-perfect bypasses the processing like Direct (0.8.2: only while it is not known to have fallen back to the shared path)
     const dOn = !!real?.cur?.direct, on = dOn || bp;
     directOn.classList.toggle('on', dOn); directOn.setAttribute('aria-checked', String(dOn));
@@ -451,7 +472,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     paintVolLock(bpVolumeLocked(cur()));   // 0.8.1 HWMP-36: fixed 100 % bit-perfect - the Volume bar shows 100 % and is locked; the saved level is kept
     const v = Math.round(z.volume ?? 100); volNote.hidden = !on || (!bp && v >= 100);   // 0.8.2: the hint follows the REAL state: locked at 100 % (DAC without volume control, or the Fixed choice) vs the DAC's own control
     volNote.textContent = bp ? (bpVolumeLocked(cur()) ? 'Bit-perfect: fixed at 100 %, use your amplifier’s volume.' : 'Bit-perfect: Volume moves the DAC’s own control.') : 'Volume still works. Below 100% the samples are scaled.';
-  }
+  }); }
   const right = h('div', { class: 'spk-right' }, directNote, eqHead, presetRow, eqHost, extraSw, h('div', { class: 'dlbl' }, 'OUTPUT DEVICE'), outHost?.el || h('p', { class: 'small dim' }, 'No output yet.'), calLine, btns, parts.extra ? parts.extra(z) : null);
   const wakeRow = eiscpWakeRow(z, { can, onSaved: () => { markEdit('eiscpWake'); showStatus('saved'); }, onError: () => showStatus('error') });
   root.append(h('div', { class: 'spk-head' }, title, parts.onRename ? ro(h('button', { type: 'button', class: 'btn sm spk-rename', 'data-act': 'spk-rename', onclick: ev => parts.onRename(z, ev.currentTarget) }, 'Rename'), admin, 'Only an administrator can rename a device.') : null, status, savedEl, h('span', { class: 'grow' }), revert, closeBtn), tagRow, zoneHost, profRow, refHost, wakeRow,   // 0.7.3 t2231u: tags sit under the name (were alone under the Zone row)
@@ -461,7 +482,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   capTitle();
   root.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !ev.target.closest('input[type=text],select')) { ev.stopPropagation(); ev.preventDefault(); closePage(); } });
   // live values are patched in place - an open slider is never rebuilt
-  root._patch = nz => {
+  root._patch = nz => { pinScroll(() => {
     const keep = {};
     if (holds.isHeld('volume') || isBusy(vol._input) || vol._input?._drag) keep.volume = z.volume;
     if (holds.isHeld('mute')) keep.muted = z.muted;
@@ -479,7 +500,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
     if (o && delay._input && !delayBusy) delay._set(Math.round(o.latencyMs ?? 0));
     outHost?.patch?.(nz); paintDirect();
     if (real && o && real.out.deviceId !== o.deviceId && !holds.isHeld('eq') && !holds.isHeld('output')) { loadReal(); paintCal(); }
-  };
+  }); };
   // 0.8.1 auto-save: flush pending writes on close; Revert restores the opening snapshot and saves it.
   root._flushSession = flushSession;
   root._commitSession = flushSession;

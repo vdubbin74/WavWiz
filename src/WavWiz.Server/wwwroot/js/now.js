@@ -253,7 +253,9 @@ export function createNow(S, ctl) {
     window.dispatchEvent(new CustomEvent('wavwiz:npcollapsed', { detail: ctlCollapsed }));
   }
   // Visualizer panel: just the stage (0.2.1 F3: no header bar). Source chip (AirPlay / Spotify Connect) floats in the stage corner.
-  const vizPanel = h('section', { class: 'np-vizpanel', 'aria-label': 'Visualizer' }, stage);
+  // 0.8.2: on a TV the visualizer is hidden, so this band holds a large contain-fit album cover above the title/controls (CSS shows it only on html.tv).
+  const tvArt = h('div', { class: 'np-tvart', 'aria-hidden': 'true' });
+  const vizPanel = h('section', { class: 'np-vizpanel', 'aria-label': 'Visualizer' }, stage, tvArt);
   const ovTitles = { children: [ovT1, ovT2] };   // draw() updates title/artist via E.ovTitles
   const el = h('section', { class: 'nowcol np8 np12' + (ctlCollapsed ? ' ctlcollapsed' : ''), id: 'p-now', 'aria-label': 'Now playing' },
     h('h2', { class: 'sr-only' }, 'Now playing'), vizPanel,
@@ -547,6 +549,8 @@ export function createNow(S, ctl) {
       const recCov = (box, host) => watchCover(box.firstChild, u => { if (coverHolder.dataset.src === npk && (u || !realLoaded(host))) host.style.setProperty('--np-cover', u ? `url("${u}")` : 'none'); });
       recCov(phoneArt, phoneArt); recCov(pnCover, pnArt);
       sArtB.setCover(npCover(ait, 96, 'sm'));
+      // 0.8.2: same art source / fallback as the thumbnail (npCover); empty when nothing is playing — never a broken image.
+      if (ait) tvArt.replaceChildren(npCover(ait, 768, '')); else tvArt.replaceChildren();
     }
     { const ra = it ? (radio && n.liveArtist) || it.artist || '' : '', rt = it ? (radio && (n.liveSong || n.liveTitle)) || it.title || '' : ''; for (const r of [pnArt, phoneArt, sArtB.el, miniArtB.el, barArtB.el]) setRecordText(r, ra, rt); }   // t2730u: no-art record label
     const wseed = it ? (it.id ?? it.title ?? '') + '' : '';

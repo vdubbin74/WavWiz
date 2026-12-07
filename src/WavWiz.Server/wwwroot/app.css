@@ -505,6 +505,23 @@ input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(
 input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);box-shadow:0 0 10px var(--accent)}
 input[type=range]:disabled{opacity:.45}
+/* 0.8.2: a clearer accent glow on hover so a mouse user can tell the wheel will fine-tune this slider.
+   Only on fine pointers with hover (phones and touch are unchanged). Plain accent color (no color-mix) so older Chrome / the legacy build keep a glow.
+   Existing :focus-visible and html.tv focus rings stay as they are. */
+@media (hover:hover) and (pointer:fine){
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]){transition:filter .16s ease}
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]):hover{filter:drop-shadow(0 0 8px var(--accent))}
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]):hover::-webkit-slider-runnable-track{box-shadow:0 0 8px var(--accent);opacity:1}
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]):hover::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--bg),0 0 14px var(--accent),0 0 28px var(--accent);transition:box-shadow .16s ease}
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]):hover::-moz-range-track{box-shadow:0 0 8px var(--accent)}
+  input[type=range]:not(:disabled):not([aria-disabled=true]):not([data-locked="1"]):hover::-moz-range-thumb{box-shadow:0 0 0 3px var(--bg),0 0 14px var(--accent),0 0 28px var(--accent)}
+  .eqlocked input[type=range]:hover,.eqlocked input[type=range]:hover::-webkit-slider-thumb,.eqlocked input[type=range]:hover::-moz-range-thumb{filter:none;box-shadow:0 0 10px var(--accent)}
+  .eqb:hover{box-shadow:0 0 12px var(--accent)}
+  .eqb:hover .eqb-cap,.eqb:hover .eqb-knob,.eqb:hover .eqb-fill{box-shadow:0 0 12px var(--accent)}
+}
+@media (prefers-reduced-motion:reduce){
+  input[type=range],input[type=range]::-webkit-slider-thumb,input[type=range]::-moz-range-thumb{transition:none}
+}
 .prog .fill{box-shadow:0 0 8px var(--accent)} .prog .knob{box-shadow:0 0 10px var(--accent);border:2px solid var(--bg)}
 /* phone Now Playing (items 11/14): art + titles + progress, compact transport, then Up next + device chips, then volume; no empty gap */
 /* t2557u: phone Now Playing / strip chrome follows html.phonelook, not max-width:1100px. */
@@ -1035,7 +1052,14 @@ html.phonelook{
 .lib.expanded .libcount{display:none}
 .libtools select.libsort{height:28px;padding:2px 6px}
 /* 0.2.0 items 3 + 8 on TVs (lite mode): no visualizer panel; the Now Playing panel fills the screen with big art and remote-sized buttons */
-html.tv .np-vizpanel{display:none}
+/* 0.8.2: on a TV the visualizer is hidden, so the empty band above the Now Playing bar shows the album cover, large, centered, contain-fit (no crop). Off-TV the band stays hidden, so phones and the regular PC layout are unchanged. */
+html.tv .np-vizpanel{display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;background:transparent;border:0}
+html.tv .np-tvart{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;padding:20px 40px;box-sizing:border-box}
+.np-tvart{display:none}
+html.tv .np-tvart .cover{position:relative;flex:none;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:8px;overflow:hidden;background:var(--panel2);box-shadow:0 16px 48px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06)}
+html.tv .np-tvart .cover img,html.tv .np-tvart .cover .cimg{position:static;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;object-position:center;border-radius:inherit}
+html.tv .np-tvart .cover:not(.loaded){width:auto;height:100%;max-width:100%;aspect-ratio:1/1}
+html.tv .np-tvart .cover .gencover,html.tv .np-tvart .cover .ic{position:absolute;left:0;top:0;right:0;bottom:0;width:100%;height:100%}
 html.tv .nowcol.np12{justify-content:center}
 html.tv .np-ctlpanel{flex:1 1 auto} html.tv .np-ctlpanel .np-ctlbody{flex:1 1 auto;justify-content:center;max-height:none}
 html.tv .np-ctlpanel .np-tablemain{padding:40px 60px;gap:28px 48px;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto}
@@ -2617,7 +2641,7 @@ body.qrow-dragging .qtable tbody tr.cur:not(.qdrag-src) td{background:transparen
 .spk-head{display:flex;align-items:center;gap:10px}
 .spk-saved{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--accent2-text,var(--accent2));white-space:nowrap;opacity:1;transition:opacity .25s}
 .spk-saved.is-err{color:var(--danger,#c44)}
-.spk-saved[hidden]{display:none!important}
+.spk-saved[hidden]{visibility:hidden;display:inline-block!important;min-width:7em} /* 0.8.2: keep the header width so Saved ✓ appearing does not bump the page */
 .spk-revert:disabled{opacity:.45}
 .spk-title{margin:0;font-size:14px;letter-spacing:.1em;color:var(--accent2-text,var(--accent2));font-weight:800}
 .spk-state{font-size:11px;color:var(--dim);letter-spacing:.04em;text-transform:lowercase}.spk-state.ok{color:var(--green)}.spk-state.standby{color:var(--amber);opacity:.85}
