@@ -63,16 +63,68 @@ function resolveVars(value, vars, depth = 0) {
   return ok ? out : null;
 }
 function topComma(s) { let l = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') l++; else if (s[i] === ')') l--; else if (s[i] === ',' && !l) return i; } return -1; }
+// ---- static color-mix(in srgb, A p%, B q%) -> rgba() for engines before Chromium 111 (premultiplied alpha, CSS Color 5). Only runs on values
+// whose colors are all literal (after var() resolution), so a theme colour that is set at runtime keeps working where color-mix() exists.
+const NAMED = { transparent: [0, 0, 0, 0], white: [255, 255, 255, 1], black: [0, 0, 0, 1], red: [255, 0, 0, 1] };
+function parseColor(c) {
+  c = c.trim().toLowerCase();
+  if (NAMED[c]) return NAMED[c];
+  let m = /^#([0-9a-f]{3,8})$/.exec(c);
+  if (m) {
+    let h = m[1]; if (h.length === 3 || h.length === 4) h = [...h].map(x => x + x).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
+  }
+  m = /^rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/.exec(c);
+  if (m) { let a = m[4] == null ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]); return [+m[1], +m[2], +m[3], a]; }
+  return null;
+}
+const COL = '(#[0-9a-fA-F]{3,8}|rgba?\\([^()]*\\)|[a-zA-Z]+)';
+const MIX_RE = new RegExp('color-mix\\(\\s*in\\s+srgb\\s*,\\s*' + COL + '(?:\\s+([\\d.]+)%)?\\s*,\\s*' + COL + '(?:\\s+([\\d.]+)%)?\\s*\\)');
+export function lowerColorMix(v) {
+  for (let guard = 0; guard < 8 && v.includes('color-mix('); guard++) {
+    const m = MIX_RE.exec(v); if (!m) return v;
+    const c1 = parseColor(m[1]), c2 = parseColor(m[3]); if (!c1 || !c2) return v;
+    let p1 = m[2] == null ? null : +m[2], p2 = m[4] == null ? null : +m[4];
+    if (p1 == null && p2 == null) { p1 = 50; p2 = 50; } else if (p1 == null) p1 = 100 - p2; else if (p2 == null) p2 = 100 - p1;
+    const sum = p1 + p2; if (sum <= 0) return v;
+    const f1 = p1 / sum, f2 = p2 / sum, mult = Math.min(sum, 100) / 100;
+    const a = c1[3] * f1 + c2[3] * f2; if (a === 0) { v = v.replace(m[0], 'rgba(0,0,0,0)'); continue; }
+    const ch = i => Math.round((c1[i] * c1[3] * f1 + c2[i] * c2[3] * f2) / a);
+    v = v.replace(m[0], `rgba(${ch(0)},${ch(1)},${ch(2)},${+(a * mult).toFixed(3)})`);
+  }
+  return v;
+}
+// A declaration that contains var() is ALWAYS accepted by the parser; if its color-mix() is unknown (Chromium 49-110) it only fails at
+// computed-value time and the property resets - an earlier static declaration does NOT act as a fallback. So the static twins of color-mix
+// declarations go in a copy of the rule inside @supports not (color-mix), right after the original (same specificity and order position).
+const NO_MIX = '(color: color-mix(in srgb, red, blue))';
 function addVarFallbacks(css, vars) {
-  const root = safeParse(css);
+  const root = safeParse(css), twins = new Map();
   root.walkDecls(d => {
-    if (d.prop.startsWith('--') || !d.value.includes('var(')) return;
-    const v = resolveVars(d.value, vars);
-    if (v == null || /var\(/.test(v)) return;
+    if (d.prop.startsWith('--')) return;
+    const hasVar = d.value.includes('var('), hasMix = d.value.includes('color-mix(');
+    if (!hasVar && !hasMix) return;
+    let v = hasVar ? resolveVars(d.value, vars) : d.value;
+    if (v == null) return;
+    v = lowerColorMix(v);
+    if (/var\(|color-mix\(/.test(v) || v === d.value) return;
+    const rule = d.parent;
+    if (hasMix && rule && rule.type === 'rule' && !(rule.parent && rule.parent.type === 'atrule' && /keyframes/i.test(rule.parent.name))) {
+      if (!twins.has(rule)) twins.set(rule, []);
+      twins.get(rule).push({ prop: d.prop, value: v, important: d.important });
+      return;
+    }
     const prev = d.prev();
     if (prev && prev.type === 'decl' && prev.prop === d.prop && prev.value === v) return;
-    d.cloneBefore({ value: v });   // old engines take this one and drop the var() line; newer ones override it with the var() line
+    d.cloneBefore({ value: v });   // no color-mix: engines without var() (before Chromium 49) drop the var() line and take this one
   });
+  for (const [rule, ds] of twins) {
+    const at = postcss.atRule({ name: 'supports', params: 'not ' + NO_MIX });
+    const copy = postcss.rule({ selector: rule.selector });
+    for (const x of ds) copy.append(postcss.decl({ prop: x.prop, value: x.value, important: x.important }));
+    at.append(copy); rule.after(at);
+  }
   return root.toString();
 }
 
