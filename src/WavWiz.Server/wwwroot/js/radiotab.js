@@ -7,18 +7,37 @@ import { h, api, toast } from './util.js';
 import { canControl, MIME, dragInfo } from './ui.js';
 import { pointerDropTarget } from './pdrag.js';
 import { radioFinderView } from './radiofinder.js';
-import { radioGridOn, savedStationTile, savedStationRow } from './radiostation.js';
+import { radioGridOn, savedStationTile, savedStationRow, stationArt, stationSub, stationTip, radioPlayGuard, radioPlayTip } from './radiostation.js';
 import { moveStation, moveStationTo, moveForDrop, sortStations, isRadioFlipSort, gridDropIndex, dropLineRect } from './radorder.js';
 import { loadLibPrefs, saveLibPrefs } from './libsort.js';
+
+/** Normalize a stream URL so a saved station can be matched to a directory hit (trim, drop a trailing slash). */
+export function normStationUrl(u) {
+  return String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+}
+/** True when this Radio Browser hit is already in My stations (same stream URL or station uuid). */
+export function isSavedStation(hit, saved) {
+  const urls = new Set(), uuids = new Set();
+  for (const s of saved || []) {
+    for (const u of [s.url, s.url_resolved]) { const n = normStationUrl(u); if (n) urls.add(n); }
+    if (s.stationuuid) uuids.add(String(s.stationuuid));
+  }
+  if (hit?.stationuuid && uuids.has(String(hit.stationuuid))) return true;
+  for (const u of [hit?.url, hit?.url_resolved]) { const n = normStationUrl(u); if (n && urls.has(n)) return true; }
+  return false;
+}
+export const MORE_DEBOUNCE_MS = 350;
 
 export function radioTab(S, act) {
   const mine = h('div', { class: 'radmine' }), finder = radioFinderView(S, act, { onSaved: () => drawMine() });
   const adds = h('div', { class: 'radadd' });
+  const more = h('div', { class: 'radmore', hidden: true, 'aria-live': 'polite' });
   const root = h('div', { class: 'radiotab2' },
-    h('section', { class: 'radcol radsaved', 'aria-label': 'My stations' }, h('div', { class: 'sec radsaved-h' }, h('span', { class: 'radsaved-t' }, 'My stations ', h('span', { class: 'cnt' })), h('span', { class: 'radsaved-acts' })), mine, adds),
+    h('section', { class: 'radcol radsaved', 'aria-label': 'My stations' }, h('div', { class: 'sec radsaved-h' }, h('span', { class: 'radsaved-t' }, 'My stations ', h('span', { class: 'cnt' })), h('span', { class: 'radsaved-acts' })), mine, more, adds),
     h('section', { class: 'radcol radfind' }, finder.el));
 
-  let openKey = null; let filter = '';   // 0.6.9 #4: the Library search box filters My stations by name / genre
+  let openKey = null; let filter = '';   // 0.6.9 #4 / 0.8.3: the Library search box filters My stations, then looks up the station directory
+  let moreGen = 0, moreT = 0, moreQ = null;
   function drawAdds() {
     if (!canControl(S)) { adds.replaceChildren(); return; }
     const forms = {
@@ -181,5 +200,54 @@ export function radioTab(S, act) {
     });
   }
   window.addEventListener('wavwiz:radio', () => { if (!dragging && Date.now() > ignoreEv) drawMine(true); });
-  return { el: root, reload: () => { drawMine(); finder.reload(); }, setFilter: q => { filter = String(q || '').trim(); } };
+
+  function moreRow(r) {
+    const can = canControl(S);
+    const url = r.url || r.url_resolved || '';
+    const play = radioPlayGuard(async () => {
+      try { await act('/stream/play', { kind: 'url', url, name: r.name || 'Station' }); toast('Playing ' + (r.name || '')); }
+      catch (e) { toast(e.message, true); }
+    });
+    const save = async ev => {
+      ev?.stopPropagation?.();
+      try { await api('/radio/finder/save', { method: 'POST', body: r }); toast('Saved to your stations'); drawMine(); }
+      catch (e) { toast(e.message, true); }
+    };
+    let art; try { art = stationArt(r, 160, 'sm'); } catch { art = h('div', { class: 'cover sm', 'aria-hidden': 'true' }, '📻'); }
+    return h('div', { class: 'card row radmore-row', title: stationTip(r) },
+      art,
+      h('div', { class: 'grow', style: 'min-width:0' },
+        h('b', { class: 'ell rad-t1' }, r.name || 'Station'),
+        h('div', { class: 'dim small ell rad-t2' }, stationSub(r))),
+      can ? h('div', { class: 'radmore-acts' },
+        h('button', { type: 'button', class: 'btn primary', 'aria-label': 'Play ' + (r.name || 'station'), title: radioPlayTip(r.name), onclick: play }, 'Play'),
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Save ' + (r.name || 'station'), onclick: save }, 'Save')) : null);
+  }
+  function paintMore(rows, err) {
+    const kids = [h('div', { class: 'sec' }, 'More stations')];
+    if (err) kids.push(h('p', { class: 'dim radmore-msg', role: 'status' }, "Couldn't reach the station directory."));
+    else if (!rows.length) kids.push(h('p', { class: 'dim radmore-msg', role: 'status' }, 'No more stations found.'));
+    else kids.push(...rows.map(moreRow));
+    more.replaceChildren(...kids); more.hidden = false;
+  }
+  async function findMore(q, gen) {
+    let rows;
+    try { rows = await api(`/radio/finder/search?name=${encodeURIComponent(q)}`); }
+    catch { if (gen !== moreGen) return; paintMore([], true); return; }
+    if (gen !== moreGen) return;
+    paintMore((rows || []).filter(r => !isSavedStation(r, S.radio || [])));
+  }
+  function scheduleMore(q) {
+    if (q === moreQ) return;
+    clearTimeout(moreT);
+    moreQ = q;
+    if (q.length < 2) { moreGen++; more.hidden = true; more.replaceChildren(); return; }
+    more.hidden = false;
+    more.replaceChildren(h('div', { class: 'sec' }, 'More stations'), h('p', { class: 'dim radmore-msg', role: 'status' }, 'Searching stations…'));
+    const gen = ++moreGen;
+    moreT = setTimeout(() => findMore(q, gen), MORE_DEBOUNCE_MS);
+  }
+  function setFilter(q) { filter = String(q || '').trim(); scheduleMore(filter); }
+
+  return { el: root, reload: () => { drawMine(); finder.reload(); }, setFilter };
 }

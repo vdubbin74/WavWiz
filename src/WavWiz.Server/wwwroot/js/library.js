@@ -46,7 +46,7 @@ export function libTabs(expanded, source = 'local') {
     : { main: ['home', 'artists', 'albums', 'recent', 'genres', 'folders'], row2: ['years', 'favorites'], more: [], tools: [] };   // 0.8.2: Home first (shelves)
 }
 /** 0.6.9 #4: the search box says the same thing on Local and Remote (both search songs, albums and artists); Radio filters My stations, Playlists the playlists. */
-export const searchPlaceholder = source => source === 'radio' ? 'Search my stations…' : source === 'playlists' ? 'Search playlists…' : 'Search songs, albums and artists…';
+export const searchPlaceholder = source => source === 'radio' ? 'Search stations…' : source === 'playlists' ? 'Search playlists…' : 'Search songs, albums and artists…';
 /** 0.6.9 #4: Remote Artists sort by artist name / album count (the shared Remote sort said "Album name"); Remote Recently added keeps the server's newest-first order unless picked. */
 export const remoteSortKind = (rmode, stacked = false) => stacked ? 'remote' : rmode === 'artists' ? 'rartists' : rmode === 'newest' ? 'rrecent' : 'remote';
 /** F174 leftover key "rs:{serverId}" — still recognized for saved-tab migration (F235 drops the tabs). */

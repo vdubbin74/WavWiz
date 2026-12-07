@@ -5346,6 +5346,14 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 @media (hover:hover) and (pointer:fine){.radiotab2 .btn.quiet:hover{color:var(--ink);border-color:var(--accent)}}
 .radiotab2 .radform{margin:10px 0 0}
 .radiotab2 .radform>.sec:first-child{margin-top:0}
+/* 0.8.3: directory hits from the Radio tab search box, under the filtered saved list */
+.radiotab2 .radmore{margin:16px 0 4px}
+.radiotab2 .radmore[hidden]{display:none}
+.radiotab2 .radmore>.sec{margin:0 0 8px;font-size:14px;font-weight:800;letter-spacing:1.2px}
+.radiotab2 .radmore-msg{margin:0 0 8px}
+.radiotab2 .radmore-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.radiotab2 .radmore-acts{display:flex;gap:6px;flex:none}
+html.handset .radiotab2 .radmore-acts .btn,html.tv .radiotab2 .radmore-acts .btn{min-height:44px}
 /* Finder: its own band below, search row spans the full width and wraps on narrow panels / phones */
 .radiotab2 .radfind{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
 .radiotab2 .radsearch{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;margin:6px 0 10px}

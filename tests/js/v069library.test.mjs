@@ -33,7 +33,7 @@ test('#4: Local and Remote line up (Artists, Albums, Recently added first); one 
   const m = await import(pathToFileURL(join(js, 'libsort.js')).href);
   const { searchPlaceholder, remoteSortKind } = Object.fromEntries([...src.matchAll(/export const (searchPlaceholder|remoteSortKind) = ([^\n]+);\n/g)].map(x => [x[1], eval(x[2])]));
   assert.equal(searchPlaceholder('local'), searchPlaceholder('remote'));
-  assert.equal(searchPlaceholder('radio'), 'Search my stations…');
+  assert.equal(searchPlaceholder('radio'), 'Search stations…');
   assert.doesNotMatch(src, /Filter remote…|Search the remote library…/);
   assert.equal(remoteSortKind('artists'), 'rartists'); assert.equal(remoteSortKind('newest'), 'rrecent'); assert.equal(remoteSortKind('albums'), 'remote'); assert.equal(remoteSortKind('artists', true), 'remote');
   assert.ok(!m.SORTS.rartists.some(([, l]) => /album name/i.test(l)), 'Remote Artists never say "Album name"');
@@ -46,6 +46,6 @@ test('#5: Radio follows the Library Tiles / List pick (side panel and Expanded),
   assert.match(rs, /export const setRadioView = v =>/);
   assert.match(rs, /if \(viewPick\) return viewPick === 'grid';/);
   assert.match(src, /if \(k === 'radio' && !phone\) setRadioView\(gridOn\('radio'\) \? 'grid' : 'list'\);/);
-  assert.match(readFileSync(join(js, 'radiotab.js'), 'utf8'), /setFilter: q =>/);
+  assert.match(readFileSync(join(js, 'radiotab.js'), 'utf8'), /function setFilter\(q\)/);
   assert.match(readFileSync(join(js, 'playlists.js'), 'utf8'), /setFilter: q =>/);
 });
