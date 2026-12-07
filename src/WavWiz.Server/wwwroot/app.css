@@ -997,7 +997,8 @@ html.phonelook{
 .lib .libhead .librad-chips::-webkit-scrollbar,.lib .libhead .libpl-chips::-webkit-scrollbar{display:none}
 .lib .libhead .librad-chip,.lib .libhead .libpl-chips .librad-chip{flex:none;box-sizing:border-box;cursor:pointer;white-space:nowrap}   /* padding, type and radius follow Local category chips (.tabs button, .lib button{font:inherit}, shared --btn-r) */
 .lib .libhead .librad-chip.on,.lib .libhead .libpl-chips .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
-.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;min-width:0;max-width:12em;width:auto;height:auto;min-height:auto;padding:6px 13px;font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}   /* beat .wwdd.wwsel field chrome; specificity stays low so the 760px / phone tab metrics still apply */}
+.lib .libhead .librad-chip.wwdd{justify-content:space-between;gap:6px;flex:1 1 0;min-width:0;max-width:12em;width:auto;height:auto;min-height:auto;padding:6px 13px;font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}   /* beat .wwdd.wwsel field chrome; specificity stays low so the 760px / phone tab metrics still apply */}
+.lib .libhead .librad-add{flex:0 0 auto}   /* 0.8.3: + Add stays on screen; genre/country share the leftover width and ellipsis (same row height, no hidden overflow) */
 .lib .libsrc-tabs [data-src=playlists].lib-spring{color:var(--accent-text,var(--accent));border-bottom-color:var(--hl,var(--accent))}
 .lib-drag-park{display:none}
 .lib.expanded .libsrcslot{margin:0 0 4px}
@@ -4416,6 +4417,8 @@ body.minibody .mp:not(.slim) .mp-artbox{--npa:44px}
   .view .lib .libsrc-tabs.xtabs button{flex:none;min-height:40px;padding:8px 14px;font-size:14px;font-weight:600;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;box-shadow:none}
   .view .lib .libsrc-tabs.xtabs button.on{background:none;border-bottom-color:var(--hl,var(--accent));box-shadow:none;font-weight:700}
   .view .lib .tabs .wwdd{flex:none;border-radius:3px;min-height:40px}
+  .view .lib .libhead .librad-chips .librad-chip.wwdd{flex:1 1 0;min-width:0}
+  .view .lib .libhead .librad-add{flex:0 0 auto}
   .view .lib .libtools{flex-wrap:nowrap;gap:8px;margin:0 0 16px}
   .view .lib .libtools > *{min-height:38px}
   .view .lib .libtools .seg button{min-width:44px;min-height:38px}
@@ -4883,6 +4886,8 @@ html.phonelook{
   .view .phone-library .libhead .librad-chips,.view .phone-library .libhead .libpl-chips{flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding:0 0 4px;scrollbar-width:thin;max-width:100%}
   .view .phone-library .libhead .librad-chip,.view .phone-library .libhead .librad-chip.wwdd,.view .phone-library .libhead .librad-chip.wwdd.wwsel,.view .phone-library .libhead .libpl-chips .librad-chip{flex:none;min-height:44px;height:auto;min-width:0;width:auto;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none}   /* same 999px pill as Local's phone category chips */
   .view .phone-library .libhead .librad-chip.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}
+  .view .phone-library .libhead .librad-chips .librad-chip.wwdd.wwsel{flex:1 1 0;min-width:0}
+  .view .phone-library .libhead .librad-add{flex:0 0 auto}
   .view .phone-library .libhead .tabs{max-width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding:0 0 4px;scrollbar-width:thin}
   .view .phone-library .libhead .tabs button{flex:none;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--ink);box-shadow:none}
   .view .phone-library .libhead .tabs button.on{border-color:var(--hl,var(--accent));background:var(--accent-soft);color:var(--accent-text,var(--accent));font-weight:700}

@@ -52,6 +52,19 @@ test('Radio chip row is Any genre, Any country and + Add, in the Local category 
   assert.doesNotMatch(radio, /data-radadd/);
 });
 
+test('Radio + Add stays on the row in a tight panel: genre/country share leftover width; + Add does not shrink; one row', () => {
+  // Cleanest fix: shrink the two dropdowns (they already ellipsis) and keep + Add at its natural size.
+  // Hidden sideways scroll had no affordance, so + Add vanished at the default 1280 CSS-px panel (~269px).
+  assert.match(css, /\.lib \.libhead \.librad-chip\.wwdd\{[^}]*flex:1 1 0/);
+  assert.match(css, /\.lib \.libhead \.librad-add\{flex:0 0 auto\}/);
+  assert.match(css, /\.view \.lib \.libhead \.librad-chips \.librad-chip\.wwdd\{flex:1 1 0/);  // beats the 760px .tabs .wwdd{flex:none}
+  assert.match(css, /\.view \.phone-library \.libhead \.librad-chips \.librad-chip\.wwdd\.wwsel\{flex:1 1 0/);
+  assert.match(css, /libpl-chips\{display:flex;flex-wrap:nowrap/);
+  const chips = css.match(/\.lib \.libhead \.librad-chips,\.lib \.libhead \.libpl-chips\{[^}]+\}/)[0];
+  assert.match(chips, /flex-wrap:nowrap/);
+  assert.doesNotMatch(css, /\.lib \.libhead \.librad-chips[^}]*min-height:[3-9][0-9]px/);
+});
+
 test('tiles/list and sort stay on the Radio and Playlists tools row, including on a phone and while filtering', () => {
   assert.match(lib, /if \(st\.source === 'inputs'\) \{ tools\.replaceChildren\(\); return; \}/);
   assert.doesNotMatch(lib, /phone && st\.source === 'playlists'/);

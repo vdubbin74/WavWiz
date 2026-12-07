@@ -32,6 +32,8 @@ WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
 ### Fixed
 
+- **Radio's + Add chip stays on screen in a tight Library panel.** Any genre and Any country share the leftover width (the names shorten with an ellipsis) so + Add is always visible, on the same one-line row, including the default panel at 1280 CSS pixels (a 4K screen at 300% scaling) and the narrowest panel. The row does not get taller.
+
 - **Playlists has a working Tiles view on a phone.** The Tiles/List buttons in the Playlists header now switch the list to the same cover tiles Albums uses (a 2×2 mosaic, play, ⋯, Imported / to-review pills) and back. On a phone the Library used to drop that pick, so Tiles did nothing. Phone and the compact PC panel share one Tiles/List choice across Playlists, Radio and Local, the same way Radio already did; the expanded Library still remembers Playlists on its own.
 
 - **Radio and Playlists chips follow the theme's button corners.** Genre, country, + Add and + New use the same radius, padding and type as Local's Home/Artists chips, so a rounded theme no longer leaves them square. On a phone they stay pills, same as Local.
