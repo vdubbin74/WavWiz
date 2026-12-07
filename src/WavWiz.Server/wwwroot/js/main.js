@@ -1,3 +1,4 @@
+import './modok.js';   // 0.8.2 older LG TV: must stay the first import (js/legacyboot.js checks the flag it sets)
 import { keepControl, openRecentQueues } from './queuetools.js';
 import { rememberServerOs } from './serveros.js';
 let pKeep = null;
