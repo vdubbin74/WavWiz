@@ -110,7 +110,7 @@ public sealed class RadioFinderService
     }
     public void RemoveFavorite(string uuid) => _db.Exec("DELETE FROM radio_finder_fav WHERE stationuuid=$i", ("$i", uuid));
 
-    /// <summary>Add a Radio Browser / finder station into the local radio_station table and return its id.</summary>
+    /// <summary>Add a Radio Browser / finder station into the local radio_station table and return its id. 0.8.2: a new station starts un-favorited (saving is not liking; the heart is the user's own toggle). An already-saved station is returned untouched.</summary>
     public long SaveToLibrary(JsonElement b)
     {
         var name = (b.Str("name") ?? "Station").Trim(); var url = (b.Str("url") ?? b.Str("url_resolved") ?? "").Trim();
@@ -122,7 +122,7 @@ public sealed class RadioFinderService
             if (!string.IsNullOrWhiteSpace(logo)) _db.Exec("UPDATE radio_station SET logo_url=$l WHERE id=$i AND (logo_url IS NULL OR logo_url='')", ("$l", logo), ("$i", existing.Value));
             return existing.Value;
         }
-        return _db.Insert("INSERT INTO radio_station(name,url,genre,favorite,logo_url) VALUES($n,$u,$g,1,$l)", ("$n", name), ("$u", url), ("$g", genre), ("$l", logo));
+        return _db.Insert("INSERT INTO radio_station(name,url,genre,favorite,logo_url) VALUES($n,$u,$g,0,$l)", ("$n", name), ("$u", url), ("$g", genre), ("$l", logo));
     }
 
     public object Podcasts() => _db.Query("SELECT id,title,url,added_at FROM podcast_feed ORDER BY title COLLATE NOCASE",
