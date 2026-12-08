@@ -1,5 +1,5 @@
 {
- "hash": "31b9972e9ec4a4c77a7f355571d96ef4f557afd31d450885d8fedff89aa13a44",
+ "hash": "5b2e3387b1315a61afc9b8beab991fcd1378a89af02c6bbfbe50d707e3bd0c66",
  "inputs": [
   "src/WavWiz.Server/wwwroot/app.css",
   "src/WavWiz.Server/wwwroot/eq-premium.css",
@@ -119,6 +119,7 @@
   "src/WavWiz.Server/wwwroot/js/radiotab.js",
   "src/WavWiz.Server/wwwroot/js/radorder.js",
   "src/WavWiz.Server/wwwroot/js/rating.js",
+  "src/WavWiz.Server/wwwroot/js/reducemotion.js",
   "src/WavWiz.Server/wwwroot/js/refrec.js",
   "src/WavWiz.Server/wwwroot/js/remote.js",
   "src/WavWiz.Server/wwwroot/js/remotemode.js",
