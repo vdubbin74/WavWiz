@@ -14,6 +14,7 @@ installOrientationGuard();
 import './a2hs.js';   // 0.4.1 E   // 0.3.4 H1
 import { h, api, toast, fmtDur, dialog, ApiError } from './util.js';
 import { clearQueueFlow } from './queueclear.js';
+import { paintSaveBtn, noteEl, onSaveClick } from './plsave.js';
 import { applyTheme, loadTheme } from './theme.js';
 import { openSettings } from './settings.js';
 import { isRealPhone } from './viz.js';
@@ -760,7 +761,7 @@ async function refreshNow() { try { const responseZone = globalThis.__wavwizZone
     const phone = !wide(), phoneRead = startedPhone || phone;
     if (phone && responseRoute !== S._streamRoute) return;
     if (phoneRead && edit && !edit.canRead(read)) return;
-    S._nowZoneKey = responseZone; S._nowRoute = responseRoute; S.now = pcNow(r.now, S.auth); S.queue = pcQueue(r.queue.items, S.auth);   /* 0.7.3: input labels name their PC (This PC on that PC) */ if (phoneRead) edit?.didRead(read);
+    S._nowZoneKey = responseZone; S._nowRoute = responseRoute; S.now = pcNow(r.now, S.auth); S.queue = pcQueue(r.queue.items, S.auth); S.qpl = r.queue.playlist || null;   /* 0.7.3: input labels name their PC (This PC on that PC) */ if (phoneRead) edit?.didRead(read);
     // F248: ingest server position into the smooth clock; do not let valid-duration zero blips poison localPos.
     const at = performance.now(), rec = reconcileSmoothPosition(S._smooth, r.now, r.now?.positionMs, at);
     S._smooth = rec; S.localPos = rec.posMs; S.localAt = rec.at;
@@ -983,9 +984,9 @@ function drawQueue() {
   const lockTip = locked ? 'Queue locked - click to unlock' : 'Lock the queue (no reordering or sorting)';
   const lockBtn = h('button', { type: 'button', class: 'plus pllock' + (locked ? ' on' : ''), 'data-act': 'phonelock', 'aria-pressed': String(locked), title: lockTip, 'aria-label': lockTip, onclick: () => { saveLayout(setLocked(loadLayout(true), !locked), true); drawQueue(); } }, icon(locked ? 'lock' : 'unlock'));
   const recentBtn = h('button', { type: 'button', class: 'plus', 'data-act': 'recentqueues', 'aria-label': 'Recent queues', title: 'Recent queues…', onclick: () => openRecentQueues({ can: canControl(S) }) }, icon('history'));
-  const saveBtn = can && nTracks ? h('button', { type: 'button', class: 'plus', 'data-act': 'savequeue', 'aria-label': 'Save queue as a playlist', title: 'Save queue as a playlist', onclick: saveQueue }, icon('save')) : null;
+  const saveBtn = can && nTracks ? paintSaveBtn(h('button', { type: 'button', class: 'plus', 'data-act': 'savequeue', 'aria-label': 'Save queue as a playlist', title: 'Save queue as a playlist', onclick: ev => onSaveClick(ev.currentTarget, S.qpl, { saveNew: saveQueue, phone: document.documentElement.classList.contains('handset') }) }, icon('save')), S.qpl) : null;   // 0.8.3: dot + Save changes / Save as new
   const clearBtn = can && nTracks ? h('button', { type: 'button', class: 'plus', 'data-act': 'clearqueue', 'aria-label': 'Clear the queue', title: locked ? CLEAR_LOCK_HINT : 'Clear the queue', disabled: locked || busy || undefined, onclick: () => { if (!locked && !qEdit.pending()) clearQueueFlow(S, { act, refreshAll }); } }, icon('trash')) : null;
-  const tools = h('span', { class: 'row plbtns pq-tools', 'aria-label': 'Queue tools' }, phoneKeep(), recentBtn, saveBtn, clearBtn, can && nTracks ? lockBtn : null);
+  const tools = h('span', { class: 'row plbtns pq-tools', 'aria-label': 'Queue tools' }, phoneKeep(), recentBtn, can && nTracks ? noteEl(S.qpl) : null, saveBtn, clearBtn, can && nTracks ? lockBtn : null);
   // 0.7.3 t2245u: nothing playing but tracks queued -> Up next is the first track (Play starts there), not "Nothing queued after this"
   const nextIdx0 = queueNextIndex(S.now, S.queue), nextIdx = nextIdx0 < 0 && !hasNow && nTracks ? 0 : nextIdx0, nxt = nextIdx >= 0 ? S.queue[nextIdx] : null;
   const upNext = h('div', { class: 'plnext pq-upnext' + (nxt ? '' : ' none'), 'aria-label': 'Up next', title: nxt ? ['Up next', nxt.title, nxt.artist].filter(Boolean).join(' · ') : 'Nothing queued after this' },

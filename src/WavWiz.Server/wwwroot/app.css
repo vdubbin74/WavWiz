@@ -8445,6 +8445,14 @@ html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-
 .wwpop,.plpicker{box-shadow:0 8px 24px rgba(0,0,0,.55)}
 .plpicker .plp-sort{border-radius:3px!important;padding:7px 10px}
 
+/* 0.8.3 playlist save upgrade: the Save queue button shows a dot while the queue has edits not saved to its playlist, with an
+   "Edited · <name>" note beside it (one ellipsis line, never pushing the other queue tools off the row). */
+.plus.qpl-dot{position:relative}
+.plus.qpl-dot::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
+.qpl-note{flex:0 1 auto;min-width:0;max-width:220px;font-size:12px;font-weight:600;color:var(--accent-text,var(--accent));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:center;margin-right:2px}
+.pq-tools .qpl-note{max-width:38vw}
+.qpl-clearf{flex-wrap:wrap}
+
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */

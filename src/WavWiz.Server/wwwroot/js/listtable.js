@@ -5,6 +5,7 @@ import { setChev, icon, setIcon } from './icons.js';
 import { canControl, MIME, dragInfo, dropLabel } from './ui.js';
 import { api, toast, ask, dialog, undoToast } from './util.js';
 import { clearQueueFlow } from './queueclear.js';
+import { paintSaveBtn, noteEl, onSaveClick, clearAsks, clearPrompt, loadPlAsk } from './plsave.js';
 import { keepControl, openRecentQueues } from './queuetools.js';
 import { reorder, movesFor, undoMoves, dropIndex, nextSelection } from './qdrag.js';
 const QMIME = 'application/x-wavwiz-qrows';
@@ -23,7 +24,7 @@ export const srcPill = q => { const src = q.source || (q.kind === 'remote' ? 're
 export function listTable(S, ctl) {
   // 0.4.1: the zone picker above the queue: view / edit ANY zone's queue without changing the zone that is playing. view = a zone key ("g:5", "jukebox") or null (= the zone this player controls).
   let view = null, vdata = { queue: [], now: null }, vAt = 0, vBusy = false;
-  const V = { get queue() { return view ? (vKey === view ? vdata.queue : []) : S.queue; }, get now() { return view ? (vKey === view ? vdata.now : null) : S.now; } };
+  const V = { get queue() { return view ? (vKey === view ? vdata.queue : []) : S.queue; }, get now() { return view ? (vKey === view ? vdata.now : null) : S.now; }, get pl() { return view ? (vKey === view ? vdata.pl : null) : S.qpl; } };   // 0.8.3: the queue's source playlist
   const viewChoice = () => (view ? Z.choicesNow().find(c => c.key === view) || null : null);
   const viewZid = () => { const c = viewChoice(); return c ? (Z.zoneIdFor(c) || 'default') : null; };
   const zq = p => { const z = viewZid(); return z ? p + (p.includes('?') ? '&' : '?') + 'zoneId=' + encodeURIComponent(z) : p; };
@@ -34,7 +35,7 @@ export function listTable(S, ctl) {
   let vSeq = 0, vKey = null;
   async function loadView(force = false) {
     if (!view || (!force && (vBusy || Date.now() - vAt < 1200))) return; vBusy = true; const seq = ++vSeq, key = view;
-    try { const r = await qapi('/stream'); if (seq !== vSeq || key !== view) return; vdata = { queue: r.queue?.items || [], now: r.now }; vKey = key; vAt = Date.now(); if (typeof draw === 'function') draw(); }
+    try { const r = await qapi('/stream'); if (seq !== vSeq || key !== view) return; vdata = { queue: r.queue?.items || [], now: r.now, pl: r.queue?.playlist || null }; vKey = key; vAt = Date.now(); if (typeof draw === 'function') draw(); }
     catch { if (seq === vSeq && key === view) { view = null; paintPick(); } }   // the zone is gone: back to this player's zone
     finally { if (seq === vSeq) vBusy = false; }
   }
@@ -206,7 +207,9 @@ export function listTable(S, ctl) {
     btns.replaceChildren(h('span', { class: 'qsave row' }, name, h('button', { class: 'btn sm primary', type: 'button', onclick: go }, 'Save'), h('button', { class: 'btn sm', type: 'button', onclick: done }, 'Cancel')));
     name.focus();
   }
-  const clearQueue = async () => { if (!view) return clearQueueFlow(S, ctl); const n = V.queue.length; if (n && await ask(`Clear ${n} track${n === 1 ? '' : 's'}?`, `This empties ${viewChoice()?.name || 'that zone'}'s queue. You can undo it for a few seconds afterwards.`, { ok: 'Clear', danger: true })) await qact('/queue/clear'); };   // Undo: server snapshot + toast (queuetools.js)
+  const clearQueue = async ev => { const at = ev?.currentTarget || btns.querySelector('[data-act=clearqueue]'); if (!view) return clearQueueFlow(S, ctl, { anchor: at });
+    if (clearAsks(V.pl, loadPlAsk())) { if (V.queue.length && await clearPrompt(at, V.pl, { qapi })) await qact('/queue/clear'); return; }   // 0.8.3 playlist save upgrade
+    const n = V.queue.length; if (n && await ask(`Clear ${n} track${n === 1 ? '' : 's'}?`, `This empties ${viewChoice()?.name || 'that zone'}'s queue. You can undo it for a few seconds afterwards.`, { ok: 'Clear', danger: true })) await qact('/queue/clear'); };   // Undo: server snapshot + toast (queuetools.js)
   const cellFor = (id, q, i, isCur, can, last) => {
     const lc = last ? ' lastc' : '', lv = isCur ? liveSong(V.now, q) : null;   // 0.7.0: the playing radio row shows the song
     switch (id) {
@@ -227,7 +230,7 @@ export function listTable(S, ctl) {
     const total = V.queue.reduce((a, q) => a + (q.durationMs || 0), 0);
     meta.textContent = V.queue.length ? `${V.queue.length} track${V.queue.length === 1 ? '' : 's'} • ${fmtDur(total)}` : '';
     // 0.3.5 J9 #9 + 0.3.6 K1: Save as playlist / Clear are compact icon buttons (tooltips); the name field is inline in the header; kept across redraws while typing
-    if (!btns.querySelector('.qsave')) btns.replaceChildren(h('button', { class: 'plus', 'data-act': 'recentqueues', 'aria-label': 'Recent queues', title: 'Recent queues…', onclick: () => openRecentQueues({ zid: viewZid(), can }) }, icon('history')), can && V.queue.length ? [h('button', { class: 'plus', 'data-act': 'savequeue', 'aria-label': 'Save queue as a playlist', title: 'Save queue as a playlist', onclick: () => inlineSave() }, icon('save')), h('button', { class: 'plus', 'data-act': 'clearqueue', 'aria-label': 'Clear the queue', title: L.locked ? CLEAR_LOCK_HINT : 'Clear the queue', disabled: L.locked || undefined, onclick: () => { if (!L.locked) clearQueue(); } }, icon('trash'))] : null);
+    if (!btns.querySelector('.qsave')) btns.replaceChildren(h('button', { class: 'plus', 'data-act': 'recentqueues', 'aria-label': 'Recent queues', title: 'Recent queues…', onclick: () => openRecentQueues({ zid: viewZid(), can }) }, icon('history')), can && V.queue.length ? [noteEl(V.pl), paintSaveBtn(h('button', { class: 'plus', 'data-act': 'savequeue', 'aria-label': 'Save queue as a playlist', title: 'Save queue as a playlist', onclick: ev => onSaveClick(ev.currentTarget, V.pl, { qapi, saveNew: () => inlineSave() }) }, icon('save')), V.pl), h('button', { class: 'plus', 'data-act': 'clearqueue', 'aria-label': 'Clear the queue', title: L.locked ? CLEAR_LOCK_HINT : 'Clear the queue', disabled: L.locked || undefined, onclick: ev => { if (!L.locked) clearQueue(ev); } }, icon('trash'))] : null);
     if (!V.queue.length) { tbody.replaceChildren(h('tr', { class: 'empty' }, h('td', { colspan: Math.max(1, ids.length) }, 'The queue is empty. Pick something in the library on the left (double-click a song, or use ⋯ > Add to queue).'))); return; }
     if (dragging) return;   // never redraw under a drag
     if (qd?.active) return;   // F113: nor under a pointer row-reorder session

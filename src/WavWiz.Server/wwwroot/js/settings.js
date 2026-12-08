@@ -2,6 +2,7 @@ import { wsel } from './wwselect.js';
 import { isWindowsServer, isLinuxServer } from './serveros.js';
 import { h, api, toast, dialog, ask, chipIntoView } from './util.js';
 import { confirmNear } from './popover.js';   // 0.7.1 t2035u
+import { loadPlAsk, savePlAsk } from './plsave.js';
 import { adminOnly, ADMIN_HINT } from './ui.js';
 import { jbFlushAll } from './jbcfg.js';
 import { appResetFor, savedMark, learn, adminTag, resetBar, settingsSearch, ROLE_NAMES, jukeboxPane, backupCard, calibrationExtras } from './settingsui.js';
@@ -341,6 +342,9 @@ export async function openSettings(S, refresh, nav, section) {
         h('div', { class: 'setrow' }, h('div', { class: 'grow' }, 'Tile size'), seg(TILE_SIZES, p.tileSize, 'tileSize', 'Tile size')),
         h('div', { class: 'setrow' }, h('div', { class: 'grow' }, h('div', null, 'Default sort'), h('div', { class: 'small dim' }, 'Artist, Album, Recently added, or Year')), sort),
         h('div', { class: 'setrow' }, h('div', { class: 'grow' }, h('div', null, 'Remember view per tab'), h('div', { class: 'small dim' }, 'Switching a tab to List keeps it that way')), remember),
+        // 0.8.3 playlist save upgrade: Clear asks Save / Save as new / Clear anyway when the queue has unsaved edits to its playlist (this device)
+        h('div', { class: 'setrow' }, h('div', { class: 'grow' }, h('div', null, 'Ask to save playlist changes when clearing the queue'), h('div', { class: 'small dim' }, 'Only when the queue has edits that are not saved to its playlist')),
+          h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: loadPlAsk(), 'aria-label': 'Ask to save playlist changes when clearing the queue', 'data-libpref': 'plask', onchange: ev => savePlAsk(ev.target.checked) }), h('span', { 'aria-hidden': 'true' }))),
         h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:6px' }, h('button', { class: 'linkbtn', onclick: () => { saveLibPrefs(resetLibView(loadLibPrefs())); window.dispatchEvent(new CustomEvent('wavwiz:libprefs')); paintLib(); } }, 'Reset to defaults')));
     }
     paintLib();
