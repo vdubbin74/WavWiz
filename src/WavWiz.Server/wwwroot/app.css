@@ -8478,6 +8478,13 @@ html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-
 .lib.compact .tabs.ctabs>button,.view .phone-library .libtabslot>.tabs:not(.libsrc-tabs)>button{background:none;border:0;border-bottom:2px solid transparent;box-shadow:none;color:var(--ink)}
 .lib.compact .tabs.ctabs>button.on,.view .phone-library .libtabslot>.tabs:not(.libsrc-tabs)>button.on{background:none;border-bottom-color:var(--hl,var(--accent));box-shadow:none;color:var(--ink);font-weight:700}
 
+/* 0.8.3 (Trevor): Library Home - the play buttons on the Home shelf cards (.pm-play) came out SQUARE and dark: the Library button surface rule
+   (.libpanel button,.lib button,.wwdd: panel2 fill, 1px line border, 3px corners) beat the round accent rule written for .pm-play. They now wear the
+   same round accent play button as the Library tiles (.tile .tileplay): accent fill, accent-ink triangle, circle, soft shadow + faint accent halo.
+   PC, phone and TV; every theme. Sizes and the hover / touch show-hide are unchanged. */
+.lib .pm-card .pm-play,.pm-card .pm-play{border-radius:50%;background:var(--accent);color:var(--accent-ink);border:0;box-shadow:0 6px 18px color-mix(in srgb,#000 45%,transparent),0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+@media (hover:hover) and (pointer:fine){.lib .pm-card .pm-play:hover:not([disabled]),.pm-card .pm-play:hover:not([disabled]){border-color:transparent;color:var(--accent-ink)}}
+
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */
