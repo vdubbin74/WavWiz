@@ -8470,6 +8470,14 @@ html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-
 .livewave{position:absolute;left:0;top:50%;transform:translateY(-50%);display:block;width:100%;height:18px;color:var(--accent);pointer-events:none}
 .lw-lbl{white-space:nowrap;letter-spacing:.02em}
 
+/* 0.8.3 (Trevor): the Library CATEGORY row (Home / Artists / Albums / Recently added / ...) uses the Expanded text-tab look in EVERY layout:
+   plain labels with no pill border or fill, and the active one gets the curved crescent accent underline (the pill corner radius from the shared button
+   style bends the 2px bottom border up at both ends), the same as the Local / Remote / Radio / Playlists source tabs. Standard PC panel (.tabs.ctabs)
+   and the phone (.phone-library category row) only change their paint: padding, font size, row height / tap targets, horizontal scroll and the
+   "..." overflow are untouched. The source tabs, Sort / A-Z and grid / list controls are not matched. */
+.lib.compact .tabs.ctabs>button,.view .phone-library .libtabslot>.tabs:not(.libsrc-tabs)>button{background:none;border:0;border-bottom:2px solid transparent;box-shadow:none;color:var(--ink)}
+.lib.compact .tabs.ctabs>button.on,.view .phone-library .libtabslot>.tabs:not(.libsrc-tabs)>button.on{background:none;border-bottom-color:var(--hl,var(--accent));box-shadow:none;color:var(--ink);font-weight:700}
+
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */
