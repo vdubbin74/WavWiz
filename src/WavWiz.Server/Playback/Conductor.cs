@@ -325,6 +325,16 @@ public sealed class Conductor : IDisposable
 
     private QueueItem WithId(QueueItem q) => q with { Id = _idSeq++ };
 
+    // ---------------- 0.8.3 playlist save upgrade: the playlist this queue came from ----------------
+    /// <summary>0.8.3: the playlist (or smart playlist) this zone's queue was started from. Kind "playlist" can Save changes back; "smart" and "mixed"
+    /// (another playlist / smart playlist added on top) only offer Save as new. Edited = a real edit since it was played or saved (add / insert /
+    /// remove / move); shuffle, repeat, skips, the play history and Keep playing's own additions do not count.</summary>
+    public sealed record PlaylistLink(long Id, string Name, string Kind, bool Edited);
+    private PlaylistLink? _plLink;
+    public PlaylistLink? Link { get { lock (_l) return _plLink; } }
+    public void SetLink(PlaylistLink? link) { lock (_l) { _plLink = link; Bump(); } Pub("queue"); }
+    private void EditedNoLock() { if (_plLink is { Edited: false } l) _plLink = l with { Edited = true }; }
+
     // ---------------- transport ----------------
     /// <summary>Replace the queue and start playing at <paramref name="index"/>.</summary>
     public void PlayItems(IEnumerable<QueueItem> items, int index = 0, long startMs = 0)
@@ -333,7 +343,7 @@ public sealed class Conductor : IDisposable
         bool started;
         lock (_l)
         {
-            _queue.Clear(); _queue.AddRange(items.Select(WithId)); ResetShuffleState();   // 0.4.2: shuffle never reorders the list; it only picks what plays next
+            _queue.Clear(); _queue.AddRange(items.Select(WithId)); ResetShuffleState(); _plLink = null;   // 0.8.3: a new queue has no playlist until the caller says so. 0.4.2: shuffle never reorders the list; it only picks what plays next
             StartAt(index, startMs);
             started = _state == PlayState.Playing;
         }
@@ -515,7 +525,7 @@ public sealed class Conductor : IDisposable
             var list = items.Select(WithId).ToList(); if (list.Count == 0) return;
             CurrentIndexNoLock(); var old = new List<QueueItem>(_queue);
             if (next && _queue.Count > 0) _queue.InsertRange(Math.Min(_queue.Count, _index + 1), list); else _queue.AddRange(list);
-            Remap(old, _index);
+            Remap(old, _index); if (list.Any(x => x.Origin != Features.KeepPlayingService.Origin)) EditedNoLock();   // 0.8.3: Keep playing's songs are not an edit
             Bump(); Pub("queue"); Pub("now");
         }
     }
@@ -526,7 +536,7 @@ public sealed class Conductor : IDisposable
         {
             if (index < 0 || index >= _queue.Count) return false;
             int cur = CurrentIndexNoLock(); var old = new List<QueueItem>(_queue);
-            _queue.RemoveAt(index);
+            _queue.RemoveAt(index); EditedNoLock();
             if (index == cur && _state == PlayState.Playing)
             {
                 if (_queue.Count == 0) { Engine.Stop(30_000); _state = PlayState.Stopped; DisposeSourceLater(); }
@@ -546,7 +556,7 @@ public sealed class Conductor : IDisposable
             var list = items.Select(WithId).ToList(); if (list.Count == 0) return;
             CurrentIndexNoLock(); var old = new List<QueueItem>(_queue);
             if (at < 0 || at > _queue.Count) at = _queue.Count;
-            _queue.InsertRange(at, list); Remap(old, _index);
+            _queue.InsertRange(at, list); Remap(old, _index); EditedNoLock();
             Bump(); Pub("queue"); Pub("now");
         }
     }
@@ -556,12 +566,12 @@ public sealed class Conductor : IDisposable
         {
             if (from < 0 || from >= _queue.Count || to < 0 || to >= _queue.Count || from == to) return false;
             CurrentIndexNoLock(); var old = new List<QueueItem>(_queue);
-            var it = _queue[from]; _queue.RemoveAt(from); _queue.Insert(to, it);
+            var it = _queue[from]; _queue.RemoveAt(from); _queue.Insert(to, it); EditedNoLock();
             Remap(old, _index); Bump(); Pub("queue"); Pub("now"); return true;
         }
     }
 
-    public void Clear() { lock (_l) { if (_state != PlayState.Stopped) { Engine.Stop(30_000); DisposeSourceLater(); } _state = PlayState.Stopped; _queue.Clear(); ResetShuffleState(); _index = 0; _pausedMs = 0; Bump(); Pub("queue"); Pub("now"); } }
+    public void Clear() { lock (_l) { if (_state != PlayState.Stopped) { Engine.Stop(30_000); DisposeSourceLater(); } _state = PlayState.Stopped; _queue.Clear(); ResetShuffleState(); _index = 0; _pausedMs = 0; _plLink = null; Bump(); Pub("queue"); Pub("now"); } }
 
     // ---------------- state ----------------
     public IReadOnlyList<QueueItem> Queue() { lock (_l) return _queue.ToList(); }
@@ -614,7 +624,8 @@ public sealed class Conductor : IDisposable
             // 0.4.2: the list is saved in its real order (shuffle never permutes it); the shuffle flag, the songs played in this cycle and the history are saved as positions in that list
             int[] played, hist; lock (_shl) { played = real.Select((q, i) => (q, i)).Where(x => _played.Contains(x.q.Id)).Select(x => x.i).ToArray(); hist = _history.Select(h => real.FindIndex(q => q.Id == h)).Where(i => i >= 0).ToArray(); }
             int pick = -1; lock (_shl) if (_shuffle && _picked is { } pk && np.Item != null && pk.Cur == np.Item.Id) pick = real.FindIndex(q => q.Id == pk.Pick);   // 0.4.9 F73: the advertised next song survives a restart
-            return System.Text.Json.JsonSerializer.Serialize(new { v = 2, index = idx, posMs = np.State == "stopped" ? 0 : np.PositionMs, shuffle = _shuffle, played, hist, pick, items });
+            var pl = _plLink is { } lk ? new { id = lk.Id, name = lk.Name, kind = lk.Kind, edited = lk.Edited } : null;   // 0.8.3: the source playlist survives a restart / undo
+            return System.Text.Json.JsonSerializer.Serialize(new { v = 2, index = idx, posMs = np.State == "stopped" ? 0 : np.PositionMs, shuffle = _shuffle, played, hist, pick, items, pl });
         }
     }
     /// <summary>0.4.1: a removed zone's saved queue goes with it, so a new zone that reuses the id starts empty.</summary>
@@ -656,6 +667,13 @@ public sealed class Conductor : IDisposable
                 if (_queue.Count > 0 && !replace) return 0;
                 if (replace) { if (_state != PlayState.Stopped) { Engine.Stop(30_000); DisposeSourceLater(); } _state = PlayState.Stopped; _queue.Clear(); _pausedMs = 0; }
                 _queue.AddRange(list.Select(WithId)); _index = Math.Clamp(newIdx, 0, _queue.Count - 1); ResetShuffleState();
+                _plLink = null;
+                try
+                {
+                    if (root.TryGetProperty("pl", out var plj) && plj.ValueKind == System.Text.Json.JsonValueKind.Object && plj.TryGetProperty("id", out var pid) && pid.TryGetInt64(out var plid))
+                        _plLink = new PlaylistLink(plid, plj.TryGetProperty("name", out var pn) ? pn.GetString() ?? "" : "", plj.TryGetProperty("kind", out var pk0) ? pk0.GetString() ?? "playlist" : "playlist", plj.TryGetProperty("edited", out var pe) && pe.ValueKind == System.Text.Json.JsonValueKind.True);
+                }
+                catch { _plLink = null; }
                 try
                 {   // 0.4.2: a v2 save carries the play mode; an older save (v1: shuffle was never saved, and a shuffled-in-place list is kept exactly as it was) just starts with shuffle off
                     _shuffle = root.TryGetProperty("shuffle", out var shf) && shf.ValueKind == System.Text.Json.JsonValueKind.True;

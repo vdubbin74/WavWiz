@@ -20,7 +20,26 @@ public static class PlaybackApi
             labels ??= s.Remote?.Labels() ?? new();
             return ("remote", sid != null && labels.TryGetValue(sid, out var l) && !string.IsNullOrWhiteSpace(l) ? l : "Remote", sid);
         }
-        return new { items = q.Select((x, i) => { var src = Source(x); return new { id = x.Id, index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, genre = x.Genre, year = x.Year, trackNo = x.TrackNo, durationMs = x.DurationMs, refId = x.RefId, artUrl = x.ArtUrl, source = src.Src, sourceLabel = src.Label, serverId = src.Sid }; }), index = now.Index, keepPlaying = s.Keep?.Get(cond.GroupId) };
+        return new { items = q.Select((x, i) => { var src = Source(x); return new { id = x.Id, index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, genre = x.Genre, year = x.Year, trackNo = x.TrackNo, durationMs = x.DurationMs, refId = x.RefId, artUrl = x.ArtUrl, source = src.Src, sourceLabel = src.Label, serverId = src.Sid }; }), index = now.Index, keepPlaying = s.Keep?.Get(cond.GroupId), playlist = LinkDto(s, cond) };
+    }
+
+    /// <summary>0.8.3 playlist save upgrade: the queue's source playlist for the page (current name from the database; a deleted playlist can only be saved as new).</summary>
+    internal static object? LinkDto(Services s, Conductor cond)
+    {
+        if (cond.Link is not { } l) return null;
+        string? name = l.Kind == "smart" ? s.Smart.Get(l.Id)?.Name : s.Db.Scalar("SELECT name FROM playlist WHERE id=$i", ("$i", l.Id)) as string;
+        string kind = name == null && l.Kind == "playlist" ? "mixed" : l.Kind;
+        return new { id = l.Id, name = name ?? l.Name, kind, edited = l.Edited, canSave = kind == "playlist" };
+    }
+    /// <summary>0.8.3: after Play now / Add to an empty queue from a playlist or smart playlist, remember it; adding another one on top makes the queue "mixed".</summary>
+    internal static void LinkAfterPlay(Services s, Conductor cd, JsonElement b, bool replaced)
+    {
+        var kind = b.Str("kind"); if (kind is not ("playlist" or "smart")) return;
+        var id = b.Long("id") ?? 0;
+        string? name = kind == "smart" ? s.Smart.Get(id)?.Name : s.Db.Scalar("SELECT name FROM playlist WHERE id=$i", ("$i", id)) as string;
+        if (name == null) return;
+        if (replaced) cd.SetLink(new Conductor.PlaylistLink(id, name, kind, false));
+        else if (cd.Link is { } l && !(l.Kind == kind && l.Id == id)) cd.SetLink(l with { Kind = "mixed", Edited = true });
     }
 
     public static List<QueueItem> ResolveItems(Services s, JsonElement b, out string? error)
@@ -159,9 +178,9 @@ public static class PlaybackApi
             if (err != null) return Ext.Bad(err); if (items.Count == 0) return Ext.Bad("nothing to play");
             if (NoLiveInJukebox(s, cd, items) is { } live) return live;   // 0.6.9 #27
             int index = (int)(b.Long("index") ?? 0); long start = b.Long("startMs") ?? 0;
-            if (b.Bool("enqueue") == true) { cd.Add(items, b.Bool("next") == true); return Results.Json(new { ok = true, added = items.Count }); }
+            if (b.Bool("enqueue") == true) { bool was0 = cd.Queue().Count == 0; cd.Add(items, b.Bool("next") == true); LinkAfterPlay(s, cd, b, was0); return Results.Json(new { ok = true, added = items.Count }); }
             var undo = s.QHistory.Snapshot(cd, "Before Play now");   // Play now replaces the queue: keep what was there for Undo / Recent queues
-            cd.PlayItems(items, index, start); MarkFirstSound(s); return Results.Json(new { ok = true, queueUndo = undo });
+            cd.PlayItems(items, index, start); MarkFirstSound(s); LinkAfterPlay(s, cd, b, true); return Results.Json(new { ok = true, queueUndo = undo });
         }).Req(Role.Control);
 
         // 0.8.2 / 0.8.3 "Start station" (album / artist / song): a rolling queue seeded from the album, artist or song. There is no separate station engine:
@@ -201,7 +220,9 @@ public static class PlaybackApi
         {
             var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; var items = ResolveItems(s, b, out var err); if (err != null) return Ext.Bad(err);
             if (NoLiveInJukebox(s, cd, items) is { } live) return live;   // 0.6.9 #27
+            bool was0 = cd.Queue().Count == 0;
             if (b.Long("at") is long at) cd.Insert(items, (int)at); else cd.Add(items, b.Bool("next") == true);   // 0.3.3 G12: drop position
+            LinkAfterPlay(s, cd, b, was0);
             return Results.Json(new { ok = true, added = items.Count });
         }).Req(Role.Control);
 
@@ -225,6 +246,17 @@ public static class PlaybackApi
         g.MapDelete("/queue/{index:int}", (int index, HttpContext c) => Zone(s, c, default, out var cd) ?? (cd.Remove(index) ? Results.Json(new { ok = true }) : Ext.Bad("no such queue position", 404))).Req(Role.Control);
         g.MapPost("/queue/move", async (HttpContext c) => { var b = await c.Request.Body(); return Zone(s, c, b, out var cd) ?? (cd.Move((int)(b.Long("from") ?? -1), (int)(b.Long("to") ?? -1)) ? Results.Json(new { ok = true }) : Ext.Bad("bad positions")); }).Req(Role.Control);
         g.MapPost("/queue/clear", async (HttpContext c) => { var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; var undo = s.QHistory.Snapshot(cd, "Before Clear"); cd.Clear(); return Results.Json(new { ok = true, queueUndo = undo }); }).Req(Role.Control);
+        // 0.8.3 playlist save upgrade: "Save changes" writes the queue back over the playlist it came from (Keep playing's own songs left out); edits clear
+        g.MapPost("/queue/playlist/save", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad;
+            if (cd.Link is not { Kind: "playlist" } l || s.Db.Scalar("SELECT name FROM playlist WHERE id=$i", ("$i", l.Id)) is not string name) return Ext.Bad("This queue did not come from a playlist - use Save as new.", 409);
+            var items = cd.Queue().Where(x => x.Origin != Features.KeepPlayingService.Origin && x.Kind is "track" or "radio").ToList();
+            if (items.Count == 0) return Ext.Bad("The queue is empty.", 409);
+            SaveItems(s, l.Id, items); s.Db.Exec("UPDATE playlist SET updated_at=$t WHERE id=$i", ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", l.Id));
+            cd.SetLink(new Conductor.PlaylistLink(l.Id, name, "playlist", false));
+            return Results.Json(new { ok = true, id = l.Id, name, saved = items.Count });
+        }).Req(Role.Control);
         // queue undo (one level, Control role like Clear) and Recent queues (10 per playback group)
         g.MapPost("/queue/undo", async (HttpContext c) =>
         {
@@ -280,7 +312,7 @@ public static class PlaybackApi
         {
             var b = await c.Request.Body(); var name = (b.Str("name") ?? "").Trim(); if (name.Length is 0 or > 80) return Ext.Bad("name must be 1-80 characters");
             var now = DateTimeOffset.UtcNow.ToString("O"); var id = s.Db.Insert("INSERT INTO playlist(name,created_at,updated_at) VALUES($n,$t,$t)", ("$n", name), ("$t", now));
-            if (b.Bool("fromQueue") == true) SaveItems(s, id, Zone(s, c, b, out var qc) == null ? qc.Queue() : s.Conductor.Queue());
+            if (b.Bool("fromQueue") == true) { var qd = Zone(s, c, b, out var qc) == null ? qc : s.Conductor; SaveItems(s, id, qd.Queue()); qd.SetLink(new Conductor.PlaylistLink(id, name, "playlist", false)); }   // 0.8.3: Save as new - the queue now belongs to the new playlist
             else if (b.Prop("trackIds") is JsonElement a && a.ValueKind == JsonValueKind.Array) SaveItems(s, id, s.Conductor.TracksToItems(a.EnumerateArray().Select(x => x.GetInt64())));
             return Results.Json(new { id });
         }).Req(Role.Control);
@@ -291,7 +323,7 @@ public static class PlaybackApi
             if (Convert.ToInt32(s.Db.Scalar("SELECT COUNT(*) FROM playlist WHERE id=$i", ("$i", id))) == 0) return Ext.Bad("not found", 404);
             if (b.Str("name") is string n) { n = n.Trim(); if (n.Length is 0 or > 80) return Ext.Bad("name must be 1-80 characters"); s.Db.Exec("UPDATE playlist SET name=$n WHERE id=$i", ("$n", n), ("$i", id)); }
             if (b.Prop("trackIds") is JsonElement a && a.ValueKind == JsonValueKind.Array) SaveItems(s, id, s.Conductor.TracksToItems(a.EnumerateArray().Select(x => x.GetInt64())));
-            if (b.Bool("fromQueue") == true) SaveItems(s, id, Zone(s, c, b, out var qc) == null ? qc.Queue() : s.Conductor.Queue());
+            if (b.Bool("fromQueue") == true) { var qd = Zone(s, c, b, out var qc) == null ? qc : s.Conductor; SaveItems(s, id, qd.Queue()); if (s.Db.Scalar("SELECT name FROM playlist WHERE id=$i", ("$i", id)) is string pn) qd.SetLink(new Conductor.PlaylistLink(id, pn, "playlist", false)); }
             s.Db.Exec("UPDATE playlist SET updated_at=$t WHERE id=$i", ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", id)); return Results.Json(new { ok = true });
         }).Req(Role.Control);
 
