@@ -3,6 +3,7 @@
 // Every band is a real slider for keyboard / screen readers: Up/Down 0.5 dB, PageUp/PageDown 3 dB, Home/End ±12 dB, Left/Right next band;
 // drag up/down or scroll the wheel to set the gain. Only the look differs - all four drive the same 10-band DSP (Analog dials: drag up/down relative to the press, double-click = 0 dB).
 import { h } from './util.js';
+import { reduceMotion } from './reducemotion.js';   // 0.8.3: in-app Reduce motion instead of the raw Windows media query
 import { EQ_BANDS, EQ_LABELS, dbToFrac, fracToDb, keyStep, fmtDb, logX, colX, snapDb, approxResponse, wheelGain, dialDb, dialAngle } from './eqstyle.js';
 import { iconSvg } from './icons.js';
 import { magnitudes, smooth, eqBandLevels, eqBandsFromMags, EQ_HZ } from './vizmath.js';
@@ -182,7 +183,7 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
   // --- Analog dials: live tick rings -------------------------------------------------------------------------------
   // Animated only when the page is not a TV and the user has not asked for reduced motion; then the static 11 ticks give way to 27 live ticks
   // (lit clockwise from the minimum in proportion to the band's level, accent colored, brighter + glowing toward the top).
-  const ringsOn = () => style === 'dials' && !globalThis.document?.documentElement.classList.contains('tv') && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const ringsOn = () => style === 'dials' && !globalThis.document?.documentElement.classList.contains('tv') && !reduceMotion();   // TV: still off; Windows 'Animation effects' off no longer freezes the ticks
   function syncRingMode() { el.classList.toggle('eqr-on', ringsOn()); }
   const mixW = (c, t) => c.map(v => Math.round(v + (255 - v) * t));
   function ringColors(now) {
@@ -245,7 +246,18 @@ export function eqArea({ style = 'led', gains = new Array(10).fill(0), glow = 50
   // 0.5.1 fix: also watch each LED canvas + the EQ root; paintMeters() skips a 0-size canvas, so a canvas that
   // only gets its height later (large EQ window / DPI change) never repainted when only the field was watched.
   if (ro) { leds.forEach(c => ro.observe(c)); rings.forEach(c => ro.observe(c)); ro.observe(el); }
-  if (rings.length) { syncRingMode(); try { ringMq = globalThis.matchMedia('(prefers-reduced-motion: reduce)'); ringMq.addEventListener?.('change', syncRingMode); } catch { ringMq = null; } }
+  if (rings.length) { syncRingMode(); try { ringMq = globalThis.matchMedia('(prefers-reduced-motion: reduce)'); ringMq.addEventListener?.('change', syncRingMode); globalThis.addEventListener?.('wavwiz:reducemotion', syncRingMode); } catch { ringMq = null; } }
+  // 0.8.3 (Trevor: the dial tick LEDs went dark for a while, then came back by themselves together with the CD / record art). With the live rings on, the
+  // static ticks are hidden, so a ring canvas that was never painted (no spectrum frame yet, 0-size when built, a hidden / occluded window that skipped
+  // painting) showed nothing. Paint the rings once now and again whenever the page comes back (visibility / focus / pageshow / resume) or is resized.
+  if (rings.length) {
+    const repaint = () => { try { syncRingMode(); paintMeters(); } catch { /* torn down */ } };
+    requestAnimationFrame(repaint);
+    const doc = globalThis.document;
+    doc?.addEventListener?.('visibilitychange', () => { if (!doc.hidden) repaint(); });
+    globalThis.addEventListener?.('focus', repaint); globalThis.addEventListener?.('pageshow', repaint); doc?.addEventListener?.('resume', repaint);
+    globalThis.addEventListener?.('wavwiz:reducemotion', repaint);
+  }
   setGains(g); if (interactive) setLocked(isLocked);
   if (!interactive) { exampleSpectrum(); paintMeters(); requestAnimationFrame(paintMeters); }
   return { el, setGains, setResponse, setGlow, setLocked, get locked() { return isLocked; }, select, startLive, stopLive, destroy, exampleSpectrum: () => { exampleSpectrum(); drawGlow(); paintMeters(); }, get gains() { return g.slice(); } };

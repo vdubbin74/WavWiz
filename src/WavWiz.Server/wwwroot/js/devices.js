@@ -1188,7 +1188,7 @@ export function devicesPanel(S, ctl) {
       const tcol = speakersHost();   // F223: same node as standard — move into Speakers column
       // F211: the Speakers column = [MASTER, tree, AirPlay strip] - the same MASTER strip and tree as the side panel; MASTER is kept while busy
       const tn = treeNode(force === true), hadTree = tcol.contains(tn);
-      reconcile(tcol, [keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), mxBar(tcol), tn].filter(Boolean));
+      reconcile(tcol, [keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), tn].filter(Boolean));
       if (!hadTree) restoreScroll(tcol);
       syncMixerDrawers(tcol);   // HWMP-31
       reconcile(emain, [sscol, dcol, tcol]);
@@ -1201,7 +1201,7 @@ export function devicesPanel(S, ctl) {
     // F223: .devbody is not the scroller — persistent .tcol42 holds MASTER+tree (+ bits that used to scroll with body)
     const tcol = speakersHost();
     const tn = treeNode(force === true), hadTree = tcol.contains(tn);
-    reconcile(tcol, [castBar(S, ctl, tcol), keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), mxBar(tcol), btHint(S, ctl), keepMic(kid(tcol, 'dmicline'), S), tn, ssCompact(S, ctl)].filter(Boolean));
+    reconcile(tcol, [castBar(S, ctl, tcol), keepSection(kid(tcol, 'dmaster'), masterRow(S, ctl), busy), btHint(S, ctl), keepMic(kid(tcol, 'dmicline'), S), tn, ssCompact(S, ctl)].filter(Boolean));
     if (!hadTree) restoreScroll(tcol);
     syncMixerDrawers(tcol);   // HWMP-31
     reconcile(body, [tcol]);
@@ -1373,7 +1373,7 @@ export function devicesView(S, ctl) {
     clearTimeout(pending); pending = 0; keepExpandFocus(list);
     const busy = { v: false };      // 0.2.3 fix: cards are kept and patched in place, exactly like the side panel
     reconcile(top, [castBar(S, ctl, top), keepSection(top.querySelector(":scope > .dmaster"), masterRow(S, ctl), busy), keepMic(top.querySelector(".dmicline"), S)].filter(Boolean));
-    pinMxBar(root);   // 0.7.2: the Volume Mixer bar, pinned under the app header while the page scrolls
+    pinMxBar(root, true);   // 0.8.3 (Trevor): the phone page uses the same inline Volume Mixer strip in the "ZONES n · SPEAKERS n" line (tree42), no pinned banner
     const sel42 = X.spk != null || X.zsel != null;
     // 0.4.6 F41: opening a speaker / zone remembers where the tree was scrolled; closing returns to the tree at that spot (the standalone PWA has no Back)
     const sc = scroller(root);

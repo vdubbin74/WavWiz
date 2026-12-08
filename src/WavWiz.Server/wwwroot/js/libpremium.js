@@ -228,9 +228,7 @@ export async function artistPage(ctx, name) {
       about.replaceChildren(h('h3', null, 'About'), h('p', { class: 'pm-bio' }, res.bio.text),
         h('div', { class: 'pm-credit' }, h('span', null, 'Bio from Wikipedia (CC BY-SA)'), res.bio.url ? h('a', { href: res.bio.url, target: '_blank', rel: 'noopener noreferrer' }, 'Read more') : null));
       about.hidden = false; two.classList.remove('one');
-    } else if (res?.pending) {
-      about.replaceChildren(h('h3', null, 'About'), h('div', { class: 'pm-sk' }, bar('100%'), bar('94%'), bar('97%'), bar('60%'))); about.hidden = false;
-    } else { about.hidden = true; two.classList.add('one'); }
+    } else { about.hidden = true; two.classList.add('one'); }   // 0.8.3 (Trevor): no skeleton while a lookup runs - About appears only once real text has arrived; not found = hidden quietly
   };
   two.classList.add('one');
   const loadBio = () => api('/library/artist-bio?name=' + encodeURIComponent(name)).then(paintBio, () => paintBio(null));

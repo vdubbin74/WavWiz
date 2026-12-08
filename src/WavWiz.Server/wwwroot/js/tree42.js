@@ -13,7 +13,7 @@ import { arrangeCards, moveCard, stepCard, saveCardOrder, getCardOrder, cardDrop
 import { attachCtx, openCtx, closeCtx, zoneMenu42, speakerMenu42, unassignedMenu42 } from './ctxmenu.js';
 import { jbSaved, EMPTY_ZONE_TIP } from './jbcfg.js';   // 0.6.9 #19
 import { announceButton } from './announce.js';   // 0.7.2 hold-to-talk
-import { isMixerOpen, mixerCtlKey, mixVol, mixChev, mixDrawer } from './mixer.js';   // 0.7.2 t2148u: the Volume Mixer is a mode of this tree
+import { isMixerOpen, setMixer, mixerCtlKey, mixVol, mixChev, mixDrawer } from './mixer.js';   // 0.7.2 t2148u: the Volume Mixer is a mode of this tree
 import { previewZone, touched, watchVol, markBusy, isBusy, shownLevel, unlocked } from './volstore.js';   // 0.8.1 HWMP-35: zone moves show on every speaker at once
 
 // ---------------------------------------------------------------- pure parts (unit-tested)
@@ -45,7 +45,7 @@ export const loudestCap = ms => { const c = (ms || []).map(z => (z && z.volLocke
 export function loadZoneFolds(store = globalThis.localStorage) { try { const a = JSON.parse(store.getItem(FOLD_KEY) || '[]'); return new Set(Array.isArray(a) ? a.map(String) : []); } catch { return new Set(); } }
 export function saveZoneFolds(set, store = globalThis.localStorage) { try { store.setItem(FOLD_KEY, JSON.stringify([...set])); } catch { /* private mode */ } }
 // 0.7.2 t2149u: a linked box names every zone in it ("Queue: Living Room + Kitchen · IN SYNC"), as the folded / empty linked rows and the 0.4.1 shared box did
-export const boxTitle = (box, now) => `Queue: ${box.kind === 'linked' ? box.zones.map(g => g.name).join(' + ') : box.leader.name} · ${box.kind === 'linked' ? 'IN SYNC' : (now?.state === 'playing' ? 'PLAYING' : now?.state === 'paused' ? 'PAUSED' : 'IDLE')}`;
+export const boxTitle = (box, now, boxOff = false) => `Queue: ${box.kind === 'linked' ? box.zones.map(g => g.name).join(' + ') : box.leader.name} · ${boxOff ? 'OFF' : box.kind === 'linked' ? 'IN SYNC' : ( now?.state === 'playing' ? 'PLAYING' : now?.state === 'paused' ? 'PAUSED' : 'IDLE')}`;
 /** The PATCH calls that move speaker `devId` into zone `toId` (null = Unassigned). The server also takes it out of its old zone; the source is sent too so it never depends on that. */
 export function movePlan(groups, devId, toId) {
   const ops = [], from = (groups || []).find(g => (g.deviceIds || []).includes(devId));
@@ -127,8 +127,12 @@ export function treeEl(S, ctl, kit, st) {
     icon('volume'), h('span', { class: 'zadd-lbl' }, 'Add speaker')), admin);
   // HWMP-20: two rows of three (All off / All on / Link all sit in the master mallrow; this row is New zone / Add speaker / Announce), then the counts.
   const linkAllBtn = linkAllInMaster() ? null : linkAllButton(S, ctl, can, ro);
+  // 0.8.3 (Trevor): while the Volume Mixer is open, its slim strip takes the "ZONES n · SPEAKERS n" header line's place (same height), so nothing moves.
+  const mxHead = () => h('div', { class: 'tree42-h pane-h dsec-h mx-inline', role: 'region', 'aria-label': 'Volume mixer' },
+    h('b', { class: 'mx-bar-t' }, 'Volume mixer'), h('span', { class: 'small dim mx-bar-hint' }, 'Esc or Done to go back'), h('span', { class: 'grow' }),
+    h('button', { type: 'button', class: 'btn sm primary mx-done', 'data-act': 'mixer-done', onclick: ev => { ev.stopPropagation(); setMixer(false); } }, 'Done'));
   root.append(h('div', { class: 'tree42-add mallrow' }, addZoneBtn, addSpkBtn, announceButton(S)),
-    h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn));
+    mx ? mxHead() : h('div', { class: 'pane-h dsec-h tree42-h' }, h('span', { class: 'tree42-n' }, ...countsText(model).split(/(\d+)/).map(x => /^\d+$/.test(x) ? h('span', { class: 'tree42-num' }, x) : x)), h('span', { class: 'grow' }), linkAllBtn));
 
   const move = async (z, toId) => {
     // F269: optimistic - the speaker lands in its new zone at once (S.groups updated locally, tree redrawn); the server answer then confirms, a failure re-reads.
@@ -239,11 +243,13 @@ export function treeEl(S, ctl, kit, st) {
     // 0.4.3 #2: a stopped zone (nothing playing or paused) shows "Nothing playing" and a dimmed slider, not the last song
     const lead = box.leader, linked = box.kind === 'linked', idle = !(lead.now?.state === 'playing' || (lead.now?.state === 'paused' && lead.now?.positionMs > 0)),   // a paused song still at 0:00 is a leftover, not a pause
       now = idle ? null : lead.now, sel = box.zones.some(g => isControlling(g, cur)), all = box.zones, ms = all.flatMap(g => zoneMembers(S.zones, g));
-    const bt = boxTitle(box, now), cut = bt.lastIndexOf(' · ');   // 0.4.3 #9: "Queue: Patio" bold + small "· IN SYNC" status (same text)
+    // 0.8.3 (Trevor): a zone switched off with its OFF/ON power switch reads "· OFF" (muted), not "· PAUSED"; PAUSED only when it is on and paused
+    const boxOff = ms.length > 0 && ms.every(z => z.enabled === false);
+    const bt = boxTitle(box, now, boxOff), cut = bt.lastIndexOf(' · ');   // 0.4.3 #9: "Queue: Patio" bold + small "· IN SYNC" status (same text)
     // 0.4.4 F14: the title line is a click target that makes this box's (leader) zone the Controlling one and shows it in the middle pane
     const pick = ev => { ev?.stopPropagation?.(); controlZone(lead.id); };   // 0.4.9 F69: the box (Queue header, now-playing bar, empty area) = control this zone + go to Now Playing   // the middle pane only exists expanded / on the Devices page
     const title = h('div', { class: 'qb42-t qb42-pick', role: 'button', tabindex: 0, title: `Control ${lead.name}`, 'aria-label': `Control ${lead.name}`, 'aria-pressed': String(sel), onclick: pick, onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(ev); } } },
-      h('b', { class: 'qb42-name' }, bt.slice(0, cut)), h('span', { class: 'qb42-st' + (!linked && now?.state !== 'playing' ? ' dim' : '') }, bt.slice(cut)));
+      h('b', { class: 'qb42-name' }, bt.slice(0, cut)), h('span', { class: 'qb42-st' + (boxOff ? ' off' : !linked && now?.state !== 'playing' ? ' dim' : '') }, bt.slice(cut)));
     const sync = h('span', { class: 'sr-only' }, '');
     // F250-P8: phone Devices uses max-based groupLevel + proportional member PATCH (NP/mixer contract).
     // Wide desktop keeps average display + /groups/{id}/volume (ZoneVolume.Shift) untouched.
@@ -681,6 +687,6 @@ export function zonePane(S, ctl, kit, g, st) {
       others.length ? ro(h('button', { type: 'button', class: 'btn', 'data-act': 'zone-link', onclick: ev => Z.linkMenu(ev.currentTarget, S, g, done) }, icon('link'), ' Link to…'), can, 'Your access is view-only.') : null,
       (g.linked || []).length ? ro(h('button', { type: 'button', class: 'btn', 'data-act': 'zone-split', onclick: () => Z.splitOff(g, done) }, 'Split off'), can, 'Your access is view-only.') : null,
       h('span', { class: 'grow' }),
-      ro(h('button', { type: 'button', class: 'btn danger', 'data-act': 'zone-delete', onclick: ev => confirmRemoveZone(S, g, done, ev.currentTarget) }, 'Delete zone'), admin, 'Only an administrator can delete a zone.')));
+      ro(h('button', { type: 'button', class: 'btn sm danger', 'data-act': 'zone-delete', onclick: ev => confirmRemoveZone(S, g, done, ev.currentTarget) }, 'Delete zone'), admin, 'Only an administrator can delete a zone.')));
   return root;
 }

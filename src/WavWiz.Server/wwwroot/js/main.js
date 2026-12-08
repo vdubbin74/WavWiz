@@ -32,6 +32,7 @@ import { brandMark } from './brand.js';
 import { emblem } from './logo.js';   // 0.7.1 t2063u: the menu button
 import { installTitlebar, titlebarLogo } from './titlebar.js';   // 0.6.8-#16
 import { loadNpPrefs, npVars, applyNpColor, applyNpClasses } from './npstyle.js';
+import './reducemotion.js';   // 0.8.3: in-app Reduce motion (sets <html data-rm>)
 import { createMenuBar, createPhoneDrawerNav, drawerOutsideClick } from './menu.js';
 import { setRipAllowed, ripAllowed } from './library.js';
 import { loadPanels, savePanels, normPanels, shown, chevron, railClick, expand, effective, chevronGlyph, chevronDir, chevronLabel, keyAction, listStep, isTight, devTabText, loadLayout as loadLayoutMode, centerWidthFor, centerPopupWidth, popupWidth } from './panels.js';

@@ -1,4 +1,5 @@
 import './sliderstyle.js';   // 0.3.3 G11
+import './reducemotion.js';   // 0.8.3: in-app Reduce motion (sets <html data-rm>)
 import './marquee.js';   // 0.4.8 F62: shared now-playing marquee
 // WavWiz 0.3.2 F3: the mini player - replaces Remote mode. A small movable window with only the Now Playing controls: art, title / artist,
 // seek, prev / play / next, mute, volume, pin (always on top, Player only), open the full app, close. Slim size (300x48) when the window is short.

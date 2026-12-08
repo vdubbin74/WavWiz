@@ -1051,7 +1051,7 @@ html.phonelook{
 .desk.libexpanded .devpanel .devhead{justify-content:center;padding:8px 4px}
 .desk.libexpanded .libpanel .pane-h .eschint{display:inline-block}
 /* 0.2.2 T5: the arrow stays visible while Expanded (it returns to the normal layout first), same as Devices */
-.desk.libexpanded .libpanel .libbody{overflow:hidden;display:flex;padding:6px 14px 10px}
+.desk.libexpanded .libpanel .libbody{overflow:hidden;display:flex;padding:4px 10px 10px}   /* 0.8.3: same inset as the regular panel so the Library header does not shift on expand */
 .lib.expanded{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .lib.expanded .libhead{align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px} /* t2544u: match .lib .libhead */
 .lib.expanded .libhead .tabs{margin:0;flex:1 1 auto}
@@ -5370,10 +5370,7 @@ html.handset .radiotab2 .radgrip,html.tv .radiotab2 .radgrip{display:none}
 .radpaste:empty,.radpaste[hidden]{display:none}
 .radpaste-row{align-items:center;gap:8px}
 .pl-hint{margin:0 0 10px}
-.plnew-menu{display:flex;flex-direction:column;gap:6px;min-width:min(240px,100%)}
-.plnew-menu .btn{width:100%;justify-content:flex-start;text-align:left}
-html.handset .plnew-menu .btn{min-height:44px}
-html.handset .wwpop.plnew-pop .wwpop-b{padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+/* 0.8.3: Playlists "+ New ▾" uses the standard menu (openCtx .ctxmenu on PC / TV, the songsheet action sheet on a phone): no own menu styles */
 .tg-playlists .tileart.plart>.gencover,.tg-playlists .plsmart-art>.gencover{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tg-playlists .tilebadge.smart{left:6px;top:6px;bottom:auto;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 70%,#000);letter-spacing:.05em;font-weight:800;opacity:1}
 
@@ -8366,6 +8363,82 @@ html.handset .selbar{bottom:8px;padding:10px;border-radius:14px}
 html.handset .selbar .selacts .btn{min-height:40px}
 html.handset .selbar .selclear{min-height:36px}
 
+/* 0.8.3 (Trevor): the drill-in hero "Back" is a standard secondary button (same surface, border, height and pill corners as Start station / ⋯),
+   and the ALBUM / ARTIST eyebrow keeps readable contrast over bright hero art. */
+.lib .pm-back,html.handset .pm-back,html.tv .pm-back{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:var(--btn-r);min-height:38px;padding:8px 14px 8px 10px;font:inherit;font-size:14px}
+.pm-eyebrow,.pm-artist .pm-eyebrow{color:var(--accent-text,var(--accent));text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 6px rgba(0,0,0,.6)}
+
+/* 0.8.3 (Trevor): the Volume Mixer strip sits IN the "ZONES n · SPEAKERS n" header line (tree42), same height and margins, so nothing above or below moves. */
+.tree42-h.mx-inline{flex-wrap:nowrap;gap:8px;box-sizing:border-box}
+.tree42-h.mx-inline .mx-bar-t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-text,var(--accent));white-space:nowrap}
+.tree42-h.mx-inline .mx-bar-hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tree42-h.mx-inline .mx-done{flex:none;height:22px;min-height:22px;padding:0 10px;font-size:12px;line-height:20px}
+
+/* 0.8.3 expand shift: `.lib.compact .field` (0,3,0) beat `.lib .libsearch` (0,2,0), so the compact search had 4px below it vs 8px expanded.
+   PC only (not the phone / TV views). */
+html:not(.view) .lib.compact .field.libsearch{margin:4px 0 8px}
+/* 0.8.3 expand shift (chip row): the expanded category tabs are underline tabs (taller, centered in .libhead) while the
+   compact row uses pills pinned to the top. Top-align the expanded category row so the first chip starts at the same y. */
+html:not(.view) .lib.expanded .libhead{align-items:flex-start}
+/* 0.8.3 expand shift (narrow PC panel, e.g. 1280 CSS px → Library ≈ 267px): the source tabs Local/Remote/Radio/Playlists
+   wrapped onto two rows in the regular panel only, pushing search + chips down ~36px vs expanded. Tighten side padding so
+   they stay on one row. PC panel only. */
+html:not(.view) .lib.compact .libsrc-tabs.xtabs button{padding-left:6px;padding-right:6px}
+
+/* ---- 0.8.3 (Trevor): music-driven animations vs Reduce motion. Windows WebView2 reports prefers-reduced-motion: reduce when Windows
+   "Animation effects" is off, which froze the Now Playing Disc / Record / Tape art, the mini previews and the Inputs vinyl icon.
+   The in-app setting (Settings > Appearance > Effects > Reduce motion) publishes <html data-rm="off|on">; default off = keep moving. ---- */
+html:not([data-rm="on"]) .pn-art-disc.playing .pn-cover,
+html:not([data-rm="on"]) .np-ctlpanel .ns-art .npa-box.pn-art-disc.playing .pn-cover{animation:pnspin calc(6s / (0.2 + var(--fx-motion,.5))) linear infinite !important}
+html:not([data-rm="on"]) .pn-art-record.playing .pr-lbl{animation:pnspin 1.8s linear infinite !important;animation-play-state:running !important}
+html:not([data-rm="on"]) .pn-art-cassette.playing .pc-hub{animation:pnspin calc(3s / (0.2 + var(--fx-motion,.5))) linear infinite !important}
+html:not([data-rm="on"]) .pn-art-cassette.playing .pc-r .pc-hub{animation-direction:reverse !important}
+html:not([data-rm="on"]) .npm-spin{animation:pnspin 6s linear infinite !important}
+html:not([data-rm="on"]) .inp-tile.playing .inp-ic[data-ic=vinyl] svg{animation:inp-spin 1.8s linear infinite !important}
+/* Reduce motion = On: still, even when Windows allows motion */
+html[data-rm="on"] .pn-art-disc.playing .pn-cover,
+html[data-rm="on"] .np-ctlpanel .ns-art .npa-box.pn-art-disc.playing .pn-cover,
+html[data-rm="on"] .pn-art-record.playing .pr-lbl,
+html[data-rm="on"] .pn-art-cassette.playing .pc-hub,
+html[data-rm="on"] .npm-spin,
+html[data-rm="on"] .inp-tile.playing .inp-ic[data-ic=vinyl] svg{animation:none !important}
+.qb42-t .qb42-st.off{color:var(--dim);opacity:.8}   /* 0.8.3: zone switched off */
+
+/* 0.8.3 (Trevor): Devices MASTER row - the "100%" readout was squeezed to 20px (F70b grid: nth-child(3){min-width:0}) and ran into the mute button.
+   Give it the same fixed 40px right-aligned tabular slot as the zone / speaker percent column, with the 6px gaps the zone bars use before mute.
+   The track column (--f70w, set by JS to the zone bar width) is unchanged, so the master slider keeps the zone / speaker bar width. */
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{grid-template-columns:var(--f70w) 40px 28px 28px!important;column-gap:6px}
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p>.dvol-master>:nth-child(3){min-width:40px;width:40px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 0.8.3 (Trevor): Zone settings - the "Pick another…" reference dropdown was a full-size select next to the small pill buttons (Remove, Open queue,
+   Rename, Delete zone). Same small pill as .btn.sm on PC; the phone keeps its 44px touch rows, TV its own sizes. */
+html:not(.handset):not(.tv) .zp42-ref .wwdd.zp42-refpick{min-height:26px;height:26px;padding:3px 10px;font-size:12px;line-height:1.2}
+html:not(.handset):not(.tv) .zp42-ref .wwdd.zp42-refpick .wwdd-c{font-size:10px}
+
+/* 0.8.3 (Trevor): expanded Library - the Albums / Recently added / Favorites / Playlists grids used their own bigger minimum (176px large / 148px medium,
+   the 0.8.2 "bigger album covers" rule) so they showed 6 per row where Artists and the Home rails show 8, and ignored the shared size.
+   They now use the same fixed tile width as every other expanded grid (--tgw from Settings > Library > Tile size). */
+html:not(.handset):not(.tv) .desk.libexpanded .libpanel .lib{--tgw:132px}
+html:not(.handset):not(.tv) .desk.libexpanded .libpanel .lib[data-tiles=medium]{--tgw:112px}
+html:not(.handset):not(.tv) .desk.libexpanded .libpanel .lib[data-tiles] :is(.tg-albums,.tg-recent,.tg-favorites,.tg-playlists){grid-template-columns:repeat(auto-fill,var(--tgw))!important;gap:20px 16px}
+/* 0.8.3: the premium Home rails / artist page album grids follow Tile size too (they used a fixed --cov / --tile). */
+.lib.expanded[data-tiles=large] .pm-root{--cov:132px;--tile:132px}
+.lib.expanded[data-tiles=medium] .pm-root{--cov:112px;--tile:112px}
+.lib.compact[data-tiles=medium] .pm-root{--cov:96px;--tile:96px}
+
+/* 0.8.3: WebView2 can leave a CSS animation paused after the window was hidden / occluded / restored (remote desktop, minimize).
+   reducemotion.js sets <html data-animwake> for a moment on visibility / focus / pageshow / resume; the spin restarts from where it is. */
+html[data-animwake] .pn-art-disc.playing .pn-cover,
+html[data-animwake] .pn-art-record.playing .pr-lbl,
+html[data-animwake] .pn-art-cassette.playing .pc-hub,
+html[data-animwake] .npm-spin,
+html[data-animwake] .inp-tile.playing .inp-ic[data-ic=vinyl] svg{animation:none !important}
+
+
+/* 0.8.3 (Trevor): expanded Library view - the Now Playing box under Up next (.minicol) kept the plain 3px corner while the Library and
+   Up next panels got the Lacquer panel corner (--lq-r), so it looked square next to them. Same corner, border and sheen as the other panels;
+   overflow stays hidden so the art and the bar are clipped to the curve. The floating mini (queue-only expanded view) matches too. */
+html.lacq .desk.libexpanded .minicol,html.lacq .desk.listexpanded:not(.libexpanded):not(.devexpanded) .minicol .mp{border-radius:var(--lq-r)!important;border-color:var(--lq-bd)!important;overflow:hidden;box-shadow:inset 0 1px 0 var(--lq-hi),var(--lq-sh)}
+html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-r)!important}
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */

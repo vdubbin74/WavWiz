@@ -64,10 +64,10 @@ test('phone / side panel: the chip lives in the count line (never the tools row)
     assert.equal(v.el.querySelector('.libtools .libhires'), null, JSON.stringify(opts));
     const chip = v.el.querySelector('.libcount .libhires'); assert.ok(chip, 'chip in the count line ' + JSON.stringify(opts));
     assert.ok(v.el.querySelector('.libcount').className.includes('withrs'), 'the same flex line the Remote library dropdown uses');
-    assert.equal(v.el.querySelector('.libcount .libcn').textContent, '8 albums');
+    assert.equal(v.el.querySelector('.libcount .libcn').textContent, '8 Albums');
     click(chip); await wait(60);
     assert.deepEqual(titles(v), ['Bits Only', 'Rate Only', 'Studio 24']);
-    assert.equal(v.el.querySelector('.libcount .libcn').textContent, '3 albums');
+    assert.equal(v.el.querySelector('.libcount .libcn').textContent, '3 Albums');
   }
 });
 

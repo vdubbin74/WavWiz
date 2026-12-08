@@ -1,7 +1,7 @@
 import { h, api, toast, dialog, fmtTime, fmtDur, ask } from './util.js';
 import { cover, coverGlyph, trackArt, isLive } from './art.js';
 import { openSmartEditor, ruleSummary } from './smartpl.js';
-import { popAt, closePop } from './popover.js';
+import { popAt } from './popover.js';
 import { canControl, dropTarget, playNext, addToQueue, MIME, isRemoteRef, REMOTE_PL_MSG, longPress } from './ui.js';
 import { attachCtx, openCtx } from './ctxmenu.js';
 import { isFav, toggleFav } from './fav.js';
@@ -44,14 +44,17 @@ export function playlistsView(S, opts = {}) {
     const body = h('div', { class: 'pladd-pop' }, h('div', { class: 'field' }, nm), h('button', { type: 'button', class: 'btn primary', onclick: go }, ok));
     const pop = popAt(anchor, body, { title, cls: 'pladd-popwrap', initialFocus: nm });
   }
+  // 0.8.3: "+ New ▾" opens the app's standard menu (the same openCtx rows as the song / playlist ⋯ menus: plain rows, hover highlight,
+  // arrow keys, Esc). On a phone it is the standard phone action sheet (songsheet), like the playlist ⋯ menu.
   function openNewMenu(anchor) {
-    const item = (label, fn) => h('button', { type: 'button', class: 'btn', onclick: () => { closePop(); fn(); } }, label);
-    const body = h('div', { class: 'plnew-menu' },
-      item('New playlist', () => openNamePrompt(anchor, { title: 'New playlist', ok: 'Create empty', fromQueue: false })),
-      item('New smart playlist…', () => openSmartEditor(null, () => { setKind('smart'); fireKind(); drawList(); }, S)),
-      item('Save queue', () => openNamePrompt(anchor, { title: 'Save the queue', ok: 'Save queue', fromQueue: true })),
-      item('Import…', () => { setKind('playlists'); fireKind(); chooseFile(S, afterImport); }));
-    popAt(anchor, body, { label: 'New', cls: 'plnew-pop' });
+    const items = [
+      { id: 'new', label: 'New playlist', run: () => openNamePrompt(anchor, { title: 'New playlist', ok: 'Create empty', fromQueue: false }) },
+      { id: 'smart', label: 'New smart playlist…', run: () => openSmartEditor(null, () => { setKind('smart'); fireKind(); drawList(); }, S) },
+      { id: 'queue', label: 'Save queue', run: () => openNamePrompt(anchor, { title: 'Save the queue', ok: 'Save queue', fromQueue: true }) },
+      { id: 'import', label: 'Import…', run: () => { setKind('playlists'); fireKind(); chooseFile(S, afterImport); } }];
+    if (onPhone()) return openSongSheet({ item: { title: 'New' }, label: 'New', items: () => items.map(({ id, label }) => ({ id, label })), run: async it => { items.find(x => x.id === it.id)?.run(); }, from: anchor });
+    const r = anchor.getBoundingClientRect();
+    return openCtx(r.left, r.bottom + 2, items.map(({ id, label, run }) => ({ id, label, onclick: run })), { label: 'New', from: anchor });
   }
   function pickKind(k) {
     if ((k === 'smart' ? 'smart' : 'playlists') === kind && !openId) return;

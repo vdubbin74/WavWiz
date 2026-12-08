@@ -18,6 +18,7 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { flatEq } from './eq.js';
 import { thisDevice, canControl } from './ui.js';
 import { gridEl, pgCard, markGrid, whileVisible } from './pgrid.js';
+import { RM_CHOICES, loadReduceMotion, saveReduceMotion } from './reducemotion.js';
 import { OPACITY_MIN, loadOpacity, saveOpacity, clampOpacity } from './minifit.js';
 
 const prevHead = (title, extra) => h('div', { class: 'npprev-h' }, h('span', { class: 'npprev-live' }, h('i', { 'aria-hidden': 'true' }), 'LIVE PREVIEW'), extra != null ? h('span', { class: 'small dim' }, extra) : null, h('span', { class: 'grow' }), h('span', { class: 'npprev-ex' }, title || 'EXAMPLE DATA'));
@@ -89,6 +90,12 @@ function npStyleCard(preview, S = null, thumbFn = null) {
       h('div', { class: 'sec', style: 'margin-top:12px' }, 'Color intensity'),
       h('p', { class: 'dim small', style: 'margin:2px 0 4px' }, 'How hard Now Playing leans into the active theme'), colorBar(),
       h('div', { class: 'sec', style: 'margin-top:12px' }, 'Effects'), slider('fx', 'Panel effects'), ...NP_EFFECTS.map(([k, l]) => slider(k, l)),
+      // 0.8.3 (Trevor): Windows "Animation effects" off made WebView2 report reduced motion and froze the record / CD / Tape art and the Analog dial LEDs.
+      h('div', { class: 'row rmrow', style: 'margin-top:10px;gap:10px;align-items:center' },
+        h('div', { class: 'sec', style: 'margin:0' }, 'Reduce motion'),
+        h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Reduce motion' }, RM_CHOICES.map(([id, nm]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(loadReduceMotion() === id),
+          'data-rm-choice': id, onclick: () => { saveReduceMotion(id); draw(); } }, nm)))),
+      h('p', { class: 'small dim', style: 'margin:2px 0 4px' }, 'Off keeps the record, CD and Tape art and the Analog dial LEDs moving with the music, even when Windows “Animation effects” is off. Follow Windows uses the Windows setting.'),
       h('div', { class: 'row', style: 'margin-top:6px' }, h('p', { class: 'small dim grow', style: 'margin:0' }, 'Panel effects scales all of them at once. Each starts at 50% and goes up to 100%.'),
         h('button', { class: 'btn', onclick: () => { { const q = loadNpPrefs(); saveNpPrefs({ seek: q.seek, buttons: q.buttons, art: q.art, color: q.color }); } draw(); } }, 'Reset effects')));
     thumbs.forEach(t => t.update());
@@ -185,6 +192,10 @@ function eqStyleCard(S) {
   window.addEventListener('wavwiz:eqchanged', () => { if (shown && box.isConnected && locked) reload(); });
   // 0.8.1: Lock EQ checked anywhere else (EQ dialog, speaker settings, Sound sheet) locks this preview at once
   window.addEventListener('wavwiz:eqlock', e => { if (!e.detail || locked || !prev) return; locked = true; draw(); });
+  // 0.8.3: the EQ style preview follows the saved style when it changes elsewhere (another window / reset), not only when picked here
+  { let appStyle = loadEqPrefs().style;
+    const onAppStyle = () => { if (!box.isConnected) { window.removeEventListener('wavwiz:eqstyle', onAppStyle); window.removeEventListener('storage', onAppStyle); return; } const s2 = loadEqPrefs().style; if (s2 === appStyle || !prev) return; appStyle = s2; draw(); };
+    window.addEventListener('wavwiz:eqstyle', onAppStyle); window.addEventListener('storage', onAppStyle); }
   draw();
   return { el: box, reload, hide: () => { shown = false; stopLive?.(); stopLive = null; prev?.destroy(); others.forEach(o => o.destroy()); prev = null; others = []; } };
 }

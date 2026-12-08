@@ -506,13 +506,22 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   root._commitSession = flushSession;
   root._revertSession = revertAll;
   root._teardownLive = () => { area?.stopLive?.(); area?.destroy?.(); area = null; };
-  root._resumeLive = () => { if (!gone && real && !area) paintEq(); };
+  root._resumeLive = () => { if (!gone && real && !area) paintEq(); root._syncEqStyle?.(); };
   root._destroy = () => {
     // a pane rebuild / close must not drop a write still waiting: flush first, mark gone once the writes have landed (saveEq stops on gone)
     root._teardownLive();
     void flushSession().finally(() => { gone = true; clearTimeout(statusT); putVolRaw.cancel?.(); previewEq.cancel?.(); eqSave.cancel(); delay?._cancelFine?.(); });
   };
   if (typeof window !== 'undefined') { const onLock = () => { if (gone || !root.isConnected) return window.removeEventListener('wavwiz:eqlock', onLock); paintLock(); }; window.addEventListener('wavwiz:eqlock', onLock); }
+  // 0.8.3 (Trevor: Speaker settings EQ only showed the chosen EQ style while the main screen showed the EQ). Rebuild the EQ in the saved style on every
+  // style change (same page, or another window via 'storage'), and when the page / speaker sheet comes back into view.
+  if (typeof window !== 'undefined') {
+    let spkStyle = loadEqPrefs().style;
+    const onSpkStyle = () => { if (gone || !root.isConnected) { window.removeEventListener('wavwiz:eqstyle', onSpkStyle); window.removeEventListener('storage', onSpkStyle); return; } const s2 = loadEqPrefs().style; if (s2 === spkStyle && area) return; spkStyle = s2; if (real) paintEq(); };
+    window.addEventListener('wavwiz:eqstyle', onSpkStyle); window.addEventListener('storage', onSpkStyle);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) onSpkStyle(); });
+    root._syncEqStyle = onSpkStyle;
+  }
   paintLock();
   if (typeof window !== 'undefined') window.addEventListener('wavwiz:eqchanged', e => { if (!gone && e.detail?.deviceId === real?.out?.deviceId && !root.contains(document.activeElement) && !holds.isHeld('eq')) loadReal(); });
   paintProfile(); refreshProfile(true); loadReal(); paintCal(); void o0;

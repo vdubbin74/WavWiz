@@ -199,6 +199,9 @@ export class Viz {
   /** Animate while the box is on screen and the page is visible (battery!); idle music = calm idle animation. */
   attach() {
     this._vc = () => this.kick(); document.addEventListener('visibilitychange', this._vc);
+    // 0.8.3: also restart on focus / pageshow / resume / wake (WebView2 can restore a window without a visibilitychange)
+    this._wk = () => { if (!document.hidden) { if (feed.subs.size && !feed.audible) { settle(); } this.kick(); } };
+    window.addEventListener('focus', this._wk); window.addEventListener('pageshow', this._wk); window.addEventListener('wavwiz:animwake', this._wk);
     this._t = setInterval(() => this.kick(), 500);
     this._th = () => this.configure(); window.addEventListener('wavwiz:theme', this._th); window.addEventListener('wavwiz:vizsettings', this._th);
   }
@@ -270,7 +273,7 @@ export class Viz {
     this.destroyed = true; this.stopLoop(); clearInterval(this._t); live.delete(this); feedUnsub(this);
     window.removeEventListener('wavwiz:theme', this._th); window.removeEventListener('wavwiz:vizsettings', this._th);
     try { this.io?.disconnect(); this.ro?.disconnect(); } catch { /* ignore */ }
-    document.removeEventListener('visibilitychange', this._vc);
+    document.removeEventListener('visibilitychange', this._vc); window.removeEventListener('focus', this._wk); window.removeEventListener('pageshow', this._wk); window.removeEventListener('wavwiz:animwake', this._wk);
     this.freeTarget(); this.scene = null; this.fallback = null;
     this.canvas?.remove(); this.canvas = null; this.ctx = null;
   }

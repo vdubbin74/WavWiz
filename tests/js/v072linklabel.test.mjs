@@ -20,7 +20,7 @@ test('a linked box title joins every zone with +; solo boxes keep their one name
   assert.equal(boxTitle(three.boxes[0], null), 'Queue: Living Room + Kitchen + Office · IN SYNC');
 });
 test('the open box shows that title; folded and empty linked rows keep "A + B"', () => {
-  assert.match(src, /const bt = boxTitle\(box, now\), cut = bt\.lastIndexOf\(' · '\)/);
+  assert.match(src, /const bt = boxTitle\(box, now, boxOff\), cut = bt\.lastIndexOf\(' · '\)/);
   assert.match(src, /h\('b', \{ class: 'qb42-name' \}, bt\.slice\(0, cut\)\)/);
   assert.match(src, /const name = linked \? box\.zones\.map\(g => g\.name\)\.join\(' \+ '\) : lead\.name;/);
   assert.match(src, /name = box\.zones\.map\(g => g\.name\)\.join\(' \+ '\);/);

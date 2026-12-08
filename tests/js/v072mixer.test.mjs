@@ -23,8 +23,8 @@ test('mode state: Done and Esc leave it; the tree and the bar redraw from it', (
   assert.match(mixer, /ev\.key !== 'Escape'[\s\S]{0,300}setMixer\(false\)/);
   assert.match(dev, /openSig42\(\), isMixerOpen\(\)\]\);/, 'mode change rebuilds the tree (sig42)');
   assert.match(dev, /LIVE42 = \[[^\]]*'\.mx-vol'/, 'speaker bars patched live like the other levels');
-  assert.match(dev, /masterRow\(S, ctl\), busy\), mxBar\(tcol\)/, 'PC: the bar under MASTER');
-  assert.match(dev, /pinMxBar\(root\);/, 'phone: the bar pinned under the header');
+  assert.match(tree, /dsec-h mx-inline/, '0.8.3: PC + phone: the mixer strip takes the ZONES · SPEAKERS line (no banner under MASTER)');
+  assert.match(dev, /pinMxBar\(root, true\);/, '0.8.3 phone: no pinned banner either (the strip is inline)');
 });
 
 test('one-line speaker rows in the same tree order: no tags, volume + %, mute, chevron, drawer after the row', () => {

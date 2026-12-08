@@ -26,8 +26,10 @@ test('Playlists header has Playlists / Smart chips and a + New ▾ menu, not sep
   assert.match(playlists, /Import…/);
   assert.doesNotMatch(playlists, /class: 'librad-chip libpl-save'/);
   assert.doesNotMatch(playlists, /smartSection/);
-  assert.match(css, /\.plnew-menu\{display:flex;flex-direction:column/);
-  assert.match(css, /html\.handset \.plnew-menu \.btn\{min-height:44px\}/);
+  // 0.8.3: + New ▾ is the app's standard menu (openCtx rows; phone = action sheet), not a stack of buttons in a popover
+  assert.match(playlists, /openCtx\(r\.left, r\.bottom \+ 2, items\.map/);
+  assert.match(playlists, /if \(onPhone\(\)\) return openSongSheet\(\{ item: \{ title: 'New' \}/);
+  assert.doesNotMatch(playlists, /class: 'plnew-menu'/);
   assert.match(css, /\.tg-playlists \.tilebadge\.smart/);
 });
 

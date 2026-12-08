@@ -343,7 +343,7 @@ export function libraryView(S, opts = {}) {
     draw();
   };
   const tname = k => (TABS.find(t => t[0] === k) || TOOL_TABS.find(t => t[0] === k) || [k, k])[1];
-  const tabBtn = (k, cls = '') => h('button', { role: 'tab', 'data-tab': k, class: ((st.tab === k && !st.stack.length) ? 'on ' : '') + cls, 'aria-selected': String(st.tab === k), onclick: () => pick(k) }, compact && !expanded ? tname(k).toUpperCase() : tname(k));
+  const tabBtn = (k, cls = '') => h('button', { role: 'tab', 'data-tab': k, class: ((st.tab === k && !st.stack.length) ? 'on ' : '') + cls, 'aria-selected': String(st.tab === k), onclick: () => pick(k) }, tname(k));   // 0.8.3: title case everywhere (the panel used to upper-case its chips; Expanded did not)
   // 0.4.6 F40: no native <select> in the Library (WebView2 draws its open list in Windows colors): themed dropdown buttons that open the themed menu.
   const ddBtn = (cls, label, txt, opts, cur, onpick) => { const b = h('button', { type: 'button', class: 'wwdd ' + cls, 'aria-label': label, 'aria-haspopup': 'menu', title: label },
       h('span', { class: 'wwdd-t' }, txt), h('span', { class: 'wwdd-c', 'aria-hidden': 'true' }, '▾'));
@@ -371,7 +371,13 @@ export function libraryView(S, opts = {}) {
       btns.forEach(b => { b.hidden = false; });
       const room = wrap.clientWidth;
       if (!(room > 0) || !row.offsetParent) { paintMore(); return; }
-      for (let i = btns.length - 1; i >= 0 && row.scrollWidth > row.clientWidth + 0.5; i--) btns[i].hidden = true;
+      // 0.8.3: measure WITHOUT the "⋯" chip first: when every tab fits there is nothing for "⋯" to hold, so it is left out (no menu with only
+      // the disabled "Tools in Expanded view" hint). Only when tabs overflow does the chip join the row and take its own width into account.
+      more.hidden = !T.more.length;
+      for (let i = btns.length - 1; i >= 0 && row.scrollWidth > row.clientWidth + 0.5; i--) {
+        if (more.hidden) { more.hidden = false; i++; continue; }
+        btns[i].hidden = true;
+      }
       if (btns.length && btns.every(b => b.hidden)) btns[0].hidden = false;   // always keep at least the first tab on the row
       paintMore();
     };
@@ -380,7 +386,7 @@ export function libraryView(S, opts = {}) {
     window.addEventListener('wavwiz:relayout', refit); window.addEventListener('wavwiz:uiscale', refit); window.addEventListener('resize', refit);
     try { document.fonts?.ready?.then(refit); document.fonts?.addEventListener?.('loadingdone', refit); } catch { /* no font API */ }
     more.onclick = () => { const r = more.getBoundingClientRect(), mk = k => ({ id: 'tab:' + k, label: (st.tab === k ? '✓ ' : '') + tname(k).replace('♥ ', ''), onclick: () => pick(k) });
-      openCtx(r.left, r.bottom + 2, [...hiddenKeys().map(mk), ...T.more.map(mk), ...(hiddenKeys().length || T.more.length ? [{ sep: true }] : []), { id: 'tools', label: 'Tools in Expanded view', disabled: true }], { label: 'More ways to browse', from: more }); };
+      openCtx(r.left, r.bottom + 2, [...hiddenKeys().map(mk), ...T.more.map(mk), ...(hiddenKeys().length || T.more.length ? [{ sep: true }, { id: 'tools', label: 'Tools in Expanded view', disabled: true }] : [])], { label: 'More ways to browse', from: more }); };
     try { ro = new ResizeObserver(() => refit()); ro.observe(wrap); ro.observe(row); } catch { /* old browser: the events above re-fit */ }
     try { const io = new IntersectionObserver(() => refit()); io.observe(wrap); } catch { /* old browser */ }
     requestAnimationFrame(refit);
@@ -802,25 +808,31 @@ export function libraryView(S, opts = {}) {
       [[RS_ALL, 'All remote libraries'], ...RS.map(sv => [sv.id, sv.label + (sv.lastError ? ' (offline)' : '')])], isAll ? RS_ALL : cur.id,
       id => { st.rsid = id; saveRsid(); st.stack = []; draw(); });
   }
-  /** 0.8.3: Radio uses "My stations · 37" (or "2 of 37" while filtering) in the same count line as "1249 artists". */
+  /** 0.8.3 (Trevor): every Library count line reads "N <noun>" with correct singular / plural ("37 stations", "1 station", "4 inputs"), never "My stations · 37". */
+  // 0.8.3 amend (Trevor): the words after the number are Title Case ("37 Stations", "1 Station", "4 Inputs"); number formatting unchanged
+  const titleCase = t => t.replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  const plural = (n, one, many = one + 's') => `${n} ${titleCase(Number(n) === 1 ? one : many)}`;
   function pageCountLabel() {
     if (st.source === 'radio' && !st.stack.length) {
       const c = extras.radio?.counts?.();
-      if (!c) return st.count != null ? `My stations · ${st.count}` : '';
+      if (!c) return st.count != null ? plural(st.count, 'station') : '';
       if (c.filtering) {
-        return c.more != null ? `${c.shown} saved · ${c.more} more` : `${c.shown} saved`;
+        if (c.more != null) return `${plural(c.shown, 'saved station')} · ${c.more} More`;
+        return c.all !== c.shown ? `${c.shown} of ${plural(c.all, 'station')}` : plural(c.shown, 'station');
       }
-      return `My stations · ${c.all}`;
+      return plural(c.all, 'station');
     }
     if (st.source === 'playlists' && !st.stack.length) {
       const c = extras.playlists?.counts?.();
       const smart = c?.kind === 'smart' || extras.playlists?.kind?.() === 'smart';
       const unit = smart ? 'smart playlist' : 'playlist';
-      if (!c) return st.count != null ? `${st.count} ${unit}${st.count === 1 ? '' : 's'}` : '';
-      return c.q ? `${c.shown} of ${c.all} ${unit}${c.all === 1 ? '' : 's'}` : `${c.all} ${unit}${c.all === 1 ? '' : 's'}`;
+      if (!c) return st.count != null ? plural(st.count, unit) : '';
+      return c.q ? `${c.shown} of ${plural(c.all, unit)}` : plural(c.all, unit);
     }
-    const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? (st.count === 1 ? 'result' : 'results') : null);
-    return lab && st.count != null ? `${st.count} ${lab}` : '';
+    if (st.source === 'inputs' && !st.stack.length) return st.count != null ? plural(st.count, 'input') : '';
+    const lab = COUNT_LABEL[phone ? st.kind : st.tab] || (phone && st.kind === 'remote' ? 'results' : null);
+    if (!lab || st.count == null) return '';
+    return plural(st.count, lab.replace(/s$/, ''), lab);
   }
   /** The count line (phone / side panel): "36 results" on the left, the Remote library dropdown on the right of the SAME line. */
   function paintCount(txt) {
@@ -892,11 +904,11 @@ export function libraryView(S, opts = {}) {
     const hideCats = PAGE_SOURCES.has(st.source);
     head.hidden = false;
     searchField.hidden = st.source === 'inputs';
-    tabsSlot.hidden = false;
+    tabsSlot.hidden = st.source === 'inputs';   // 0.8.3 (Trevor): Inputs has no search and no empty chip spacer - the input cards move up
     if (!hideCats) tabsSlot.replaceChildren(tabs());
     else if (st.source === 'radio' && extras.radio?.chips) tabsSlot.replaceChildren(extras.radio.chips());
     else if (st.source === 'playlists' && extras.playlists?.chips) tabsSlot.replaceChildren(extras.playlists.chips());
-    else tabsSlot.replaceChildren(h('div', { class: 'libcat-slot', 'aria-hidden': 'true' }));
+    else tabsSlot.replaceChildren();
     placeSearch();
     search.placeholder = searchPlaceholder(st.source, st.source === 'playlists' ? extras.playlists?.kind?.() : null);   // 0.6.9 #4 / 0.8.3: Playlists vs Smart wording
     crumbs.replaceChildren();

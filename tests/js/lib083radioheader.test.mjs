@@ -74,10 +74,11 @@ test('tiles/list and sort stay on the Radio and Playlists tools row, including o
   assert.match(lib, /if \(k === 'playlists'\) v\.setView\?\.\(gridOn\('playlists'\) \? 'grid' : 'list'\)/);
 });
 
-test('the count line shows “My stations · 37” or “N saved · M more”; large headings are gone', () => {
+test('0.8.3 amend: the count line shows “37 Stations” / “1 Station” (Title Case), not “My stations · 37”; large headings are gone', () => {
   assert.match(lib, /function pageCountLabel\(/);
-  assert.match(lib, /My stations · \$\{st\.count\}/);
-  assert.match(lib, /\$\{c\.shown\} saved · \$\{c\.more\} more/);
+  assert.doesNotMatch(lib, /My stations · \$\{/);
+  assert.match(lib, /plural\(c\.all, 'station'\)/);
+  assert.match(lib, /plural\(c\.shown, 'saved station'\)/);
   assert.match(radio, /counts: \(\) => lastCounts/);
   assert.doesNotMatch(radio, /radsaved-h/);
   assert.match(playlists, /counts: \(\) => openId \? null : lastCounts/);
