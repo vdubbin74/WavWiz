@@ -8465,6 +8465,13 @@ html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-
 @media (hover:hover) and (pointer:fine){.dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):hover:not([disabled]){background:color-mix(in srgb,var(--accent) 26%,var(--panel2))}}
 .dvol-master :is(.mastermute,.dmixbtn):not(.on):not([aria-pressed=true]):active:not([disabled]){background:color-mix(in srgb,var(--accent) 36%,var(--panel2))}
 .dvol-master :is(.mastermute,.dmixbtn):focus-visible{outline:2px solid var(--hl,var(--accent));outline-offset:2px}
+/* 0.8.3: live radio - the position line becomes a thin wave in the theme color (livewave.js); the usual fill / knob / bars stay in place but hidden, the wave is drawn on top */
+.lw-on{position:relative;overflow:visible!important;background:transparent!important;box-shadow:none!important}
+.lw-on>:not(.livewave){visibility:hidden}
+.lw-on::before,.lw-on::after{visibility:hidden}
+.livewave{position:absolute;left:0;top:50%;transform:translateY(-50%);display:block;width:100%;height:18px;color:var(--accent);pointer-events:none}
+.lw-lbl{white-space:nowrap;letter-spacing:.02em}
+
 /* t2720u: on a real phone (html.handset, not a TV) the Devices and Library page titles use the full app's panel header (.pane-h): small
    accent caps, 11px / 800 / 1.6px letter spacing, a 34px row with the thin divider under it. Devices reads DEVICES (as on the PC panel); the
    Library keeps its zone chip on the right. The phone look of a narrow PC window, narrow screens and TV are unchanged.
@@ -8479,13 +8486,6 @@ html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall{display:inline-flex;
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall :is(svg,.ic){width:14px;height:14px;flex:none}
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall:disabled{opacity:.55}
 html.handset:not(.tv) #p-zones .mallrow.mall3>.mall{flex:1 1 0;min-width:0;white-space:nowrap}
-/* 0.8.3: live radio - the position line becomes a thin wave in the theme color (livewave.js); the usual fill / knob / bars stay in place but hidden, the wave is drawn on top */
-.lw-on{position:relative;overflow:visible!important;background:transparent!important;box-shadow:none!important}
-.lw-on>:not(.livewave){visibility:hidden}
-.lw-on::before,.lw-on::after{visibility:hidden}
-.livewave{position:absolute;left:0;top:50%;transform:translateY(-50%);display:block;width:100%;height:18px;color:var(--accent);pointer-events:none}
-.lw-lbl{white-space:nowrap;letter-spacing:.02em}
-
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.
