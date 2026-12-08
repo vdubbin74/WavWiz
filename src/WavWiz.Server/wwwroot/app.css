@@ -8479,6 +8479,13 @@ html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall{display:inline-flex;
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall :is(svg,.ic){width:14px;height:14px;flex:none}
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall:disabled{opacity:.55}
 html.handset:not(.tv) #p-zones .mallrow.mall3>.mall{flex:1 1 0;min-width:0;white-space:nowrap}
+/* 0.8.3: live radio - the position line becomes a thin wave in the theme color (livewave.js); the usual fill / knob / bars stay in place but hidden, the wave is drawn on top */
+.lw-on{position:relative;overflow:visible!important;background:transparent!important;box-shadow:none!important}
+.lw-on>:not(.livewave){visibility:hidden}
+.lw-on::before,.lw-on::after{visibility:hidden}
+.livewave{position:absolute;left:0;top:50%;transform:translateY(-50%);display:block;width:100%;height:18px;color:var(--accent);pointer-events:none}
+.lw-lbl{white-space:nowrap;letter-spacing:.02em}
+
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.
@@ -8499,10 +8506,3 @@ html .switch span,html .settings-dlg .switch span{border-radius:var(--seg-r)!imp
 html .moresel{border-radius:var(--btn-r)!important}   /* Library "More ways to browse" / Tools pickers (were a 7px / 3px !important box) */
 :where(.dtag,.tag,.rtag){border-radius:var(--tag-r)}
 /* focus rings follow the shape (Chrome / Safari 16.4+ draw outlines along border-radius) */
-
-/* 0.8.3: live radio - the position line becomes a thin wave in the theme color (livewave.js); the usual fill / knob / bars stay in place but hidden, the wave is drawn on top */
-.lw-on{position:relative;overflow:visible!important;background:transparent!important;box-shadow:none!important}
-.lw-on>:not(.livewave){visibility:hidden}
-.lw-on::before,.lw-on::after{visibility:hidden}
-.livewave{position:absolute;left:0;top:50%;transform:translateY(-50%);display:block;width:100%;height:18px;color:var(--accent);pointer-events:none}
-.lw-lbl{white-space:nowrap;letter-spacing:.02em}
