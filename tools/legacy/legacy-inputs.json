@@ -1,5 +1,5 @@
 {
- "hash": "e3fc7cd22c06706de3400678fd9c94350d978c5eb766edac0ac257ce3afa234a",
+ "hash": "e78f9631957865fe0f4827846ec8636810600972bea910295b15592a87d7010a",
  "inputs": [
   "src/WavWiz.Server/wwwroot/app.css",
   "src/WavWiz.Server/wwwroot/eq-premium.css",
@@ -70,7 +70,9 @@
   "src/WavWiz.Server/wwwroot/js/library.js",
   "src/WavWiz.Server/wwwroot/js/libsort.js",
   "src/WavWiz.Server/wwwroot/js/listtable.js",
+  "src/WavWiz.Server/wwwroot/js/livecore.js",
   "src/WavWiz.Server/wwwroot/js/livemeta.js",
+  "src/WavWiz.Server/wwwroot/js/livewave.js",
   "src/WavWiz.Server/wwwroot/js/logo.js",
   "src/WavWiz.Server/wwwroot/js/looks.js",
   "src/WavWiz.Server/wwwroot/js/main.js",
