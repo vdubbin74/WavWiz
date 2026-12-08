@@ -29,8 +29,9 @@ public class KeepPlaying083Tests
             nextTwo.Add(p); last = S.Conductor.TracksToItems(new[] { p }).Single(); q.Add(last);
         }
         Assert.Equal(cousins.OrderBy(x => x), nextTwo.OrderBy(x => x));   // related Jazz words next
-        var after = S.Keep.SimilarPick("genre", last, q)!.Value;
-        Assert.Contains(after, country);                                 // only then an unrelated genre
+        // 0.8.3 (Trevor): never an unrelated genre (Country) after the Jazz family runs out - a shorter relevant queue beats random songs
+        Assert.Null(S.Keep.SimilarPick("genre", last, q));
+        Assert.DoesNotContain(country, x => firstSix.Contains(x) || nextTwo.Contains(x));
     }
 
     [Fact]

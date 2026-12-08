@@ -184,7 +184,8 @@ public static class PlaybackApi
             if (NoLiveInJukebox(s, cd, items) is { } live0) return live0;
             var was = s.Keep.Get(cd.GroupId).Mode;
             if (was != "similar") s.Keep.Set(cd.GroupId, "similar", null);
-            s.Keep.MarkStation(cd.GroupId);       // station session: Keep playing tops up with the same genre-first, no-repeat rules
+            s.Keep.MarkStation(cd.GroupId);       // station session
+            s.Keep.SetStationSeed(cd.GroupId, items[0]);   // 0.8.3: every later pick is judged against the station's own seed
             for (int i = 0; i < StationPicks; i++)
             {
                 var next = s.Keep.SimilarPick(cd.GroupId, items[^1], items); if (next == null) break;     // rolling: each pick is seeded from the one before

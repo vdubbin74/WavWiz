@@ -148,11 +148,59 @@ public sealed class KeepPlayingService
     private readonly Dictionary<string, List<string>> _recentArtists = new();   // group -> the last few Keep playing artists (normalized)
     private readonly HashSet<string> _station = new();   // 0.8.2: groups started with Start station: never the same artist twice in a row
     /// <summary>0.8.2 Start station: this group's Similar music follows station rules (no same artist back to back) until Keep playing changes.</summary>
-    public void MarkStation(string gid, bool on = true) { lock (_l) { if (on) _station.Add(gid); else _station.Remove(gid); } }
+    public void MarkStation(string gid, bool on = true) { lock (_l) { if (on) _station.Add(gid); else { _station.Remove(gid); _stationSeed.Remove(gid); } } }
+    private readonly Dictionary<string, (string Artist, string Genre, string AlbumArtist, int? Year)> _stationSeed = new();
+    /// <summary>0.8.3: the artist / album / song a station was started from. Every later pick is judged against THIS seed, not against the song that happens
+    /// to be playing (the old rolling seed drifted: after one loosely related song the next pick followed that song).</summary>
+    public void SetStationSeed(string gid, QueueItem seed) { lock (_l) { _stationSeed[gid] = (seed.Artist ?? "", seed.Genre ?? "", "", seed.Year); } }
     public bool IsStation(string gid) { lock (_l) return _station.Contains(gid); }
 
     private sealed record Row(long Id, string Artist, string AlbumArtist, string Title, string Genre, int? Year, int Stars = 0, long Plays = 0, int? Bpm = null, bool Fav = false);
     private sealed record Gen(HashSet<string> Parts, HashSet<string> Tokens);
+    // 0.8.3 (Trevor: a 2Pac station queued 21 songs with no other 2Pac song and mostly unrelated genres): genre families. Every spelling / sub-genre maps to one
+    // family; two genres are "same family" when they share a family. Related families are near (lower weight).
+    private static readonly (string Family, string[] Names)[] Families =
+    {
+        ("hiphop", new[] { "hip hop", "hiphop", "hip-hop", "rap", "gangsta rap", "west coast", "west coast rap", "east coast", "east coast rap", "southern hip hop", "trap", "boom bap", "conscious hip hop", "old school hip hop", "g funk", "g-funk", "hardcore hip hop", "underground hip hop", "jazz rap", "crunk", "dirty south" }),
+        ("rnb", new[] { "r&b", "rnb", "rhythm and blues", "soul", "neo soul", "funk", "motown", "quiet storm", "new jack swing" }),
+        ("rock", new[] { "rock", "alternative", "alternative rock", "indie", "indie rock", "hard rock", "classic rock", "punk", "punk rock", "grunge", "metal", "heavy metal", "pop rock", "soft rock", "progressive rock", "garage rock", "psychedelic rock", "new wave", "post punk" }),
+        ("pop", new[] { "pop", "dance pop", "synth pop", "synthpop", "electropop", "teen pop", "europop", "adult contemporary", "k pop", "k-pop", "disco" }),
+        ("electronic", new[] { "electronic", "electronica", "dance", "house", "techno", "trance", "edm", "drum and bass", "drum & bass", "dnb", "dubstep", "downtempo", "ambient", "trip hop", "trip-hop", "chillout", "idm", "breakbeat", "eurodance" }),
+        ("jazz", new[] { "jazz", "smooth jazz", "bebop", "swing", "big band", "jazz fusion", "fusion", "vocal jazz" }),
+        ("classical", new[] { "classical", "modern classical", "orchestral", "opera", "baroque", "instrumental", "soundtrack", "score", "film score" }),
+        ("country", new[] { "country", "bluegrass", "americana", "country rock", "folk", "singer songwriter", "singer-songwriter" }),
+        ("blues", new[] { "blues", "blues rock" }),
+        ("reggae", new[] { "reggae", "dancehall", "dub", "ska" }),
+        ("latin", new[] { "latin", "reggaeton", "salsa", "bachata", "latin pop" }),
+        ("world", new[] { "world", "world music", "afrobeat", "afrobeats" }),
+    };
+    private static readonly Dictionary<string, string[]> FamRelated = new()
+    {
+        ["hiphop"] = new[] { "rnb" }, ["rnb"] = new[] { "hiphop", "pop" }, ["pop"] = new[] { "rnb", "electronic" }, ["electronic"] = new[] { "pop" },
+        ["rock"] = new[] { "blues" }, ["blues"] = new[] { "rock", "jazz" }, ["jazz"] = new[] { "blues" }, ["country"] = new[] { "blues" },
+    };
+    private static string FamilyKey(string s) => System.Text.RegularExpressions.Regex.Replace(s.ToLowerInvariant().Replace("&", " and ").Replace("-", " "), @"\s+", " ").Trim();
+    private static readonly Dictionary<string, string> FamilyOf = BuildFamilies();
+    private static Dictionary<string, string> BuildFamilies()
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var (fam, names) in Families) foreach (var n in names) d[FamilyKey(n)] = fam;
+        return d;
+    }
+    /// <summary>The genre families a raw tag belongs to ("Hip-Hop/Rap" -> hiphop; "Rock; Pop" -> rock, pop). Empty when nothing is recognized.</summary>
+    public static HashSet<string> GenreFamilies(string? raw)
+    {
+        var set = new HashSet<string>();
+        var cleaned = System.Text.RegularExpressions.Regex.Replace((raw ?? "").ToLowerInvariant(), @"\(\d+\)|^\d+$", " ");
+        foreach (var part in System.Text.RegularExpressions.Regex.Split(cleaned, @"[;/,|]+|\s&\s"))
+        {
+            var k = FamilyKey(part);
+            if (k.Length == 0) continue;
+            if (FamilyOf.TryGetValue(k, out var f)) { set.Add(f); continue; }
+            foreach (var (name, fam) in FamilyOf) if (name.Length >= 4 && (" " + k + " ").Contains(" " + name + " ", StringComparison.Ordinal)) set.Add(fam);
+        }
+        return set;
+    }
     private readonly Dictionary<string, Gen> _gcache = new();
     private static readonly HashSet<string> NoGenre = new() { "", "other", "unknown", "misc", "miscellaneous", "various", "unclassifiable", "blank", "none", "general", "genre" };
     private static readonly HashSet<string> GenreStop = new() { "and", "the", "music", "of", "other", "various", "unknown" };
@@ -235,13 +283,30 @@ public sealed class KeepPlayingService
         set.Remove(""); return set;
     }
 
+    /// <summary>0.8.3: artists that share an album (a compilation, a soundtrack, a split album) with the seed artist.</summary>
+    private HashSet<string> AlbumMates(string seedKey)
+    {
+        var set = new HashSet<string>(); if (seedKey.Length == 0) return set;
+        try
+        {
+            // matched on album title + album artist, so two unrelated albums that happen to share a title are not "shared"
+            var albums = _db.Query("SELECT DISTINCT album, album_artist FROM track WHERE missing=0 AND (artist=$a COLLATE NOCASE OR album_artist=$a COLLATE NOCASE) AND album<>''", r => (r.GetString(0), r.GetString(1)), ("$a", seedKey));
+            foreach (var (al, aa) in albums.Take(60))
+                foreach (var a in _db.Query("SELECT DISTINCT artist FROM track WHERE missing=0 AND album=$a COLLATE NOCASE AND album_artist=$b COLLATE NOCASE", r => r.GetString(0), ("$a", al), ("$b", aa))) set.Add(ArtKey(a));
+        }
+        catch { }
+        set.Remove(""); set.Remove(seedKey); return set;
+    }
+
     /// <summary>The next "Similar music" / Start station song id (see the notes above), or null only when the library has no song at all. 0.8.3: genre-first when the seed has a real genre.</summary>
     public long? SimilarPick(string gid, QueueItem? last, IReadOnlyList<QueueItem> q)
     {
         var t = Clock(); var lib = LoadLibrary(); if (lib.Count == 0) return null;
         // the seed: what is playing now (a local song is read back from the library; a remote one carries its own tags)
         string seedArtistRaw = last?.Artist ?? "", seedAlbumArtist = "", seedGenre = last?.Genre ?? ""; int? seedYear = last?.Year; long self = last is { Kind: "track", RefId: long sid0 } ? sid0 : -1;
-        if (self >= 0 && _db.Query("SELECT artist, COALESCE(genre,''), COALESCE(album_artist,''), year FROM track WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? (int?)null : r.GetInt32(3)), ("$i", self)).FirstOrDefault() is { Item1: not null } row)
+        bool station = IsStation(gid);
+        if (station) { lock (_l) if (_stationSeed.TryGetValue(gid, out var ss)) { seedArtistRaw = ss.Artist; seedGenre = ss.Genre; seedYear = ss.Year is > 0 ? ss.Year : seedYear; self = -1; } }
+        if (!station && self >= 0 && _db.Query("SELECT artist, COALESCE(genre,''), COALESCE(album_artist,''), year FROM track WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? (int?)null : r.GetInt32(3)), ("$i", self)).FirstOrDefault() is { Item1: not null } row)
         { seedArtistRaw = row.Item1; seedGenre = row.Item2; seedAlbumArtist = row.Item3; seedYear ??= row.Item4; }
         if (seedYear is <= 0) seedYear = null;
         int? seedBpm = self >= 0 ? _db.Scalar("SELECT bpm FROM track WHERE id=$i", ("$i", self)) is long sbp ? (int)sbp : null : null;
@@ -299,7 +364,23 @@ public sealed class KeepPlayingService
                 if (offered >= 4) break;
                 if (h.Id is long hid) OfferFromId(hid, 0.35 * Math.Pow(0.65, offered));
             }
-        bool genreFirst = genreSeeds.Count > 0;
+        // 0.8.3: the seed's genre families. When the seed song / artist has no usable genre (missing, "Other", or a compilation tag such as
+        // "Soundtrack"), infer it from the seed artist's other songs and albums.
+        var seedFam = GenreFamilies(seedGenre);
+        if (seedFam.Count == 0 && seedKey.Length > 0)
+        {
+            var tally = new Dictionary<string, int>();
+            foreach (var r in lib) if (SameArtist(ArtKey(r.Artist), seedKey) || SameArtist(ArtKey(r.AlbumArtist), seedKey)) foreach (var f in GenreFamilies(r.Genre)) tally[f] = tally.GetValueOrDefault(f) + 1;
+            foreach (var kv in tally.OrderByDescending(k => k.Value).Take(2)) seedFam.Add(kv.Key);
+        }
+        var nearFam = new HashSet<string>(); foreach (var f in seedFam) if (FamRelated.TryGetValue(f, out var rel)) nearFam.UnionWith(rel);
+        nearFam.ExceptWith(seedFam);
+        // how many of the seed artist's own songs are already in this queue / session (spaced out: one seed-artist song, then at least two others)
+        int seedArtistInQ = q.Count(x => x.Kind == "track" && SameArtist(ArtKey(x.Artist), seedKey));
+        int sinceSeedArtist = 99; { int d = 0; for (int i = q.Count - 1; i >= 0; i--, d++) if (SameArtist(ArtKey(q[i].Artist), seedKey)) { sinceSeedArtist = d; break; } }
+        // Similar music: the song playing now is the most recent one even when the caller passes no queue
+        if (!station && last != null && SameArtist(ArtKey(last.Artist), seedKey)) sinceSeedArtist = 0;
+        bool genreFirst = genreSeeds.Count > 0 || seedFam.Count > 0;
 
         // the tiers
         List<Row> A = new(), B = new(), C = new(), Exact = new(), Related = new();
@@ -343,66 +424,52 @@ public sealed class KeepPlayingService
             return rows[^1];
         }
         List<Row> Fresh(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid) => tier.Where(r => !x.Contains(r.Id) && !(r.Title.Length > 0 && recentTitles.Contains(r.Artist + "|" + r.Title)) && !(honorAvoid && r.Artist.Length > 0 && avoid.Contains(r.Artist))).ToList();
-        List<Row> Pool(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid, bool unheardOnly)
-        {
-            var f = Fresh(tier, x, honorAvoid);
-            if (unheardOnly) f = f.Where(r => !seenR.Contains(r.Id)).ToList();
-            if (run >= maxRun) f = f.Where(r => !SameArtist(r.Artist, seedKey)).ToList();
-            return f;
-        }
-        Row? Take(IEnumerable<Row> tier, HashSet<long> x, bool honorAvoid, bool unheardOnly)
-        {
-            var f = Pool(tier, x, honorAvoid, unheardOnly);
-            return f.Count > 0 ? Pick1(f) : null;
-        }
+        // 0.8.3 (Trevor): relevance ladder, best first, and NEVER the whole library at random. A shorter but relevant queue beats 20 random songs.
+        //   1. the seed artist's own songs - spaced out (at least two other songs between two of them), and only a few per station
+        //   2. related artists: artists heard next to the seed artist (play history / playlists), then artists on the same albums / compilations
+        //   3. the same genre family (hip hop / rap / gangsta rap / west coast ...), then a related family (hip hop <-> R&B)
+        //   4. same era (year within 3) only when it is also the same family
+        var albumMates = AlbumMates(seedKey);
+        bool IsSeedArtist(Row r) => SameArtist(ArtKey(r.Artist), seedKey) || (seedAaKey.Length > 0 && ArtKey(r.AlbumArtist) == seedAaKey) || SameArtist(ArtKey(r.AlbumArtist), seedKey);
+        var famCache = new Dictionary<long, HashSet<string>>();
+        HashSet<string> Fam(Row r) { if (!famCache.TryGetValue(r.Id, out var f)) famCache[r.Id] = f = GenreFamilies(r.Genre); return f; }
+        bool SameFam(Row r) => seedFam.Count > 0 && Fam(r).Overlaps(seedFam);
+        bool NearFam(Row r) => nearFam.Count > 0 && Fam(r).Overlaps(nearFam);
+        bool Era(Row r) => seedYear is int sy && r.Year is int ry && Math.Abs(ry - sy) <= 3;
+        int seedArtistCap = station ? 6 : 4;
+        bool seedArtistOk = seedArtistInQ < seedArtistCap && sinceSeedArtist >= 2 && run < maxRun;
         Row? Ladder(HashSet<long> x)
         {
-            var rest = lib.Where(r => r.Id != self);
-            if (genreFirst)
+            List<Row> Ok(IEnumerable<Row> tier, bool honorAvoid) => Fresh(tier, x, honorAvoid);
+            var own = Ok(lib.Where(r => r.Id != self && IsSeedArtist(r)), false);
+            if (seedArtistOk && own.Count > 0) return Pick1(own);
+            var related = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && ((r.Artist.Length > 0 && co.Contains(ArtKey(r.Artist))) || albumMates.Contains(ArtKey(r.Artist)))), true);
+            if (related.Count > 0) return Pick1(related);
+            if (seedFam.Count > 0)
             {
-                var close = Pool(Exact, x, false, true).Where(r => SameArtist(r.Artist, seedKey) || (seedAaKey.Length > 0 && r.Artist == seedAaKey)).ToList();
-                if (run < maxRun && Roll() < StayClose && close.Count > 0) return Pick1(close);
-                // unheard first: exact genre, then a neighbour genre, then the rest of the library (so a long session does not loop one genre)
-                if (Take(Exact, x, true, true) is { } e) return e;
-                if (Take(Related, x, true, true) is { } r) return r;
-                if (run < maxRun && Take(Exact, x, false, true) is { } e2) return e2;
-                if (Take(B, x, true, true) is { } neigh) return neigh;   // co-artists / neighbours, after the genre
-                if (Take(C, x, true, true) is { } yr) return yr;
-                if (Take(rest, x, true, true) is { } u) return u;
-                if (Take(rest, x, false, true) is { } u2) return u2;
-                // every remaining song has been heard already: still prefer the genre, then anything fresh in the window
-                if (Take(Exact, x, true, false) is { } er) return er;
-                if (Take(Related, x, true, false) is { } rr) return rr;
-                if (run < maxRun && Take(Exact, x, false, false) is { } e3) return e3;
-                if (Take(rest, x, true, false) is { } w) return w;
-                if (Take(rest, x, false, false) is { } w2) return w2;
-                return null;
+                var same = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && SameFam(r)), true);
+                if (same.Count == 0) same = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && SameFam(r)), false);
+                if (same.Count > 0)
+                {   // inside the family, the seed's exact genre tag first ("Jazz" before "Acid Jazz" / "Smooth Jazz")
+                    var exactTag = seedGen.Parts.Count > 0 ? same.Where(r => GenreOf(r.Genre).Parts.Overlaps(seedGen.Parts)).ToList() : new();
+                    return Pick1(exactTag.Count > 0 ? exactTag : same);
+                }
+                var near = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && NearFam(r)), true);
+                if (near.Count > 0) return Pick1(near);
             }
-            var fa = Fresh(A, x, false);
-            if (fa.Count > 0 && run < maxRun && Roll() < StayClose) return Pick1(fa);                                   // no genre tag: stay close as in 0.8.1
-            var roam = new List<(List<Row> Rows, double W)>();
-            foreach (var (tier, w) in new[] { (B, 0.55), (C, 0.35), (A, 0.10) }) { var f = Fresh(tier, x, true); if (f.Count > 0) roam.Add((f, w)); }
-            if (roam.Count > 0)
+            else
             {
-                double tot = roam.Sum(z => z.W), d = Rng.NextDouble() * tot; foreach (var z in roam) { if (d < z.W) return Pick1(z.Rows); d -= z.W; }
-                return Pick1(roam[^1].Rows);
+                // no genre anywhere for the seed: the era is the last relevant hint (never the whole library)
+                var era = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && Era(r)), true);
+                if (era.Count > 0) return Pick1(era);
             }
-            if (Fresh(B.Concat(C), x, false) is { Count: > 0 } near) return Pick1(near);                                // related songs by an artist just heard
-            if (fa.Count > 0 && run < maxRun) return Pick1(fa);                                                       // the playing artist's other songs
-            if (Fresh(rest, x, true) is { Count: > 0 } wide) return Pick1(wide);                                        // the whole library
-            if (Fresh(rest.Where(r => !(run >= maxRun && SameArtist(r.Artist, seedKey))), x, false) is { Count: > 0 } any) return Pick1(any);
+            // nothing relevant left: stop (the station / Similar music simply does not add a random song)
             return null;
         }
-        var pick = Ladder(x0) ?? Ladder(x1);
-        if (pick == null)
-        {   // a library smaller than the window: the song played longest ago (never played first)
-            var rank = new Dictionary<long, int>(); for (int i = 0; i < recent.Count; i++) rank[recent[i]] = i;
-            var capped = run >= maxRun;   // never a third song in a row by the same artist while anything else is left
-            var cand = lib.Where(r => r.Id != self).ToList();
-            if (capped && cand.Where(r => !SameArtist(r.Artist, seedKey)).ToList() is { Count: > 0 } other) cand = other;
-            var old = cand.OrderBy(r => r.Artist.Length > 0 && avoid.Contains(r.Artist) ? 1 : 0).ThenByDescending(r => rank.TryGetValue(r.Id, out var k) ? k : int.MaxValue).ThenBy(_ => Rng.Next()).Take(Math.Max(1, Math.Min(25, lib.Count / 4))).ToList();
-            pick = Pick1(old) ?? lib[0];
-        }
+        // Similar music only (never a station): when the only fresh songs left are the playing artist's own, play one rather than go silent
+        Row? OwnRelaxed() { if (station) return null; var own = Fresh(lib.Where(r => r.Id != self && IsSeedArtist(r)), x0, false); return own.Count > 0 ? Pick1(own) : null; }
+        var pick = Ladder(x0) ?? OwnRelaxed() ?? Ladder(x1);
+        if (pick == null) return null;   // 0.8.3 (Trevor): no relevant song left = add nothing (never a random song from the whole library)
         lock (_l)
         {
             seen[pick.Id] = t;

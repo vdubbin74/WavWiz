@@ -127,8 +127,8 @@ public class KeepPlayingTests
         Assert.Equal(new[] { b1, c1 }.OrderBy(x => x), new[] { p1, p2 }.OrderBy(x => x));   // other Jazz artists first, never Ann right after Ann
         var p3 = S.Keep.SimilarPick("g", last, none)!.Value;
         Assert.Contains(p3, new[] { a2, a3 });                    // only Ann left fresh: still plays (no silence), never off-genre Rock
-        S.Keep.Roll = () => 0.0;    // stay close: the classic same-artist match
-        Assert.Contains(S.Keep.SimilarPick("h", last, none)!.Value, new[] { a2, a3 });
+        S.Keep.Roll = () => 0.0;    // 0.8.3 (Trevor): Ann is the song playing, so her other songs wait for two other songs in between (spaced, never back to back)
+        Assert.Contains(S.Keep.SimilarPick("h", last, none)!.Value, new[] { b1, c1 });
         Assert.DoesNotContain(r1, new[] { p1, p2, p3 });
     }
 }

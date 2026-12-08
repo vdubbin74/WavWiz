@@ -244,6 +244,8 @@ public sealed class OnlineArt : IDisposable
         await MbGate.WaitAsync(ct); _lastMb = DateTime.UtcNow;      // 0.8.2: one server-wide 1 req / 1.1 s gate (shared with the tag tools)
         return await GetJson(url, ct);
     }
+    /// <summary>Unquoted Lucene terms: special characters become spaces.</summary>
+    private static string LuceneWords(string s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"[^\p{L}\p{N} ]+", " ").Trim();
     private static string Q(string s) => "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     public async Task<byte[]?> FindAlbum(string artist, string album, CancellationToken ct)
@@ -294,14 +296,52 @@ public sealed class OnlineArt : IDisposable
     {
         var cache = Path.Combine(_dir, Key("qid", name) + ".txt");
         try { if (File.Exists(cache)) { var v = File.ReadAllText(cache).Trim(); if (v.StartsWith('Q')) return v; if (DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < MissRetry) return null; } } catch { }   // a "none" is asked again after 7 days
-        var qid = await LookupQid(name, ct);
+        TransientException? fail = null; string? qid = null;
+        try
+        {
+            qid = await LookupQid(name, ct);
+            // 0.8.3: Lucene phrase queries on a name that starts with a digit ("2Pac") can come back empty; ask again unquoted.
+            if (qid == null && System.Text.RegularExpressions.Regex.IsMatch(name, "^[0-9]")) qid = await LookupQid(name, ct, quoted: false);
+        }
+        catch (TransientException e) { fail = e; }
+        // 0.8.3 (Trevor: 2Pac's About showed skeleton bars, then vanished): MusicBrainz is often busy (503) or misses a name. Wikidata's own
+        // search (label / alias) is asked when MusicBrainz gave no id.
+        if (qid == null)
+        {
+            try { qid = await LookupQidWikidata(name, ct); }
+            catch (TransientException e) { fail ??= e; }
+        }
+        if (qid == null && fail != null) throw fail;   // a source failed for a passing reason: nothing cached, retried later
         try { File.WriteAllText(cache, qid ?? "-"); } catch { }
         return qid;
     }
-    private async Task<string?> LookupQid(string name, CancellationToken ct)
+    /// <summary>Wikidata search by label / alias (English); the best hit whose label, alias or matched text is the same name. Null = no confident match.</summary>
+    private async Task<string?> LookupQidWikidata(string name, CancellationToken ct)
+    {
+        using var doc = await GetJson($"https://www.wikidata.org/w/api.php?action=wbsearchentities&search={Uri.EscapeDataString(name)}&language=en&uselang=en&type=item&format=json&limit=8", ct);
+        return doc == null ? null : PickWikidataHit(doc.RootElement, name);
+    }
+    public static string? PickWikidataHit(System.Text.Json.JsonElement root, string name)
+    {
+        try
+        {
+            if (!root.TryGetProperty("search", out var arr) || arr.ValueKind != System.Text.Json.JsonValueKind.Array) return null;
+            foreach (var e in arr.EnumerateArray())
+            {
+                var names = new List<string>();
+                if (e.TryGetProperty("label", out var l) && l.ValueKind == System.Text.Json.JsonValueKind.String) names.Add(l.GetString() ?? "");
+                if (e.TryGetProperty("aliases", out var al) && al.ValueKind == System.Text.Json.JsonValueKind.Array) foreach (var a in al.EnumerateArray()) if (a.ValueKind == System.Text.Json.JsonValueKind.String) names.Add(a.GetString() ?? "");
+                if (e.TryGetProperty("match", out var m) && m.TryGetProperty("text", out var mt) && mt.ValueKind == System.Text.Json.JsonValueKind.String) names.Add(mt.GetString() ?? "");
+                if (names.Any(n => string.Equals(Norm(n), Norm(name), StringComparison.Ordinal)) && e.TryGetProperty("id", out var id) && id.GetString() is string q && System.Text.RegularExpressions.Regex.IsMatch(q, "^Q[0-9]+$")) return q;
+            }
+        }
+        catch { }
+        return null;
+    }
+    private async Task<string?> LookupQid(string name, CancellationToken ct, bool quoted = true)
     {
         string? id = null;
-        using (var doc = await Mb($"{MbBase}/artist/?query={Uri.EscapeDataString($"artist:{Q(name)}")}&fmt=json&limit=3", ct))
+        using (var doc = await Mb($"{MbBase}/artist/?query={Uri.EscapeDataString($"artist:{(quoted ? Q(name) : LuceneWords(name))}")}&fmt=json&limit=3", ct))
         {
             if (doc == null || !doc.RootElement.TryGetProperty("artists", out var arr)) return null;
             foreach (var a in arr.EnumerateArray())
