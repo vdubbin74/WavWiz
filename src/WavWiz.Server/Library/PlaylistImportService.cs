@@ -141,14 +141,14 @@ public sealed class PlaylistImportService
     private void Remove(Report rep, Item it)
     {
         using var c = _db.Open();
-        var refs = Db.Query(c, "SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), ("$p", rep.PlaylistId));
+        var refs = Db.Query(c, "SELECT track_id,radio_id,remote_json FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), J: r.IsDBNull(2) ? null : r.GetString(2)), ("$p", rep.PlaylistId));   // 0.8.3: keep remote songs when the report rewrites the playlist
         int pos = rep.Items.Count(x => x.Index < it.Index && x.Status is "matched" or "accepted" or "radio");
         int at = pos < refs.Count && refs[pos].T == it.TrackId ? pos : refs.FindIndex(x => x.T == it.TrackId);
         if (at < 0) return;                 // the user already took it out of the playlist
         refs.RemoveAt(at);
         using var tx = c.BeginTransaction();
         Db.Exec(c, "DELETE FROM playlist_item WHERE playlist_id=$p", tx, ("$p", rep.PlaylistId)); int o = 0;
-        foreach (var (t, r) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id) VALUES($p,$o,$t,$r)", tx, ("$p", rep.PlaylistId), ("$o", o++), ("$t", t), ("$r", r));
+        foreach (var (t, r, j) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id,remote_json) VALUES($p,$o,$t,$r,$j)", tx, ("$p", rep.PlaylistId), ("$o", o++), ("$t", t), ("$r", r), ("$j", j));
         Db.Exec(c, "UPDATE playlist SET updated_at=$t WHERE id=$i", tx, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", rep.PlaylistId));
         tx.Commit();
     }
@@ -167,12 +167,12 @@ public sealed class PlaylistImportService
     private void Insert(Report rep, Item it)
     {
         using var c = _db.Open();
-        var refs = Db.Query(c, "SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), ("$p", rep.PlaylistId));
+        var refs = Db.Query(c, "SELECT track_id,radio_id,remote_json FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1), J: r.IsDBNull(2) ? null : r.GetString(2)), ("$p", rep.PlaylistId));   // 0.8.3: keep remote songs when the report rewrites the playlist
         using var tx = c.BeginTransaction();
         int pos = Math.Clamp(rep.Items.Count(x => x.Index < it.Index && x.Status is "matched" or "accepted" or "radio"), 0, refs.Count);
-        refs.Insert(pos, (it.TrackId, null));
+        refs.Insert(pos, (it.TrackId, null, null));
         Db.Exec(c, "DELETE FROM playlist_item WHERE playlist_id=$p", tx, ("$p", rep.PlaylistId)); int o = 0;
-        foreach (var (t, r) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id) VALUES($p,$o,$t,$r)", tx, ("$p", rep.PlaylistId), ("$o", o++), ("$t", t), ("$r", r));
+        foreach (var (t, r, j) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id,remote_json) VALUES($p,$o,$t,$r,$j)", tx, ("$p", rep.PlaylistId), ("$o", o++), ("$t", t), ("$r", r), ("$j", j));
         Db.Exec(c, "UPDATE playlist SET updated_at=$t WHERE id=$i", tx, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", rep.PlaylistId));
         tx.Commit();
     }

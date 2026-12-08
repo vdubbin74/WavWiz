@@ -42,15 +42,13 @@ export function sheet(title, actions) {
   document.addEventListener('keydown', esc); document.body.append(el); el.querySelector('button.act:not([disabled])')?.focus() || el.querySelector('button.act')?.focus(); return close;
 }
 
-/** F175: remote (Subsonic / Navidrome) refs can be queued but not saved in WavWiz playlists yet. */
-export const REMOTE_PL_MSG = 'Remote songs can’t go in playlists yet';
+/** F175: remote (Subsonic / Navidrome) refs. 0.8.3: they can be saved in WavWiz playlists too (mixed local + remote). */
 export const isRemoteRef = ref => ref?.kind === 'remote';
 /** 0.3.5 J9 #8: Add to playlist = a small dropdown next to the song row (no window); "New playlist…" is typed in place. */
 let lastPt = { x: 0, y: 0 };
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', ev => { lastPt = { x: ev.clientX, y: ev.clientY }; }, true);
 export async function pickPlaylist(S, ref, title = 'Add to playlist', scope = null, onAdded = null) {   // 0.8.3: onAdded(result) runs after the songs were added (the selection bar clears itself then)
   if (scope && !scope.valid()) return null;
-  if (isRemoteRef(ref)) return toast(REMOTE_PL_MSG, true);   // F175
   let lists = []; try { lists = await api('/playlists'); } catch (e) { return toast(e.message, true); }
   if (scope && !scope.valid()) return null;
   (scope?.host || document).querySelector('.pldrop')?.remove();
@@ -138,7 +136,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
       { id: 'play', ic: 'play', label: 'Play', onclick: () => playNow(ref) },
       { id: 'next', ic: 'queue', label: 'Play next', onclick: () => playNext(ref) },
       { id: 'add', ic: 'plus', label: 'Add to queue', onclick: () => addToQueue(ref) },
-      { id: 'playlist', ic: 'plus', label: 'Add to playlist…', disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined, onclick: () => pickPlaylist(S, ref) },
+      { id: 'playlist', ic: 'plus', label: 'Add to playlist…', onclick: () => pickPlaylist(S, ref) },
       ...(tid != null ? [{ id: 'select', label: selLabel(), onclick: () => toggleSel(tid) }] : []),
       ...[fav].filter(Boolean).map(a => ({ id: 'favorite', label: String(a.text || '').replace(/^[♡♥]  /, ''), disabled: a.disabled, hint: a.title, onclick: a.onclick })),
       ...menu.filter(Boolean).map((a, i) => ({ id: 'extra:' + i, label: a.text, disabled: a.disabled, hint: a.title, danger: a.danger, onclick: a.onclick })),
@@ -159,7 +157,7 @@ export function attachItem(S, el, ref, title, { menu = [], more = true, count = 
         { id: 'play', label: 'Play now', onclick: () => playNow(ref) },
         { id: 'next', label: 'Play next', onclick: () => playNext(ref) },
         { id: 'add', label: 'Add to queue', onclick: () => addToQueue(ref) },
-        { id: 'playlist', label: 'Add to playlist…', keepOpen: true, disabled: isRemoteRef(ref), hint: isRemoteRef(ref) ? REMOTE_PL_MSG : undefined },
+        { id: 'playlist', label: 'Add to playlist…', keepOpen: true },
         ...(tid != null ? [{ id: 'select', label: selLabel(), onclick: () => toggleSel(tid) }] : []),
         ...[favActionForTrack(S, trackIdFromRef(ref), title)].filter(Boolean).map(a => ({ ...a, id: 'favorite', label: a.text.replace(/^[♡♥]  /, ''), hint: a.title })),
         ...menu.filter(Boolean).map((a, i) => ({ ...a, id: 'extra:' + i, label: a.text, hint: a.title })),

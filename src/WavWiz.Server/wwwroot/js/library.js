@@ -650,7 +650,7 @@ export function libraryView(S, opts = {}) {
     h('div', { class: 't1 ell', title: al.album }, al.album), h('div', { class: 't2 ell' }, albumSub(al), rbadge())), sid, al); };
   const rartistOpen = (sid, a) => push({ title: a.name, kind: 'remote', load: async () => { const rows = await api(`/remote/${sid}/artist/${encodeURIComponent(a.id)}`); return [rows.length ? rlist(sid, 'albums', rows) : empty('No albums.')]; } });
   const rartistTile = sid0 => a => { const sid = sid0 ?? a._sid; return rartistDrag(h('li', { class: 'tile atile', onclick: () => rartistOpen(sid, a) },
-    h('div', { class: 'tileart rnd' }, cover(a.artUrl, 'lg rnd', '♪', { portrait: a.name })),
+    h('div', { class: 'tileart rnd' }, cover(a.artUrl, 'lg rnd', '♪', { portrait: a.name }), playBtn({ kind: 'remote', server: sid, artist: a.id }, a.name)),   // 0.8.3: same round accent play button as Local artist tiles (plays the artist's remote tracks: {kind:'remote', server, artist} is resolved by the server)
     h('div', { class: 't1 ell', title: a.name }, a.name), h('div', { class: 't2 ell' }, `${a.albums} album${a.albums === 1 ? '' : 's'}`, rbadge())), sid, a); };
   /** F172: remote Albums / Newest / Artists honor the Library view (own P.sort/flip/views.remote; never touches local views.artists / albums). */
   function rlist(sid, mode, rows) {

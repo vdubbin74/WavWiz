@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using WavWiz.Server.Media;
 using WavWiz.Server.Playback;
@@ -122,12 +123,12 @@ public static class PlaybackApi
 
     public static List<QueueItem> PlaylistItems(Services s, long id)
     {
-        var rows = s.Db.Query("SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position", r => (T: r.IsDBNull(0) ? (long?)null : r.GetInt64(0), R: r.IsDBNull(1) ? (long?)null : r.GetInt64(1)), ("$p", id));
         var res = new List<QueueItem>();
-        foreach (var r in rows)
+        foreach (var r in PlaylistRefs(s, id))
         {
-            if (r.T != null) res.AddRange(s.Conductor.TracksToItems(new[] { r.T.Value }));
-            else if (r.R != null && s.Conductor.StationToItem(r.R.Value) is { } st) res.Add(st);
+            if (r.Kind == "track" && r.Ref != null) res.AddRange(s.Conductor.TracksToItems(new[] { r.Ref.Value }));
+            else if (r.Kind == "radio" && r.Ref != null && s.Conductor.StationToItem(r.Ref.Value) is { } st) res.Add(st);
+            else if (r.Kind == "remote" && PlRow.RemoteItem(r.Remote) is { } rem) res.Add(rem);   // 0.8.3: remote (Subsonic / Navidrome) song saved in the playlist
         }
         return res;
     }
@@ -305,7 +306,7 @@ public static class PlaybackApi
             var p = s.Db.Query("SELECT id,name FROM playlist WHERE id=$i", r => (Id: r.GetInt64(0), Name: r.GetString(1)), ("$i", id)).FirstOrDefault();
             if (p == default) return Ext.Bad("not found", 404);
             var items = PlaylistItems(s, id);
-            return Results.Json(new { id = p.Id, name = p.Name, items = items.Select((x, i) => new { index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, refId = x.RefId }) });
+            return Results.Json(new { id = p.Id, name = p.Name, items = items.Select((x, i) => new { index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, refId = x.RefId, location = x.Kind == "remote" ? x.Location : null, artUrl = x.Kind == "remote" ? x.ArtUrl : null }) });   // 0.8.3: location lets the client send a remote song back on reorder
         }).Req(Role.View);
 
         g.MapPost("/playlists", async (HttpContext c) =>
@@ -333,7 +334,7 @@ public static class PlaybackApi
             if (Convert.ToInt32(s.Db.Scalar("SELECT COUNT(*) FROM playlist WHERE id=$i", ("$i", id))) == 0) return Ext.Bad("not found", 404);
             var b = await c.Request.Body(); var add = ResolveItems(s, b, out var err); if (err != null) return Ext.Bad(err); if (add.Count == 0) return Ext.Bad("nothing to add");
             var cur = PlaylistRefs(s, id); int pos = (int)Math.Clamp(b.Long("position") ?? cur.Count, 0, cur.Count);
-            cur.InsertRange(pos, add.Select(x => (x.Kind, x.RefId)));
+            cur.InsertRange(pos, add.Select(PlRow.From));   // 0.8.3: remote songs are kept too
             SaveRefs(s, id, cur); return Results.Json(new { ok = true, added = add.Count, count = cur.Count });
         }).Req(Role.Control);
 
@@ -342,8 +343,18 @@ public static class PlaybackApi
         {
             if (Convert.ToInt32(s.Db.Scalar("SELECT COUNT(*) FROM playlist WHERE id=$i", ("$i", id))) == 0) return Ext.Bad("not found", 404);
             var b = await c.Request.Body(); if (b.Prop("items") is not JsonElement arr || arr.ValueKind != JsonValueKind.Array) return Ext.Bad("items must be a list");
-            var list = new List<(string, long?)>();
-            foreach (var e in arr.EnumerateArray()) { var k = e.Str("kind") ?? "track"; var r = e.Long("refId"); if (r == null || k is not ("track" or "radio")) return Ext.Bad("each item needs kind (track or radio) and refId"); list.Add((k, r)); }
+            var list = new List<PlRow>();
+            foreach (var e in arr.EnumerateArray())
+            {
+                var k = e.Str("kind") ?? "track";
+                if (k == "remote")   // 0.8.3: {kind:"remote", location, title, artist, album, durationMs, artUrl}
+                {
+                    var loc = e.Str("location"); if (loc == null || !loc.StartsWith(Library.SubsonicService.Scheme)) return Ext.Bad("a remote item needs its location");
+                    list.Add(new PlRow("remote", null, PlRow.RemoteJson(new QueueItem(0, "remote", loc, e.Str("title") ?? "Remote song", e.Str("artist") ?? "", e.Str("album") ?? "", e.Long("durationMs") ?? 0, null, null, null, e.Str("artUrl")))));
+                    continue;
+                }
+                var r = e.Long("refId"); if (r == null || k is not ("track" or "radio")) return Ext.Bad("each item needs kind (track or radio) and refId"); list.Add(new PlRow(k, r, null));
+            }
             SaveRefs(s, id, list); return Results.Json(new { ok = true, count = list.Count });
         }).Req(Role.Control);
 
@@ -492,14 +503,37 @@ public static class PlaybackApi
         return Features.RadioOrder.Apply(rows, Features.RadioOrder.Load(s.Db), r => r.id);
     }
 
-    private static List<(string Kind, long? Ref)> PlaylistRefs(Services s, long id) => s.Db.Query("SELECT track_id,radio_id FROM playlist_item WHERE playlist_id=$p ORDER BY position",
-        r => r.IsDBNull(0) ? ("radio", (long?)r.GetInt64(1)) : ("track", (long?)r.GetInt64(0)), ("$p", id));
+    /// <summary>0.8.3: one saved playlist row. Kind track | radio (Ref = its id) or remote (Remote = JSON with the location and tags).</summary>
+    internal sealed record PlRow(string Kind, long? Ref, string? Remote)
+    {
+        public static PlRow From(QueueItem x) => x.Kind == "remote" ? new("remote", null, RemoteJson(x)) : new(x.Kind, x.RefId, null);
+        public static string RemoteJson(QueueItem q) => JsonSerializer.Serialize(new { u = q.Location, t = q.Title, ar = q.Artist, al = q.Album, d = q.DurationMs, img = q.ArtUrl, n = q.TrackNo, g = q.Genre, y = q.Year });
+        public static QueueItem? RemoteItem(string? json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json); var e = doc.RootElement;
+                string? P(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                int? I(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+                var u = P("u"); if (u == null || !u.StartsWith(Library.SubsonicService.Scheme)) return null;
+                return new QueueItem(0, "remote", u, P("t") ?? "Remote song", P("ar") ?? "", P("al") ?? "", e.TryGetProperty("d", out var dv) && dv.ValueKind == JsonValueKind.Number && dv.TryGetInt64(out var dl) ? dl : 0, null, P("g"), I("y"), P("img"), I("n"));
+            }
+            catch (JsonException) { return null; }
+        }
+    }
 
-    private static void SaveRefs(Services s, long id, List<(string Kind, long? Ref)> refs)
+    private static List<PlRow> PlaylistRefs(Services s, long id) => s.Db.Query("SELECT track_id,radio_id,remote_json FROM playlist_item WHERE playlist_id=$p ORDER BY position",
+        r => !r.IsDBNull(2) ? new PlRow("remote", null, r.GetString(2)) : !r.IsDBNull(0) ? new PlRow("track", r.GetInt64(0), null) : new PlRow("radio", r.IsDBNull(1) ? null : r.GetInt64(1), null), ("$p", id));
+
+    private static void InsertPlRow(SqliteConnection c, SqliteTransaction? tx, long id, int pos, PlRow x) =>
+        Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id,remote_json) VALUES($p,$o,$t,$r,$j)", tx, ("$p", id), ("$o", pos), ("$t", x.Kind == "track" ? x.Ref : null), ("$r", x.Kind == "radio" ? x.Ref : null), ("$j", x.Kind == "remote" ? x.Remote : null));
+
+    private static void SaveRefs(Services s, long id, List<PlRow> refs)
     {
         using var c = s.Db.Open(); using var tx = c.BeginTransaction();
         Db.Exec(c, "DELETE FROM playlist_item WHERE playlist_id=$p", tx, ("$p", id)); int pos = 0;
-        foreach (var (k, r) in refs) Db.Exec(c, "INSERT INTO playlist_item(playlist_id,position,track_id,radio_id) VALUES($p,$o,$t,$r)", tx, ("$p", id), ("$o", pos++), ("$t", k == "track" ? r : null), ("$r", k == "radio" ? r : null));
+        foreach (var x in refs) InsertPlRow(c, tx, id, pos++, x);
         Db.Exec(c, "UPDATE playlist SET updated_at=$t WHERE id=$i", tx, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", id));
         tx.Commit();
     }
@@ -528,7 +562,7 @@ public static class PlaybackApi
     {
         s.Db.Exec("DELETE FROM playlist_item WHERE playlist_id=$p", ("$p", playlistId)); int pos = 0;
         foreach (var it in items)
-            s.Db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id,radio_id) VALUES($p,$o,$t,$r)", ("$p", playlistId), ("$o", pos++), ("$t", it.Kind == "track" ? it.RefId : null), ("$r", it.Kind == "radio" ? it.RefId : null));
+            s.Db.Exec("INSERT INTO playlist_item(playlist_id,position,track_id,radio_id,remote_json) VALUES($p,$o,$t,$r,$j)", ("$p", playlistId), ("$o", pos++), ("$t", it.Kind == "track" ? it.RefId : null), ("$r", it.Kind == "radio" ? it.RefId : null), ("$j", it.Kind == "remote" ? PlRow.RemoteJson(it) : null));
     }
     /** 0.2.0 item 24: the Getting started step "Play a test song or test sound" is done once anything was played or a test sound went out. */
     public static void MarkFirstSound(Services s) { try { if (s.Db.Setting("ui.firstSound") != "true") s.Db.SetSetting("ui.firstSound", "true"); } catch { /* best effort */ } }

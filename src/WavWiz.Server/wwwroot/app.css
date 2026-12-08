@@ -8508,6 +8508,29 @@ html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall{display:inline-flex;
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall :is(svg,.ic){width:14px;height:14px;flex:none}
 html.handset:not(.tv) #p-zones .mallrow.mall3 .linkall.mall:disabled{opacity:.55}
 html.handset:not(.tv) #p-zones .mallrow.mall3>.mall{flex:1 1 0;min-width:0;white-space:nowrap}
+/* 0.8.3 (Trevor): the Playlists sub-row (Playlists / Smart) uses the same text-tab look as the Library category row and the source tabs:
+   plain labels with no pill border or fill, the active one gets the curved crescent accent underline (the shared pill radius bends the 2px bottom
+   border up at both ends). PC standard (.lib.compact), Expanded and phone (.phone-library). "+ New ▾" is an action, not a tab: it stays a small
+   outlined dropdown button and never gets the underline. The Radio sub-row (Any genre / Any country / + Add) is filters + an action, not tabs,
+   so it keeps its chips. Padding, font size, row height and tap targets are unchanged. */
+.lib .libtabslot>.tabs.libpl-chips>button[data-plkind]{background:none;border:0;border-bottom:2px solid transparent;box-shadow:none;color:var(--ink)}
+.lib .libtabslot>.tabs.libpl-chips>button[data-plkind].on{background:none;border-bottom-color:var(--hl,var(--accent));box-shadow:none;color:var(--ink);font-weight:700}
+.lib .libtabslot>.tabs.libpl-chips>button.libpl-new{background:none;border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+@media (hover:hover) and (pointer:fine){.lib .libtabslot>.tabs.libpl-chips>button.libpl-new:hover{border-color:var(--hl,var(--accent));color:var(--ink)}}
+
+/* 0.8.3 (Trevor): "Master has always been above the volume line." In the normal (mixer closed) Standard Devices view the MASTER label sat inline
+   to the LEFT of the slider, because the F70b "MASTER on its own line" grid (.dmaster.f70p) only applies once alignPanelMaster finds a zone volume bar.
+   The stock grid now stacks the same way: MASTER on row 1 across the row, slider / % / mute / mixer on row 2, All off / All on / Link all on row 3.
+   The .f70p rules (zone-bar alignment, minmax track, 28px % slot, 4px gaps) are untouched, and so is the phone (html.handset / html.phonelook). */
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p){grid-template-columns:minmax(0,1fr) 28px 28px 28px!important;column-gap:4px;row-gap:4px}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dlbl{grid-column:1/-1;grid-row:1}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>*:not(.zs-master){grid-row:2}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>:nth-child(2){grid-column:1;width:100%;margin:0}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>:nth-child(3){grid-column:2;min-width:28px;width:28px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>:nth-child(4){grid-column:3}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>:nth-child(5){grid-column:4}
+html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.mallrow{grid-column:1/-1;grid-row:3}
+
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.

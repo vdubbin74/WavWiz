@@ -155,6 +155,11 @@ public sealed class Db
         ALTER TABLE tag_fix_job ADD COLUMN backup_dir TEXT;
         ALTER TABLE tag_fix_item ADD COLUMN target TEXT;
         """,
+        // v15 (0.8.3): saved playlists can hold remote (Subsonic / Navidrome) songs next to local ones. remote_json = the remote song's
+        // location "subsonic:{server}:{song}" plus its tags (no secret), the same shape the saved queue uses. NULL for local tracks and radio.
+        """
+        ALTER TABLE playlist_item ADD COLUMN remote_json TEXT;
+        """,
     };
 
     public SqliteConnection Open()
