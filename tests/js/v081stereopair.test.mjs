@@ -63,7 +63,7 @@ test('0.8.1 stereo pair: Devices speaker settings has a Channel row (Both / Left
 test('0.8.1 stereo pair: a paired speaker card shows LEFT / RIGHT; Both shows nothing', async () => {
   const d = src('devices');
   const at = d.indexOf('export function cardTags3'), blk = d.slice(at, d.indexOf('/** J4:', at));
-  const cardTags3 = new Function('chosenOutput', 'capOf', 'outputTag', 'externalStateOf', 'isPhoneZone', 'STANDBY_TIP', blk.replace('export ', '') + '\nreturn cardTags3;')(() => null, () => null, () => null, () => 'connected', () => false, '');
+  const cardTags3 = new Function('chosenOutput', 'capOf', 'outputTag', 'externalStateOf', 'isPhoneZone', 'STANDBY_TIP', 'capBypass', blk.replace('export ', '') + '\nreturn cardTags3;')(() => null, () => null, () => null, () => 'connected', () => false, '', () => null);
   const base = { enabled: true, connected: true, reference: false, muted: false };
   assert.deepEqual(cardTags3({ ...base, channel: 'left' }).map(t => t.text), ['LEFT']);
   assert.deepEqual(cardTags3({ ...base, channel: 'right' }).map(t => t.text), ['RIGHT']);

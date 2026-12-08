@@ -121,7 +121,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
     onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); markEdit('volcap'); writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT')).then(() => toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`))); } });
   const capTitle = () => capRow.querySelector('.spk-l span').textContent = 'Max volume';
-  // 0.8.3: while bit-perfect plays at a fixed 100 % the software volume is bypassed, so Max volume can't limit anything: greyed and not editable, with one
+  // 0.8.3: while bit-perfect plays at a fixed 100 % the software volume is bypassed, so Max volume can't limit anything: dimmed and not editable, with one
   // line saying why. The saved cap is kept (never written here) and the control comes back the moment the bypass ends.
   const capHint = h('div', { class: 'small dim spk-caphint', 'data-act': 'spk-caphint', hidden: true });
   capRow.append(capHint);

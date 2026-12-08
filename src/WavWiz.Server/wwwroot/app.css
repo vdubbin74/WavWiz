@@ -8450,10 +8450,10 @@ html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-
 .plus.qpl-dot{position:relative}
 .plus.qpl-dot::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
 .qpl-note{flex:0 1 auto;min-width:0;max-width:220px;font-size:12px;font-weight:600;color:var(--accent-text,var(--accent));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:center;margin-right:2px}
-.pq-tools .qpl-note{max-width:38vw}
+.pq-tools .qpl-note{max-width:420px}
 .qpl-clearf{flex-wrap:wrap}
 
-/* 0.8.3: bit-perfect fixed 100 %: Max volume greyed with a one-line reason; a zone whose speakers are all fixed shows a locked bar */
+/* 0.8.3: bit-perfect fixed 100 %: Max volume dimmed with a one-line reason; a zone whose speakers are all fixed shows a locked bar */
 .spk-caphint{margin-top:2px;font-size:11.5px}.spk-caphint[hidden]{display:none}.spk-bypassed .spk-l,.spk-bypassed input[type=range]{opacity:.45}.spk-bypassed input[type=range]{cursor:not-allowed}
 .dtag.bpfixed{border-color:var(--accent2);color:var(--accent2-text,var(--accent2))}
 .vbar.bp-locked{opacity:.55}.vbar.bp-locked input[type=range]{cursor:not-allowed}

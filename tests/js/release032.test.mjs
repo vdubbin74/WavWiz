@@ -61,7 +61,7 @@ test('F1/F5/F6/F17/F21 markup: mirrored rail, round master mute, dividers, 4-col
 
 test('F18: padlock by the volume bar when the max-volume lock is on; admin-only cap control', () => {
   const d = src('devices.js');
-  assert.match(d, /if \(z\.volLocked\) \{ const lk = h\('span', \{ class: 'vlock'/);
+  assert.match(d, /if \(z\.volLocked( && !capBypass\(z\))?\) \{ const lk = h\('span', \{ class: 'vlock'/);
   assert.match(d, /function volCapControl\(S, ctl, z, admin\)/); assert.match(d, /`\/zones\/\$\{z\.id\}\/volcap`/);
   assert.match(d, /'Only an admin can change the max volume\.'/);
 });
