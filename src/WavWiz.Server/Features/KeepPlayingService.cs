@@ -457,9 +457,10 @@ public sealed class KeepPlayingService
                 var near = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && NearFam(r)), true);
                 if (near.Count > 0) return Pick1(near);
             }
-            else
+            else if (station)
             {
-                // no genre anywhere for the seed: the era is the last relevant hint (never the whole library)
+                // a station with no genre anywhere for its seed: the era is the last relevant hint (never the whole library).
+                // Similar music with no genre skips this and widens (Wide below), as in 0.8.1.
                 var era = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && Era(r)), true);
                 if (era.Count > 0) return Pick1(era);
             }
@@ -467,8 +468,34 @@ public sealed class KeepPlayingService
             return null;
         }
         // Similar music only (never a station): when the only fresh songs left are the playing artist's own, play one rather than go silent
-        Row? OwnRelaxed() { if (station) return null; var own = Fresh(lib.Where(r => r.Id != self && IsSeedArtist(r)), x0, false); return own.Count > 0 ? Pick1(own) : null; }
-        var pick = Ladder(x0) ?? OwnRelaxed() ?? Ladder(x1);
+        Row? OwnRelaxed() { if (station || run >= 2) return null; var own = Fresh(lib.Where(r => r.Id != self && IsSeedArtist(r)), x0, false); return own.Count > 0 ? Pick1(own) : null; }
+        // Similar music only: a seed with no genre at all (not on the song, not on any of its artist's songs) keeps the 0.8.1 behavior: after
+        // its own songs, artists heard with it and its era (the ladder), it widens to the whole library rather than stopping after a few songs.
+        // A seed with a genre never gets here: Similar / station stop instead of playing an unrelated genre.
+        bool noSignal = seedFam.Count == 0;
+        Row? Wide()
+        {
+            if (station || !noSignal) return null;
+            var f = Fresh(lib.Where(r => r.Id != self && !(run >= maxRun && SameArtist(ArtKey(r.Artist), seedKey))), x0, true);
+            if (f.Count == 0) f = Fresh(lib.Where(r => r.Id != self && !(run >= maxRun && SameArtist(ArtKey(r.Artist), seedKey))), x1, false);
+            return f.Count > 0 ? Pick1(f) : null;
+        }
+        // The whole library has been heard / is queued (a small library): rotate - the longest-ago relevant song, never the same artist twice in a row.
+        // Not random and never an unrelated genre while a relevant song exists.
+        Row? Rotate()
+        {
+            string lastKey = ArtKey(last?.Artist ?? "");
+            // songs other than the playing artist's are left: the ladder's answer (maybe none) stands
+            if (lib.Any(r => r.Id != self && !x0.Contains(r.Id) && !(lastKey.Length > 0 && SameArtist(ArtKey(r.Artist), lastKey)))) return null;
+            var rel = lib.Where(r => r.Id != self && (IsSeedArtist(r) || SameFam(r) || NearFam(r) || Era(r) || noSignal)).ToList();
+            if (rel.Count == 0) return null;
+            var notSame = rel.Where(r => lastKey.Length == 0 || !SameArtist(ArtKey(r.Artist), lastKey)).ToList();
+            if (notSame.Count > 0) rel = notSame;
+            DateTime When(Row r) { lock (_l) return seen.TryGetValue(r.Id, out var w) ? w : DateTime.MinValue; }
+            return rel.OrderBy(When).ThenBy(r => r.Id).First();
+        }
+        // the playing artist's own song (OwnRelaxed) is the very last resort: it would put the same artist back to back
+        var pick = Ladder(x0) ?? Ladder(x1) ?? Wide() ?? (station ? null : Rotate()) ?? OwnRelaxed();
         if (pick == null) return null;   // 0.8.3 (Trevor): no relevant song left = add nothing (never a random song from the whole library)
         lock (_l)
         {

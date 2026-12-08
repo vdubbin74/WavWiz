@@ -64,10 +64,12 @@ public class KeepVariety081Tests(ITestOutputHelper o)
         Assert.All(all, s => Assert.Equal(0, s.Nulls));
         Assert.All(all, s => Assert.Equal(0, s.WindowRepeats));                       // no song inside the last 50
         Assert.All(all, s => Assert.Equal(0, s.Inside3h));                            // ... or inside about 3 hours
-        Assert.All(all, s => Assert.True(s.Unique >= (queueGrows ? .99 : .85), "unique " + s.Unique));
+        // 0.8.3 (Trevor): genre-first, no random fallback. Similar music stays inside the seed's genre family, so with the queue cleared a family
+        // smaller than 200 songs comes round again after the 50-song window, and fewer artists are heard than the 0.8.1 whole-library walk.
+        Assert.All(all, s => Assert.True(s.Unique >= (queueGrows ? .98 : .70), "unique " + s.Unique));
         Assert.All(all, s => Assert.True(s.MaxRun <= 2, "same artist run " + s.MaxRun));   // at most two back to back
-        Assert.All(all, s => Assert.True(s.TopShare <= .06, "one artist took " + s.TopShare));
-        Assert.All(all, s => Assert.True(s.Artists >= 70, "artists " + s.Artists));
+        Assert.All(all, s => Assert.True(s.TopShare <= .08, "one artist took " + s.TopShare));
+        Assert.All(all, s => Assert.True(s.Artists >= 35, "artists " + s.Artists));
         Assert.All(all, s => Assert.True(s.DistinctLast100 >= 95, "distinct in last 100 " + s.DistinctLast100));
     }
 
@@ -85,7 +87,13 @@ public class KeepVariety081Tests(ITestOutputHelper o)
         foreach (var s0 in starts) { var st = Simulate(S.Keep, S.Conductor, S.Db, art, s0, 200, queueGrows, 100 + n, "sim" + (queueGrows ? "q" : "n") + n); all.Add(st); n++; }
         string tag = $"mock {ids.Count} songs / 160 artists, 200 picks, queue {(queueGrows ? "grows" : "cleared")}";
         Report(tag + " - starts on a one-song artist with no genre", all.Take(loneNoGenre.Count).ToList()); Report(tag + " - ordinary starts", all.Skip(loneNoGenre.Count).ToList());
-        AssertVariety(all, queueGrows);
+        // 0.8.3 (Trevor): no random fallback. In this mock, Jazz and Country have fewer songs than the 50-song window and no related family
+        // in the library, so Similar music from those seeds plays the family and then stops instead of drifting into Rock / Pop.
+        string G(long id) => S.Db.Scalar("SELECT COALESCE(genre,'') FROM track WHERE id=$i", ("$i", id)) as string ?? "";
+        bool small(long id) => G(id) is "Jazz" or "Country";
+        var full = all.Where((_, i) => !small(starts[i])).ToList(); var stops = all.Where((_, i) => small(starts[i])).ToList();
+        AssertVariety(full, queueGrows);
+        Assert.All(stops, s => { Assert.Equal(0, s.WindowRepeats); Assert.True(s.MaxRun <= 2); Assert.True(s.Picks - s.Nulls >= 5, "played " + (s.Picks - s.Nulls)); });
     }
 
     [Fact]
