@@ -18,6 +18,8 @@ import { npArtBox, setRecordText } from './npart.js';   // 0.5.0 F98: Album art 
 import { shortcutsSide, sendToMain, writePending } from './shortcuts.js';
 import { installHotkeys } from './hotkeys.js';
 import { OPACITY_MIN, clampOpacity, loadOpacity, saveOpacity, fitText } from './minifit.js';
+import { isRadio, liveLabel } from './livecore.js';   // 0.8.3: LIVE · 128 kbps AAC + the live wave
+import { setLiveWave } from './livewave.js';
 import { nowLines } from './livemeta.js';   // 0.7.0 radio now-playing
 
 const host = window.chrome?.webview;
@@ -123,13 +125,16 @@ export function mountMini(root, { embedded = false, run = null, home = null, rep
     const build = () => {
       { const q = loadNpPrefs(); style = q.seek; npHost.dataset.seek = style; npHost.className = 'mp-npl npl-' + ({ line: 'classic', wave: 'center', led: 'stack', eq: 'center npl-eqs' }[style]) + ' npl-btn-' + q.buttons; if (!embedded) { applyNpClasses(root, q); applyNpColor(q); } } seed = null;   // F98: standalone wears pn-seek/btn/art + Color intensity itself (embedded inherits minicol + html)   // F95: compact form follows the Track bar pick
       const fill = el('npl-fill'), track = el('npl-track', fill, el('npl-knob')), el1 = h('span', { class: 'npl-el' }), el2 = h('span', { class: 'npl-du' });
-      if (style === 'wave' || style === 'eq') { const base = el('npl-wave'), top = el('npl-wave on'), clip = el('npl-wclip', top); parts = { kind: 'wave', base, top, clip, el1, el2 }; npHost.replaceChildren(el1, el('npl-wbox', base, clip), el2); }
+      if (style === 'wave' || style === 'eq') { const base = el('npl-wave'), top = el('npl-wave on'), clip = el('npl-wclip', top); const wbox = el('npl-wbox', base, clip); parts = { kind: 'wave', base, top, clip, el1, el2, wbox }; npHost.replaceChildren(el1, wbox, el2); }
       else if (style === 'led') { const leds = el('npl-leds', ...Array.from({ length: 24 }, () => h('i'))); parts = { kind: 'led', leds, el1, el2 }; npHost.replaceChildren(el('npl-lcd', el1), leds, el('npl-lcd dim', el2)); }
       else { parts = { kind: 'line', fill, track, el1, el2 }; npHost.replaceChildren(el('npl-pill', h('i'), el1, h('span', { class: 'dim' }, ' / '), el2), track); }
       paintNpl(now);
     };
     paintNpl = n => { if (!parts) return; const d = n?.durationMs || 0, p = Math.min(d, n?.positionMs || 0), f = d ? p / d : 0;
-      parts.el1.textContent = fmtTime(p); parts.el2.textContent = fmtTime(d); npHost.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+      const radio = isRadio(n?.item);   // 0.8.3: a live station: 'LIVE · 128 kbps AAC' in the time slot and its line becomes the live wave
+      parts.el1.textContent = fmtTime(p); parts.el2.textContent = radio ? liveLabel(n) : fmtTime(d); parts.el2.classList.toggle('lw-lbl', radio); npHost.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+      if (parts.kind === 'line') { parts.el1.hidden = radio; const dm = parts.el2.previousSibling; if (dm) dm.hidden = radio; }
+      setLiveWave(parts.kind === 'line' ? parts.track : parts.kind === 'led' ? parts.leds : parts.wbox, radio, n?.state === 'playing');
       if (parts.kind === 'line') { parts.fill.style.width = f * 100 + '%'; parts.track.style.setProperty('--f', f * 100 + '%'); }
       else if (parts.kind === 'led') { const on = Math.round(f * parts.leds.children.length); [...parts.leds.children].forEach((x, i) => x.classList.toggle('on', i < on)); }
       else { const sd = n?.item?.title || 'idle'; if (sd !== seed) { seed = sd; const bars = style === 'eq' ? eqBars(sd, 24) : waveBars(sd, 48); for (const w of [parts.base, parts.top]) w.replaceChildren(...bars.map(v => h('i', { style: `height:${Math.round(v * 100)}%` }))); } parts.clip.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; } };

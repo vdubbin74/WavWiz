@@ -26,6 +26,8 @@ import { loadEqLock, saveEqLock } from './eqstyle.js';
 import { guardMedia } from './phonepause.js';
 import { loadLooks, btnOpacity, overlayButtons, looksRows, getLook, setLook, resetLooks, stepPct, ovSvg } from './looks.js';
 import { PHONE_WIDE_MQ } from './phonelook.js';
+import { isRadio, liveLabel } from './livecore.js';   // 0.8.3: LIVE · 128 kbps AAC + the live wave
+import { setLiveWave } from './livewave.js';
 
 /** Now Playing - 0.0.8 layout per the "waveform river" mockup:
  *  [bordered visualizer panel: look name top-left, progress bar along its bottom edge with elapsed (left) / look name (center) / remaining (right)]
@@ -616,20 +618,23 @@ export function createNow(S, ctl) {
   function tickPos() {
     const n = S.now; if (!n) return;
     const pos = smoothPosition(n);
-    const live = isLive(n.item), dur = Number.isFinite(n.durationMs) && n.durationMs > 0 ? n.durationMs : S._smooth?.durationMs;
-    elv.textContent = n.item ? fmtTime(pos) : '--:--'; rev.textContent = !n.item ? '-:--' : live ? 'LIVE' : '-' + fmtTime(Math.max(0, dur - pos));
+    const live = isLive(n.item), radio = isRadio(n.item), lab = live ? (radio ? liveLabel(n) : 'LIVE') : '', dur = Number.isFinite(n.durationMs) && n.durationMs > 0 ? n.durationMs : S._smooth?.durationMs;
+    elv.textContent = n.item ? fmtTime(pos) : '--:--'; rev.textContent = !n.item ? '-:--' : live ? lab : '-' + fmtTime(Math.max(0, dur - pos));
+    // 0.8.3: a live STATION shows 'LIVE · 128 kbps AAC' and its position line becomes a wave that bounces with the mid range (a receiver stays plain 'LIVE')
+    for (const x of [prog, barProg, sProg, pnWave, pnLed, pnEq, phoneSeek]) setLiveWave(x, radio, (S._smooth?.state || n.state) === 'playing');
+    for (const x of [rev, barRev, sDur, phoneDuration, pillDur, lcdRev]) x.classList.toggle('lw-lbl', radio);
     const frac = live || !dur ? 0 : Math.min(1, pos / dur); fill.style.width = barFill.style.width = frac * 100 + '%'; knob.style.left = barKnob.style.left = frac * 100 + '%'; setVizProgress(live || !dur ? null : frac);
     barElv.textContent = sElv.textContent = elv.textContent; barRev.textContent = rev.textContent;
-    sDur.textContent = !n.item ? '-:--' : live ? 'LIVE' : fmtTime(dur || 0);
+    sDur.textContent = !n.item ? '-:--' : live ? lab : fmtTime(dur || 0);
     sFill.style.width = sLedFill.style.width = frac * 100 + '%'; sKnob.style.left = frac * 100 + '%'; sWaveClip.style.clipPath = sEqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`; ctlStrip.style.setProperty('--ns-frac', frac.toFixed(4));
     phoneElapsed.textContent = elv.textContent;
-    phoneDuration.textContent = !n.item ? '--:--' : live ? 'LIVE' : fmtTime(dur || 0);
+    phoneDuration.textContent = !n.item ? '--:--' : live ? lab : fmtTime(dur || 0);
     phoneFill.style.width = pLedFill.style.width = frac * 100 + '%'; pWaveClip.style.clipPath = pEqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`;   // t2724u
     const seekable = canSeekPhone();
     phoneSeek.setAttribute('aria-disabled', String(!seekable)); phoneSeek.tabIndex = seekable ? 0 : -1;
     phoneSeek.setAttribute('aria-valuenow', String(Math.round(frac * 100))); phoneSeek.setAttribute('aria-valuetext', phoneElapsed.textContent + ' of ' + phoneDuration.textContent);
     pillElv.textContent = clockVal.textContent = elv.textContent; lcdRev.textContent = rev.textContent;
-    pillDur.textContent = !n.item ? '-:--' : live ? 'LIVE' : fmtTime(dur || 0);
+    pillDur.textContent = !n.item ? '-:--' : live ? lab : fmtTime(dur || 0);
     ringVal.style.strokeDashoffset = String(100 - frac * 100); ctlPanel.style.setProperty('--np-frac', frac.toFixed(4)); phoneArt.style.setProperty('--np-frac', frac.toFixed(4)); for (const b of [sArtB, miniArtB, barArtB]) b.setFrac(frac);   // F96: sleeve vinyl
     ledFill.style.width = frac * 100 + '%';
     waveClip.style.clipPath = eqClip.style.clipPath = `inset(0 ${100 - frac * 100}% 0 0)`;
