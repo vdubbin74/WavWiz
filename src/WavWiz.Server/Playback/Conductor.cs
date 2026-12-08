@@ -7,7 +7,7 @@ namespace WavWiz.Server.Playback;
 public enum PlayState { Stopped, Playing, Paused }
 
 public sealed record NowPlaying(string State, int Index, long PositionMs, long DurationMs, QueueItem? Item, string? LiveTitle, string? Notice, bool Shuffle, string Repeat, long Version, int NextIndex = -1, QueueItem? NextTrack = null,
-    string? LiveArtist = null, string? LiveSong = null, bool LiveArt = false);   // 0.6.8-#8: radio song artist/title; LiveArt = a song picture is at /art/radio/{id}/live
+    string? LiveArtist = null, string? LiveSong = null, bool LiveArt = false, int? LiveKbps = null, string? LiveCodec = null);   // 0.8.3: LiveKbps/LiveCodec = the stream's own rate and codec; 0.6.8-#8: radio song artist/title; LiveArt = a song picture is at /art/radio/{id}/live
 
 /// <summary>
 /// Owns the queue and the house stream (spec 5.1, 10). One lock serializes the StreamEngine (single-threaded by contract); a 10 ms timer pumps it.
@@ -219,6 +219,7 @@ public sealed class Conductor : IDisposable
         {
             var r = new RadioDecoder(_ffmpeg, it.Location);
             r.Metadata += t => { _liveTitle = t; Bump(); Pub("now"); };
+            r.Format += () => { Bump(); Pub("now"); };            // 0.8.3: rate / codec learned (or changed after a reconnect)
             r.Status += t => { _notice = t == "Connecting..." ? null : t; };
             _radio = r; return r;
         }
@@ -595,7 +596,8 @@ public sealed class Conductor : IDisposable
         int nx = item == null ? -1 : UpcomingNoLock(idx);
         var live = item?.Kind == "radio" ? RadioLive.Parse(_liveTitle ?? _radio?.NowPlaying) : null;   // 0.6.8-#8
         return new NowPlaying(state, idx, pos, item?.DurationMs ?? 0, item, live?.Display, _notice, _shuffle, _repeat.ToString().ToLowerInvariant(), Interlocked.Read(ref _version),
-            nx, nx >= 0 && nx < _queue.Count ? _queue[nx] : null, live?.Artist, live?.Title, live?.ArtUrl != null);
+            nx, nx >= 0 && nx < _queue.Count ? _queue[nx] : null, live?.Artist, live?.Title, live?.ArtUrl != null,
+            item?.Kind == "radio" && _radio?.StreamKbps is > 0 and var kb ? kb : null, item?.Kind == "radio" ? _radio?.StreamCodec : null);
     }
     /// <summary>0.4.9 F73: the song that will really play when this one ends - the server is the source of truth for "Up next". Shuffle: the remembered
     /// pick (made now if there is none yet; the same pick the gapless pre-open, the auto-advance and Next use). Off: the list neighbour (Repeat All wraps).

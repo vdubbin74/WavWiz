@@ -11,7 +11,7 @@ public sealed class FakeIcyServer : IDisposable
     private readonly byte[] _mp3; private readonly CancellationTokenSource _cts = new();
     public int Port => ((IPEndPoint)_l.LocalEndpoint).Port;
     public int Connections; public volatile string Title = "First Artist - First Song"; public volatile int DropAfterBytes = int.MaxValue;
-    public bool Playlist; public string? SeenIcyRequest;
+    public bool Playlist; public string? SeenIcyRequest; public string? IcyBr, ContentType = "audio/mpeg";   // 0.8.3: icy-br / Content-Type the fake station announces
     public FakeIcyServer(byte[] mp3) { _mp3 = mp3; _l.Start(); _ = Task.Run(Accept); }
     private async Task Accept()
     {
@@ -30,7 +30,7 @@ public sealed class FakeIcyServer : IDisposable
                 await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.0 200 OK\r\nContent-Type: audio/x-scpls\r\nContent-Length: {body.Length}\r\n\r\n{body}")); return;
             }
             const int metaint = 8192;
-            await s.WriteAsync(Encoding.ASCII.GetBytes($"ICY 200 OK\r\nicy-name: Fake FM\r\nicy-metaint: {metaint}\r\nContent-Type: audio/mpeg\r\n\r\n"));
+            await s.WriteAsync(Encoding.ASCII.GetBytes($"ICY 200 OK\r\nicy-name: Fake FM\r\nicy-metaint: {metaint}\r\n{(IcyBr != null ? "icy-br: " + IcyBr + "\r\n" : "")}Content-Type: {ContentType}\r\n\r\n"));
             long sent = 0; int pos = 0; bool first = true;
             while (!_cts.IsCancellationRequested)
             {

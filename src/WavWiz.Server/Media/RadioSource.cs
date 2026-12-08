@@ -16,6 +16,11 @@ public sealed class RadioDecoder : IPcmDecoder
     public string? StationName { get; private set; }
     public string? NowPlaying { get; private set; }
     public int Reconnects { get; private set; }
+    /// <summary>0.8.3: what the station really sends - its bit rate in kbps and codec name ("AAC", "MP3", ...), read from the stream itself (ICY icy-br + Content-Type,
+    /// HLS BANDWIDTH/CODECS, else ffmpeg's own probe line); null while unknown. Never taken from the radio-browser listing.</summary>
+    public int? StreamKbps => _kbps > 0 ? _kbps : null; public string? StreamCodec => _codec;
+    private volatile int _kbps; private volatile string? _codec;
+    public event Action? Format;
     public event Action<string>? Metadata;
     public event Action<string>? Status;
     public Func<int, int> BackoffMs { get; init; } = attempt => Math.Min(30_000, 1000 << Math.Min(attempt, 5));
@@ -64,13 +69,28 @@ public sealed class RadioDecoder : IPcmDecoder
         return PlaylistParser.FirstUrl(text) ?? throw new InvalidDataException("playlist has no stream URL");
     }
 
+    /// <summary>0.8.3: ffmpeg is kept as quiet as before (loglevel error; errors go to the fallback parser all the same). It is asked for its stream
+    /// info ("loglevel info", with "-nostats" so no progress lines) ONLY while the rate or codec is still unknown (no icy-br / Content-Type, no HLS master), so a
+    /// station that says nothing about its stream still gets "LIVE · 64 kbps MP3". ffmpeg's own probe gives its ESTIMATED bit rate, which can be off for a
+    /// variable-rate stream; the station's own icy-br / BANDWIDTH always wins.</summary>
+    private volatile bool _probeInfo = true;
+    private void SetFormat(RadioStreamInfo i)
+    {
+        bool ch = false;
+        if (StreamKbps == null && i.Kbps is { } k && k != _kbps) { _kbps = k; ch = true; }              // first value wins: the station's own headers / playlist beat ffmpeg's estimate
+        if (_codec == null && i.Codec is { } c) { _codec = c; ch = true; }
+        if (ch) Format?.Invoke();
+    }
     private Process StartFfmpeg(string input)
     {
         var psi = new ProcessStartInfo(_ffmpeg) { RedirectStandardInput = input == "pipe:0", RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-i", input, "-vn", "-f", "f32le", "-ac", "2", "-ar", "48000", "pipe:1" }) psi.ArgumentList.Add(a);
+        var lines = new System.Text.StringBuilder();
+        bool probe = _probeInfo && !(_kbps > 0 && _codec != null);      // the station already said both: ffmpeg stays as quiet as before
+        foreach (var a in new[] { "-nostdin", "-hide_banner", "-loglevel", probe ? "info" : "error", "-nostats", "-i", input, "-vn", "-f", "f32le", "-ac", "2", "-ar", "48000", "pipe:1" }) psi.ArgumentList.Add(a);
         if (input == "pipe:0") psi.ArgumentList.Remove("-nostdin");
         var p = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg did not start");
-        p.ErrorDataReceived += (_, _) => { };
+        if (probe) p.ErrorDataReceived += (_, e) => { if (e.Data == null) return; if (lines.Length < 6000) lines.Append(e.Data).Append('\n'); if (e.Data.TrimStart().StartsWith("Output #", StringComparison.Ordinal)) { _probeInfo = false; if (RadioStreamInfo.FromFfmpegInput(lines.ToString()) is { } i) SetFormat(i); } };
+        else p.ErrorDataReceived += (_, _) => { };
         p.BeginErrorReadLine();
         return p;
     }
@@ -108,6 +128,7 @@ public sealed class RadioDecoder : IPcmDecoder
             try
             {
                 var text = await _http.GetStringAsync(media, ct);
+                if (RadioStreamInfo.FromHlsMaster(text) is { } hi) SetFormat(hi);          // 0.8.3: a master playlist names the variant's BANDWIDTH and CODECS
                 if (HlsMeta.Variant(text, media) is { } v && v != media) { media = v; continue; }
                 waitMs = Math.Clamp((int)(HlsMeta.TargetDuration(text) * 1000), 5_000, 15_000);
                 var title = HlsMeta.LastTitle(text);
@@ -124,6 +145,7 @@ public sealed class RadioDecoder : IPcmDecoder
         using var conn = IcyConnection.Open(url, "WavWiz/" + Core.WavWizInfo.Version, _cts.Token);
         int metaint = conn.Headers.TryGetValue("icy-metaint", out var mi) && int.TryParse(mi, out var m) ? m : 0;
         if (conn.Headers.TryGetValue("icy-name", out var nm)) StationName = nm;
+        SetFormat(RadioStreamInfo.FromHeaders(conn.Headers));
         var body = conn.Body;
         using var ff = StartFfmpeg("pipe:0");
         using var reg = _cts.Token.Register(() => { try { ff.Kill(true); } catch { } });
@@ -332,5 +354,79 @@ public sealed record RadioLive(string Display, string? Artist, string? Title, st
     {
         int i = s.IndexOf(" - ", StringComparison.Ordinal);
         return i > 0 && i < s.Length - 3 ? (s[..i].Trim(), s[(i + 3)..].Trim()) : (s, null);
+    }
+}
+
+/// <summary>0.8.3: the bit rate and codec of a live radio stream, for the "LIVE · 128 kbps AAC" line. Pure parsing of what the station itself sends.</summary>
+public sealed record RadioStreamInfo(int? Kbps, string? Codec)
+{
+    /// <summary>ICY headers: icy-br ("128" or "128,128"; 8-1024 kbps accepted) and Content-Type.</summary>
+    public static RadioStreamInfo FromHeaders(IReadOnlyDictionary<string, string> h)
+    {
+        int? kbps = null;
+        if (h.TryGetValue("icy-br", out var br) && br != null)
+        {
+            var first = br.Split(',', ';', ' ')[0].Trim();
+            if (int.TryParse(first, out var k) && k is >= 8 and <= 1024) kbps = k;
+        }
+        h.TryGetValue("content-type", out var ct);
+        return new RadioStreamInfo(kbps, CodecFromContentType(ct));
+    }
+    public static string? CodecFromContentType(string? ct)
+    {
+        if (string.IsNullOrWhiteSpace(ct)) return null;
+        var t = ct.Split(';')[0].Trim().ToLowerInvariant();
+        return t switch
+        {
+            "audio/mpeg" or "audio/mp3" or "audio/mpeg3" or "audio/x-mpeg" => "MP3",
+            "audio/aac" or "audio/aacp" or "audio/x-aac" or "audio/mp4" or "audio/x-m4a" or "audio/mp4a-latm" => "AAC",
+            "audio/ogg" or "application/ogg" or "audio/vorbis" => "Ogg",
+            "audio/opus" => "Opus",
+            "audio/flac" or "audio/x-flac" => "FLAC",
+            _ => null,
+        };
+    }
+    /// <summary>HLS master playlist: the first variant's BANDWIDTH (AVERAGE-BANDWIDTH wins) in kbps and CODECS (mp4a.40.x = AAC). Null for a media playlist.</summary>
+    public static RadioStreamInfo? FromHlsMaster(string text)
+    {
+        foreach (var raw in text.Split('\n'))
+        {
+            var l = raw.Trim(); if (!l.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal)) continue;
+            var a = l[18..]; int? kbps = null; string? codec = null;
+            var avg = System.Text.RegularExpressions.Regex.Match(a, @"(?:^|,)AVERAGE-BANDWIDTH=(\d+)"); var bw = System.Text.RegularExpressions.Regex.Match(a, @"(?:^|,)BANDWIDTH=(\d+)");
+            var m = avg.Success ? avg : bw;
+            if (m.Success && long.TryParse(m.Groups[1].Value, out var bps) && bps >= 8000) kbps = (int)Math.Round(bps / 1000.0);
+            var cm = System.Text.RegularExpressions.Regex.Match(a, "CODECS=\"([^\"]*)\"");
+            if (cm.Success) foreach (var c in cm.Groups[1].Value.Split(',')) { codec = CodecFromHls(c.Trim()); if (codec != null) break; }
+            return kbps == null && codec == null ? null : new RadioStreamInfo(kbps, codec);
+        }
+        return null;
+    }
+    private static string? CodecFromHls(string c)
+    {
+        c = c.ToLowerInvariant();
+        if (c.StartsWith("mp4a.40.34") || c == "mp3") return "MP3";
+        if (c.StartsWith("mp4a.40.")) return "AAC";
+        if (c.StartsWith("mp4a.6b") || c.StartsWith("mp4a.69")) return "MP3";
+        if (c.StartsWith("opus")) return "Opus"; if (c.StartsWith("flac")) return "FLAC"; if (c.StartsWith("vorbis")) return "Vorbis";
+        if (c.StartsWith("ac-3")) return "AC-3"; if (c.StartsWith("ec-3")) return "E-AC-3";
+        return null;
+    }
+    /// <summary>ffmpeg's "Stream #0:0: Audio: aac (LC), 44100 Hz, stereo, fltp, 128 kb/s" line; null for any other line.</summary>
+    public static RadioStreamInfo? FromFfmpegInput(string log)
+    {
+        int a = log.IndexOf("Input #", StringComparison.Ordinal); if (a < 0) return null;
+        int b = log.IndexOf("Output #", a, StringComparison.Ordinal); var part = b < 0 ? log[a..] : log[a..b];
+        foreach (var l in part.Split('\n')) if (FromFfmpegLine(l) is { } i) return i;
+        return null;
+    }
+    /// <summary>One "Stream #...: Audio: ..." line.</summary>
+    public static RadioStreamInfo? FromFfmpegLine(string line)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(line, @"Stream #\d+:\d+.*?: Audio: ([A-Za-z0-9_]+)(?: \(([^)]*)\))?(?:[^\n]*?(\d+) kb/s)?");
+        if (!m.Success) return null;
+        string? codec = m.Groups[1].Value.ToLowerInvariant() switch { "mp3" or "mp3float" => "MP3", "aac" or "aac_latm" => (m.Groups[2].Value.StartsWith("HE-AAC") ? "HE-AAC" : "AAC"), "vorbis" => "Vorbis", "opus" => "Opus", "flac" => "FLAC", _ => null };
+        int? kbps = m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out var k) && k is >= 8 and <= 1024 ? k : null;
+        return codec == null && kbps == null ? null : new RadioStreamInfo(kbps, codec);
     }
 }
