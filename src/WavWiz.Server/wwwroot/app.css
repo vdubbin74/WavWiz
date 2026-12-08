@@ -8439,6 +8439,12 @@ html[data-animwake] .inp-tile.playing .inp-ic[data-ic=vinyl] svg{animation:none 
    overflow stays hidden so the art and the bar are clipped to the curve. The floating mini (queue-only expanded view) matches too. */
 html.lacq .desk.libexpanded .minicol,html.lacq .desk.listexpanded:not(.libexpanded):not(.devexpanded) .minicol .mp{border-radius:var(--lq-r)!important;border-color:var(--lq-bd)!important;overflow:hidden;box-shadow:inset 0 1px 0 var(--lq-hi),var(--lq-sh)}
 html.lacq .desk.libexpanded .minicol .mp{border-radius:0 0 var(--lq-r) var(--lq-r)!important}
+/* 0.8.3 popover audit (Trevor): every popover wears the standard menu (openCtx .ctxmenu) look - same panel, accent border, 3px corners and
+   shadow. The form popovers (New playlist name, Add a station) and the Keep playing / Copy queue pickers had a larger shadow, and the pickers'
+   rows were pills; their rows now have the menu row shape (3px corners, 7px 10px padding). */
+.wwpop,.plpicker{box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.plpicker .plp-sort{border-radius:3px!important;padding:7px 10px}
+
 /* 0.8.1 t2726u: the MASTER VOLUME row's round Mute-all and Volume mixer buttons wear the theme like the speaker pill beside them (.zs-master):
    accent border, accent-tinted fill, accent icon; hover / press lean further in. Muted (amber) and the open mixer (filled accent) keep their
    own states. Circle shape stays from the shared button style. Phone and PC (every layout that shows the master row). */
