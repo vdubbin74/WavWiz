@@ -70,6 +70,46 @@ export function isNarrowLayout(innerW, z = 1, dpr = 1, screenW = 0, extra = null
   return !(innerW > NARROW_MAX);
 }
 
+/** 0.8.3: the desktop layout's own CSS sits in @media (min-width:1101px) blocks (and phone-width tweaks in (max-width:1100px) ones). When a window
+ *  that fills its monitor keeps the desktop layout with a CSS viewport of 1100 or less (a 4K TV at 350 %, or WebView2 / browser page zoom on top of
+ *  300 % / 250 %), the script said "desktop" but those media blocks said "phone width": the expanded Library lost Up next (base grid: Library + a 0 px
+ *  column + the Devices rail, bottom bar shown) and Roomy's rules never applied, so Roomy looked like Full. While that happens the width breakpoint is
+ *  re-pointed to the desktop: min-width:1101px blocks match, max-width:1100px blocks do not. Everything is put back as soon as the window is wider
+ *  again or really gets the phone look. Other breakpoints (1280 px etc.) keep using the real width. Pure over the CSSOM it is given. */
+const WIDE_RE = /\(\s*min-width\s*:\s*1101px\s*\)/i, NARROW_RE = /\(\s*max-width\s*:\s*1100px\s*\)/i;
+const wideSaved = new Map();   // CSSMediaRule -> original mediaText
+/** Pure: one media list's text as the desktop sees it ("(min-width: 1101px)" -> "all", "... and (max-width: 1100px)" -> "not all"). null = unchanged. */
+export function wideMediaText(text) {
+  const parts = String(text || '').split(','), out = [];
+  let changed = false;
+  for (const raw of parts) {
+    const m = raw.trim();
+    if (NARROW_RE.test(m)) { out.push('not all'); changed = true; continue; }
+    if (WIDE_RE.test(m)) { const rest = m.replace(/\s*and\s*\(\s*min-width\s*:\s*1101px\s*\)/ig, '').replace(/\(\s*min-width\s*:\s*1101px\s*\)\s*and\s*/ig, '').trim(); out.push(WIDE_RE.test(rest) || !rest ? 'all' : rest); changed = true; continue; }
+    out.push(m);
+  }
+  return changed ? out.join(', ') : null;
+}
+function eachMediaRule(rules, fn) {
+  for (const r of Array.from(rules || [])) {
+    if (r && r.media && typeof r.media.mediaText === 'string' && r.cssRules) fn(r);
+    if (r && r.cssRules) eachMediaRule(r.cssRules, fn);
+  }
+}
+/** Turn the desktop width remap on / off for every same-origin style sheet of `doc`. Returns how many media rules are remapped now. */
+export function setWideMedia(on, doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc) return 0;
+  if (!on) { for (const [r, t] of wideSaved) { try { r.media.mediaText = t; } catch { /* sheet gone */ } } wideSaved.clear(); try { doc.documentElement?.classList.remove('widemedia'); } catch { /* node */ } return 0; }
+  for (const sh of Array.from(doc.styleSheets || [])) {
+    let rules = null; try { rules = sh.cssRules; } catch { rules = null; }   // a cross-origin sheet cannot be read: skip it
+    eachMediaRule(rules, r => { if (wideSaved.has(r)) return; const t = r.media.mediaText, n = wideMediaText(t); if (n == null) return; try { r.media.mediaText = n; wideSaved.set(r, t); } catch { /* read-only */ } });
+  }
+  try { doc.documentElement?.classList.add('widemedia'); } catch { /* node */ }
+  return wideSaved.size;
+}
+/** Pure: does a desktop-layout window need the remap? (not the phone look, and the CSS viewport is at phone width) */
+export const needsWideMedia = (phonelookOn, innerW) => !phonelookOn && Number(innerW) > 0 && Number(innerW) <= NARROW_MAX;
+
 /** Live window measurements for isNarrowLayout / installPhoneLook. */
 export function windowLayout(win = typeof globalThis !== 'undefined' ? globalThis : null, root = typeof document !== 'undefined' ? document.documentElement : null) {
   let z = 1;
@@ -103,6 +143,7 @@ export function installPhoneLook(realPhone, doc = typeof document !== 'undefined
     const on = phoneLook(realPhone, narrow);
     let prev = false; try { prev = !!root.classList.contains('phonelook'); } catch { prev = false; }
     root.classList.toggle('phonelook', on);
+    try { if (typeof document !== 'undefined' && doc === document) setWideMedia(needsWideMedia(on, globalThis.innerWidth), doc); } catch { /* node */ }   // 0.8.3
     if (prev !== on) {
       try { (doc.defaultView || globalThis).dispatchEvent?.(new CustomEvent('wavwiz:phonelook', { detail: on })); } catch { /* node */ }
     }
@@ -111,5 +152,7 @@ export function installPhoneLook(realPhone, doc = typeof document !== 'undefined
   try { mq?.addEventListener ? mq.addEventListener('change', paint) : mq?.addListener?.(paint); } catch { /* old engines */ }
   try { const win = doc?.defaultView; win?.addEventListener?.('resize', paint); } catch { /* node */ }
   try { globalThis.chrome?.webview?.addEventListener('message', ev => { if (ev?.data?.cmd === 'win') paint(); }); } catch { /* not the Player */ }
+  // 0.8.3: a style sheet that loads later (a lazy panel's CSS) gets the same desktop width remap
+  try { if (typeof MutationObserver === 'function' && doc === document && doc.head) new MutationObserver(ms => { if (!root.classList.contains('widemedia')) return; for (const m of ms) for (const n of m.addedNodes) if (n.tagName === 'LINK' || n.tagName === 'STYLE') { n.addEventListener?.('load', () => setWideMedia(true, doc)); setWideMedia(true, doc); } }).observe(doc.head, { childList: true }); } catch { /* old engines */ }
   return paint();
 }
