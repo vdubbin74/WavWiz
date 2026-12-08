@@ -109,6 +109,8 @@ public sealed partial class LibraryService
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND bits IS NULL AND missing=0 AND " + LosslessSql, r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.bpmread") == null)    // 0.8.2: BPM tag for Start station (the same pass as the ISRC re-read on an upgrade from 0.8.1)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND bpm IS NULL AND missing<>1", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
+                if (_db.Setting("library.durread") == null)    // 0.8.3: songs stored with no length (false MPEG "Layer 1" header) are re-read once with Mp3Probe
+                    foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND (duration_ms IS NULL OR duration_ms<=0 OR (codec LIKE '%Layer 1' AND LOWER(path) LIKE '%.mp3')) AND missing<>1", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 if (_db.Setting("library.f24reread") == null)
                     foreach (var p in _db.Query("SELECT path FROM track WHERE root_id=$r AND artist='Unknown Artist'", r => r.GetString(0), ("$r", root.Id))) upgrade.Add(p);
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -153,7 +155,7 @@ public sealed partial class LibraryService
                 Db.Exec(c, "UPDATE library_root SET last_scan_at=$t, last_error=NULL WHERE id=$i", null, ("$t", DateTimeOffset.UtcNow.ToString("O")), ("$i", root.Id));
             }
         }
-        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); _db.SetSetting("library.bitsread", "true"); _db.SetSetting("library.bpmread", "true"); } catch { } Changed?.Invoke(); }
+        finally { Thread.CurrentThread.Priority = oldPriority; Scanning = false; Progress = null; if (!ct.IsCancellationRequested) try { _db.SetSetting("library.f24reread", "true"); _db.SetSetting("library.isrcread", "true"); _db.SetSetting("library.bitsread", "true"); _db.SetSetting("library.bpmread", "true"); _db.SetSetting("library.durread", "true"); } catch { } Changed?.Invoke(); }
         ScanProgress?.Invoke(new { done = 0, total = 0, root = "", finished = true });
         return new ScanResult(added, updated, same, missing, errors, sw.Elapsed, msgs);
     }
@@ -182,6 +184,9 @@ public sealed partial class LibraryService
             try { if (tf.Properties.BitsPerSample > 0) bits = tf.Properties.BitsPerSample; } catch { }   // 0.8.2: quality badge (lossless files; lossy ones report 0)
             if (!string.IsNullOrWhiteSpace(tf.Properties.Description)) codec = tf.Properties.Description;
         }
+        // 0.8.3: TagLib# read no length or a wrong one (it synced on a false "Layer 1" header after the tag; real .mp3 files are Layer III): find the real MPEG frames and measure them (Mp3Probe)
+        if ((dur <= 0 || br is null or <= 0 || codec.EndsWith("Layer 1", StringComparison.Ordinal)) && f.Extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) && Mp3Probe.Probe(f.FullName) is { } mp)
+        { dur = mp.DurationMs; br = mp.BitrateKbps; sr = mp.SampleRate; ch = mp.Channels; codec = mp.Codec; }
         // 0.4.4 F24: "Unknown Artist" only when nothing names the artist (the missing-tag flag stays, so Fix tags still offers to write it). Files tagged with just an album artist (TPE2 / "Album Artist", common
         // from some rippers and stores) and untagged files named "Artist - Title" used to read as Unknown Artist.
         if ((flags & TagFlags.Artist) != 0)
