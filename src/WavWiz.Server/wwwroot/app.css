@@ -8409,6 +8409,12 @@ html[data-rm="on"] .inp-tile.playing .inp-ic[data-ic=vinyl] svg{animation:none !
    The track column (--f70w, set by JS to the zone bar width) is unchanged, so the master slider keeps the zone / speaker bar width. */
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{grid-template-columns:var(--f70w) 40px 28px 28px!important;column-gap:6px}
 :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p>.dvol-master>:nth-child(3){min-width:40px;width:40px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 0.8.3 fix (Trevor): the 40px % slot above pushed the master Mute and Volume mixer buttons (and All off / All on / Link all) past the right edge of the
+   Standard Devices panel, which clipped them; opening the Volume Mixer also scrolled the column 13px sideways to reveal the focused mixer button, cutting the
+   left edge. The track column may now shrink below the zone bar width (--f70w stays its maximum, so it is unchanged whenever everything fits), the % slot is
+   28px (Consolas 12px "100%" is 26px) and the gaps are 4px, so the row ends inside the panel. MASTER stays on its own line above the slider. */
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{grid-template-columns:minmax(0,var(--f70w)) 28px 28px 28px!important;column-gap:4px}
+:is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p>.dvol-master>:nth-child(3){min-width:28px;width:28px}
 /* 0.8.3 (Trevor): Zone settings - the "Pick another…" reference dropdown was a full-size select next to the small pill buttons (Remove, Open queue,
    Rename, Delete zone). Same small pill as .btn.sm on PC; the phone keeps its 44px touch rows, TV its own sizes. */
 html:not(.handset):not(.tv) .zp42-ref .wwdd.zp42-refpick{min-height:26px;height:26px;padding:3px 10px;font-size:12px;line-height:1.2}
