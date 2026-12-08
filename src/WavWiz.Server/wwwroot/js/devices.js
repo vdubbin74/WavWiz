@@ -19,6 +19,7 @@ import { lockBody, unlockBody } from './sheetlock.js';   // F262-fix-B: real iOS
 import { itemArtUrl } from './art.js';
 import { NARROW_MAX } from './phonelook.js';
 import * as Z from './zones40.js';
+import { levelMembers, capBypass } from './bplock.js';   // 0.8.3
 import { attachCtx, closeCtx, speakerMenuItems, zoneMenuItems } from './ctxmenu.js';
 import { swapQuestion, offerSwap } from './zoneref.js';   // 0.6.8-#15
 import { speakerRefSec } from './refrec.js';   // 0.7.1: recommended reference
@@ -205,7 +206,7 @@ function volumeRow(S, ctl, z) {
   const pct = h('span', { class: 'pct' }, Math.round(z.volume) + '%');
   const vol = h('input', { type: 'range', min: 0, max: 100, value: z.volume, 'aria-label': `${z.name} volume`, oninput: ev => { pct.textContent = ev.target.value + '%'; clearTimeout(vol._t); vol._t = setTimeout(() => ctl.act(`/zones/${z.id}`, { volume: +ev.target.value }, 'PATCH'), 100); } });
   ro(vol, canControl(S), 'Your access is view-only.');
-  if (z.volLocked) { const lk = h('span', { class: 'vlock', title: `Max volume locked at ${Math.round(z.volCap ?? 100)}%`, 'aria-label': `Max volume locked at ${Math.round(z.volCap ?? 100)}%` }, icon('lock')); queueMicrotask(() => pct.parentNode ? pct.before(lk) : vol.parentNode && vol.after(lk)); }   // 0.3.2 F18 padlock by the bar
+  if (z.volLocked && !capBypass(z)) { const lk = h('span', { class: 'vlock', title: `Max volume locked at ${Math.round(z.volCap ?? 100)}%`, 'aria-label': `Max volume locked at ${Math.round(z.volCap ?? 100)}%` }, icon('lock')); queueMicrotask(() => pct.parentNode ? pct.before(lk) : vol.parentNode && vol.after(lk)); }   // 0.3.2 F18 padlock by the bar
   return { vol, pct, mute: muteButton(S, ctl, z) };
 }
 function onSwitch(S, ctl, z) {
@@ -315,7 +316,7 @@ function masterMuteButton(S, ctl) {
 /** Members of a zone (device rows), in the zone's order. Pure. */
 export const zoneMembers = (zones, g) => (zones || []).filter(z => (g.deviceIds || []).includes(z.id));
 /** Zone level = the average of its speakers (rounded). Pure. */
-export const zoneLevel = (zones, g) => { const ms = zoneMembers(zones, g); return ms.length ? Math.round(ms.reduce((a, z) => a + z.volume, 0) / ms.length) : 0; };
+export const zoneLevel = (zones, g) => { const all = zoneMembers(zones, g), ms = levelMembers(all); return ms.length ? Math.round(ms.reduce((a, z) => a + z.volume, 0) / ms.length) : (all.length ? 100 : 0); };   // 0.8.3: a fixed 100 % bit-perfect speaker is not in the level
 /** Zone muted = every member muted. Pure. */
 export const zoneMuted = (zones, g) => { const ms = zoneMembers(zones, g); return ms.length > 0 && ms.every(z => z.muted); };
 /** The client mirror of the server's offset-keeping move (ZoneVolume.Shift): virtual levels shift, real = clamped. Pure. */
@@ -966,7 +967,7 @@ function tree42Kit(S, ctl, X) {
   const live42 = () => JSON.stringify([S.cast?.active ? [S.cast.kind, S.cast.zones, S.cast.name] : 0, (S.zones || []).map(z => Math.round(z.volume)),
     (S.groups || []).map(g => [g.now?.state, g.now?.title, g.now?.artist, g.now?.durationMs, Math.floor((g.now?.positionMs || 0) / 10000), (g.now?.positionMs || 0) > 0]), S.jb?.own ? [S.jb.now?.title, S.jb.now?.state] : null]);
   const openSig42 = () => { let a = '', b = ''; try { a = sessionStorage.getItem('wavwiz.qb42.open') || ''; } catch { /* */ } try { b = localStorage.getItem('wavwiz.zfold') || ''; } catch { /* */ } return a + '|' + b + '|' + mxFoldSig(); };   // F266: zone folds rebuild the tree; HWMP-31: the mixer's folds too   // DIG-R1: idle expand preference participates in cache
-  const sig42 = () => JSON.stringify([!!S.cast?.active, (S.zones || []).map(z => [z.id, z.name, z.enabled, z.connected, z.muted, z.volLocked, z.volCap, z.room?.state, z.reference, chosenOutput(z)?.notCalibrated, z.outputs?.length]),
+  const sig42 = () => JSON.stringify([!!S.cast?.active, (S.zones || []).map(z => [z.id, z.name, z.enabled, z.connected, z.muted, z.volLocked, z.volCap, !!capBypass(z), z.room?.state, z.reference, chosenOutput(z)?.notCalibrated, z.outputs?.length]),
     (S.groups || []).map(g => [g.id, g.name, g.deviceIds, g.playbackId, g.linked, g.online, g.referenceId, g.refNote, g.recommendedId, g.refFlag?.kind, g.houseOffsetMs]), Z.current()?.key, X.spk, X.zsel, isAdmin(S), canControl(S), S.jb?.deviceIds, S.jb?.own, S.jb?.showInDevices, S.jb?.running, orderedGroups(S.groups || []).map(g => g.id), getCardOrder(), openSig42(), isMixerOpen()]);   // 0.6.9 #12: the shared card order (Jukebox / Unassigned / AirPlay moves too) rebuilds   // 0.4.6 F30 + DIG-R1 open pref
   const st42 = { get spk() { return X.spk; }, get zone() { return X.zsel; },
     onZone: id => { X.zsel = id; X.spk = null; try { sessionStorage.removeItem('wavwiz.spk'); } catch { /* private mode */ } if (X.size === 'expanded' || X.size === 'phone') X.draw(true); else { X.f69from = X.size; ctl.setDevSize?.('expanded'); } },
@@ -1499,10 +1500,10 @@ export const rowKey = (hl, dim, addable, ng) => `${hl ? 1 : 0}|${dim ? 1 : 0}|${
 // J3: a locked max volume makes the bar visibly different (second theme color, hatched track past the cap, a marker at the cap) and the thumb
 // stops at the cap while dragging (the server clamps every source as well).
 /** The cap a bar must respect, or null (pure). Locked caps only: an unlocked cap limits nothing. */
-export const capOf = z => (z && z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null);
+export const capOf = z => (z && z.volLocked && z.volCap != null && z.volCap < 100 && !capBypass(z) ? Math.max(0, Math.min(100, z.volCap)) : null);   // 0.8.3: no CAP while bit-perfect bypasses the volume (cap kept)
 /** The highest level a zone bar can reach = the average of each member's limit (pure; null when no member is capped). */
 export function zoneCap(zones, g) {
-  const ms = zoneMembers(zones, g); if (!ms.length || !ms.some(z => capOf(z) != null)) return null;
+  const ms = levelMembers(zoneMembers(zones, g)); if (!ms.length || !ms.some(z => capOf(z) != null)) return null;   // 0.8.3: fixed bit-perfect speakers are not moved, so not in the zone cap
   return Math.round(ms.reduce((a, z) => a + (capOf(z) ?? 100), 0) / ms.length);
 }
 /** A slider value clamped to the cap (pure). */
@@ -1519,6 +1520,7 @@ export function cardTags3(z) {
   if (z.muted) t.push({ k: 'muted', text: 'MUTED', title: 'Muted - press the mute button to unmute' });
   if (z.connected && !z.reference && o && o.notCalibrated) t.push({ k: 'nodelay', text: 'NO DELAY', title: 'The delay is not set yet: Settings › Delay › Calibrate' });
   if (cap != null) t.push({ k: 'capped', text: `CAP ${Math.round(cap)}%`, label: `Volume capped at ${Math.round(cap)}%`, title: `Max volume locked at ${Math.round(cap)}%`, lock: true });   // 0.7.3 t2249u: short tag, full words in the tooltip / aria-label
+  if (capBypass(z)) t.push({ k: 'bpfixed', text: 'FIXED 100%', label: 'Volume fixed at 100 % (Bit-perfect)', title: 'Bit-perfect at a fixed 100 %: the zone volume leaves this speaker alone. Use your amplifier’s volume.', lock: true });   // 0.8.3
   if (isPhoneZone(z)) t.push({ k: 'role', text: 'SPEAKER', title: 'This phone plays music.' });
   return t;
 }

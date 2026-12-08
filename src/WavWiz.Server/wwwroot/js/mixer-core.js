@@ -2,6 +2,7 @@
 // All zones scales every on speaker relative to where they are now; a zone slider scales its own speakers relative to each other;
 // a speaker slider changes only that speaker. Scaling always starts from the snapshot taken when the drag began, so ratios survive a
 // drag down to 0 and back up (nothing collapses to the same value on the way).
+import { levelMembers } from './bplock.js';   // 0.8.3
 export const clamp = (v, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, v));
 /** The level a group of speakers shows: its loudest member (so the slider never sits below a speaker it moves). */
 export const groupLevel = vols => (vols.length ? Math.max(...vols) : 0);
@@ -35,7 +36,9 @@ export function phoneZoneMembers(zones, deviceIds) {
   return uniqueMembers((zones || []).filter(z => ids.has(z.id) && z.enabled !== false));
 }
 /** Rounded max level for a phone zone/NP slider. */
-export const phoneZoneLevel = zs => Math.round(groupLevel((zs || []).map(z => z.volume)));
+// 0.8.3: a fixed 100 % bit-perfect speaker is not part of the zone level (its saved level stays underneath, often 100): counting it made the zone
+// slider jump back to 100 after every move. Every member fixed: 100 (the slider is locked, see allBpLocked).
+export const phoneZoneLevel = zs => { const all = (zs || []).filter(Boolean), m = levelMembers(all); return m.length ? Math.round(groupLevel(m.map(z => z.volume))) : (all.length ? 100 : 0); };
 /**
  * Phone max-based zone drag sender (NP + phone Devices). Snapshot ratios on first apply of a gesture;
  * cancel() drops pending PATCHes (membership/permission/zone change, refresh, close).

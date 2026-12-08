@@ -12,6 +12,7 @@ import { eqArea, eqLockBox } from './eqview.js';
 import { groupPresets } from './eqsettings.js';
 import { spectrumTap } from './viz.js';
 import { bitPerfectCard, bpVolumeLocked, bpSkipsProcessing, bpFellBack, DIRECT_BP_NOTE, DIRECT_BP_FALLBACK_NOTE, DIRECT_BP_FALLBACK_OFF_NOTE } from './bitperfect.js';   // 0.8.0
+import { capBypass } from './bplock.js';   // 0.8.3
 import { setLocal, watchVol, isBusy, speaker } from './volstore.js';   // 0.8.1 HWMP-35 rest: live preview on every other bar
 import { TEXT_MS, SAVED_FADE_MS, SAVED_TEXT, FAIL_TEXT, snapSpeaker, snapDiff, speakerWriter, textDebounce, fieldHold } from './spkautosave.js';
 import { CHANNELS, normChannel } from './roomeq.js';   // 0.8.1 item 12 Stereo pair
@@ -120,6 +121,17 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const capRow = slider({ label: 'Max volume', min: 0, max: 100, value: capVal(), fmt: v => v + '%', ok: admin, hint: 'Only an admin can change the max volume.',
     onChange: v => { const lock = v < 100; z.volCap = v; z.volLocked = lock; paintCap(); markEdit('volcap'); writer.enqueue('volcap', () => Promise.resolve().then(() => ctl.act(`/zones/${z.id}/volcap`, { cap: v, locked: lock }, 'PUT')).then(() => toast(lock ? `${z.name}: max volume locked at ${v}%` : `${z.name}: no max volume`))); } });
   const capTitle = () => capRow.querySelector('.spk-l span').textContent = 'Max volume';
+  // 0.8.3: while bit-perfect plays at a fixed 100 % the software volume is bypassed, so Max volume can't limit anything: greyed and not editable, with one
+  // line saying why. The saved cap is kept (never written here) and the control comes back the moment the bypass ends.
+  const capHint = h('div', { class: 'small dim spk-caphint', 'data-act': 'spk-caphint', hidden: true });
+  capRow.append(capHint);
+  let capOff = false;
+  function paintCapBypass(why) {
+    const r = capRow._input || capRow.querySelector('input[type=range]'); if (!r) return;
+    capOff = !!why; capRow.classList.toggle('spk-bypassed', capOff); capHint.hidden = !capOff; capHint.textContent = why || '';
+    if (capOff) { r.disabled = true; r.setAttribute('aria-disabled', 'true'); r.dataset.bpLocked = '1'; }
+    else if (r.dataset.bpLocked) { delete r.dataset.bpLocked; if (admin) { r.disabled = false; r.removeAttribute('aria-disabled'); } }
+  }
   const delayRow = () => { const o = cur(); return slider({ label: 'Delay / sync offset', min: 0, max: 600, step: 1, value: Math.round(o?.latencyMs ?? 0), fmt: v => `${v >= 0 ? '+' : ''}${v} ms`, ok: !!o && tune, hint: 'Only this device’s own owner or an admin can change the delay.',
     onChange: v => { const c = cur(); if (c) { c.latencyMs = v; markEdit('delay'); const did = c.deviceId, ms = v; writer.enqueue('delay', () => api(`/outputs/${encodeURIComponent(did)}/latency`, { method: 'PUT', body: { latencyMs: ms, playerId: z.playerId, live: true, method: 'manual' } }).then(() => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('wavwiz:zonesdata')); })); } } }); };
   // 0.4.6 F45: fine -/+ (1 ms per tap, press-and-hold repeats, accelerating) either side of the Delay value only. The wheel fine-tune stays.
@@ -449,6 +461,7 @@ export function speakerSettings(S, ctl, z0, parts = {}) {
   const volNote = h('div', { class: 'small spk-direct-vol' });
   // 0.8.1 HWMP-36: lock / unlock the Volume bar for fixed 100 % bit-perfect. z.volume (the saved level) is never touched, so unlocking puts it back.
   function paintVolLock(on) {
+    const o = cur(); paintCapBypass(on ? capBypass({ outputs: [{ ...o, active: true }] }) : null);   // 0.8.3
     const r = vol._input; if (!r) return;
     if (on) { volLocked = true; r.value = '100'; vol.querySelector('.spk-v').textContent = '100%'; r.disabled = true; r.setAttribute('aria-disabled', 'true'); r.dataset.bpLocked = '1'; r.title = 'Bit-perfect, fixed 100 %: use your amplifier’s volume.'; volBar.classList.add('bp-locked'); paintCap(); }
     else if (volLocked) { volLocked = false; r.value = String(Math.round(z.volume)); vol.querySelector('.spk-v').textContent = Math.round(z.volume) + '%'; delete r.dataset.bpLocked; r.title = ''; volBar.classList.remove('bp-locked'); paintCap(); if (can) { r.disabled = false; r.removeAttribute('aria-disabled'); } }

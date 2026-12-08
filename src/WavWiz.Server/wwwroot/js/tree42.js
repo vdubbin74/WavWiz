@@ -7,6 +7,14 @@ import { icon, setIcon, setChev, iconSvg, chevName } from './icons.js';
 import { phoneZoneMembers, phoneZoneLevel, phoneZoneVolWriter, uniqueMembers } from './mixer-core.js';   // F250-P8: phone Devices max-based (desktop average untouched)
 import { startPointerDrag, pointerDropTarget, scrollParentOf } from './pdrag.js';
 import * as Z from './zones40.js';
+import { levelMembers, allBpLocked, capBypass } from './bplock.js';   // 0.8.3: fixed 100 % bit-perfect speakers are not in a zone's level / cap
+/** 0.8.3: every speaker of this zone is bit-perfect at a fixed 100 %: the zone bar shows 100 and is locked (nothing to move); unlocks the moment one is not. */
+export function lockZoneBar(bar, ms, can) {
+  const lock = allBpLocked(ms), v = bar?.vol; if (!v) return lock;
+  v.disabled = !can || lock; if (lock) v.setAttribute('aria-disabled', 'true'); else if (can) v.removeAttribute('aria-disabled');
+  if (lock) { v.dataset.bpLocked = '1'; v.title = 'Every speaker here is bit-perfect at a fixed 100 %: use your amplifier’s volume.'; } else if (v.dataset.bpLocked) { delete v.dataset.bpLocked; v.title = ''; }
+  bar.wrap?.classList.toggle('bp-locked', lock); return lock;
+}
 import { swapQuestion, offerSwap, dismissNote } from './zoneref.js';   // 0.6.8-#15
 import { flagNote, useRef, zoneRefBlock, zoneTimingRow } from './refrec.js';   // 0.7.1: recommended reference + flags (never switched by itself)
 import { arrangeCards, moveCard, stepCard, saveCardOrder, getCardOrder, cardDropMode } from './devorder.js';   // 0.6.9 #12: one server-side card order
@@ -41,7 +49,7 @@ try { window.addEventListener('wavwiz:mixermode', e => { if (!e.detail?.on) MX_F
 /** HWMP-31: the mixer's own zone folds are part of what the tree shows. They were not in any signature, so a collapse / expand in the mixer redrew nothing until the next 10 s position tick. Pure. */
 export const mxFoldSig = () => [...MX_FOLD].map(([k, v]) => k + (v ? 'F' : 'O')).join(',');
 /** 0.8.1: where a zone line's thumb must stop = the highest locked cap when EVERY on speaker is capped, else null (pure). */
-export const loudestCap = ms => { const c = (ms || []).map(z => (z && z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null)); return c.length && c.every(x => x != null) ? Math.max(...c) : null; };
+export const loudestCap = ms => { const c = levelMembers(ms).map(z => (z && z.volLocked && z.volCap != null && z.volCap < 100 && !capBypass(z) ? Math.max(0, Math.min(100, z.volCap)) : null)); return c.length && c.every(x => x != null) ? Math.max(...c) : null; };
 export function loadZoneFolds(store = globalThis.localStorage) { try { const a = JSON.parse(store.getItem(FOLD_KEY) || '[]'); return new Set(Array.isArray(a) ? a.map(String) : []); } catch { return new Set(); } }
 export function saveZoneFolds(set, store = globalThis.localStorage) { try { store.setItem(FOLD_KEY, JSON.stringify([...set])); } catch { /* private mode */ } }
 // 0.7.2 t2149u: a linked box names every zone in it ("Queue: Living Room + Kitchen · IN SYNC"), as the folded / empty linked rows and the 0.4.1 shared box did
@@ -258,7 +266,7 @@ export function treeEl(S, ctl, kit, st) {
     const liveGroups = () => gids.map(id => (S.groups || []).find(x => x.id === id)).filter(Boolean);
     const livePhoneMs = () => uniqueMembers(liveGroups().flatMap(g => zoneMembers(S.zones, g)).filter(z => z.enabled !== false));
     const phoneMs = phoneMaxBars ? livePhoneMs() : ms;
-    const lvl = phoneMaxBars ? phoneZoneLevel(phoneMs) : (ms.length ? Math.round(ms.reduce((a, z) => a + z.volume, 0) / ms.length) : 0);
+    const lvl = phoneMaxBars ? phoneZoneLevel(phoneMs) : (() => { const lm = levelMembers(ms); return lm.length ? Math.round(lm.reduce((a, z) => a + z.volume, 0) / lm.length) : (ms.length ? 100 : 0); })();
     const muted = phoneMs.length > 0 && phoneMs.every(z => z.muted);
     // t1894: the zone button shows muted only when EVERY speaker is; mixed (some muted) shows not muted and a press mutes the rest
     const mixed = !muted && phoneMs.some(z => z.muted), muteTitle = muted ? 'Unmute' : mixed ? 'Mute (some speakers are muted)' : 'Mute';
@@ -284,12 +292,14 @@ export function treeEl(S, ctl, kit, st) {
     const cancelPhone = () => { bar.cancelSend?.(); phoneWriter?.cancel(); gestureKey = null; };
     // HWMP-35: the volume store owns the zone level. A move previews every speaker of the zone at once with the server's math (desktop average
     // ZoneVolume.Shift; the phone max writer already sets its members), and any change - here, a speaker, Master, another device - repaints this bar in place.
-    const boxLevel = () => { if (phoneMaxBars) return phoneZoneLevel(livePhoneMs()); const lm = liveGroups().flatMap(g => zoneMembers(S.zones, g)); return lm.length ? Math.round(lm.reduce((a, z) => a + z.volume, 0) / lm.length) : 0; };
+    const boxLevel = () => { if (phoneMaxBars) return phoneZoneLevel(livePhoneMs()); const lm = levelMembers(liveGroups().flatMap(g => zoneMembers(S.zones, g))); return lm.length ? Math.round(lm.reduce((a, z) => a + z.volume, 0) / lm.length) : 0; };
     // every layout uses the max writer since c469ee1 (per-speaker PATCH, scaleTo): run it on EACH input so the speaker bars move with the finger (it
     // debounces its own sends); it ran only from capBar's 100 ms trailing send before. Same membership guard as that send.
     bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMaxBars) { previewZone(liveGroups(), +bar.vol.value); return; }
       if (!bar.vol.isConnected || (gestureKey != null && gestureKey !== phoneKey())) return; const lm = unlocked(livePhoneMs()); phoneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
-    watchVol(bar.wrap, () => bar.patch(boxLevel(), phoneCap), () => isBusy(bar.vol));
+    const boxMs = () => phoneMaxBars ? livePhoneMs() : liveGroups().flatMap(g => zoneMembers(S.zones, g));
+    lockZoneBar(bar, boxMs(), can);   // 0.8.3
+    watchVol(bar.wrap, () => { bar.patch(boxLevel(), phoneCap); lockZoneBar(bar, boxMs(), can); }, () => isBusy(bar.vol));
     if (phoneWriter) {
       bar.vol._p8cancel = cancelPhone;
       bar.vol.addEventListener('pointerdown', () => { gestureKey = phoneKey(); phoneWriter.resetBase(); });
@@ -661,7 +671,9 @@ export function zonePane(S, ctl, kit, g, st) {
   const liveG = () => (S.groups || []).filter(x => x.id === gid), paneLevel = () => { if (phoneMax) return phoneZoneLevel(phoneZoneMembers(S.zones, paneIds())); const lg = liveG()[0]; return lg ? zoneLevel(S.zones, lg) : 0; };
   bar.vol.addEventListener('input', () => { markBusy(bar.vol); if (!phoneMax) { previewZone(liveG(), +bar.vol.value); return; }
     if (!bar.vol.isConnected || (paneGesture != null && paneGesture !== paneKey())) return; const lm = unlocked(phoneZoneMembers(S.zones, paneIds())); paneWriter.apply(lm, +bar.vol.value); touched(lm.map(z => z.id)); });
-  watchVol(bar.wrap, () => bar.patch(paneLevel(), phoneMax ? loudestCap(phoneZoneMembers(S.zones, paneIds())) : zoneCap(S.zones, liveG()[0] || g)), () => isBusy(bar.vol));
+  const paneAll = () => phoneMax ? phoneZoneMembers(S.zones, paneIds()) : zoneMembers(S.zones, liveG()[0] || g);
+  lockZoneBar(bar, paneAll(), can);   // 0.8.3
+  watchVol(bar.wrap, () => { bar.patch(paneLevel(), phoneMax ? loudestCap(phoneZoneMembers(S.zones, paneIds())) : zoneCap(S.zones, liveG()[0] || g)); lockZoneBar(bar, paneAll(), can); }, () => isBusy(bar.vol));
   if (paneWriter) {
     bar.vol._p8cancel = cancelPane;
     bar.vol.addEventListener('pointerdown', () => { paneGesture = paneKey(); paneWriter.resetBase(); });

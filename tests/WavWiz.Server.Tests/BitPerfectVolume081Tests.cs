@@ -56,6 +56,24 @@ public class BitPerfectVolume081Tests
             // a zone with ONLY the fixed speaker: nothing to move, and its level shows 100 (the bar is locked)
             if (expectFixed) { var (lvl, err) = Z.DevicesVolume(-2, new[] { idBp }, 10); Assert.Null(err); Assert.Equal(100, lvl); Assert.Equal(32, Z.Zones().First(z => z.Id == idBp).Volume, 1); }
 
+            // 0.8.3 (the user's report): the fixed speaker's saved level is 100 and it shares a real zone with a normal speaker. Moving the zone slider must
+            // leave the zone level where the user put it (it jumped back to 100 when the fixed speaker counted), scale the other speaker, keep the fixed one.
+            if (expectFixed)
+            {
+                Assert.Null(Z.SetBitPerfect(dac.DeviceId, false, null)); await Until(() => !Z.IsFixedBitPerfect("pc-bp") && cBp.BitPerfectStatus == null, "off for setup");
+                Assert.Null(Z.Patch(idBp, null, 100, null, null)); Assert.Null(Z.Patch(idN, null, 60, null, null));
+                Assert.Null(Z.SetBitPerfect(dac.DeviceId, true, vol)); await Until(() => Z.IsFixedBitPerfect("pc-bp"), "fixed again");
+                var (gid, gerr) = Z.CreateGroup("Den 083", new[] { idBp, idN }); Assert.Null(gerr);
+                var (gl, ge) = Z.GroupVolume(gid, 30); Assert.Null(ge); Assert.Equal(30, gl!.Value, 1);
+                Assert.Equal(30, Z.Groups().First(g => g.Id == gid).Volume, 1);                 // stays 30, not 100
+                Assert.Equal(100, Z.Zones().First(z => z.Id == idBp).Volume, 1);               // the fixed speaker is never rewritten
+                Assert.Equal(30, Z.Zones().First(z => z.Id == idN).Volume, 1);
+                Assert.Null(Z.UpdateGroup(gid, null, new[] { idBp }));                        // every member fixed: the zone shows 100 (its bar is locked)
+                Assert.Equal(100, Z.Groups().First(g => g.Id == gid).Volume, 1);
+                Assert.Null(Z.DeleteGroup(gid));
+                Assert.Null(Z.Patch(idBp, null, 32, null, null));
+            }
+
             // bit-perfect off: the saved level is exactly what it was (a fixed speaker is never rewritten); moves apply again
             Assert.Null(Z.SetBitPerfect(dac.DeviceId, false, null));
             await Until(() => cBp.BitPerfectStatus == null, "off again");

@@ -51,7 +51,7 @@ export function mixVol(S, z) {
   const r = h('input', { type: 'range', class: 'mx-r', min: 0, max: 100, step: 1, value: shownLevel(z), 'aria-label': `${z.name} volume`, disabled: off || !canControl(S) || zoneBpLocked(z) || undefined });   // HWMP-36: fixed 100 % bit-perfect shows 100 and is locked
   fill(r);
   // 0.8.1: a locked max volume is the zone line's cap marker on this bar too, and the slider stops there
-  const cap = z.volLocked && z.volCap != null && z.volCap < 100 ? Math.max(0, Math.min(100, z.volCap)) : null;
+  const cap = z.volLocked && z.volCap != null && z.volCap < 100 && !zoneBpLocked(z) ? Math.max(0, Math.min(100, z.volCap)) : null;
   const bar = h('span', { class: 'vbar mx-vbar' + (cap != null ? ' capped' : ''), style: cap != null ? `--cap:${cap}%` : null }, r);
   // HWMP-35: the store paints the level everywhere (zone bar, Devices %, other surfaces) and sends latest-wins (HWMP-31: one in flight per speaker)
   r.addEventListener('input', () => { markBusy(r); if (cap != null && +r.value > cap) r.value = String(cap); const v = +r.value; fill(r); pct.textContent = v + '%'; z.volume = v; volSpeaker(z.id, v); });
