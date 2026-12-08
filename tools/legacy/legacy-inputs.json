@@ -1,5 +1,5 @@
 {
- "hash": "5b2e3387b1315a61afc9b8beab991fcd1378a89af02c6bbfbe50d707e3bd0c66",
+ "hash": "67c800d0cb62adff2ca05f59e14edf692a037d5bde082f18865f1e0c139d5976",
  "inputs": [
   "src/WavWiz.Server/wwwroot/app.css",
   "src/WavWiz.Server/wwwroot/eq-premium.css",
@@ -15,6 +15,7 @@
   "src/WavWiz.Server/wwwroot/js/art.js",
   "src/WavWiz.Server/wwwroot/js/backupflow.js",
   "src/WavWiz.Server/wwwroot/js/bitperfect.js",
+  "src/WavWiz.Server/wwwroot/js/bplock.js",
   "src/WavWiz.Server/wwwroot/js/brand.js",
   "src/WavWiz.Server/wwwroot/js/calerrors.js",
   "src/WavWiz.Server/wwwroot/js/calguide.js",
@@ -105,6 +106,7 @@
   "src/WavWiz.Server/wwwroot/js/plimport.js",
   "src/WavWiz.Server/wwwroot/js/plmru.js",
   "src/WavWiz.Server/wwwroot/js/plorder.js",
+  "src/WavWiz.Server/wwwroot/js/plsave.js",
   "src/WavWiz.Server/wwwroot/js/popover.js",
   "src/WavWiz.Server/wwwroot/js/pwa.js",
   "src/WavWiz.Server/wwwroot/js/qdrag.js",
