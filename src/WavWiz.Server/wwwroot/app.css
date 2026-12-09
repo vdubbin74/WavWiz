@@ -7514,6 +7514,28 @@ html.handset .spk-chan .spk-chanseg button{min-height:44px;min-width:72px}
 .vfmini.open .vfpop{opacity:1;visibility:visible;transition:opacity var(--glide-fade) var(--glide-ease) 0s,visibility 0s}
 .vfmini.open .vfbtn{opacity:1}
 
+/* 0.8.4 (Trevor): Library Home rows on the full app (PC / desktop, not html.handset) - the mouse wheel / trackpad no longer scrolls a row sideways
+   (libpremium.js swallows only the sideways part), and each row gets round semi-transparent overlay arrows on its left and right side instead of the small
+   header arrows. The arrows sit over the middle of the art, show on row hover and keyboard focus, hide at the end they point to, and are both hidden when the
+   row does not overflow. Phones keep native swipe and get no overlay arrows; TV keeps its header arrows and D-pad behavior. */
+html:not(.handset):not(.tv) .pm-home .pm-shelf>.pm-sh .pm-arr{display:none}
+.pm-rowwrap{position:relative;min-width:0}
+.pm-ovl{display:none}
+html:not(.handset):not(.tv) .pm-home .pm-ovl{position:absolute;z-index:3;top:calc(4px + var(--cov) / 2);transform:translateY(-50%);display:grid;place-items:center;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);background:color-mix(in srgb,var(--panel) 72%,transparent);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;opacity:0;transition:opacity .16s ease,background .16s ease}
+html:not(.handset):not(.tv) .pm-home .pm-ovl svg{width:22px;height:22px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl-l{left:6px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl-r{right:6px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl[hidden]{display:none}
+@media (hover:hover) and (pointer:fine){html:not(.handset):not(.tv) .pm-home .pm-shelf:hover .pm-ovl{opacity:1}}
+html:not(.handset):not(.tv) .pm-home .pm-rowwrap:focus-within .pm-ovl,html:not(.handset):not(.tv) .pm-home .pm-ovl:focus-visible{opacity:1}
+@media (hover:hover) and (pointer:fine){html:not(.handset):not(.tv) .pm-home .pm-ovl:hover{background:color-mix(in srgb,var(--accent) 30%,var(--panel))}}
+@media (prefers-reduced-motion:reduce){html:not(.handset):not(.tv) .pm-home .pm-ovl{transition:none}}
+
+/* 0.8.4 (Trevor): phone (html.handset) only - the Queue tab's "Now playing" / "Paused" summary (heading + card with the pause button, between UP NEXT and
+   "Tracks · N") is hidden: it repeats the bottom mini player. display:none removes its 14px / 22px margins too, so no empty gap is left. The current
+   track's highlighted row in the Tracks list is untouched. PC, TV and the desktop-browser narrow layout keep the summary. */
+html.handset .phone-queue .qsummary{display:none}
+
 /* 0.8.1 (t2708u): Announce (hold to talk) + its To arrow read as ONE pill - one rounded outline in the button's own theme border, the Announce
    side's right edge is the thin divider, the arrow side has no left border. Still two real buttons (hold-to-talk, menu, aria, view-only unchanged);
    both parts keep their sizes (hold area and arrow tap target unchanged). */

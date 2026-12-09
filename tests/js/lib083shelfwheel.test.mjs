@@ -36,22 +36,7 @@ test('canShelfWheel: PC fine pointer only; handset and TV stay off', async () =>
   html.className = '';
 });
 
-test('shelfWheelDx: vertical wheel moves the row; ends fall through; native deltaX is left alone', async () => {
-  const { shelfWheelDx } = await imp();
-  const mid = rowAt(400);
-  assert.equal(shelfWheelDx(wheel({ deltaY: 80 }), mid), 80);
-  assert.equal(shelfWheelDx(wheel({ deltaY: -50 }), mid), -50);
-  assert.equal(shelfWheelDx(wheel({ deltaY: 3, deltaMode: 1 }), mid), 120, 'line mode uses a 40 px step');
-  assert.equal(shelfWheelDx(wheel({ deltaY: 1, deltaMode: 2 }), mid), 400, 'page mode uses the row width');
-  assert.equal(shelfWheelDx(wheel({ deltaX: 90, deltaY: 20 }), mid), 0, 'trackpad / Shift+wheel already going sideways');
-  assert.equal(shelfWheelDx(wheel({ deltaY: 80 }), rowAt(0, 400, 400)), 0, 'no overflow');
-  assert.equal(shelfWheelDx(wheel({ deltaY: 80 }), rowAt(1600, 400, 2000)), 0, 'at the right end, wheel down falls through');
-  assert.equal(shelfWheelDx(wheel({ deltaY: -80 }), rowAt(0)), 0, 'at the left end, wheel up falls through');
-  assert.equal(shelfWheelDx(wheel({ deltaY: -80 }), rowAt(1600, 400, 2000)), -80, 'at the right end, wheel up still moves left');
-  assert.equal(shelfWheelDx(wheel({ deltaY: 80 }), rowAt(0)), 80, 'at the left end, wheel down still moves right');
-});
-
-test('shelf: wheel on a PC row scrolls and prevents the page scroll; arrows and See all stay; phone/TV do not hijack', async () => {
+test('shelf (0.8.4: vertical wheel no longer moves the row sideways): arrows and See all stay; phone/TV unchanged', async () => {
   const { shelf } = await imp();
   const cards = Array.from({ length: 8 }, (_, i) => { const d = doc.createElement('div'); d.className = 'pm-card'; d.textContent = 'Card ' + i; return d; });
   let sawAll = 0;
@@ -68,8 +53,8 @@ test('shelf: wheel on a PC row scrolls and prevents the page scroll; arrows and 
   fine = true; doc.documentElement.className = '';
   const mid = wheel({ deltaY: 100, target: row });
   row.dispatchEvent(mid);
-  assert.equal(row.scrollLeft, 300);
-  assert.equal(mid.defaultPrevented, true);
+  assert.equal(row.scrollLeft, 200, '0.8.4: a vertical wheel does not scroll the row sideways');
+  assert.equal(mid.defaultPrevented, false, '0.8.4: the page can scroll');
 
   row.scrollLeft = 1600;
   const end = wheel({ deltaY: 80, target: row });
@@ -81,7 +66,7 @@ test('shelf: wheel on a PC row scrolls and prevents the page scroll; arrows and 
   row.scrollLeft = 200;
   row.dispatchEvent(sideways);
   assert.equal(row.scrollLeft, 200);
-  assert.equal(sideways.defaultPrevented, false, 'native horizontal wheel is not double-handled');
+  assert.equal(sideways.defaultPrevented, true, '0.8.4: sideways wheel / trackpad input over the row is swallowed');
 
   doc.documentElement.className = 'handset';
   const phone = wheel({ deltaY: 100, target: row });

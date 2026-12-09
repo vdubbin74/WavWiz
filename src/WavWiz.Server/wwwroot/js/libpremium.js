@@ -78,39 +78,48 @@ export function canShelfWheel() {
   return true;
 }
 /**
- * How many pixels to add to a shelf row's scrollLeft for this wheel event, or 0 to leave the event alone
- * (native horizontal wheel already going sideways, the row does not overflow, or it is already at the end in that direction).
+ * 0.8.4 (Trevor): on the full app (PC / desktop) a wheel or trackpad over a Home row no longer moves the row sideways.
+ * Vertical wheel input is left alone so the page scrolls; only sideways input (trackpad swipe sideways, Shift+wheel) over a row that can scroll
+ * sideways is swallowed. The overlay arrows move the row instead. Phones (html.handset) keep native touch swipe; TVs are unchanged.
  */
-export function shelfWheelDx(ev, row) {
-  const dxNat = ev.deltaX || 0, dy = ev.deltaY || 0;
-  if (Math.abs(dxNat) > Math.abs(dy) || !dy) return 0;
-  const max = (row.scrollWidth || 0) - (row.clientWidth || 0);
-  if (max <= 1) return 0;
-  let dx = dy;
-  if (ev.deltaMode === 1) dx *= 40;
-  else if (ev.deltaMode === 2) dx *= (row.clientWidth || 1);
-  const left = row.scrollLeft || 0;
-  if (dx > 0 && left >= max - 1) return 0;
-  if (dx < 0 && left <= 1) return 0;
-  return dx;
-}
 function onShelfWheel(ev, row) {
   if (!canShelfWheel()) return;
-  const dx = shelfWheelDx(ev, row);
-  if (!dx) return;
+  const dx = ev.deltaX || 0, dy = ev.deltaY || 0;
+  if (!dx || Math.abs(dx) <= Math.abs(dy)) return;          // vertical (or none): the page scrolls
   ev.preventDefault();
-  row.scrollLeft = (row.scrollLeft || 0) + dx;
+}
+/** One visible page of tiles, at least 200px (the step the header arrows always used). */
+export const shelfPage = row => Math.max(200, (row.clientWidth || 0) * 0.85);
+/** Pure: which overlay arrows to show. None when the row does not overflow; the left one hides at the start, the right one at the end. */
+export function shelfArrowState(row) {
+  const max = (row.scrollWidth || 0) - (row.clientWidth || 0), left = row.scrollLeft || 0;
+  if (max <= 4) return { overflow: false, left: false, right: false };
+  // the row's 2px side padding makes a row at its start report scrollLeft 2, so the end tolerance is 4px
+  return { overflow: true, left: left > 4, right: left < max - 4 };
+}
+/** Left / right overlay arrows on the sides of a shelf row (PC only, see app.css). */
+function overlayArrows(row, by) {
+  const mk = (d, cls, label, ic) => h('button', { type: 'button', class: 'pm-ovl ' + cls, 'aria-label': label, hidden: true, onclick: ev => { ev.stopPropagation(); by(d); } }, icon(ic));
+  const l = mk(-1, 'pm-ovl-l', 'Scroll left', 'chevL'), r = mk(1, 'pm-ovl-r', 'Scroll right', 'chevR');
+  const sync = () => { const st = shelfArrowState(row); l.hidden = !st.left; r.hidden = !st.right; };
+  row.addEventListener('scroll', sync, { passive: true });
+  if (typeof ResizeObserver === 'function') { try { new ResizeObserver(sync).observe(row); } catch { /* old browser */ } }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(sync); else setTimeout(sync, 0);
+  for (const img of row.querySelectorAll ? row.querySelectorAll('img') : []) img.addEventListener('load', sync, { once: true });
+  return [l, r, sync];
 }
 /** A shelf: title + subtitle, See all, scroll arrows (PC), one row of cards that scrolls sideways (mouse wheel on a PC, swipe on a phone). */
 export function shelf(title, sub, cards, { onAll = null, empty = '' } = {}) {
   const row = h('div', { class: 'pm-row', role: 'list', 'aria-label': title }, cards);
-  const by = d => row.scrollBy({ left: d * Math.max(200, row.clientWidth * 0.85), behavior: 'smooth' });
+  const by = d => row.scrollBy({ left: d * shelfPage(row), behavior: 'smooth' });
   row.addEventListener('wheel', ev => onShelfWheel(ev, row), { passive: false });
+  const ovl = cards.length ? overlayArrows(row, by) : null;   // 0.8.4: overlay arrows on the sides of the row (PC)
+  const body = cards.length ? h('div', { class: 'pm-rowwrap' }, row, ovl[0], ovl[1]) : h('p', { class: 'pm-empty' }, empty);
   return h('section', { class: 'pm-shelf' },
     h('div', { class: 'pm-sh' }, h('div', null, h('h2', null, title), sub ? h('div', { class: 'sub' }, sub) : null), h('span', { class: 'sp' }),
       onAll && cards.length ? h('button', { class: 'all', type: 'button', onclick: onAll }, 'See all ›') : null,
       cards.length > 3 ? h('span', { class: 'pm-arr' }, h('button', { type: 'button', 'aria-label': 'Scroll left', onclick: () => by(-1) }, '‹'), h('button', { type: 'button', 'aria-label': 'Scroll right', onclick: () => by(1) }, '›')) : null),
-    cards.length ? row : h('p', { class: 'pm-empty' }, empty));
+    body);
 }
 
 // ---------- More by this artist (album page, 0.8.3) ----------
