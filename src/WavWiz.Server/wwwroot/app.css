@@ -8531,6 +8531,20 @@ html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expand
 html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.dvol-master>:nth-child(5){grid-column:4}
 html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster:not(.f70p)>.mallrow{grid-column:1/-1;grid-row:3}
 
+/* 0.8.4 (Trevor): Library Home art was bigger than the other tabs and ignored Settings > Library > Tile size on the PC side panel (Large 132px vs 66px tiles,
+   Medium 96px vs 49px) and on the phone with Medium (132px vs 98px). Home cards now take the width of one grid column of the Albums / Artists grid in the same
+   layout and tile size: the PC side panel 3 columns (Large) / 4 (Medium), the phone 2 / 3. --pmgap is the gap between those grid columns. Home has no rail, but the
+   rail keeps its place while hidden (visibility, not display:none), so Home's row is as wide as the grid area of the other tabs.
+   The same reserved rail also means a re-sort does not make the tiles grow and shrink. The expanded Library already
+   matched (132 / 112 fixed) and is unchanged. */
+.libscroll>.azstrip[hidden]{display:flex;visibility:hidden;pointer-events:none}
+.lib.extratab .libscroll>.azstrip[hidden]{display:none}
+.lib .pm-home{--pmgap:8px}
+.lib.compact:not([data-tiles=medium]) .pm-home,.libpanel .lib:not(.expanded):not([data-tiles=medium]) .pm-home{--cov:calc((100cqw + 4px - 2 * var(--pmgap)) / 3)}
+.lib.compact[data-tiles=medium] .pm-home,.libpanel .lib:not(.expanded)[data-tiles=medium] .pm-home{--pmgap:6px;--cov:calc((100cqw + 4px - 3 * var(--pmgap)) / 4)}
+.view .lib.phone-library .pm-home{--pmgap:12px;--cov:calc((100cqw + 4px - 1 * var(--pmgap)) / 2)}
+.view .lib.phone-library[data-tiles=medium] .pm-home{--pmgap:10px;--cov:calc((100cqw + 4px - 2 * var(--pmgap)) / 3)}
+
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.

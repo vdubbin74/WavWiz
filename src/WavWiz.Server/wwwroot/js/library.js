@@ -506,7 +506,7 @@ export function libraryView(S, opts = {}) {
       return ul;
     }
     const ul = h('ul', { class: grid ? 'tilegrid tg-' + kind : 'list' }); const ch = chunked(ul, sorted, (row, i) => mk(row, i, sorted));
-    if (isLetterSort(kind, key) && sorted.length >= (expanded ? 20 : 40)) {
+    if (isLetterSort(kind, key) && sorted.length > 0) {   // 0.8.4: every name-sorted list gets the A–Z rail (was 20 expanded / 40 otherwise)
       const idx = letterIndex(kind, sorted, key);
       jump = l => { const i = idx.get(l); if (i == null) return; ch?.upTo?.(i); ul.children[i]?.scrollIntoView({ block: 'start' }); };
       stripPlan = idx; // letterIndex map; painted after draw() commits so height is the visible list
@@ -667,7 +667,7 @@ export function libraryView(S, opts = {}) {
     if (sid == null) sorted.forEach((x, i) => { const li = ul.children[i]; if (li && x._lab) li.title = `${art ? x.name : x.album} - ${x._lab}`; });   // 0.8.2 All remote libraries: the library name rides in the tooltip, tile height untouched
     // 0.6.9 #1: the same A–Z rail as Local on a long name-sorted Remote list (album name / artist / artist name)
     const lk = art ? (key === 'name' ? 'name' : null) : (key === 'name' || key === 'artist' ? key : null);
-    if (lk && sorted.length >= (expanded ? 20 : 40)) {
+    if (lk && sorted.length > 0) {   // 0.8.4: same rule as Local - every name-sorted Remote list gets the A–Z rail
       const idx = letterIndex(art ? 'artists' : 'albums', sorted, lk);
       jump = l => { const i = idx.get(l); if (i == null) return; ul.children[i]?.scrollIntoView({ block: 'start' }); };
       stripPlan = idx;
@@ -886,7 +886,7 @@ export function libraryView(S, opts = {}) {
   };
   async function draw() {
     if (!visible()) { st.dirty = true; return; }       // hidden copy (phone vs desktop layout): draw when it is shown
-    st.dirty = false; const my = ++drawing; loading = true; st.count = null; jump = null; stripPlan = null; strip.hidden = true; strip.replaceChildren();
+    st.dirty = false; const my = ++drawing; loading = true; st.count = null; jump = null; stripPlan = null;   // 0.8.4: the A–Z rail is not hidden here - it keeps its place until the new list commits, so the tiles do not grow and shrink on a re-sort
     if (phone) paintCount('');  // no stale count while a different source/detail loads
     root.classList.toggle('expanded', expanded); root.classList.toggle('compact', compact && !expanded); root.dataset.tiles = P.tileSize;
     root.dataset.source = st.source;
