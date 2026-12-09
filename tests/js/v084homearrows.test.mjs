@@ -80,3 +80,29 @@ test('CSS: overlay arrows only on non-handset, non-TV Home; header arrows hidden
   assert.match(css, /top:calc\(4px \+ var\(--cov\) \/ 2\)/);
   assert.doesNotMatch(css, /html\.handset [^{]*\.pm-ovl\{[^}]*display:(grid|flex|block)/);
 });
+
+// 0.8.4 follow-up (Trevor): the overlay arrows are half-moon tabs flush with the row edges; the Home row's right fade is a narrow sliver.
+test('follow-up CSS: half-moon tabs flush with the row edges (left flat left / rounded right, right mirrored)', () => {
+  assert.match(css, /\.pm-home \.pm-ovl-l\{left:-2px;border-radius:0 28px 28px 0;border-left:0/);
+  assert.match(css, /\.pm-home \.pm-ovl-r\{right:-2px;border-radius:28px 0 0 28px;border-right:0/);
+  assert.match(css, /\.pm-home \.pm-ovl\{[^}]*width:28px;height:56px/);
+  assert.doesNotMatch(css, /\.pm-ovl\{[^}]*border-radius:50%/);
+});
+test('follow-up CSS: Home row right-edge fade is a 16px sliver and is dropped at the end of the row', () => {
+  assert.match(css, /\.pm-home \.pm-row\{-webkit-mask-image:linear-gradient\(90deg,#000 calc\(100% - 16px\),transparent\)/);
+  assert.match(css, /\.pm-home \.pm-rowwrap\[data-end\]>\.pm-row\{-webkit-mask-image:none;mask-image:none\}/);
+});
+test('follow-up JS: wrapper gets data-end at the end of the row / without overflow, loses it in the middle', async () => {
+  const { el, row } = await mkShelf();
+  const wrap = el.querySelector('.pm-rowwrap');
+  row.clientWidth = 400; row.scrollWidth = 2000;
+  const fire = () => row.dispatchEvent(ev('scroll', {}));
+  row.scrollLeft = 2; fire();
+  assert.equal(wrap.hasAttribute('data-end'), false);
+  row.scrollLeft = 800; fire();
+  assert.equal(wrap.hasAttribute('data-end'), false);
+  row.scrollLeft = 1600; fire();
+  assert.equal(wrap.hasAttribute('data-end'), true);
+  row.scrollWidth = 400; row.scrollLeft = 0; fire();
+  assert.equal(wrap.hasAttribute('data-end'), true, 'no overflow: no fade');
+});

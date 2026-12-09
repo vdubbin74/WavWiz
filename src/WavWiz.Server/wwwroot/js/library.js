@@ -943,6 +943,9 @@ export function libraryView(S, opts = {}) {
       if (stripPlan) { strip._azIdx = stripPlan; paintAz(stripPlan); strip.hidden = false; }
       else { strip._azIdx = null; strip.hidden = true; strip.replaceChildren(); hideAzBubble(); }
       content.classList.toggle('grid', !!content.querySelector('.tilegrid'));
+      // 0.8.4 follow-up: Library Home has no A-Z rail, so it drops the rail's reserved space (app.css .libcontent.pm-homeview). A class instead of
+      // :has() so the old LG legacy bundle (Chromium 34+) gets the same layout.
+      content.classList.toggle('pm-homeview', !!content.querySelector('.pm-home'));
       restoreScroll(); requestAnimationFrame(() => { if (my !== drawing) return; restoreScroll(); loading = false; });   // 0.8.1: back where you were (again after layout)
       const onLine = (compact && !expanded && !st.stack.length) || phone;
       const allowQ = st.source === 'radio' || st.source === 'playlists';

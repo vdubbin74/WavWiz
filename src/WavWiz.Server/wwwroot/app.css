@@ -7521,10 +7521,10 @@ html.handset .spk-chan .spk-chanseg button{min-height:44px;min-width:72px}
 html:not(.handset):not(.tv) .pm-home .pm-shelf>.pm-sh .pm-arr{display:none}
 .pm-rowwrap{position:relative;min-width:0}
 .pm-ovl{display:none}
-html:not(.handset):not(.tv) .pm-home .pm-ovl{position:absolute;z-index:3;top:calc(4px + var(--cov) / 2);transform:translateY(-50%);display:grid;place-items:center;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);background:color-mix(in srgb,var(--panel) 72%,transparent);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;opacity:0;transition:opacity .16s ease,background .16s ease}
-html:not(.handset):not(.tv) .pm-home .pm-ovl svg{width:22px;height:22px}
-html:not(.handset):not(.tv) .pm-home .pm-ovl-l{left:6px}
-html:not(.handset):not(.tv) .pm-home .pm-ovl-r{right:6px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl{position:absolute;z-index:3;top:calc(4px + var(--cov) / 2);transform:translateY(-50%);display:grid;place-items:center;width:28px;height:56px;min-height:0;padding:0;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);background:color-mix(in srgb,var(--panel) 72%,transparent);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;opacity:0;transition:opacity .16s ease,background .16s ease}
+html:not(.handset):not(.tv) .pm-home .pm-ovl svg{width:20px;height:20px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl-l{left:-2px;border-radius:0 28px 28px 0;border-left:0;padding-right:4px}
+html:not(.handset):not(.tv) .pm-home .pm-ovl-r{right:-2px;border-radius:28px 0 0 28px;border-right:0;padding-left:4px}
 html:not(.handset):not(.tv) .pm-home .pm-ovl[hidden]{display:none}
 @media (hover:hover) and (pointer:fine){html:not(.handset):not(.tv) .pm-home .pm-shelf:hover .pm-ovl{opacity:1}}
 html:not(.handset):not(.tv) .pm-home .pm-rowwrap:focus-within .pm-ovl,html:not(.handset):not(.tv) .pm-home .pm-ovl:focus-visible{opacity:1}
@@ -7535,6 +7535,20 @@ html:not(.handset):not(.tv) .pm-home .pm-rowwrap:focus-within .pm-ovl,html:not(.
    "Tracks · N") is hidden: it repeats the bottom mini player. display:none removes its 14px / 22px margins too, so no empty gap is left. The current
    track's highlighted row in the Tracks list is untouched. PC, TV and the desktop-browser narrow layout keep the summary. */
 html.handset .phone-queue .qsummary{display:none}
+
+/* 0.8.4 (Trevor, follow-up): Library Home has no A-Z rail, so it does not keep the rail's reserved space: the hidden rail is display:none on Home and the
+   content's 22px right padding (the rail gutter on the PC panel / expanded Library) is dropped, so the Home rows reach the panel's right edge. Lists that
+   have a rail (Artists, Albums ...) keep the reservation, so their art does not shrink when the sort changes. The Home cards keep the size of the other
+   tabs' grid columns: the column formula adds back the space Home gained (--azres: rail + margins + gap, PC 22px / phone 36px; --gut: the 22px gutter on
+   the PC panel and expanded Library). */
+.libscroll>.libcontent.pm-homeview+.azstrip[hidden]{display:none}
+.libpanel .libscroll>.libcontent.pm-homeview,.lib.expanded:not(.extratab) .libscroll>.libcontent.pm-homeview{padding-right:0}
+.lib .pm-home{--azres:22px;--gut:22px}
+.view .lib.phone-library .pm-home{--azres:36px;--gut:0px}
+/* 0.8.4 (Trevor, follow-up): half-moon overlay tabs are flush with the row edges (the row bleeds 2px past its wrapper: margin 0 -2px). The Home row's right-edge
+   fade is a narrow 16px sliver (was 40px) and goes away once the row is scrolled to its end (data-end on the wrapper, set with the arrow state). */
+.pm-home .pm-row{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
+.pm-home .pm-rowwrap[data-end]>.pm-row{-webkit-mask-image:none;mask-image:none}
 
 /* 0.8.1 (t2708u): Announce (hold to talk) + its To arrow read as ONE pill - one rounded outline in the button's own theme border, the Announce
    side's right edge is the thin divider, the arrow side has no left border. Still two real buttons (hold-to-talk, menu, aria, view-only unchanged);
@@ -8562,10 +8576,10 @@ html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expand
 .libscroll>.azstrip[hidden]{display:flex;visibility:hidden;pointer-events:none}
 .lib.extratab .libscroll>.azstrip[hidden]{display:none}
 .lib .pm-home{--pmgap:8px}
-.lib.compact:not([data-tiles=medium]) .pm-home,.libpanel .lib:not(.expanded):not([data-tiles=medium]) .pm-home{--cov:calc((100cqw + 4px - 2 * var(--pmgap)) / 3)}
-.lib.compact[data-tiles=medium] .pm-home,.libpanel .lib:not(.expanded)[data-tiles=medium] .pm-home{--pmgap:6px;--cov:calc((100cqw + 4px - 3 * var(--pmgap)) / 4)}
-.view .lib.phone-library .pm-home{--pmgap:12px;--cov:calc((100cqw + 4px - 1 * var(--pmgap)) / 2)}
-.view .lib.phone-library[data-tiles=medium] .pm-home{--pmgap:10px;--cov:calc((100cqw + 4px - 2 * var(--pmgap)) / 3)}
+.lib.compact:not([data-tiles=medium]) .pm-home,.libpanel .lib:not(.expanded):not([data-tiles=medium]) .pm-home{--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 2 * var(--pmgap)) / 3)}
+.lib.compact[data-tiles=medium] .pm-home,.libpanel .lib:not(.expanded)[data-tiles=medium] .pm-home{--pmgap:6px;--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 3 * var(--pmgap)) / 4)}
+.view .lib.phone-library .pm-home{--pmgap:12px;--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 1 * var(--pmgap)) / 2)}
+.view .lib.phone-library[data-tiles=medium] .pm-home{--pmgap:10px;--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 2 * var(--pmgap)) / 3)}
 
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =

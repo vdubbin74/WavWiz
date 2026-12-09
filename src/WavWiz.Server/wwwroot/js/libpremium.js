@@ -101,7 +101,9 @@ export function shelfArrowState(row) {
 function overlayArrows(row, by) {
   const mk = (d, cls, label, ic) => h('button', { type: 'button', class: 'pm-ovl ' + cls, 'aria-label': label, hidden: true, onclick: ev => { ev.stopPropagation(); by(d); } }, icon(ic));
   const l = mk(-1, 'pm-ovl-l', 'Scroll left', 'chevL'), r = mk(1, 'pm-ovl-r', 'Scroll right', 'chevR');
-  const sync = () => { const st = shelfArrowState(row); l.hidden = !st.left; r.hidden = !st.right; };
+  const sync = () => { const st = shelfArrowState(row); l.hidden = !st.left; r.hidden = !st.right;
+    // 0.8.4 follow-up: at the end of the row (or no overflow) drop the right-edge fade so the last tile is not faded (app.css .pm-rowwrap[data-end])
+    const wrap = row.parentNode; if (wrap && wrap.classList && wrap.classList.contains('pm-rowwrap')) { if (!st.right) wrap.setAttribute('data-end', ''); else wrap.removeAttribute('data-end'); } };
   row.addEventListener('scroll', sync, { passive: true });
   if (typeof ResizeObserver === 'function') { try { new ResizeObserver(sync).observe(row); } catch { /* old browser */ } }
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(sync); else setTimeout(sync, 0);

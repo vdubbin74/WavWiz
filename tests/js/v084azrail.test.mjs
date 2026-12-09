@@ -24,3 +24,10 @@ test('a hidden A–Z rail keeps its place (visibility, not display:none); Radio 
   assert.match(css, /\.libscroll>\.azstrip\[hidden\]\{display:flex;visibility:hidden;pointer-events:none\}/);
   assert.match(css, /\.lib\.extratab \.libscroll>\.azstrip\[hidden\]\{display:none\}/);
 });
+
+// 0.8.4 follow-up (Trevor): Library Home has no A-Z rail, so only Home stops reserving the rail's space; the rail-bearing lists keep it.
+test('follow-up: only Library Home drops the hidden rail reservation; other lists still keep it', () => {
+  assert.match(css, /\.libscroll>\.azstrip\[hidden\]\{display:flex;visibility:hidden;pointer-events:none\}/);
+  assert.match(css, /\.libscroll>\.libcontent\.pm-homeview\+\.azstrip\[hidden\]\{display:none\}/);
+  assert.match(js, /content\.classList\.toggle\('pm-homeview', !!content\.querySelector\('\.pm-home'\)\)/);
+});
