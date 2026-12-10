@@ -8581,6 +8581,15 @@ html:not(.handset):not(.phonelook) :is(.devpanel:not(.expanded),.devpanel.expand
 .view .lib.phone-library .pm-home{--pmgap:12px;--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 1 * var(--pmgap)) / 2)}
 .view .lib.phone-library[data-tiles=medium] .pm-home{--pmgap:10px;--cov:calc((100cqw + 4px - var(--azres) - var(--gut) - 2 * var(--pmgap)) / 3)}
 
+/* 0.8.4 (Trevor): desktop Devices (PC / Linux / Pi; not html.handset / html.phonelook, TV unchanged) - the master row reads "MASTER VOLUME" (the same
+   .mvword span the phone shows) and the label and slider start at the left edge of the All off / All on / Link all buttons below, instead of being indented
+   by the F70b zone-bar alignment (--f70l). The right side (%, Mute, Volume mixer) stays put; the slider gets the freed width. Same master row in the
+   Volume Mixer view (the side-panel master is not replaced when the mixer opens). */
+html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .mvword{display:inline}
+html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{padding-left:0!important}
+html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{grid-template-columns:minmax(0,1fr) 28px 28px 28px!important}
+html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p>.mallrow{margin-left:0!important}
+
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.
