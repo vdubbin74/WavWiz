@@ -39,7 +39,8 @@ public class KeepVariety081Tests(ITestOutputHelper o)
         {
             var id = keep.SimilarPick(gid, last, queueGrows ? q : new List<QueueItem> { last });
             if (id == null) { nulls++; continue; }
-            last = cond.TracksToItems(new[] { id.Value }).Single(); seq.Add(id.Value); q.Add(last);
+            last = cond.TracksToItems(new[] { id.Value }).Single() with { Origin = KeepPlayingService.Origin };   // 0.8.4: the real queue marks Keep playing's own adds
+            seq.Add(id.Value); q.Add(last);
             db.Insert("INSERT INTO play_history(group_id,kind,track_id,title,artist,album,duration_ms,started_at) VALUES($g,'track',$t,$ti,$a,'Al',200000,$s)", ("$g", gid), ("$t", id.Value), ("$ti", last.Title), ("$a", last.Artist), ("$s", clock.ToString("O")));
             clock = clock.AddMinutes(3.5);
         }

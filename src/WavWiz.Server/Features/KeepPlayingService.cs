@@ -298,6 +298,107 @@ public sealed class KeepPlayingService
         set.Remove(""); set.Remove(seedKey); return set;
     }
 
+    // ------------------------------------------------------------------------------------------------------------------------------
+    // 0.8.4 (Trevor: "I played a whole Metallica album and the keep playing is now playing rap"): the session profile.
+    // Similar music used to judge every pick against ONE song - the one playing when the queue ran dry - and its "related artists" (artists heard next to
+    // it in the play history, or on the same playlists / compilations) came BEFORE the genre check and ignored genre. One such neighbour from another
+    // genre was enough to jump there, and every later pick was then judged against that new song.
+    // Now a non-station pick is judged against the recent session: the last SessionTracks songs of this queue (played and queued), weighted toward the
+    // recent ones, with the songs Keep playing itself added counted at a quarter (they must not redefine the session). The session's genre family is the
+    // family with the largest weight (an outlier or a tie loses to the more recent songs); its main artists are the ones holding at least 30 % of the
+    // artist weight. Related artists only count when their own songs are mostly in that family. Stations keep their fixed seed.
+    // ------------------------------------------------------------------------------------------------------------------------------
+    public const int SessionTracks = 16;
+    private sealed record Profile(List<(QueueItem It, long Id, double W)> Songs, Dictionary<string, double> Fam, HashSet<string> DomFam, Dictionary<string, double> Artists, HashSet<string> MainArtists);
+
+    private static double SessionWeight(int back) => Math.Pow(0.92, back);
+
+    private Profile? BuildProfile(QueueItem? last, IReadOnlyList<QueueItem> q, Dictionary<long, Row> byId)
+    {
+        var songs = new List<(QueueItem It, long Id, double W)>(); var seen = new HashSet<long>();
+        int back = 0;
+        for (int i = q.Count - 1; i >= 0 && songs.Count < SessionTracks; i--)
+        {
+            var it = q[i]; if (it.Kind != "track" || it.RefId is not long id || !seen.Add(id)) continue;
+            double w = SessionWeight(back++); if (it.Origin == Origin) w *= 0.25;
+            songs.Add((it, id, w));
+        }
+        if (songs.Count == 0 && last is { Kind: "track", RefId: long lid }) songs.Add((last, lid, 1));
+        if (songs.Count == 0) return null;
+        var fam = new Dictionary<string, double>(); var arts = new Dictionary<string, double>();
+        foreach (var (it, id, w) in songs)
+        {
+            byId.TryGetValue(id, out var row);
+            var fs = GenreFamilies(row?.Genre ?? it.Genre);
+            foreach (var f in fs) fam[f] = fam.GetValueOrDefault(f) + w / fs.Count;
+            var a = row != null && row.Artist.Length > 0 ? row.Artist : ArtKey(it.Artist);
+            if (a.Length > 0) arts[a] = arts.GetValueOrDefault(a) + w;
+        }
+        // dominant family: largest weight; ties -> the family of the most recent session song that has one
+        var dom = new HashSet<string>();
+        if (fam.Count > 0)
+        {
+            double top = fam.Values.Max(); var tied = fam.Where(kv => kv.Value >= top - 1e-9).Select(kv => kv.Key).ToHashSet();
+            if (tied.Count > 1)
+                foreach (var (it, id, _) in songs)
+                {
+                    var fs = GenreFamilies(byId.TryGetValue(id, out var row) ? row.Genre : it.Genre); var hit = fs.Where(tied.Contains).ToHashSet();
+                    if (hit.Count > 0) { tied = hit; break; }
+                }
+            dom = tied;
+        }
+        double artTot = arts.Values.Sum(); var main = new HashSet<string>();
+        foreach (var kv in arts) if (artTot > 0 && kv.Value >= 0.30 * artTot) main.Add(kv.Key);
+        if (main.Count == 0 && arts.Count > 0) main.Add(arts.OrderByDescending(kv => kv.Value).First().Key);
+        return new Profile(songs, fam, dom, arts, main);
+    }
+
+    /// <summary>0.8.4 (Trevor: Keep playing stayed on from an earlier rap session and kept picking rap after the queue was replaced with Metallica; turning Keep
+    /// playing off and on fixed it): has the user changed the queue since this station was started? Judged on the songs the USER put in the recent queue (the last
+    /// SessionTracks songs, Keep playing's own adds ignored): outgrown when none of them is by the station's seed artist and the user's songs have a genre family
+    /// that is neither the station seed's family nor a related one. A station whose own songs are still queued keeps its fixed seed.</summary>
+    private bool StationOutgrown(string gid, IReadOnlyList<QueueItem> q, Dictionary<long, Row> byId)
+    {
+        (string Artist, string Genre, string AlbumArtist, int? Year) ss;
+        lock (_l) if (!_stationSeed.TryGetValue(gid, out ss)) return false;
+        var seedKey = ArtKey(ss.Artist);
+        var user = q.Where(x => x.Kind == "track" && x.RefId is long).TakeLast(SessionTracks).Where(x => x.Origin != Origin).ToList();
+        if (user.Count == 0) return false;
+        if (user.Any(x => SameArtist(ArtKey(x.Artist), seedKey))) return false;
+        var stFam = GenreFamilies(ss.Genre);
+        if (stFam.Count == 0)
+            foreach (var r in byId.Values) if (SameArtist(r.Artist, seedKey) || SameArtist(r.AlbumArtist, seedKey)) stFam.UnionWith(GenreFamilies(r.Genre));
+        if (stFam.Count == 0) return false;
+        var near = new HashSet<string>(); foreach (var f in stFam) if (FamRelated.TryGetValue(f, out var rel)) near.UnionWith(rel);
+        var fam = new Dictionary<string, double>();
+        foreach (var x in user)
+        {
+            var fs = GenreFamilies(byId.TryGetValue(x.RefId!.Value, out var row) ? row.Genre : x.Genre);
+            foreach (var f in fs) fam[f] = fam.GetValueOrDefault(f) + 1.0 / fs.Count;
+        }
+        if (fam.Count == 0) return false;
+        var top = fam.OrderByDescending(kv => kv.Value).First().Key;
+        return !stFam.Contains(top) && !near.Contains(top);
+    }
+
+    /// <summary>Is this artist "in" the session's genre family? Judged by the artist's own songs: at least half of the tagged ones are in the family
+    /// (or a related family). An artist with no genre tags at all is given the benefit of the doubt.</summary>
+    private bool ArtistInFamily(string artistKey, HashSet<string> fam, HashSet<string> near, List<Row> lib, Dictionary<string, bool> cache)
+    {
+        if (artistKey.Length == 0) return false;
+        if (fam.Count == 0) return true;
+        if (cache.TryGetValue(artistKey, out var hit)) return hit;
+        int tagged = 0, inFam = 0;
+        foreach (var r in lib)
+        {
+            if (!(SameArtist(r.Artist, artistKey) || SameArtist(r.AlbumArtist, artistKey))) continue;
+            var f = GenreFamilies(r.Genre); if (f.Count == 0) continue;
+            tagged++; if (f.Overlaps(fam) || f.Overlaps(near)) inFam++;
+        }
+        bool ok = tagged == 0 || inFam * 2 >= tagged;
+        cache[artistKey] = ok; return ok;
+    }
+
     /// <summary>The next "Similar music" / Start station song id (see the notes above), or null only when the library has no song at all. 0.8.3: genre-first when the seed has a real genre.</summary>
     public long? SimilarPick(string gid, QueueItem? last, IReadOnlyList<QueueItem> q)
     {
@@ -305,16 +406,34 @@ public sealed class KeepPlayingService
         // the seed: what is playing now (a local song is read back from the library; a remote one carries its own tags)
         string seedArtistRaw = last?.Artist ?? "", seedAlbumArtist = "", seedGenre = last?.Genre ?? ""; int? seedYear = last?.Year; long self = last is { Kind: "track", RefId: long sid0 } ? sid0 : -1;
         bool station = IsStation(gid);
+        var byId = lib.ToDictionary(x => x.Id);
         if (station) { lock (_l) if (_stationSeed.TryGetValue(gid, out var ss)) { seedArtistRaw = ss.Artist; seedGenre = ss.Genre; seedYear = ss.Year is > 0 ? ss.Year : seedYear; self = -1; } }
+        // 0.8.4: a station's fixed seed only holds while the user's queue still looks like that station
+        if (station && StationOutgrown(gid, q, byId))
+        {
+            MarkStation(gid, false); station = false;
+            seedArtistRaw = last?.Artist ?? ""; seedGenre = last?.Genre ?? ""; seedYear = last?.Year; self = last is { Kind: "track", RefId: long sid1 } ? sid1 : -1;
+        }
         if (!station && self >= 0 && _db.Query("SELECT artist, COALESCE(genre,''), COALESCE(album_artist,''), year FROM track WHERE id=$i", r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? (int?)null : r.GetInt32(3)), ("$i", self)).FirstOrDefault() is { Item1: not null } row)
         { seedArtistRaw = row.Item1; seedGenre = row.Item2; seedAlbumArtist = row.Item3; seedYear ??= row.Item4; }
         if (seedYear is <= 0) seedYear = null;
         int? seedBpm = self >= 0 ? _db.Scalar("SELECT bpm FROM track WHERE id=$i", ("$i", self)) is long sbp ? (int)sbp : null : null;
         var maxRun = 1;   // 0.8.3: Start station and Similar music — never the same artist twice in a row
+        // 0.8.4: non-station picks follow the session profile (see above), not just the song playing now
+        // 0.8.4: the session profile only takes over when the user put at least two songs in the recent queue. With one song (or only Keep playing's own
+        // adds, as when the queue was cleared) the 0.8.3 single-song rules stay exactly as they were.
+        Profile? fullProfile = station ? null : BuildProfile(last, q, byId);
+        var profile = fullProfile != null && fullProfile.Songs.Count(x => x.It.Origin != Origin) >= 2 ? fullProfile : null;
+        if (profile != null && profile.MainArtists.Count > 0 && !profile.MainArtists.Any(a => SameArtist(a, ArtKey(seedArtistRaw))))
+        {
+            var mainKey = profile.Artists.Where(kv => profile.MainArtists.Contains(kv.Key)).OrderByDescending(kv => kv.Value).First().Key;
+            var mr = lib.FirstOrDefault(r => r.Artist == mainKey);
+            if (mr != null) { seedArtistRaw = mr.Artist; seedAlbumArtist = ""; }
+        }
         string seedKey = ArtKey(seedArtistRaw), seedAaKey = ArtKey(seedAlbumArtist); var seedGen = GenreOf(seedGenre); var co = CoArtists(seedArtistRaw);
 
         // what played lately: queue (most recent last), this service's own picks, and the persisted play history
-        var hist = RecentHistory(gid); var byId = lib.ToDictionary(x => x.Id);
+        var hist = RecentHistory(gid);
         var recent = new List<long>(); var seenR = new HashSet<long>();
         void AddR(long id) { if (seenR.Add(id)) recent.Add(id); }
         var inQ = new HashSet<long>();
@@ -367,6 +486,7 @@ public sealed class KeepPlayingService
         // 0.8.3: the seed's genre families. When the seed song / artist has no usable genre (missing, "Other", or a compilation tag such as
         // "Soundtrack"), infer it from the seed artist's other songs and albums.
         var seedFam = GenreFamilies(seedGenre);
+        if (profile != null && profile.DomFam.Count > 0) seedFam = new HashSet<string>(profile.DomFam);   // 0.8.4: the session's majority family, not the last song's tag
         if (seedFam.Count == 0 && seedKey.Length > 0)
         {
             var tally = new Dictionary<string, int>();
@@ -376,7 +496,10 @@ public sealed class KeepPlayingService
         var nearFam = new HashSet<string>(); foreach (var f in seedFam) if (FamRelated.TryGetValue(f, out var rel)) nearFam.UnionWith(rel);
         nearFam.ExceptWith(seedFam);
         // how many of the seed artist's own songs are already in this queue / session (spaced out: one seed-artist song, then at least two others)
-        int seedArtistInQ = q.Count(x => x.Kind == "track" && SameArtist(ArtKey(x.Artist), seedKey));
+        // 0.8.4: the per-session cap on the seed artist's songs counts only the songs Keep playing itself added - a whole album the user queued (10 Metallica
+        // tracks) used to use the cap up, so the ladder skipped straight to "related artists".
+        int seedArtistInQ = profile == null ? q.Count(x => x.Kind == "track" && SameArtist(ArtKey(x.Artist), seedKey))
+            : q.Count(x => x.Kind == "track" && x.Origin == Origin && SameArtist(ArtKey(x.Artist), seedKey));
         int sinceSeedArtist = 99; { int d = 0; for (int i = q.Count - 1; i >= 0; i--, d++) if (SameArtist(ArtKey(q[i].Artist), seedKey)) { sinceSeedArtist = d; break; } }
         // Similar music: the song playing now is the most recent one even when the caller passes no queue
         if (!station && last != null && SameArtist(ArtKey(last.Artist), seedKey)) sinceSeedArtist = 0;
@@ -430,7 +553,9 @@ public sealed class KeepPlayingService
         //   3. the same genre family (hip hop / rap / gangsta rap / west coast ...), then a related family (hip hop <-> R&B)
         //   4. same era (year within 3) only when it is also the same family
         var albumMates = AlbumMates(seedKey);
-        bool IsSeedArtist(Row r) => SameArtist(ArtKey(r.Artist), seedKey) || (seedAaKey.Length > 0 && ArtKey(r.AlbumArtist) == seedAaKey) || SameArtist(ArtKey(r.AlbumArtist), seedKey);
+        var famOkCache = new Dictionary<string, bool>();
+        bool IsSeedArtist(Row r) => SameArtist(ArtKey(r.Artist), seedKey) || (seedAaKey.Length > 0 && ArtKey(r.AlbumArtist) == seedAaKey) || SameArtist(ArtKey(r.AlbumArtist), seedKey)
+            || (profile != null && profile.MainArtists.Any(m => SameArtist(ArtKey(r.Artist), m)));   // 0.8.4: every main artist of the session
         var famCache = new Dictionary<long, HashSet<string>>();
         HashSet<string> Fam(Row r) { if (!famCache.TryGetValue(r.Id, out var f)) famCache[r.Id] = f = GenreFamilies(r.Genre); return f; }
         bool SameFam(Row r) => seedFam.Count > 0 && Fam(r).Overlaps(seedFam);
@@ -444,6 +569,8 @@ public sealed class KeepPlayingService
             var own = Ok(lib.Where(r => r.Id != self && IsSeedArtist(r)), false);
             if (seedArtistOk && own.Count > 0) return Pick1(own);
             var related = Ok(lib.Where(r => r.Id != self && !IsSeedArtist(r) && ((r.Artist.Length > 0 && co.Contains(ArtKey(r.Artist))) || albumMates.Contains(ArtKey(r.Artist)))), true);
+            // 0.8.4: a related artist only counts if that artist's own songs are mostly in the session's genre family
+            if (profile != null && seedFam.Count > 0) related = related.Where(r => ArtistInFamily(ArtKey(r.Artist), seedFam, nearFam, lib, famOkCache)).ToList();
             if (related.Count > 0) return Pick1(related);
             if (seedFam.Count > 0)
             {
