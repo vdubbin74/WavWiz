@@ -8,6 +8,20 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.8.4] - in progress (beta)
+
+### Changed
+
+- **Keep playing follows the queue you have now.** Similar music judges each pick against a weighted profile of the recent session (the last 16 songs of the queue, recent songs count more, and songs Keep playing added itself count a quarter), not only the song playing when the queue ran dry. Related artists (from play history or shared playlists) only count when they are in the session's genre, and a whole album you queued no longer uses up the limit on that artist's songs. A Start station's fixed seed ends once you replace or change the queue, so a rap station left on earlier no longer steers a new Metallica queue to rap.
+- **Home row arrows are half-moon edge tabs on a PC.** The overlay arrows sit flush against the row edges as thin, shallow elliptical tabs (17 x 56 px). Library Home has no A-Z rail, so it no longer keeps the hidden rail's space or the panel gutter, and the rows reach the right edge.
+- **Devices MASTER VOLUME on a PC.** The desktop Devices master row reads "MASTER VOLUME" (the phone's wording), and the label and slider line up on the left with the All off / New zone buttons.
+
+### Fixed
+
+- **A-Z rail on every name-sorted Library list,** Remote too; re-sorting no longer shows a big-then-shrink jump, and Library Home art follows the Tile size setting.
+- **Phone Queue** hides the "Now playing" summary.
+- **Phone: Shuffle and Repeat are hidden while live radio plays,** because they do nothing for a stream. They come back for normal tracks. PC and TV are unchanged.
+
 ## [0.8.3] - 2026-12-07 (beta)
 
 ### Added

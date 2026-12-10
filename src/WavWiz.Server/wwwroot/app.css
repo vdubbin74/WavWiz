@@ -8590,6 +8590,10 @@ html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpan
 html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p{grid-template-columns:minmax(0,1fr) 28px 28px 28px!important}
 html:not(.handset):not(.phonelook):not(.tv) :is(.devpanel:not(.expanded),.devpanel.expanded .tcol42) .dmaster.f70p>.mallrow{margin-left:0!important}
 
+/* 0.8.4 (Trevor): on a phone (html.handset), Shuffle and Repeat are hidden while live radio plays - they do nothing for a stream. now.js / mini.js set html.ww-liveradio; the buttons keep their
+   space (visibility) so prev / play / next stay where they are, and they come back for normal tracks. PC, TV and the legacy TVs are unchanged. */
+html.handset.ww-liveradio .ww-shuf,
+html.handset.ww-liveradio .ww-rep{visibility:hidden;pointer-events:none}
 /* 0.8.1 ONE SHARED BUTTON STYLE (t2710u) - every screen, every theme (Lacquer included), handset / phonelook / TV / noblur alike.
    Shape tokens: text buttons = pills, small icon buttons = circles (a fully rounded square IS a circle), toggles + segmented controls =
    rounded-end pills, outlined TAGS keep their 3px receiver corners. Shape only - sizes, colors, padding, tap targets and behavior unchanged.

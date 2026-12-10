@@ -167,7 +167,7 @@ export function mountMini(root, { embedded = false, run = null, home = null, rep
   async function pollZones() { if (embedded || mzN++ % 3) return; try { const [g, jb, zs] = await Promise.all([api('/groups'), api('/jukebox/zone').catch(() => null), api('/zones').catch(() => mz.zones)]); mz.groups = g; mz.jb = jb; mz.zones = zs; Z.sync();   /* 0.6.9: the zones list lets a stand-alone mini player open on its own speaker's zone too */ } catch { /* keep the last list */ } }
   // 0.5.0 F139: shuffle / repeat toggles for both condensed and standalone
   // F230: click = off↔all only; One via long-press / Alt-click
-  { const tog = (ic, label, fn) => { const x = b('tog ' + ic, ic, label, fn); x.setAttribute('aria-pressed', 'false'); return x; };
+  { const tog = (ic, label, fn) => { const x = b('tog ' + ic, ic, label, fn); x.setAttribute('aria-pressed', 'false'); x.classList.add(ic === 'shuffle' ? 'ww-shuf' : 'ww-rep'); return x; };   // 0.8.4: ww-shuf / ww-rep = hidden on a phone while live radio plays
     shufB = tog('shuffle', 'Shuffle', () => act('/stream/shuffle', { on: !now?.shuffle }));
     const setRep = mode => act('/stream/repeat', { mode });
     repB = tog('repeat', 'Repeat off', () => setRep(repeatClickNext(now?.repeat)));
@@ -225,6 +225,7 @@ export function mountMini(root, { embedded = false, run = null, home = null, rep
     try {
       await pollZones();
       const r = await api('/stream'); now = pcNow(r.now, mzAuth);
+      document.documentElement.classList.toggle('ww-liveradio', isRadio(now?.item));   // 0.8.4: phone hides Shuffle / Repeat while live radio plays
       const it = now?.item, nl = nowLines(now), lv = nl.live; t.textContent = (it ? nl.title || it.title : '') || 'Nothing playing'; { const f = fitText(root.classList.contains('slim') ? 38 : 58, t.textContent.length); root.style.setProperty('--mp-tfs', f.title + 'px'); root.style.setProperty('--mp-afs', f.artist + 'px'); t.title = t.textContent; } { // 0.5.0 F130: condensed player shows the same labeled Artist · Album line as the flat Now Playing panel (album omitted when missing)
         const lab = (l, v) => [h('span', { class: 'np-aal' }, l), h('span', { class: 'np-aav' }, v)];
         a.replaceChildren(...(lv ? [...(nl.artist ? [...lab('Artist', nl.artist), h('span', { class: 'np-aadot', 'aria-hidden': 'true' }, '·')] : []), ...lab('Station', nl.station)]   // 0.7.0: radio = the song + Artist · Station

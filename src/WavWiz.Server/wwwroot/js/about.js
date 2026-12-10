@@ -2,10 +2,15 @@ import { h, dialog } from './util.js';
 import { wordmark } from './brand.js';
 import { LOGO, emblem } from './logo.js';   // 0.7.0 item 4
 
-export const WHATS_NEW_VERSION = '0.8.3';
+export const WHATS_NEW_VERSION = '0.8.4';
 // 0.2.0 item 25: shown once after the update (keyed on this version per browser) so nobody thinks something broke.
 // 0.3.5 J9 #14: shown as a dismissible card at the top of the main screen (no popup).
 export const WHATS_NEW = [
+  // 0.8.4
+  ['Keep playing follows your queue', 'Similar music looks at the recent songs you queued, weighted toward the latest, so one odd song or an earlier station no longer sends it to another genre. Replacing the queue reseeds it without turning Keep playing off and on.'],
+  ['Home row arrows', 'On a PC the Library Home rows have thin half-moon arrow tabs at their edges, and the rows now reach the right edge of the panel.'],
+  ['MASTER VOLUME', 'On a PC the Devices master row reads MASTER VOLUME and lines up with the buttons under it.'],
+  ['Phone radio', 'On a phone, Shuffle and Repeat are hidden while live radio plays, and come back for normal tracks.'],
   // 0.8.3
   ['Pick several songs', 'On a PC, Ctrl-click or Shift-click songs in the Library, an album, search results or a playlist; a plain click still plays. On a phone, choose Select in a song\'s ⋯ menu, then tap more songs. A bar at the bottom has Play next, Add to queue, Add to playlist… and Clear. Dragging one picked song drags all of them.'],
   ['Faster Add to playlist', 'The picker now has New playlist… at the top: type a name and press Enter to make it and add the songs in one step. The last playlists you used show first under Recent, then the rest; a Find box appears when the list is long.'],

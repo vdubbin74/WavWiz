@@ -57,12 +57,12 @@ export function createNow(S, ctl) {
   const seek = ev => { if (!canControl(S) || !S.now?.item || isLive(S.now.item)) return; const r = prog.getBoundingClientRect(); act('/stream/seek', { ms: Math.round(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * S.now.durationMs) }); };
   const prog = h('div', { class: 'prog', role: 'slider', 'aria-label': 'Position', tabindex: 0, onclick: seek }, h('div', { class: 'bar' }), fill, knob);
   const play = h('button', { class: 'tbtn play', 'aria-label': 'Play or pause', onclick: () => act(S.now?.state === 'playing' ? '/stream/pause' : S.now?.state === 'paused' ? '/stream/resume' : (S.queue.length ? '/stream/jump' : '/stream/resume'), S.now?.state === 'stopped' ? { index: Math.max(0, S.now.index) } : undefined) }, icon('play'));
-  const shuffle = h('button', { class: 'tbtn tog', 'aria-label': 'Shuffle', 'aria-pressed': 'false', onclick: () => act('/stream/shuffle', { on: !S.now?.shuffle }) }, icon('shuffle'));
+  const shuffle = h('button', { class: 'tbtn tog ww-shuf', 'aria-label': 'Shuffle', 'aria-pressed': 'false', onclick: () => act('/stream/shuffle', { on: !S.now?.shuffle }) }, icon('shuffle'));
   // F230: click = off↔all only; One via long-press / Alt-click (wireRepeatOne)
   const setRepeat = mode => act('/stream/repeat', { mode });
   const cycleRepeat = () => setRepeat(repeatClickNext(S.now?.repeat));
   const oneRepeat = () => { setRepeat('one'); toast('Repeat one track'); };
-  const repeat = h('button', { class: 'tbtn tog', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
+  const repeat = h('button', { class: 'tbtn tog ww-rep', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
   wireRepeatOne(repeat, oneRepeat);
   const me = () => thisDevice(S);
   const setMyVol = v => { const z = me(); if (!z || zoneBpLocked(z)) return; volSpeaker(z.id, v); };   // HWMP-35 rest: through the store (paints every other bar)
@@ -205,8 +205,8 @@ export function createNow(S, ctl) {
   // U3: the line wears the selected panel style (.pn-<style> on the panel: buttons, progress look, thumbnail effect) in the theme's colors.
   const sHeart = h('span', { class: 'np-heartslot' }, idleHeart());
   const sRate = h('span', { class: 'np-rateslot' });   // 0.8.2: 5 small stars after the heart in the bottom bar (local songs only)
-  const sShuffle = h('button', { class: 'tbtn tog', 'aria-label': 'Shuffle', 'aria-pressed': 'false', onclick: () => shuffle.click() }, icon('shuffle'));
-  const sRepeat = h('button', { class: 'tbtn tog', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
+  const sShuffle = h('button', { class: 'tbtn tog ww-shuf', 'aria-label': 'Shuffle', 'aria-pressed': 'false', onclick: () => shuffle.click() }, icon('shuffle'));
+  const sRepeat = h('button', { class: 'tbtn tog ww-rep', 'aria-label': 'Repeat off', 'aria-pressed': 'false', title: 'Repeat off — click for all; long-press for one track', onclick: cycleRepeat }, icon('repeat'));
   wireRepeatOne(sRepeat, oneRepeat);   // F230: own secondary path (not only repeat.click())
   const sPrev = h('button', { class: 'tbtn', 'aria-label': 'Previous', onclick: () => act('/stream/prev') }, icon('prev'));
   const sNext = h('button', { class: 'tbtn', 'aria-label': 'Next', onclick: () => act('/stream/next') }, icon('next'));
@@ -293,7 +293,7 @@ export function createNow(S, ctl) {
   const paintPhoneSeek = () => { const p = loadNpPrefs(); phoneSeek.dataset.seek = p.seek; for (const [k, v] of Object.entries(npVars(p))) phoneSeek.style.setProperty(k, v); };
   paintPhoneSeek(); window.addEventListener('wavwiz:npstyle', paintPhoneSeek); window.addEventListener('storage', ev => { if (ev.key === 'wavwiz.npstyle.v1') paintPhoneSeek(); });
   phoneSeek.addEventListener('keydown', ev => { if (canSeekPhone()) keySeek(ev); });
-  const proxy = (label, source, name) => h('button', { type: 'button', class: 'np-phone-' + name, 'aria-label': label,
+  const proxy = (label, source, name) => h('button', { type: 'button', class: 'np-phone-' + name + (name === 'shuffle' ? ' ww-shuf' : name === 'repeat' ? ' ww-rep' : ''), 'aria-label': label,
     onclick: () => { if (canControl(S)) source.click(); } }, icon(name));
   const phoneShuffle = proxy('Shuffle', shuffle, 'shuffle'), phonePrev = proxy('Previous', prev, 'prev'), phonePlay = proxy('Play', play, 'play'), phoneNext = proxy('Next', next, 'next'), phoneRepeat = proxy('Repeat off', repeat, 'repeat');
   wireRepeatOne(phoneRepeat, () => { if (canControl(S)) oneRepeat(); });
@@ -509,6 +509,7 @@ export function createNow(S, ctl) {
   function draw() {
     const n = S.now; if (!n) return;
     const it = n.item, radio = it?.kind === 'radio';
+    document.documentElement.classList.toggle('ww-liveradio', radio);   // 0.8.4: phone hides Shuffle / Repeat while live radio plays (CSS, html.handset only)
     // 0.6.8-#8: radio = song title / "artist · station" when the station names them (plain or iHeart key=value metadata)
     t1.textContent = it ? (radio ? (n.liveSong || n.liveTitle || it.title) : it.title) : 'Nothing playing';
     t2.textContent = it ? (radio ? (n.liveSong && n.liveArtist ? `${n.liveArtist} · ${it.title}` : n.liveTitle ? it.title : 'Internet radio') : (it.artist || ' ')) : 'Pick something from the library';

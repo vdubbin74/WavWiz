@@ -47,7 +47,7 @@ mkdir -p ~/wavwiz/wavwiz-data && cd ~/wavwiz && sudo chown 10001:10001 wavwiz-da
 ```yaml
 services:
   wavwiz:
-    image: docker.io/vdubbin74/wavwiz-server:0.8.3
+    image: docker.io/vdubbin74/wavwiz-server:0.8.4
     container_name: wavwiz
     network_mode: host          # needed for discovery, mDNS (AirPlay/Cast speakers) and Players finding the server
     user: "10001:10001"
@@ -72,10 +72,10 @@ The image is Ubuntu 24.04 based (`mcr.microsoft.com/dotnet/aspnet:10.0`) and inc
 
 ## Option B: without Docker (systemd)
 
-Download `wavwiz-server-0.8.3-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
+Download `wavwiz-server-0.8.4-linux-arm64.tar.gz` (self-contained: no .NET install needed), then:
 
 ```sh
-tar -xzf wavwiz-server-0.8.3-linux-arm64.tar.gz
+tar -xzf wavwiz-server-0.8.4-linux-arm64.tar.gz
 sudo ./wavwiz-server/install.sh
 ```
 
