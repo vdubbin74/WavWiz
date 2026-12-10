@@ -83,9 +83,9 @@ test('CSS: overlay arrows only on non-handset, non-TV Home; header arrows hidden
 
 // 0.8.4 follow-up (Trevor): the overlay arrows are half-moon tabs flush with the row edges; the Home row's right fade is a narrow sliver.
 test('follow-up CSS: half-moon tabs flush with the row edges (left flat left / rounded right, right mirrored)', () => {
-  assert.match(css, /\.pm-home \.pm-ovl-l\{left:-2px;border-radius:0 28px 28px 0;border-left:0/);
-  assert.match(css, /\.pm-home \.pm-ovl-r\{right:-2px;border-radius:28px 0 0 28px;border-right:0/);
-  assert.match(css, /\.pm-home \.pm-ovl\{[^}]*width:28px;height:56px/);
+  assert.match(css, /\.pm-home \.pm-ovl-l\{left:-2px;border-radius:0 100% 100% 0 \/ 0 50% 50% 0;border-left:0/);
+  assert.match(css, /\.pm-home \.pm-ovl-r\{right:-2px;border-radius:100% 0 0 100% \/ 50% 0 0 50%;border-right:0/);
+  assert.match(css, /\.pm-home \.pm-ovl\{[^}]*width:17px;height:56px/);
   assert.doesNotMatch(css, /\.pm-ovl\{[^}]*border-radius:50%/);
 });
 test('follow-up CSS: Home row right-edge fade is a 16px sliver and is dropped at the end of the row', () => {
