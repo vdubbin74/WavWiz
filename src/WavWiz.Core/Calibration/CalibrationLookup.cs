@@ -23,6 +23,9 @@ public sealed class CalibrationOptions
 {
     public double BtDefaultLatencyMs { get; init; } = 200;     // D9: setting bt.defaultLatencyMs
     public double WiredDefaultLatencyMs { get; init; } = 0;
+    // HWMP-108 (Trevor): default delay for AirPlay / DLNA speakers until they are calibrated. 0 = what uncalibrated network speakers played before (no shift).
+    public double AirPlayDefaultLatencyMs { get; init; } = 0;   // setting airplay.defaultLatencyMs
+    public double DlnaDefaultLatencyMs { get; init; } = 0;      // setting dlna.defaultLatencyMs
     public int RecheckAfterDays { get; init; } = 30;
     public double WinLatencyChangeMs { get; init; } = 15;
 }
@@ -54,9 +57,11 @@ public static class CalibrationLookup
         var other = mine.Where(c => c.PlayerId != null && c.PlayerId != playerId).OrderByDescending(c => c.MeasuredAt).FirstOrDefault();
         if (other is not null)
             return new ResolvedLatency(other.LatencyMs, LatencySource.EstimatedFromOtherPc, false, true, true, $"measured on another PC ({other.PlayerId}); re-check here", other.PlayerId);
-        double d = kind == OutputKind.Bluetooth ? opt.BtDefaultLatencyMs : opt.WiredDefaultLatencyMs;
+        // HWMP-108: AirPlay ("airplay:<key>") and DLNA ("dlna:<key>") speakers use their own default delay.
+        bool ap = deviceKey.StartsWith("airplay:", StringComparison.Ordinal), dl = deviceKey.StartsWith("dlna:", StringComparison.Ordinal);
+        double d = ap ? opt.AirPlayDefaultLatencyMs : dl ? opt.DlnaDefaultLatencyMs : kind == OutputKind.Bluetooth ? opt.BtDefaultLatencyMs : opt.WiredDefaultLatencyMs;
         return new ResolvedLatency(d, LatencySource.DefaultGuess, true, false, true,
-            kind == OutputKind.Bluetooth ? "not calibrated - guessed delay, calibrate this speaker" : "not calibrated", null);
+            kind == OutputKind.Bluetooth && !ap && !dl ? "not calibrated - guessed delay, calibrate this speaker" : "not calibrated", null);
     }
 
     private static (bool, string?) Recheck(CalibrationRecord c, DateTimeOffset now, CalibrationOptions o, DeviceState s, bool estimated)

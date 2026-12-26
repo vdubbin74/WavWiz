@@ -23,7 +23,29 @@ public sealed class PlayHistoryService
     /// <summary>The Last.fm threshold for a song of this length (ms): half, capped at 4 minutes; 0 = never counts (30 s or shorter, or unknown).</summary>
     public static long ThresholdMs(long durationMs) => durationMs <= 30_000 ? 0 : Math.Min(durationMs / 2, 240_000);
 
-    public void Tick() { foreach (var cd in _reg.Live()) { try { Observe(cd.GroupId, cd.Now()); } catch { } } }
+    public void Tick() { foreach (var cd in _reg.Live()) { try { Observe(cd.GroupId, cd.Now()); } catch { } try { ObserveRadio(cd.GroupId, cd.Now()); } catch { } } }
+
+    // ---- HWMP-180 (Dec 24 2026): radio play stats for saved stations, for the Home "Recent radio stations" row ----
+    // A saved station counts as played when it is playing in a zone: the first once-a-second look that sees it playing. Pausing and resuming the same
+    // station does not count again; stopping it and starting it again does. A station that is only queued / selected and never starts is not counted.
+    // Only saved stations count: they play as kind "radio" with their station id (RefId). An unsaved directory station plays by URL (kind "radio",
+    // no RefId), so it is never counted and nothing is saved or stored for it.
+    private readonly Dictionary<string, (long ItemId, bool Counted)> _radio = new();
+
+    public void ObserveRadio(string gid, NowPlaying now)
+    {
+        var it = now.Item;
+        bool radio = it != null && it.Kind == "radio";
+        (long ItemId, bool Counted)? c; lock (_l) { if (!_radio.TryGetValue(gid, out var v)) c = null; else c = v; }
+        if (!radio || now.State == "stopped") { if (c != null) lock (_l) _radio.Remove(gid); return; }
+        if (now.State != "playing") return;                                   // paused: keep what we know about this station
+        if (c is { } k && k.ItemId == it!.Id && k.Counted) return;             // this start was already counted
+        lock (_l) _radio[gid] = (it!.Id, true);
+        if (it.RefId is not long sid) return;                                 // unsaved station played by URL
+        if (_db.Scalar("SELECT id FROM radio_station WHERE id=$i", ("$i", sid)) == null) return;   // removed meanwhile
+        _db.Exec("UPDATE radio_station SET play_count=play_count+1, last_played_at=$t WHERE id=$i", ("$t", Clock().ToUniversalTime().ToString("O")), ("$i", sid));
+        _ev.Publish("radio");                                                 // clients reload the station list, so Home reorders
+    }
 
     /// <summary>One look at a group's now-playing (every second).</summary>
     public void Observe(string gid, NowPlaying now)

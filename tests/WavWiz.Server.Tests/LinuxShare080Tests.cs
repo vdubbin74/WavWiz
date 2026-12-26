@@ -39,7 +39,7 @@ public class LinuxShare080Tests
         Assert.Equal("//PCBOXV2.local/Music", p.Source);
         Assert.Equal("cifs", p.FsType);
         Assert.Equal("/mnt/pcboxv2.local-music", p.MountPoint);
-        Assert.Equal("/etc/wavwiz/cifs/pcboxv2.local-music.cred", p.CredPath);
+        Assert.Equal("/etc/wavwiz-premium/cifs/pcboxv2.local-music.cred", p.CredPath);
         Assert.Contains("credentials=" + p.CredPath, p.Options);
         Assert.Contains("uid=wavwiz", p.Options);
         Assert.Contains("gid=wavwiz", p.Options);

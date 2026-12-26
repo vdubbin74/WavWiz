@@ -19,6 +19,10 @@ public sealed class Ap2Options
     public double? VolumeDb { get; init; }
     /// <summary>Buffered (type 103, AAC-LC via ffmpeg, TCP data, anchor/rate control) instead of realtime ALAC (type 96).</summary>
     public bool Buffered { get; init; }
+    /// <summary>Premium 0.1.0: connect / pairing / SETUP / RECORD steps, one line each (the server writes them to wavwiz-server.log).</summary>
+    public Action<string>? Log { get; init; }
+    /// <summary>Premium 0.1.6: what the speaker tells the sender (its own buttons over the AirPlay 2 event channel, a closed control connection); see <see cref="Ap2Events"/>.</summary>
+    public Action<Ap2Event>? OnEvent { get; init; }
 }
 
 /// <summary>
@@ -47,18 +51,22 @@ public sealed class Ap2Session : IAsyncDisposable
     public Dictionary<string, object?>? Setup1, Setup2;
     UdpClient? _data, _ctl; TcpClient? _event, _buf; public long AudioBufferSize; ChaCha20Poly1305? _aead;
     CancellationTokenSource _cts = new(); Task? _fb, _ctlRx;
-    public long Feedbacks, CtlPacketsIn;
+    bool _peerAdded; byte[]? _sessionKey; Task? _evRx; int _rtspClosedSent;
+    public long Feedbacks, CtlPacketsIn, FeedbackFails, LastFeedbackTicks;
 
     public Ap2Session(Ap2Options o, PtpMaster? ptp) { _o = o; _ptp = ptp; if (o.Timing == Ap2Timing.Ptp && ptp == null) throw new ArgumentException("PTP timing needs a PtpMaster"); }
     string Uri => RtspClient.Uri(Rtsp.LocalAddress, Sid);
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
+        _o.Log?.Invoke($"RTSP connecting to {_o.Endpoint}");
         await Rtsp.ConnectAsync(_o.Endpoint, ct);
+        _o.Log?.Invoke("RTSP connected; pairing (transient pair-setup / pair-verify)");
         Rtsp.DefaultHeaders["User-Agent"] = "AirPlay/409.16";
-        Rtsp.DefaultHeaders["DACP-ID"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
-        Rtsp.DefaultHeaders["Active-Remote"] = ((uint)Random.Shared.Next()).ToString();
-        await Ap2Pairing.PairAndEncryptAsync(Rtsp, ct);
+        Rtsp.DefaultHeaders["DACP-ID"] = DacpIdentity.Id;   // Premium 0.1.4: one stable identity, so the speaker's own buttons can find us (see DacpIdentity)
+        Rtsp.DefaultHeaders["Active-Remote"] = DacpIdentity.ActiveRemote.ToString();
+        _sessionKey = await Ap2Pairing.PairAndEncryptAsync(Rtsp, ct);
+        _o.Log?.Invoke("paired; RTSP channel encrypted");
         var local = Rtsp.LocalAddress;
         _data = new UdpClient(new IPEndPoint(local, 0)); _ctl = new UdpClient(new IPEndPoint(local, 0));
 
@@ -76,14 +84,25 @@ public sealed class Ap2Session : IAsyncDisposable
         if (!r1.Ok) throw new IOException($"SETUP(session): {r1.Status} {r1.Reason}");
         Setup1 = r1.Body.Length > 0 ? BPlist.Dict(r1.Body) : new();
         EventPort = (int)Setup1.Int("eventPort");
-        if (EventPort > 0) { _event = new TcpClient(); await _event.ConnectAsync(new IPEndPoint(_o.Endpoint.Address, EventPort), ct); }
+        _o.Log?.Invoke($"SETUP(session) {r1.Status} timing={(_o.Timing == Ap2Timing.Ptp ? "PTP" : "NTP")} eventPort={EventPort}");
+        if (EventPort > 0)
+        {
+            _event = new TcpClient(); await _event.ConnectAsync(new IPEndPoint(_o.Endpoint.Address, EventPort), ct);
+            // Premium 0.1.6: the speaker's own buttons arrive here (see Ap2Events); this used to be connected and never read
+            if (_o.OnEvent is { } on && _sessionKey != null)
+            {
+                var (ew, er) = Ap2Events.Keys(_sessionKey); var hs = new HapStream(_event.GetStream(), ew, er);
+                _evRx = Task.Run(() => Ap2Events.RunAsync(hs, on, _cts.Token));
+            }
+        }
 
         if (_o.Timing == Ap2Timing.Ptp)
         {
-            _ptp!.AddPeer(_o.Endpoint.Address);
+            _ptp!.AddPeer(_o.Endpoint.Address); _peerAdded = true;
             var peers = new List<object?> { local.ToString(), _o.Endpoint.Address.ToString() };
             var rp = await Rtsp.SendAsync("SETPEERS", Uri, null, BPlist.Write(peers), "/peer-list-changed", ct);
             if (!rp.Ok) throw new IOException($"SETPEERS: {rp.Status}");
+            _o.Log?.Invoke($"SETPEERS {rp.Status} peers={local},{_o.Endpoint.Address} (PTP on UDP 319/320)");
         }
 
         var stream = new Dictionary<string, object?>
@@ -99,6 +118,7 @@ public sealed class Ap2Session : IAsyncDisposable
         Setup2 = BPlist.Dict(r2.Body);
         var st = (Setup2["streams"] as List<object?>)?.FirstOrDefault() as Dictionary<string, object?> ?? throw new IOException("SETUP(stream): no streams in reply");
         DataPort = (int)st.Int("dataPort"); ControlPort = (int)st.Int("controlPort");
+        _o.Log?.Invoke($"SETUP(stream) {r2.Status} type={(_o.Buffered ? 103 : 96)} dataPort={DataPort} controlPort={ControlPort} localControlPort={((IPEndPoint)_ctl.Client.LocalEndPoint!).Port}");
         _aead = new ChaCha20Poly1305(Shk);
         if (_o.Buffered)
         {
@@ -109,6 +129,7 @@ public sealed class Ap2Session : IAsyncDisposable
 
         var rr = await Rtsp.SendAsync("RECORD", Uri, null, null, null, ct);
         if (!rr.Ok) throw new IOException($"RECORD: {rr.Status}");
+        _o.Log?.Invoke($"RECORD {rr.Status}; waiting for the speaker's PTP Delay_Req and /feedback replies");
         if (_o.VolumeDb is double v) await SetVolumeAsync(v, ct);
         _fb = Task.Run(() => FeedbackLoop(_cts.Token));
         _ctlRx = Task.Run(() => CtlLoop(_cts.Token));
@@ -125,8 +146,14 @@ public sealed class Ap2Session : IAsyncDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            try { await Task.Delay(2000, ct); var r = await Rtsp.SendAsync("POST", "/feedback", null, null, null, ct); if (r.Ok) Interlocked.Increment(ref Feedbacks); }
-            catch (OperationCanceledException) { return; } catch (IOException) { }
+            try { await Task.Delay(2000, ct); var r = await Rtsp.SendAsync("POST", "/feedback", null, null, null, ct); if (r.Ok) { Interlocked.Increment(ref Feedbacks); Interlocked.Exchange(ref LastFeedbackTicks, Environment.TickCount64); } else Interlocked.Increment(ref FeedbackFails); }
+            catch (OperationCanceledException) { return; }
+            catch (IOException e)
+            {
+                var n = Interlocked.Increment(ref FeedbackFails); if (ct.IsCancellationRequested) return;
+                if (e.Message.Contains("closed", StringComparison.OrdinalIgnoreCase)) { if (Interlocked.Exchange(ref _rtspClosedSent, 1) == 0) _o.OnEvent?.Invoke(new Ap2Event("rtsp-closed", "the control (RTSP) connection was closed by the speaker: " + e.Message)); }
+                else if (n == 3) _o.OnEvent?.Invoke(new Ap2Event("feedback-failed", "the keep-alive (/feedback) failed 3 times: " + e.Message));
+            }
         }
     }
     async Task CtlLoop(CancellationToken ct)
@@ -212,7 +239,7 @@ public sealed class Ap2Session : IAsyncDisposable
     {
         _cts.Cancel();
         try { if (_fb != null) await _fb; } catch { }
-        _ptp?.RemovePeer(_o.Endpoint.Address);
+        if (_peerAdded) { _peerAdded = false; _ptp?.RemovePeer(_o.Endpoint.Address); }   // Premium 0.1.2: once per session (ref-counted)
         _event?.Dispose(); _buf?.Dispose(); _data?.Dispose(); _ctl?.Dispose(); _aead?.Dispose(); Rtsp.Dispose();
     }
 }

@@ -7,12 +7,12 @@ public static class LibraryApi
     public static void Map(RouteGroupBuilder g, Services s)
     {
         var L = s.Library;
-        g.MapGet("/library/artists", (string? q) => Results.Json(L.Artists(q))).Req(Role.View);
-        g.MapGet("/library/albums", (string? artist, string? genre, int? year, string? q, string? sort, int? limit, int? offset) => Results.Json(L.Albums(artist, genre, year, q, sort ?? "artist", limit ?? 3000, offset ?? 0))).Req(Role.View);
-        g.MapGet("/library/genres", () => Results.Json(L.Genres())).Req(Role.View);
+        g.MapGet("/library/artists", (string? q, HttpContext c) => string.IsNullOrWhiteSpace(q) ? s.LibCache.Serve(c, "artists", () => L.Artists(q)) : Results.Json(L.Artists(q))).Req(Role.View);
+        g.MapGet("/library/albums", (string? artist, string? genre, int? year, string? q, string? sort, int? limit, int? offset, HttpContext c) => s.LibCache.Serve(c, $"albums|{artist}|{genre}|{year}|{q}|{sort ?? "artist"}|{limit ?? 3000}|{offset ?? 0}", () => L.Albums(artist, genre, year, q, sort ?? "artist", limit ?? 3000, offset ?? 0))).Req(Role.View);
+        g.MapGet("/library/genres", (HttpContext c) => s.LibCache.Serve(c, "genres", () => L.Genres())).Req(Role.View);
         // 0.2.0 item 14: favorites (hearts) on the server. Anyone can see them; hearting needs Control (same as playlists).
         g.MapGet("/favorites", () => Results.Json(L.Favorites().Select(f => new { kind = f.Kind, @ref = f.Ref }))).Req(Role.View);
-        g.MapGet("/favorites/items", () => { var (t, a) = L.FavoriteItems(); return Results.Json(new { tracks = t, albums = a }); }).Req(Role.View);
+        g.MapGet("/favorites/items", (HttpContext c) => s.LibCache.Serve(c, "favitems", () => { var (t, a) = L.FavoriteItems(); return new { tracks = t, albums = a }; })).Req(Role.View);
         g.MapPut("/favorites", async (HttpContext c) =>
         {
             var b = await c.Request.Body(); var err = L.SetFavorite(b.Str("kind"), b.Str("ref"), b.Bool("on") ?? true);
@@ -20,12 +20,13 @@ public static class LibraryApi
             s.Events.Publish("favorites");
             return Results.Json(new { ok = true });
         }).Req(Role.Control);
-        g.MapGet("/library/years", () => Results.Json(L.Years())).Req(Role.View);
-        g.MapGet("/library/recent", (int? limit) => Results.Json(L.Albums(sort: "recent", limit: Math.Clamp(limit ?? 60, 1, 500)))).Req(Role.View);
+        g.MapGet("/library/years", (HttpContext c) => s.LibCache.Serve(c, "years", () => L.Years())).Req(Role.View);
+        g.MapGet("/library/recent", (int? limit, HttpContext c) => { var n = Math.Clamp(limit ?? 60, 1, 500); return s.LibCache.Serve(c, "recent|" + n, () => L.Albums(sort: "recent", limit: n)); }).Req(Role.View);
         g.MapGet("/library/tracks", (string? artist, string? album, string? genre, int? year) => Results.Json(L.Tracks(artist, album, genre, year))).Req(Role.View);
         g.MapGet("/library/folders", (string? path) => Results.Json(L.Folders(path))).Req(Role.View);
         // ---- 0.8.2 library look: Home shelves, the artist page and the artist bio (online, cached; null when offline / not found) ----
-        g.MapGet("/library/home", () => Results.Json(L.Home(s.Smart.Resolve(Library.LibraryService.RediscoverRules(), 5000)))).Req(Role.View);
+        // HWMP-111: ?limit= sets albums per shelf (default 16 as before, 1-60); Premium Home asks for 32 so every See all can show up to 32
+        g.MapGet("/library/home", (int? limit) => Results.Json(L.Home(s.Smart.Resolve(Library.LibraryService.RediscoverRules(), 5000), Math.Clamp(limit ?? 16, 1, 60)))).Req(Role.View);
         g.MapGet("/library/artist", (string name) => Results.Json(L.ArtistPageOf(name ?? ""))).Req(Role.View);
         g.MapGet("/library/artist-bio", (string name) =>
         {
@@ -75,7 +76,8 @@ public static class LibraryApi
     /// <summary>0.8.2 search response: groups in the shapes the Library already draws (TrackRow / AlbumRow / ArtistRow), plus playlists and stations.</summary>
     public static object Search(Services s, string? q, int limit)
     {
-        limit = Math.Clamp(limit, 1, 100);
+        // Dec 13 2026 (Trevor): the Enter search-results page asks for every match (limit up to 10000); the dropdown keeps its small limit.
+        limit = Math.Clamp(limit, 1, 10000);
         var r = s.Search.Search(q, limit);
         var tracks = s.Library.TracksByIds(r.Tracks.Select(x => x.E.Id).ToList());
         var albums = s.Library.AlbumsByKeys(r.Albums.Select(x => { var k = x.E.Key.Split('\u001f'); return (k[0], k.Length > 1 ? k[1] : ""); }).ToList());
@@ -95,6 +97,14 @@ public static class LibraryApi
             var t = L.Track(id); return await Cover(c, s, t, size);
         }).Req(Role.View);
         g.MapGet("/art/album", async (string artist, string album, int? size, HttpContext c) => await Cover(c, s, L.FirstTrackOfAlbum(artist, album), size)).Req(Role.View);
+        // Phase 3: one picture for a Years / Genres / Folders tile: a collage of its distinct album covers (2-4), the single cover, or 204
+        // (the page then draws the generated category cover with the full year / genre name). Local pictures only - never an online lookup.
+        g.MapGet("/art/category", async (string kind, string name, int? size, HttpContext c) =>
+        {
+            if (kind is not ("year" or "genre" or "folder") || string.IsNullOrEmpty(name) || s.CatArt == null) return Results.StatusCode(404);
+            byte[]? jpg = await s.CatArt.GetAsync(kind, name, size ?? 384, c.RequestAborted);
+            return Send(c, jpg, 120);
+        }).Req(Role.View);
         // 0.2.1 F13: artist photo (online, cached) - 204 means "none yet": the UI draws a generated portrait
         g.MapGet("/art/artist", async (string name, int? size, HttpContext c) =>
         {
@@ -106,7 +116,8 @@ public static class LibraryApi
         g.MapPost("/library/online-art/retry", () =>
         {
             var oa = s.Art.Online; if (oa == null || !oa.Enabled) return Ext.Bad("Online art is off (Settings > Library).");
-            var n = oa.RetryMissing(L.Artists().Select(a => a.Name)); s.Events.Publish("art", new { kind = "retry" });
+            // Phase 3: the manual lookup covers missing album covers as well as artist photos (browsing no longer looks anything up)
+            var n = oa.RetryMissing(L.Artists().Select(a => a.Name), albumsToo: true) + Library.OnlineArtLookup.QueueMissingAlbums(s.Art, L);
             return Results.Json(new { ok = true, queued = n });
         }).Req(Role.Admin);
         // 0.4.4 F24: Settings > Library "Rebuild album art" (admin): clears the cover cache and rebuilds it; browsers get new picture URLs

@@ -1,3 +1,6 @@
+import './stoptimers.mjs';   // HWMP-173: must be first, so every timer an app module starts is tracked
+import { after as hwmp173After } from 'node:test';
+import { stopTrackedTimers } from './stoptimers.mjs';
 // t1955u: in Devices, step 3 "Add to zone", opening the "Add to:" <select> was closed by the AirPlay / Cast
 // card's ~3 s background refresh, which replaced the card (paintInPlace). A refresh tick while the select
 // (or the new-zone name input) is focused must leave the same node in place; the chosen value is kept,
@@ -142,3 +145,7 @@ test('t1955u: AirPlay Add-to-zone — a refresh tick while the select is focused
 test('t1955u: Cast Add-to-zone — a refresh tick while the select is focused does not replace it', async () => {
   await runHold('cast', 't1955u-cs');
 });
+
+// HWMP-173: every check above passed, but app timers (slider-fill sweep, setup poll, calibration poll, viz feed) kept the
+// process alive until the 120 s timeout. Clear them once the file's tests are done so the file exits.
+hwmp173After(() => { stopTrackedTimers(); });

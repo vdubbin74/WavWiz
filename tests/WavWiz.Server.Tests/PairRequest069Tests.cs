@@ -77,7 +77,7 @@ public class PairRequest069Tests
         var body = await r.Json();
         Assert.Equal("approved", body.GetProperty("status").GetString()); Assert.False(body.TryGetProperty("token", out _)); Assert.False(body.TryGetProperty("uiToken", out _));
         var cookie = r.Headers.GetValues("Set-Cookie").First();
-        Assert.StartsWith("wavwiz_session=", cookie); Assert.Contains("httponly", cookie.ToLowerInvariant());
+        Assert.StartsWith("wavwizpremium_session=", cookie); Assert.Contains("httponly", cookie.ToLowerInvariant());
         var tok = cookie.Split(';')[0].Split('=', 2)[1];
         Assert.Equal(Role.Control, f.Server.S.Auth.Validate(tok)!.Role);
     }
@@ -155,7 +155,7 @@ public class PairRequest069Tests
         // only ever the window session (WindowCookieStep), never the Player token
         Assert.Contains("var ui = await WindowSessionKeeper.EnsureAsync(new DpapiSecretStore(), _set.ServerHost, _set.HttpPort); if (string.IsNullOrEmpty(ui)) return;", forms);
         Assert.Contains("PairingClient.WindowCookieStep(ui, have, first)", forms);
-        Assert.Contains("CreateCookie(\"wavwiz_session\", ui,", forms);
+        Assert.Contains("CreateCookie(WavWiz.Core.WavWizInfo.SessionCookie, ui,", forms);
         Assert.DoesNotContain("Load(\"token\")", forms);
         Assert.Contains("await EnsureWindowSession(cw);", forms);
         Assert.Contains("if (!here && code == null)", app);   // no code typed -> approval

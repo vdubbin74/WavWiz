@@ -20,7 +20,53 @@ public static class DiagnosticsApi
     public static void Map(RouteGroupBuilder g, Services s)
     {
         g.MapGet("/diagnostics", async () => Results.Json(await Run(s))).Req(Role.Control);
+        // Devices cards on Settings > This server > Diagnostics: each speaker with its type, status, IP address and the one action an admin can take
+        // (Revoke for a speaker that signs in with a paired token, Forget for AirPlay / Cast / DLNA speakers and leftovers with no token). Admin only.
+        g.MapGet("/diagnostics/devices", () => Results.Json(DeviceCards(s))).Req(Role.Admin);
+
         g.MapGet("/checklist", (bool? fresh) => Results.Json(Checklist(s, fresh == true))).Req(Role.View);   // F273: ?fresh=true = Check again (re-reads the network type)
+    }
+
+    static string? NormIp(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        raw = raw.Trim();
+        return IPAddress.TryParse(raw, out var a) ? AuthService.ClientIp(a) : raw;
+    }
+
+    internal static List<object> DeviceCards(Services s)
+    {
+        var zones = s.Zones.Zones();
+        var machine = s.Db.Query("SELECT id,machine_name FROM player", r => (Id: r.GetString(0), M: r.IsDBNull(1) ? null : r.GetString(1))).ToDictionary(x => x.Id, x => x.M);
+        var owners = s.Db.Query("SELECT id,owner_token_id FROM player WHERE owner_token_id IS NOT NULL", r => (Id: r.GetString(0), T: r.GetInt64(1))).ToDictionary(x => x.Id, x => x.T);
+        var toks = s.Db.Query("SELECT id,name,player_id,last_ip FROM api_token WHERE revoked=0 ORDER BY id", r => (Id: r.GetInt64(0), Name: r.GetString(1), Player: r.IsDBNull(2) ? null : r.GetString(2), Ip: r.IsDBNull(3) ? null : r.GetString(3))).ToList();
+        var byId = toks.ToDictionary(t => t.Id);
+        var list = new List<object>();
+        foreach (var z in zones)
+        {
+            var pid = z.PlayerId;
+            bool ext = pid.StartsWith("airplay:", StringComparison.Ordinal) || pid.StartsWith("cast:", StringComparison.Ordinal) || pid.StartsWith("dlna:", StringComparison.Ordinal);
+            string type = ext ? (pid.StartsWith("airplay:") ? "AirPlay" : pid.StartsWith("cast:") ? "Cast" : "DLNA") : z.IsWeb ? "Browser" : "WavWiz Player";
+            // the paired token this speaker signs in with: a player's own token (api_token.player_id), else the browser session that opened a browser speaker (player.owner_token_id)
+            var own = toks.LastOrDefault(t => t.Player == pid);
+            long? ownerId = owners.TryGetValue(pid, out var o) && byId.ContainsKey(o) ? o : null;
+            var tok = own.Id != 0 ? own : ownerId != null ? byId[ownerId.Value] : default;
+            bool hasTok = tok.Id != 0;
+            // IP: live connection, else the address remembered for an offline browser speaker, else the address saved with an AirPlay / Cast / DLNA speaker,
+            // else the last address the paired token was used from
+            string? ip = NormIp(z.RemoteIp);
+            if (ip == null && z.IsWeb) ip = NormIp(s.Zones.LastWebIp(pid));
+            if (ip == null && ext && machine.GetValueOrDefault(pid) is { } m)
+            {
+                var sp = m.IndexOf(' ');
+                if (sp > 0) ip = NormIp(m[(sp + 1)..]);
+            }
+            if (ip == null && hasTok) ip = NormIp(tok.Ip);
+            string? action = ext ? "forget" : hasTok ? "revoke" : "forget";
+            list.Add(new { zoneId = z.Id, playerId = pid, name = z.Name, type, connected = z.Connected, state = z.Room?.State ?? (z.Connected ? "online" : "offline"), externalState = z.ExternalState,
+                ip, action, tokenId = action == "revoke" ? tok.Id : (long?)null, tokenName = action == "revoke" ? tok.Name : null, isWeb = z.IsWeb });
+        }
+        return list;
     }
 
     /// <summary>F273: the "phone-open" step is done once any other device on the home network has opened WavWiz (setting, stored once).</summary>
@@ -122,8 +168,9 @@ public static class DiagnosticsApi
         {
             var apPath = ap.ExePath;
             if (!s.Cfg.AirPlay) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", "Switched off in server.json (airPlay: false).", null));
+            else if (!ap.HouseEnabled) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", "Switched off in Settings > Devices & zones (AirPlay switch).", null));   // HWMP-156
             else if (!ap.Installed) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("The AirPlay receiver", apPath), ReinstallHint));
-            else if (!ap.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is hidden on phones until a speaker in a zone is online (add a speaker to a zone in Devices).", null));   // 0.7.1 t2078u
+            else if (!ap.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is hidden on phones until a connected speaker is checked onto a queue.", null));   // 0.7.1 t2078u
             else if (ap.Running && ap.Ready) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "ok", $"\"{Receivers.AirPlayReceiver.Name}\" is listening on TCP {s.Cfg.AirPlayPort}{(ap.InSession ? " and is playing from a phone or Mac" + (ap.Title != null ? $" ({ap.Title})" : "") : "")}; mDNS (Bonjour) is {(s.Discovery?.MdnsActive == true ? "on" : "off")}.", s.Discovery?.MdnsActive == true ? null : "Without mDNS iPhones cannot see the speaker; check that UDP 5353 is allowed on the private network."));
             else if (WavWiz.Server.Receivers.HelperHints.LooksBlocked(ap.LastError)) checks.Add(new DiagCheck("airplay", "AirPlay speaker", "fail", WavWiz.Server.Receivers.HelperHints.BlockedDetail(apPath, ap.LastError), ReinstallHint));
             else checks.Add(new DiagCheck("airplay", "AirPlay speaker", "fail", "The AirPlay receiver is not running" + (ap.LastError != null ? $" ({ap.LastError})" : "") + ".", $"Another program may be using TCP {s.Cfg.AirPlayPort}. Restart the WavWiz service."));
@@ -133,7 +180,7 @@ public static class DiagnosticsApi
             var spPath = sp.ExePath;
             if (!sp.Enabled) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", "Off (optional add-on; turn it on in Settings > Network).", null));
             else if (!sp.Installed) checks.Add(new DiagCheck("spotify", "Spotify Connect", "warn", WavWiz.Server.Receivers.HelperHints.MissingDetail("librespot", spPath), ReinstallHint));
-            else if (!sp.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is hidden in the Spotify app until a speaker in a zone is online (add a speaker to a zone in Devices).", null));   // 0.7.1 t2078u
+            else if (!sp.Running && s.ZoneRecv is { HouseAllowed: false }) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is hidden in the Spotify app until a connected speaker is checked onto a queue.", null));   // 0.7.1 t2078u
             else if (sp.Running) checks.Add(new DiagCheck("spotify", "Spotify Connect", "ok", $"\"{Receivers.SpotifyReceiver.Name}\" is available in the Spotify app on this network (zeroconf TCP {s.Cfg.SpotifyPort}{(sp.ZeroconfFallback ? ", advertised by WavWiz" : "")}){(sp.SessionActive ? "; playing" + (sp.Title != null ? $" {sp.Title}" : "") : "")}. Requires Spotify Premium.", null));
             else if (WavWiz.Server.Receivers.HelperHints.LooksBlocked(sp.LastError)) checks.Add(new DiagCheck("spotify", "Spotify Connect", "fail", WavWiz.Server.Receivers.HelperHints.BlockedDetail(spPath, sp.LastError), ReinstallHint));
             else checks.Add(new DiagCheck("spotify", "Spotify Connect", "fail", "librespot is not running" + (sp.LastError != null ? $" ({sp.LastError})" : "") + ".", "Turn Spotify Connect off and on again, or restart the WavWiz service."));

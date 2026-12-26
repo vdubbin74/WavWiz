@@ -105,8 +105,12 @@ public sealed class LiveFeed
     public void Flush() { lock (_wl) { _ring.Clear(); _histN = 0; _pos = 0; FlushGen++; } }
 
     public IPcmDecoder OpenDecoder() => new Decoder(this);
+    /// <summary>HWMP-162: how far ahead of "now" the house stream may read a receiver feed (see StreamEngine.Pump). Must stay above the AirPlay
+    /// sender's own send-ahead (AirPlaySink.SendAheadMs 1500 ms) so Sonos / AirPlay speakers still get every packet before they send it on,
+    /// and below what the phone keeps in the feed (about 2 s), so the saved audio is not drained faster than the phone refills it.</summary>
+    public const int ReadAheadMs = 1700;
 
-    private sealed class Decoder : IPcmDecoder
+    internal sealed class Decoder : IPcmDecoder
     {
         private readonly LiveFeed _f; private bool _buffering = true; private int _gen;
         private readonly WavWiz.Dsp.PeakLimiter _lim = new(48000);     // 0.7.2: one limiter per reader (the house stream's audio thread)

@@ -184,7 +184,10 @@ test('0.0.8/0.1.2 item 14: Now Playing visualizer panel + control panel', () => 
 
 test('0.0.8 version strings: About, installer and Directory.Build.props agree', () => {
   // 0.7.0 item 5c: was pinned to 0.4.6; the lasting rule is that the three places agree with THE version (Directory.Build.props)
-  const v = buildVersion(); assert.ok(vge(v, '0.4.6'), v);
-  assert.equal(whatsNewVersion(src('about.js')), v);
+  // HWMP-173: Premium restarted its versions at 0.1.x, so the classic 0.4.6 floor is gone, and Premium's What's new is pc5.js NEW (newest first);
+  // js/about.js is the classic list, frozen at 0.8.4.
+  const v = buildVersion(); assert.match(v, /^\d+\.\d+\.\d+$/, v);
+  const prem = readFileSync(new URL('../../src/WavWiz.Server/wwwroot/premium/pc5.js', import.meta.url), 'utf8');
+  assert.equal((prem.match(/const NEW = \[\['(\d+\.\d+\.\d+)'/) || [])[1], v, "Premium What's new (pc5.js NEW) = " + v);
   const iss = readFileSync(new URL('../../installer/WavWiz.iss', import.meta.url), 'utf8'); assert.ok(iss.includes(`#define AppVersion "${v}"`), 'installer AppVersion = ' + v);
 });

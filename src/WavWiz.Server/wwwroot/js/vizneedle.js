@@ -24,7 +24,7 @@ const rgba = (hex, a) => { const p = [1, 3, 5].map(i => parseInt(hex.slice(i, i 
 const mix = (a, b, t) => { const p = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)), A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
 export class NeedleScene {
-  constructor(opts = {}) { this.kind = '2d'; this.preview = !!opts.preview; this.n = [new Needle(), new Needle()]; this.c = new Needle(); this.lamp = [0, 0]; this.corr = 1; this.t = 0; this.configure(opts); }
+  constructor(opts = {}) { this.kind = '2d'; this.preview = !!opts.preview; this.transparent = !!opts.transparent; this.n = [new Needle(), new Needle()]; this.c = new Needle(); this.lamp = [0, 0]; this.corr = 1; this.t = 0; this.configure(opts); }
   configure({ settings, theme } = {}) { if (settings) this.settings = settings; if (theme) this.theme = theme; this.fx = this.settings?.fx || {}; this.noGlow = !!(settings?.noGlow ?? this.noGlow); }
   colors() {
     const t = this.theme || {}, a = hexOk(t.accent) ? t.accent : '#FF3C00', b = hexOk(t.accent2) ? t.accent2 : '#12D6C2', hot = hexOk(t.hot) ? t.hot : a;
@@ -49,7 +49,7 @@ export class NeedleScene {
     const C = this.colors(), dpr = 1;
     ctx.save(); ctx.clearRect(0, 0, w, h);
     const bg = ctx.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.75); bg.addColorStop(0, '#1b1e22'); bg.addColorStop(1, '#0b0d0f');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    if (!this.transparent) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); }   // HWMP-117: the dials float over the blurred album art
     if (needleLayout(w, h) === 'wide') {
       const R = Math.min(h * 0.43, w * 0.27), R2 = R * 0.72, gap = R * 0.18, tot = R * 2 + R2 * 2 + gap, x0 = (w - tot) / 2;
       this.level(ctx, x0 + R, h / 2, R, C); this.phaseDial(ctx, x0 + R * 2 + gap + R2, h / 2, R2, C);

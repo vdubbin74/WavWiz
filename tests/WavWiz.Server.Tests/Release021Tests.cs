@@ -80,6 +80,8 @@ public class Release021Tests
         // switched on (with a fake network): the cover arrives in the background and is served resized as JPEG
         var net = new FakeNet { Image = Pic(Path.Combine(f.Dir.Path, "c.png")) };
         f.Server.S.Art.Online = new OnlineArt(Path.Combine(f.Dir.Path, "data2"), () => true, net);
+        // Phase 3 (Trevor): browsing never starts an online lookup; the lookup runs after a scan (or a manual "Look up missing covers")
+        WavWiz.Server.Library.OnlineArtLookup.QueueMissingAlbums(f.Server.S.Art, f.Server.S.Library); WavWiz.Server.Library.OnlineArtLookup.QueueMissingArtists(f.Server.S.Art, f.Server.S.Library);
         byte[]? got = null;
         for (int i = 0; i < 160 && got == null; i++) { var r = await admin.GetAsync($"/api/v1/art/track/{id}?size=192"); if (r.StatusCode == HttpStatusCode.OK) { Assert.Equal("image/jpeg", r.Content.Headers.ContentType!.MediaType); got = await r.Content.ReadAsByteArrayAsync(); } else await Task.Delay(50); }
         Assert.NotNull(got); Assert.Equal(0xFF, got![0]); Assert.Equal(0xD8, got[1]);

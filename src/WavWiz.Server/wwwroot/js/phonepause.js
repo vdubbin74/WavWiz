@@ -7,12 +7,48 @@
 // zone's song and its Next / Previous move the zone), the same as the Pause button in the app.
 
 /** What the phone speaker last saw. Times are Date.now() ms; 0 = never. */
-export const phoneAudio = { active: false, ctxState: 'running', interruptedAt: 0, resumedAt: 0, hiddenAt: 0, silentPaused: false, skipped: [] };
+export const phoneAudio = { active: false, ctxState: 'running', interruptedAt: 0, resumedAt: 0, hiddenAt: 0, silentPaused: false, skipped: [], announceOpen: false, announceSending: false, announceEndedAt: 0 };
 export const WAIT_MS = 350;      // iOS sends the pause action and the interruption in either order: decide a moment later
 export const WINDOW_MS = 2000;   // a pause / play this close to an interruption (or to going to the background) belongs to it
+export const ANNOUNCE_TAIL_MS = 8000;   // Dec 25 2026: iOS may deliver the microphone's Pause a while after the announcement is over
+
+// Dec 25 2026 (Trevor, iPhone: the radio paused after a press-to-talk announcement and stayed paused): recording an announcement opens the
+// microphone (audio session play-and-record). iOS treats that as an interruption and sends the Now Playing "pause" to the page, sometimes only
+// once the microphone is released or the clip has played. announce.js reports the announcement here:
+//   'announce-start'   the microphone opens (audio session -> play-and-record)
+//   'announce-mic-end' the microphone is released (audio session -> playback); the clip may still be sent and played after this
+//   'announce-send'    the finished clip is being sent / played on the speakers
+//   'announce-done'    sending / playing is over (or failed)
+// While an announcement is open, and for ANNOUNCE_TAIL_MS after it ends, a lock-screen pause / play is the microphone's, not the user's.
+// This does not depend on the phone being a speaker (phoneAudio.active) or on what is playing (radio, library or remote files).
+function noteAnnounce(what, now, s) {
+  if (what === 'announce-start') { s.announceOpen = true; s.announceSending = false; }
+  else if (what === 'announce-mic-end') { if (!s.announceSending) { s.announceOpen = false; s.announceEndedAt = now; } }
+  else if (what === 'announce-send') { s.announceOpen = true; s.announceSending = true; }
+  else if (what === 'announce-done') { s.announceSending = false; s.announceOpen = false; s.announceEndedAt = now; }
+}
+/** Pure: is the page in (or just out of) an announcement, so a lock-screen pause / play belongs to the microphone? */
+export function isAnnounceHold(s, now = Date.now()) {
+  if (s.announceOpen) return true;
+  return !!s.announceEndedAt && now - s.announceEndedAt <= ANNOUNCE_TAIL_MS;
+}
+/** Wrap a Premium lock-screen handler: drop a pause / play that belongs to an announcement on this phone; everything else runs at once, unchanged. */
+export function guardAnnounce(kind, fn, { wait = WAIT_MS, s = phoneAudio, clock = () => Date.now(), timer = setTimeout } = {}) {
+  if (kind !== 'pause' && kind !== 'stop' && kind !== 'play') return fn;
+  return (...a) => {
+    const t = clock();
+    const recent = s.announceOpen || (!!s.announceEndedAt && t - s.announceEndedAt <= ANNOUNCE_TAIL_MS + wait);
+    if (!recent) return fn(...a);                       // no announcement near: the user's own Pause / Play, straight through
+    timer(() => {
+      if (isAnnounceHold(s, clock())) { s.skipped.push({ kind, at: clock(), why: 'announce' }); if (s.skipped.length > 20) s.skipped.shift(); return; }
+      fn(...a);
+    }, wait);
+  };
+}
 
 /** Record what happened (room.js calls this): 'active' | 'inactive' | 'ctx' (+state) | 'hidden' | 'shown' | 'silent-pause' | 'silent-play'. */
 export function notePhone(what, arg, now = Date.now(), s = phoneAudio) {
+  if (what.startsWith?.('announce-')) { noteAnnounce(what, now, s); return s; }
   if (what === 'active') { s.active = true; s.ctxState = arg || 'running'; }
   else if (what === 'inactive') { s.active = false; }
   else if (what === 'ctx') { const was = s.ctxState; s.ctxState = arg; if (arg !== 'running' && was === 'running') s.interruptedAt = now; if (arg === 'running' && was !== 'running') s.resumedAt = now; }

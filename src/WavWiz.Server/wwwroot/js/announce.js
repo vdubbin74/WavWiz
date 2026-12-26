@@ -9,6 +9,7 @@ import { canControl } from './ui.js';
 import * as Z from './zones40.js';
 import { localPlaybackTargets, peekSharedCtx } from './room.js';
 import { createTalker, MAX_TALK_MS } from './announcetalk.js';
+import { notePhone } from './phonepause.js';   // Dec 25 2026: tell the lock-screen guard when this page's announcement microphone is open
 import { isTapClick } from './hovermode.js';
 import { wwSelect } from './wwselect.js';
 
@@ -192,13 +193,13 @@ export function pageTalker() {
     now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t), setInterval: (f, ms) => setInterval(f, ms), clearInterval: t => clearInterval(t),
     secure: () => !!window.isSecureContext && !!navigator.mediaDevices?.getUserMedia, insecure: () => insecureSheet(),
     target: () => announceTarget(loadPref(), getApiZone()), startLabel, label: target => talkLabel(target, Z.current?.()?.name),
-    targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target); },
+    targetAlive: target => { if (!target || target === 'everywhere') return true; const list = Z.choicesNow?.() || []; return !list.length || list.some(c => c.id === target || c.playbackId === target || c.key === target); },   // HWMP-102: Premium sends a zone as "g:<id>" (= the choice key)
     isHidden: () => document.visibilityState === 'hidden',
-    toast, setButton, setSending: on => document.querySelectorAll('.annbtn').forEach(b => b.classList.toggle('sending', on)), showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
+    toast, setButton, setSending: on => { notePhone(on ? 'announce-send' : 'announce-done'); document.querySelectorAll('.annbtn').forEach(b => b.classList.toggle('sending', on)); }, showBanner, buildGraph, level: levelOf, pcm: x => toPcm16(x).buffer,
     // Mute the phone's own music first (0.8.0 t2558u), then switch the session and ask for the mic in the same press (iOS keeps the user gesture).
     duck: () => duckLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),
     hold: () => holdLocal(localPlaybackTargets(), peekSharedCtx()?.currentTime || 0),   // t2561u: the session switch / getUserMedia can reset the gain
-    audioSession: type => { if (navigator.audioSession) navigator.audioSession.type = type; },
+    audioSession: type => { notePhone(type === 'play-and-record' ? 'announce-start' : 'announce-mic-end'); if (navigator.audioSession) navigator.audioSession.type = type; },
     restore: (saved, { ctx, shared }) => restoreLocal(saved, { now: shared ? (ctx?.currentTime || 0) : 0 }),
     getUserMedia: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
     // Reuse the phone speaker's AudioContext when it exists: a second context on iOS can glitch the first one's volume. Never close the shared one.

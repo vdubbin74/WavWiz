@@ -60,7 +60,7 @@ public static class HealthApi
         var orphans = Orphans(s);
         return new
         {
-            airplay = new { enabled = s.Cfg.AirPlay, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, inSession = s.AirPlay?.InSession ?? false, restarts = s.AirPlay?.Restarts ?? 0, lastError = s.AirPlay?.LastError, feed = Feed(s.AirPlay?.Feed) },
+            airplay = new { enabled = s.AirPlay?.HouseEnabled ?? s.Cfg.AirPlay, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, inSession = s.AirPlay?.InSession ?? false, restarts = s.AirPlay?.Restarts ?? 0, lastError = s.AirPlay?.LastError, feed = Feed(s.AirPlay?.Feed) },
             spotify = new { enabled = s.Spotify?.Enabled ?? false, running = s.Spotify?.Running ?? false, inSession = s.Spotify?.SessionActive ?? false, restarts = s.Spotify?.Restarts ?? 0, lastError = s.Spotify?.LastError, feed = Feed(s.Spotify?.Feed) },
             orphans,
         };
@@ -72,12 +72,38 @@ public static class HealthApi
         g.MapPost("/health/airplay/restart", () =>
         {
             if (s.AirPlay == null || !s.Cfg.AirPlay) return Ext.Bad("AirPlay is switched off on this server.", 409);
+            if (!s.AirPlay.HouseEnabled) return Ext.Bad("AirPlay is switched off in Settings > Devices & zones.", 409);   // HWMP-156
             s.AirPlay.Restart(); _ = Task.Run(async () => { for (int i = 0; i < 20 && !s.AirPlay.Ready; i++) await Task.Delay(500); if (s.AirPlay.Ready) s.Discovery?.AnnounceSoon(); });
             return Results.Json(new { ok = true, message = "AirPlay restarted. It shows up on phones again within a few seconds." });
         }).Req(Role.Admin);
         g.MapPost("/health/orphans/clear", () => { int n = ClearOrphans(s); return Results.Json(new { ok = true, cleared = n, message = n == 0 ? "Nothing to clear." : $"Cleared {n}." }); }).Req(Role.Admin);
 
-        g.MapGet("/network", (bool? fresh) => Results.Json(Net.NetworkHelper.Check(s.Cfg, fresh == true))).Req(Role.View);
+        g.MapGet("/network", (bool? fresh) =>
+        {
+            var rep = Net.NetworkHelper.Check(s.Cfg, fresh == true);
+            return Results.Json(rep with { Also = Net.NetworkHelper.AlsoOnThisComputer(s.Cfg, rep.Adapters), Ports = SharePorts(s) });
+        }).Req(Role.View);
+        /// <summary>Dec 25 2026: the Ports list on Settings > Sharing & access, with the ports this server is configured with / actually opened.</summary>
+        static List<Net.NetworkHelper.SharePort> SharePorts(Services s)
+        {
+            bool speakers;
+            speakers = AirPlay.DacpRemote.Instance != null;
+            try { var saved = (s.Db.Setting(AirPlay.AirPlaySpeakers.Key) ?? "[]").Trim(); if (saved.Length > 2 && saved != "[]") speakers = true; } catch { }   // saved AirPlay speakers = "set up"
+            int audio = s.Audio.Port > 0 ? s.Audio.Port : s.Cfg.AudioPort, clock = s.Clock.Port > 0 ? s.Clock.Port : s.Cfg.ClockPort;
+            int disc = s.Discovery is { UdpPort: > 0 } d ? d.UdpPort : s.Cfg.DiscoveryPort;
+            return new()
+            {
+                new("http", s.Cfg.HttpPort, "TCP", "listening"),
+                new("https", s.Cfg.HttpsPort, "TCP", "listening"),
+                new("audio", audio, "TCP", "listening"),
+                new("clock", clock, "UDP", "listening"),
+                new("discovery", disc, "UDP", s.Cfg.Discovery ? "listening" : "off"),
+                new("buttons", AirPlay.DacpRemote.Instance?.Port ?? AirPlay.DacpRemote.FixedPort, "TCP", speakers ? "listening" : "speakers"),
+                new("airplay", s.Cfg.AirPlayPort, "TCP", (s.AirPlay?.HouseEnabled ?? s.Cfg.AirPlay) ? "listening" : "off"),
+                new("spotify", s.Cfg.SpotifyPort, "TCP", s.Spotify?.Enabled == true ? "listening" : "off"),
+            };
+        }
+
         g.MapPost("/network/bind", async (HttpContext c) =>
         {
             var b = await c.Request.Body(); var addr = (b.Str("address") ?? "").Trim();

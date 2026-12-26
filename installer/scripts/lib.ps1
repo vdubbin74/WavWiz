@@ -335,25 +335,36 @@ function Set-ReceiverFirewall([string]$ServerExe, $Config) {
 # speakers are replaced when the audio rule is enabled. Uninstall removes both.
 $script:AirPlayPtpFirewallName = 'WavWiz AirPlay speakers (PTP)'
 $script:AirPlayAudioFirewallName = 'WavWiz AirPlay speakers (audio)'
-$script:AirPlayOutFirewallNames = @($script:AirPlayPtpFirewallName, $script:AirPlayAudioFirewallName)
+$script:AirPlayDacpFirewallName = 'WavWiz AirPlay speaker buttons (DACP)'
+$script:AirPlayDacpPort = 47811   # must equal DacpRemote.FixedPort in the server
+$script:LegacyPremiumFirewallNames = @('WavWiz Premium Server (web, audio, clock)', 'WavWiz Premium Server (web, audio, clock) (UDP)', 'WavWiz Premium Server (Tailscale/VPN web)', 'WavWiz Premium AirPlay receiver', 'WavWiz Premium AirPlay receiver (UDP)', 'WavWiz Premium Spotify Connect', 'WavWiz Premium Spotify Connect (mDNS)', 'WavWiz Premium AirPlay speakers (PTP)', 'WavWiz Premium AirPlay speakers (audio)', 'WavWiz Premium AirPlay speaker buttons (DACP)')
+$script:AirPlayOutFirewallNames = @($script:AirPlayPtpFirewallName, $script:AirPlayAudioFirewallName, $script:AirPlayDacpFirewallName)
 $script:AirPlayOutLegacyNames = @('WavWiz AirPlay PTP', 'WavWiz AirPlay audio')
 function Set-AirPlayPtpFirewall([string]$Exe) {
     $net = Get-SystemTool 'netsh.exe'
     [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$script:AirPlayPtpFirewallName") -Label 'netsh delete old AirPlay speakers PTP rule' -AllowFail -TimeoutSec 30)
-    $common = @('dir=in', 'action=allow', 'profile=private', 'remoteip=localsubnet', "program=$Exe", 'enable=yes')
+    $common = @('dir=in', 'action=allow', 'profile=private,public', 'remoteip=localsubnet', "program=$Exe", 'enable=yes')   # Premium 0.1.0: Public too (a home network Windows calls Public dropped the speakers' replies); still local subnet + this program only
     [void](Invoke-Native -File $net -ArgList (@('advfirewall', 'firewall', 'add', 'rule', ('name=' + $script:AirPlayPtpFirewallName), 'protocol=UDP', 'localport=319-320') + $common) -Label 'netsh add AirPlay speakers PTP rule' -TimeoutSec 30)
+}
+# Dec 15 2026 (Trevor: the Sonos's own play / pause / skip buttons did nothing): the speaker calls back to the sender's DACP service (TCP) on the port it advertises over Bonjour.
+# The server service gets no Windows Firewall prompt, so without this rule that inbound connection was silently dropped. Fixed port, local subnet, this program only. Always added.
+function Set-AirPlayDacpFirewall([string]$Exe) {
+    $net = Get-SystemTool 'netsh.exe'
+    [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$script:AirPlayDacpFirewallName") -Label 'netsh delete old AirPlay speaker buttons (DACP) rule' -AllowFail -TimeoutSec 30)
+    $common = @('dir=in', 'action=allow', 'profile=private,public', 'remoteip=localsubnet', "program=$Exe", 'enable=yes')
+    [void](Invoke-Native -File $net -ArgList (@('advfirewall', 'firewall', 'add', 'rule', ('name=' + $script:AirPlayDacpFirewallName), 'protocol=TCP', ('localport=' + $script:AirPlayDacpPort)) + $common) -Label 'netsh add AirPlay speaker buttons (DACP) rule' -TimeoutSec 30)
 }
 function Set-AirPlayOutFirewall([string]$Exe, [bool]$Enable) {
     $net = Get-SystemTool 'netsh.exe'
     [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$script:AirPlayAudioFirewallName") -Label 'netsh delete old AirPlay speakers audio rule' -AllowFail -TimeoutSec 30)
     if (-not $Enable) { return }
     foreach ($n in $script:AirPlayOutLegacyNames) { [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$n") -Label 'netsh delete hand-made AirPlay rule' -AllowFail -TimeoutSec 30) }
-    $common = @('dir=in', 'action=allow', 'profile=private', 'remoteip=localsubnet', "program=$Exe", 'enable=yes')
+    $common = @('dir=in', 'action=allow', 'profile=private,public', 'remoteip=localsubnet', "program=$Exe", 'enable=yes')   # Premium 0.1.0: Public too (a home network Windows calls Public dropped the speakers' replies); still local subnet + this program only
     [void](Invoke-Native -File $net -ArgList (@('advfirewall', 'firewall', 'add', 'rule', ('name=' + $script:AirPlayAudioFirewallName), 'protocol=UDP') + $common) -Label 'netsh add AirPlay speakers audio rule' -TimeoutSec 30)
 }
 function Remove-ServerFirewall {
     $net = Get-SystemTool 'netsh.exe'; $name = $script:FirewallNames[0]
-    foreach ($n in @($name, "$name (UDP)", $script:VpnFirewallName) + $script:ReceiverFirewallNames + $script:AirPlayOutFirewallNames + $script:AirPlayOutLegacyNames) { [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$n") -Label 'netsh delete rule' -AllowFail -TimeoutSec 30) }
+    foreach ($n in @($name, "$name (UDP)", $script:VpnFirewallName) + $script:ReceiverFirewallNames + $script:AirPlayOutFirewallNames + $script:AirPlayOutLegacyNames + $script:LegacyPremiumFirewallNames) { [void](Invoke-Native -File $net -ArgList @('advfirewall', 'firewall', 'delete', 'rule', "name=$n") -Label 'netsh delete rule' -AllowFail -TimeoutSec 30) }
 }
 
 # ---- files and ACLs
@@ -1071,13 +1082,69 @@ function Set-MachineRegValue([string]$SubKey, [string]$Name, [string]$Value) {
     try { $k.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]::String) } finally { $k.Close() }
 }
 
-# ---- F173: only ONE Apps & features entry. Stray WavWiz uninstall keys with another AppId (HKLM 64/32 + HKCU) are removed on install/upgrade. ----
-$script:WavWizAppKey = '{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1'
+# ---- F173 (Premium): WavWiz Premium installs BESIDE regular WavWiz, so both keep their own Apps & features entry. ----
+# Premium's own entry must stay: Inno Setup reads the previous install folder and the previously chosen components from it on an upgrade.
+# (Until 0.1.17 this kept only the regular WavWiz AppId and deleted Premium's own entry on every install, so every upgrade behaved like a
+# fresh install: Server + Player both checked, and "The folder already exists" on the folder page.)
+# Regular WavWiz's entry is never touched either. Only other WavWiz uninstall keys (an older, different AppId) are removed.
+$script:WavWizPremiumAppKey = '{6E0F3C2A-91B4-4D7E-A5C8-57505245504D}_is1'
+$script:WavWizClassicAppKey = '{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1'
 $script:UninstallRoot = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
 function Test-StrayWavWizArp([string]$KeyName, [string]$DisplayName) {
-    if ($KeyName -ieq $script:WavWizAppKey) { return $false }
+    if ($KeyName -ieq $script:WavWizClassicAppKey) { return $false }
+    if ($KeyName -ieq $script:WavWizPremiumAppKey) { return $true }
     return [bool]($DisplayName -match '^\s*WavWiz(\s|$|\()')
 }
+
+# ---- In-place upgrade from WavWiz 0.8.4: copy ProgramData\WavWiz aside BEFORE anything writes into it ----
+$script:LegacyPremiumServiceName = 'WavWizPremiumServer'
+
+function Test-NeedsPreUpgradeBackup([string]$DataRoot) {
+    if (-not $DataRoot -or -not (Test-Path -LiteralPath $DataRoot)) { return $false }
+    if (Test-Path -LiteralPath (Join-Path $DataRoot 'classic-upgrade.json')) { return $false }
+    $hasDb = Test-Path -LiteralPath (Join-Path $DataRoot 'wavwiz.db')
+    $hasCfg = Test-Path -LiteralPath (Join-Path $DataRoot 'server.json')
+    return ($hasDb -or $hasCfg)
+}
+
+function Backup-PreUpgradeData([string]$DataRoot) {
+    if (-not (Test-NeedsPreUpgradeBackup $DataRoot)) { return '' }
+    $parent = Split-Path -Parent $DataRoot
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $dest = Join-Path $parent ("WavWiz-backup-0.8.4-" + $stamp)
+    $n = 1
+    while (Test-Path -LiteralPath $dest) { $dest = Join-Path $parent ("WavWiz-backup-0.8.4-" + $stamp + "-" + $n); $n++ }
+    Copy-Item -LiteralPath $DataRoot -Destination $dest -Recurse -Force
+    return $dest
+}
+
+function Remove-LegacyPremiumLeftovers {
+    # Clean up any leftover side-by-side Premium test service/shortcuts/autostart so Windows has only one WavWiz
+    if (Test-ServiceExists $script:LegacyPremiumServiceName) {
+        $st = Get-ServiceState $script:LegacyPremiumServiceName
+        if ($st -ne 'STOPPED') {
+            [void](Invoke-Sc 'stop legacy premium' @('stop', $script:LegacyPremiumServiceName) -AllowFail)
+            [void](Wait-ServiceState $script:LegacyPremiumServiceName 'STOPPED' 20)
+        }
+        [void](Invoke-Sc 'delete legacy premium' @('delete', $script:LegacyPremiumServiceName) -AllowFail)
+        Say ("Removed legacy service: " + $script:LegacyPremiumServiceName)
+    }
+    if (-not (Test-TestHost)) {
+        foreach ($rk in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run') {
+            try { Remove-ItemProperty -Path $rk -Name 'WavWizPremiumPlayer' -ErrorAction SilentlyContinue } catch { }
+        }
+        $progData = $env:ProgramData; if (-not $progData) { $progData = 'C:\ProgramData' }
+        $premGroup = Join-Path $progData 'Microsoft\Windows\Start Menu\Programs\WavWiz Premium (BETA)'
+        try { if (Test-Path -LiteralPath $premGroup) { Remove-Item -LiteralPath $premGroup -Recurse -Force -ErrorAction SilentlyContinue } } catch { }
+        foreach ($desk in @([Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('Desktop'))) {
+            if ($desk) {
+                $lnk = Join-Path $desk 'WavWiz Premium Player (BETA).lnk'
+                try { if (Test-Path -LiteralPath $lnk) { Remove-Item -LiteralPath $lnk -Force -ErrorAction SilentlyContinue } } catch { }
+            }
+        }
+    }
+}
+
 function Remove-StrayWavWizArp {
     $removed = New-Object System.Collections.Generic.List[string]
     if (Test-TestHost) {

@@ -19,7 +19,7 @@ public class ServiceAccess070Tests
         var c = ServiceAccess.Check(@"NT AUTHORITY\LOCAL SERVICE", true, new[] { new ServiceAccess.Probe(@"C:\Users\trevo\Music", false, false, "UnauthorizedAccessException"), new ServiceAccess.Probe(@"D:\Music", true, null) });
         Assert.Equal("fail", c.Status);
         Assert.Contains(@"Cannot read: C:\Users\trevo\Music", c.Detail);
-        Assert.Contains(@"icacls ""C:\Users\trevo\Music"" /grant ""NT SERVICE\WavWizServer:(OI)(CI)RX"" /T", c.Fix);
+        Assert.Contains(@"icacls ""C:\Users\trevo\Music"" /grant ""NT SERVICE\WavWizPremiumServer:(OI)(CI)RX"" /T", c.Fix);
         Assert.DoesNotContain("(OI)(CI)M", c.Fix);            // unreadable: the read grant first; write only for readable folders
     }
 
@@ -28,7 +28,7 @@ public class ServiceAccess070Tests
     {
         var c = ServiceAccess.Check(@"NT AUTHORITY\LOCAL SERVICE", true, new[] { new ServiceAccess.Probe(@"D:\Music", true, false) });
         Assert.Equal("warn", c.Status); Assert.Contains(@"Cannot write CD rips to: D:\Music", c.Detail);
-        Assert.Contains(@"icacls ""D:\Music"" /grant ""NT SERVICE\WavWizServer:(OI)(CI)M""", c.Fix);
+        Assert.Contains(@"icacls ""D:\Music"" /grant ""NT SERVICE\WavWizPremiumServer:(OI)(CI)M""", c.Fix);
     }
 
     [Fact]

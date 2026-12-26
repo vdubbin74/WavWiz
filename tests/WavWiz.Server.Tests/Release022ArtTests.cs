@@ -132,7 +132,7 @@ public class Release022ArtTests
         var miss = Path.Combine(data2, "artcache", "online", OnlineArt.Key("artist", "Blue Lantern") + ".none"); File.WriteAllText(miss, DateTime.UtcNow.ToString("O"));
         net.AudioDbHasPhoto = true;
         var r = await admin.PostAsync("/api/v1/library/online-art/retry", null); r.EnsureSuccessStatusCode();
-        Assert.Equal(1, (await r.Json()).GetProperty("queued").GetInt32());
+        Assert.Equal(6, (await r.Json()).GetProperty("queued").GetInt32());   // Phase 3: the manual lookup also queues the 5 albums without covers (browsing no longer does)
         Assert.True(await Until(() => f.Server.S.Art.Online.CacheKey("artist", "Blue Lantern") != null));
         st = await admin.GetJson("/api/v1/library/online-art");
         Assert.Equal(1, st.GetProperty("artists").GetProperty("found").GetInt32());

@@ -62,6 +62,7 @@ public sealed class PcMicBroker
     /// <summary>0.3.7 L24: a Player acknowledges every test pattern it was asked to schedule ("ok;lead=1432" or why it cannot: "no-clock", "late=-300").
     /// Returns null when no acknowledgement comes (an older Player never sends one - that is not treated as a failure).</summary>
     public void ExpectAck(string req) => _acks[req] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public void CompleteAck(string req, string status) { if (_acks.TryGetValue(req, out var t)) t.TrySetResult(status); }
     public async Task<string?> WaitAck(string req, TimeSpan timeout, CancellationToken ct)
     {
         if (!_acks.TryGetValue(req, out var t)) return null;

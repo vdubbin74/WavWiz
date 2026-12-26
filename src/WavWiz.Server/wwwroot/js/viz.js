@@ -114,7 +114,8 @@ const BG = '#05070a';
 /** Controller for one host element. It owns ONE 2D canvas for its whole life (no new canvas or context per switch).
  * opts.engine fixes the look (preview cards); opts.preview = small, 30 fps, no camera shake. */
 export class Viz {
-  constructor(host, { onStatus, engine = null, preview = false, crisp = false } = {}) {
+  constructor(host, { onStatus, engine = null, preview = false, crisp = false, transparent = false } = {}) {
+    this.transparent = !!transparent;   // HWMP-117: Premium full-screen Now Playing - the picture floats over the blurred album art, no dark plate
     this.crisp = crisp; this.host = host; this.onStatus = onStatus || (() => {}); this.fixed = engine ? normEngine(engine) : null; this.preview = preview; this.prefs = vizPrefs();
     this.engine = this.fixed || this.prefs.engine; this.running = false; this.frames = 0; this.lastError = ''; this.failed = null; this.presetName = '';
     this.features = new Features(); this.applyReact(); this.applyQuality(true, true); this.ftInt = 16.7; this.ftWork = 1; this.lastRaf = 0; this.fpsT = performance.now(); this.fpsN = 0; this.fps = 0; this.canvas = null; this.ctx = null; this.mode = null; this.target = null; this.gen = -1; live.add(this);
@@ -137,15 +138,18 @@ export class Viz {
 
   makeCanvas() {
     if (this.canvas) return;
-    this.canvas = document.createElement('canvas'); this.canvas.className = 'vizcanvas'; this.canvas.style.background = BG; this.host.append(this.canvas);
-    this.ctx = this.canvas.getContext('2d', { alpha: false }); this.sizeCanvas(true); this.paintDark();
+    this.canvas = document.createElement('canvas'); this.canvas.className = 'vizcanvas'; this.canvas.style.background = this.transparent ? 'transparent' : BG; this.host.append(this.canvas);
+    this.ctx = this.canvas.getContext('2d', { alpha: this.transparent });   this.sizeCanvas(true); this.paintDark();   // HWMP-117: alpha canvas only for the transparent Now Playing view
     this.io = new IntersectionObserver(es => { this.visible = es[0].isIntersecting; this.kick(); }); this.io.observe(this.canvas);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.host);
   }
-  paintDark() { try { this.ctx.fillStyle = BG; this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); } catch { /* no 2d */ } }
+  paintDark() { try { if (this.transparent) { this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); return; } this.ctx.fillStyle = BG; this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); } catch { /* no 2d */ } }
   /** Backing-store size from the host's real on-screen size; never smaller than 64 and never taken from a hidden (0-size) host. */
   boxSize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.preview ? 1 : this.q.dpr);
+    // 0.1.8: the backing-store scale no longer follows the automatic quality tier (tiers differ in dpr: min 0.85, low 1.25, ...), so the governor
+    // stepping up and down never changes the canvas size. An explicit quality choice still sets its own scale.
+    if (!this.preview && this.prefs.quality === 'auto' && this._dprAuto == null) this._dprAuto = this.q.dpr;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.preview ? 1 : (!this.preview && this.prefs.quality === 'auto' && this._dprAuto != null ? this._dprAuto : this.q.dpr));
     // 0.6.9 J5 crisp: clientWidth is in pre-zoom CSS px under Display size (html{zoom}); times the page zoom = the real on-screen size
     const z = this.crisp ? (Number(this.host.currentCSSZoom) || Number(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1) : 1;
     const w = this.host.clientWidth * z, h = this.host.clientHeight * z; if (!w || !h) return null;
@@ -172,21 +176,22 @@ export class Viz {
   freeTarget() { const g = this.scene?.g; try { this.scene?.dispose?.(); } catch { /* lost */ } if (this.target && g && !g.lost()) g.freeTarget(this.target); this.target = null; }
   useFallback(why) {
     this.freeTarget(); this.scene = null; this.mode = '2d'; if (why) this.lastError = 'WebGL is not available here (' + why + '); showing a simpler 2D picture.';
-    this.fallback = new WavWizRing(this.canvas, { light: this.prefs.light });   // 0.8.1: the 2D ring is the one fallback picture (particles.js was removed with Particle burst)
+    this.fallback = new WavWizRing(this.canvas, { light: this.prefs.light, transparent: this.transparent });   // 0.8.1: the 2D ring is the one fallback picture (particles.js was removed with Particle burst)
   }
   buildScene() {
     const settings = effectiveSettings(this.engine), theme = themeColors();       // 0.1.1: scaled by the global Mood
-    if (this.engine === 'needle') { this.freeTarget(); this.scene = new NeedleScene({ settings: { ...settings, noGlow: this.q === QUALITY.low }, theme, preview: this.preview }); this.mode = '2d-native'; return; }   // 0.8.1: always Canvas 2D
+    if (this.engine === 'needle') { this.freeTarget(); this.scene = new NeedleScene({ settings: { ...settings, noGlow: this.q === QUALITY.low }, theme, preview: this.preview, transparent: this.transparent }); this.mode = '2d-native'; return; }   // 0.8.1: always Canvas 2D
     if (SCENES_2D[this.engine]) { this.freeTarget(); this.scene = new SCENES_2D[this.engine]({ settings: { ...settings, noGlow: isLight(this.tier) }, theme, q: this.q, preview: this.preview }); this.mode = '2d-native'; return; }   // 0.8.1: Octave EQ + Phosphor scope, always Canvas 2D
-    const g = sharedGL(); if (!g) { if (sharedInfo().failed) { if (this.engine === 'vu') { this.freeTarget(); this.scene = new VuScene({ settings, theme, preview: this.preview }); this.mode = '2d-native'; } else this.useFallback(sharedInfo().error || 'no WebGL'); } else { this.scene = null; this.mode = 'waiting'; } return; }
+    const g = sharedGL(); if (!g) { if (sharedInfo().failed) { if (this.engine === 'vu') { this.freeTarget(); this.scene = new VuScene({ settings, theme, preview: this.preview, transparent: this.transparent }); this.mode = '2d-native'; } else this.useFallback(sharedInfo().error || 'no WebGL'); } else { this.scene = null; this.mode = 'waiting'; } return; }
     this.freeTarget(); this.target = g.makeTarget(this.canvas.width, this.canvas.height, this.q.hdr && !this.preview); g.use(this.target);
     const Cls = this.engine === 'vu' ? VuGLScene : SCENES[this.engine];
-    try { this.scene = new Cls(g, { settings, theme, q: this.q, preview: this.preview, seed: 11 }); this.mode = 'webgl'; this.gen = sharedGen(); }
+    try { this.scene = new Cls(g, { settings, theme, q: this.q, preview: this.preview, seed: 11, transparent: this.transparent }); this.mode = 'webgl'; this.gen = sharedGen(); }
     finally { g.use(null); }
   }
   useEngine(engine) {
     this.stopLoop(); this.engine = normEngine(engine); this.fallback = null; this.makeCanvas(); this.paintDark(); this.features.reset();
     try { this.buildScene(); } catch (e) { this.useFallback(e.message || String(e)); }
+    if (this.scene) this.scene.transparent = this.transparent;   // HWMP-117: Octave EQ / Phosphor scope / Analog needle / VU draw without their dark plate in full-screen Now Playing
     this.canvas.setAttribute('aria-label', 'Music visualizer: ' + vizName(this.engine));
     this.presetName = vizName(this.engine); this.status('preset', this.presetName); this.status('engine', this.engine); this.kick();
   }
@@ -227,8 +232,9 @@ export class Viz {
         if (this.mode === 'waiting' || this.gen !== sharedGen() || this.scene?.g !== g) { this.target = null; this.buildScene(); if (this.mode !== 'webgl') return; }
         this.features.push(w, dt, fresh ? feed.extra : null); this.features.winL = fresh ? feed.winL : null; this.features.winR = fresh ? feed.winR : null; if (this.scene.progress !== undefined) this.scene.progress = progress;
         const cw = this.canvas.width, ch = this.canvas.height; g.sizeTarget(this.target, cw, ch, this.q.hdr && !this.preview);
-        g.use(this.target); try { this.scene.draw(dt, this.features); g.present(this.target, this.postFor()); } finally { g.use(null); }
+        g.use(this.target); try { this.scene.draw(dt, this.features); g.transparentView = this.transparent; g.present(this.target, this.postFor()); } finally { g.use(null); }
         if (g.lost()) return;
+        if (this.transparent) this.ctx.clearRect(0, 0, cw, ch);   // HWMP-117: the copied frame is see-through, so wipe the last one instead of painting over it
         this.ctx.drawImage(g.c, 0, g.c.height - this.target.h, this.target.w, this.target.h, 0, 0, cw, ch); this.frames++;
       } else if (this.mode === '2d-native') {
         this.features.push(w, dt, fresh ? feed.extra : null); this.features.corr = fresh ? feed.corr : null; this.features.winL = fresh ? feed.winL : null; this.features.winR = fresh ? feed.winR : null; this.scene.draw2d(this.ctx, this.canvas.width, this.canvas.height, dt, this.features); this.frames++;
@@ -236,7 +242,7 @@ export class Viz {
       this.fpsN++; const now = performance.now(); if (now - this.fpsT > 1000) { this.fps = Math.round(this.fpsN * 1000 / (now - this.fpsT)); this.fpsN = 0; this.fpsT = now; }
       const work = now - t0; if (interval) { this.ftInt += (interval - this.ftInt) * 0.05; this.ftWork += (work - this.ftWork) * 0.05; }
       if (this.watch && interval && !document.hidden) this.stall(this.watch.push(interval));
-      if (this.gov && interval && !document.hidden) { const before = this.tier, tier = this.gov.push(interval, work); if (tier !== before) { this.tier = tier; this.q = QUALITY[tier]; this.resize(); this.scene?.configure?.({ q: this.q }); } }
+      if (this.gov && interval && !document.hidden) { const before = this.tier, tier = this.gov.push(interval, work); if (tier !== before) { this.tier = tier; this.q = QUALITY[tier]; this.scene?.configure?.({ q: this.q }); }   /* 0.1.8: a quality step no longer resizes the canvas (the backing store follows the box only) - the resize wiped and redrew the picture, which looked like the visualizer restarting on Now Playing */ }
     } catch (e) { this.fail('The picture stopped: ' + (e.message || e)); this.paintDark(); }
   }
   /** Post-processing for this frame: the device-wide knobs, limited by the quality tier; previews only get the tone curve + dither. */

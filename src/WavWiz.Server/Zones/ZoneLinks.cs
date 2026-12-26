@@ -29,6 +29,8 @@ public sealed class ZoneLinks
     public List<(long Id, string Name)> ZoneList() => Zones();
     /// <summary>0.4.0 Stage 4: raised after every full Apply (link, split, rename, delete), so zone receivers follow their zone.</summary>
     public event Action? Applied;
+    /// <summary>Queue-first: runs after every Apply (also for one device that just connected) so queue assignments win over the old per-zone playback groups.</summary>
+    public Action<string?>? AfterApply;
     private List<(long Id, string Name)> Zones() => _db.Query("SELECT id,name FROM zone_group ORDER BY sort,id", r => (r.GetInt64(0), r.GetString(1)));
 
     // ---------------- 0.4.1 overlap rule: the SMALLER zone takes precedence ----------------
@@ -286,15 +288,21 @@ public sealed class ZoneLinks
             foreach (var (gid, dev) in rowsM.OrderBy(x => counts[x.Item1]).ThenBy(x => x.Item1)) if (_claims.ContainsKey(gid) && taken.Add(dev)) first[dev] = gid;
             // a link to a zone group that no longer exists is dropped
             if (m.Keys.Any(k => !zs.ContainsKey(k))) { foreach (var k in m.Keys.Where(k => !zs.ContainsKey(k)).ToList()) m.Remove(k); Save(m); }
-            foreach (var (dev, player) in _db.Query("SELECT id,player_id FROM zone", r => (r.GetInt64(0), r.GetString(1))))
+            // HWMP-109: when Queue-first routing (AfterApply) is installed, do NOT run the legacy per-zone Assign/Silence pass
+            // first — it temporarily moved playing speakers onto zg:* groups, releasing their stream and pausing non-default queues.
+            if (AfterApply == null)
             {
-                if (onlyPlayer != null && player != onlyPlayer) continue;
-                if (jb.Contains(player)) { _reg.Assign(player, JukeboxGroup, "Jukebox"); continue; }
-                if (!first.TryGetValue(dev, out var zg)) { _reg.Silence(player); continue; }   // 0.6.8 zone fix: in no zone = silent, never the house group
-                if (m.TryGetValue(zg, out var gid) && gid != Conductor.DefaultGroupId) _reg.Assign(player, gid, GroupName(gid, m, zs));
-                else _reg.Assign(player, Conductor.DefaultGroupId);   // a zone linked into the house group
+                foreach (var (dev, player) in _db.Query("SELECT id,player_id FROM zone", r => (r.GetInt64(0), r.GetString(1))))
+                {
+                    if (onlyPlayer != null && player != onlyPlayer) continue;
+                    if (jb.Contains(player)) { _reg.Assign(player, JukeboxGroup, "Jukebox"); continue; }
+                    if (!first.TryGetValue(dev, out var zg)) { _reg.Silence(player); continue; }   // 0.6.8 zone fix: in no zone = silent, never the house group
+                    if (m.TryGetValue(zg, out var gid) && gid != Conductor.DefaultGroupId) _reg.Assign(player, gid, GroupName(gid, m, zs));
+                    else _reg.Assign(player, Conductor.DefaultGroupId);   // a zone linked into the house group
+                }
             }
         }
+        try { AfterApply?.Invoke(onlyPlayer); } catch { }   // Queue-first routing
         if (onlyPlayer == null)
         {
             lock (_l)

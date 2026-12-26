@@ -16,6 +16,8 @@ try
         return WavWiz.Server.Host.LinuxCli.Run(args);
     var cfg = ServerConfig.Load();
     bool svc = OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService();     // F166: Linux/Docker runs in the foreground (systemd / container)
+    WavWiz.Server.Api.CalPhoneApi.PremiumUi = true;   // HWMP-114: Premium - calibration QR / links open the built-in Premium phone calibration (/?cal=CODE)
+    WavWiz.Server.Api.CalPhoneApi.PremiumUi = true;   // HWMP-114: Premium - calibration QR / links open the built-in Premium phone calibration (/?cal=CODE)
     await using var server = await WavWizServer.StartAsync(cfg, args, svc);
     if (!svc) Console.WriteLine($"{WavWizInfo.DisplayName} - listening on {server.HttpUrl} (Ctrl+C to stop)");
     await server.App.WaitForShutdownAsync();

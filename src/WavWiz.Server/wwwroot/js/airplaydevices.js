@@ -29,7 +29,7 @@ export function apBlock(x, quirks) {
 /** Lock C: plain words for a connect failure. Pure. */
 export function apErr(msg, name) {
   const m = String(msg || '');
-  if (/experimental/i.test(m)) return 'Turn on AirPlay 2 speakers in Settings → Network → AirPlay speakers (experimental).';
+  if (/experimental/i.test(m)) return 'Turn on AirPlay 2 speakers in Settings → Network → AirPlay speakers.';
   if (/NTP timing/i.test(m)) return 'This speaker’s AirPlay 2 mode isn’t supported yet.';
   if (/already/i.test(m)) return 'Already added.';
   if (/timed? ?out|timeout|could not|couldn.t|refused|unreachable|no route|not found|connect/i.test(m)) return `Couldn’t reach ${name}. Same Wi‑Fi as this PC? VPN off? If it keeps failing, check the firewall rules in Settings → Network → AirPlay speakers.`;
@@ -45,7 +45,7 @@ export function airplayDevicesStrip(S, ctl) {
   let open = (() => { try { return sessionStorage.getItem('ww.apds.open') === '1'; } catch { return false; } })();
   const count = h('span', { class: 'apds-n small dim' });
   const toggle = h('button', { class: 'apds-toggle', type: 'button', 'data-act': 'apds-toggle', 'aria-expanded': String(open), onclick: () => setOpen(!open) },
-    h('span', { class: 'apds-chev', 'aria-hidden': 'true' }, '▸'), h('span', { class: 'apds-lbl' }, 'Add AirPlay…'), h('span', { class: 'apds-exp small dim' }, 'experimental'), count);
+    h('span', { class: 'apds-chev', 'aria-hidden': 'true' }, '▸'), h('span', { class: 'apds-lbl' }, 'Add AirPlay…'), count);
   const again = h('button', { class: 'btn sm', type: 'button', 'data-act': 'apds-search', onclick: () => query(true) }, 'Search again');
   box.append(toggle, body);
   function setOpen(v) { open = v; try { sessionStorage.setItem('ww.apds.open', v ? '1' : '0'); } catch { } if (v) { load().then(() => { if (on) query(false); paint(); }); } paint(); }

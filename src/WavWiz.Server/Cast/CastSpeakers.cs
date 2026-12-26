@@ -21,7 +21,7 @@ public static class CastSpeakers
     public static void Attach(Services s, Action<string>? log)
     {
         var z = s.Zones;
-        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound;
+        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound; var dsp = z.ExternalDsp;
         z.ExternalOnline = pid => KeyOf(pid) is string k ? s.CastOut?.IsConnected(k) == true : online?.Invoke(pid) == true;
         z.ExternalTestSound = pid =>
         {
@@ -34,6 +34,7 @@ public static class CastSpeakers
             return test?.Invoke(pid) == true;
         };
         z.ExternalPatched = pid => { if (KeyOf(pid) != null) LatestWins.Shared.Run("cast-push:" + pid, () => Push(s, pid), e => log?.Invoke($"cast {pid}: push {e.Message}")); else patched?.Invoke(pid); };   // HWMP-31: per speaker, latest wins, off the request
+        z.ExternalDsp = (devKey, preview, bypass) => { if (KeyOf(devKey) != null) PushDsp(s, devKey, preview, bypass); else dsp?.Invoke(devKey, preview, bypass); };
         z.ExternalRemoved = pid =>
         {
             if (KeyOf(pid) is not string k) { removed?.Invoke(pid); return; }
@@ -89,5 +90,21 @@ public static class CastSpeakers
         await outs.SetVolumeAsync(k, z.Muted ? 0 : (int)Math.Round(z.Volume));
         // 0.7.1: minus the zone's "vs house" offset (+ = the zone sounds later; 0 = the saved delay as before)
         var o = z.Outputs.FirstOrDefault(); if (o != null && (!o.NotCalibrated || z.HouseOffsetMs != 0) && double.IsFinite(o.LatencyMs)) outs.SetDelay(k, (int)Math.Round(o.LatencyMs - z.HouseOffsetMs));
+        PushDsp(s, pid);
+    }
+
+    /// <summary>Pushes the speaker's assigned (or preview) DspPreset + Loudness reference volume into its in-process Cast DspChain.</summary>
+    public static void PushDsp(Services s, string pid, JsonElement? preview = null, bool? previewBypass = null)
+    {
+        if (KeyOf(pid) is not string k || s.CastOut is not { } outs || !outs.IsConnected(k)) return;
+        var z = s.Zones.Zones().FirstOrDefault(x => x.PlayerId == pid);
+        double vol = z == null ? 100 : (z.Muted ? 0 : Math.Min(z.Volume, s.Zones.EffectiveCap(z.Id)));
+        JsonElement? raw; bool bypass;
+        if (preview != null) { raw = preview; bypass = previewBypass ?? false; }
+        else { var (_, bp, p) = s.Dsp.Effective(pid); raw = s.Dsp.ForPlayer(p); bypass = bp; }
+        if (z != null) raw = Zones.ZoneManager.WithChannel(raw, s.Zones.ChannelOf(z.Id));
+        var parsed = raw is { ValueKind: JsonValueKind.Object } je ? Dsp.DspService.Parse(je).Preset : null;
+        var preset = (parsed ?? WavWiz.Dsp.DspPreset.Flat) with { Bypass = bypass };
+        outs.SetDsp(k, preset, vol);
     }
 }

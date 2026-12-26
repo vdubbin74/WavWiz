@@ -101,7 +101,7 @@
 .jb-times{max-width:min(60vh,34vw);font-family:var(--mono,ui-monospace),monospace}
 .jb-times small{color:var(--ink)!important;font-size:clamp(12px,2vh,20px)}
 .jb-right{display:flex;flex-direction:column;gap:5vh;min-width:0;justify-content:space-between}
-.jb-next{background:color-mix(in srgb,var(--panel) 70%,transparent);border:1px solid var(--line);border-radius:var(--radius);padding:1.6vh 1.6vw}
+.jb-next{background:color-mix(in srgb,var(--panel) var(--jb-card-a,70%),transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:var(--radius);padding:1.6vh 1.6vw}
 .jb-next h2{display:flex;justify-content:space-between;align-items:center;font-size:clamp(12px,2vh,22px);letter-spacing:.14em;color:var(--dim);margin:0 0 1.4vh}
 .jb-next h2 .jb-nmeta{letter-spacing:0;font-weight:500;color:var(--dim)}
 .jb-nrow{display:flex;gap:1.2vw;align-items:center;padding:1vh 0;border-top:1px solid var(--line)}
@@ -338,3 +338,54 @@ body.jbtv .jb-np span.jb-art>img{width:100%;height:100%}
 .jbwifi-field input{max-width:24em;width:100%}
 .jb-jtxt small,.jb-join small{max-width:28em}
 .jb-stage .jb-jtxt small{font-size:16px;line-height:1.35;max-width:420px}
+/* HWMP-98: the Screen preview hides the join QR while the Jukebox is off (the QR route answers 404 then) */
+img.jb-qr-none{visibility:hidden}
+
+/* HWMP-132 (Trevor): Join Wi-Fi + Wi-Fi QR smaller and tucked into the bottom-right corner, a quiet helper that never competes with the "Scan to add a song" QR. */
+/* HWMP-133 (Trevor): the right edge under UP NEXT is where the UP NEXT list grows, so the badge moves into the bottom-right join row, just left of the big song QR. */
+.jb-stage .jb-wificorner{position:static;flex:none;align-self:flex-end;z-index:3;display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 8px 7px;border-radius:14px;background:rgba(8,10,14,.38);border:1px solid rgba(255,255,255,.10);opacity:.9;pointer-events:none}
+.jb-stage .jb-wificorner[hidden]{display:none}
+.jb-stage .jb-wificorner .jb-wifi{font-size:14px;line-height:17px;font-weight:600;max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim,#aab2ba)}
+.jb-stage .jb-wificorner img.jb-wifiqr{display:block;width:116px;height:116px;box-sizing:border-box;padding:4px;background:#fff;border-radius:6px}
+.jb-stage .jb-wificorner img.jb-wifiqr[hidden]{display:none}
+.jbr-wifiqr{left:auto;right:18px;top:62px;bottom:auto;width:64px;height:auto;padding:3px 3px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.92}
+.jbr-wifiqr[hidden]{display:none}
+.jbr-wifiqr .jbr-wlbl{display:block;max-width:58px;font:400 7.5px/9px "Righteous",sans-serif;color:var(--jr-c56);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.jbr-wifiqr img{width:56px;height:56px}
+/* HWMP-133: small vertical badge (short label over the QR), bottom-aligned with the big song QR beside it. */
+.jb-stage .jb-join .jb-wificorner{margin-bottom:0}
+.jb-stage .jb-wificorner img.jb-wifiqr{width:104px;height:104px}
+
+/* HWMP-158 (Trevor, Dec 23 2026): Modern big screen / Screen preview - "Scan to add a song" was vertically centered beside the QR, right in the
+   visualizer's reflection under the orange bars. Bottom-align it in the join row instead: it sits in the dark area below the reflection,
+   still just left of the QR code(s), and never covers the bars or a QR. */
+.jb-stage .jb-join > .jb-jtxt{align-self:flex-end;padding-bottom:6px}
+
+/* HWMP-158 layout 2 (Trevor, Dec 23 2026: "move the other above the main qr and make the main qr a little smaller and the wording a little
+   smaller"): Modern big screen / Screen preview - "Scan to add a song" + the address move above the big song QR, right-aligned with its right
+   edge (the address is wider than the QR, so centering it would push it past the screen edge). The QR and the wording shrink ~18%.
+   The join row becomes a 2 x 2 grid: text on top of the song QR (right column), the small Join WiFi badge stays left of the song QR,
+   bottom-aligned with it. The earlier bottom-align rule above is superseded by this placement. */
+.jb-stage .jb-join{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;justify-content:end;align-items:end;column-gap:32px;row-gap:14px}
+.jb-stage .jb-join > .jb-jtxt{grid-column:2;grid-row:1;justify-self:end;align-self:end;align-items:flex-end;padding-bottom:0;gap:6px}
+.jb-stage .jb-join > .jb-qr{grid-column:2;grid-row:2;justify-self:end}
+.jb-stage .jb-join > .jb-wificorner{grid-column:1;grid-row:2;align-self:end}
+.jb-stage .jb-join img.jb-qr{width:224px}
+.jb-stage .jb-jtxt b{font-size:31px}
+.jb-stage .jb-join code.jb-url{font-size:19.5px}
+
+/* HWMP-158 layout 3 (Trevor, Dec 23 2026: "Put the text under the barcode and have it just say add music. Remove the jukebox html address"):
+   Modern big screen / Screen preview - "Add music" sits under the big song QR, centered under it; the address line is gone (layout 2 above is
+   superseded). The QR keeps the 224px size. The small Join WiFi badge stays left of the song QR, bottom-aligned with the QR itself. */
+.jb-stage .jb-join > .jb-qr{grid-column:2;grid-row:1;justify-self:end}
+.jb-stage .jb-join > .jb-jtxt{grid-column:2;grid-row:2;justify-self:stretch;align-self:start;align-items:center;text-align:center;padding-bottom:0}
+.jb-stage .jb-join > .jb-wificorner{grid-column:1;grid-row:1;align-self:end}
+.jb-stage .jb-join{row-gap:10px}
+
+/* HWMP-158 layout 4 (Trevor, Dec 23 2026: "Let's move the join WiFi under the WiFi qr too"): Modern big screen / Screen preview - the badge's
+   "Join WiFi" label moves under the small Wi-Fi QR and sits on the same line as "Add music" under the main QR. The badge keeps its place in the
+   top row, bottom-aligned with the main QR; the label is taken out of the column flow and hung below the badge, centered across it, vertically
+   centered on the "Add music" line ((43px line - 17px label) / 2 + 10px row gap = 23px). The Wi-Fi QR drops to the bottom of the badge, where the
+   label used to be, so it stays bottom-aligned with the main QR and the badge box stays snug around it. */
+.jb-stage .jb-join > .jb-wificorner{position:relative;justify-content:flex-end;padding-bottom:8px}
+.jb-stage .jb-join > .jb-wificorner > .jb-wifi{position:absolute;top:calc(100% + 23px);left:0;right:0;margin:auto;width:max-content;text-align:center}

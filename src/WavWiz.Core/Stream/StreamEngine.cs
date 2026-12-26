@@ -15,6 +15,9 @@ public interface ISampleSource
     int Rate => Wire.SampleRate;
     /// <summary>0.8.0: the rate every speaker that is not bit-perfect gets (48 kHz, or 96 kHz with Studio Max). Equals Rate for a plain stream.</summary>
     int SharedRate => Wire.NormalizeRate(Rate);
+    /// <summary>HWMP-162: ms ahead of "now" this source may be read, when it is fed in real time by an outside sender (incoming AirPlay / Spotify /
+    /// audio input). Null = no limit (files, radio: they can be read as far ahead as the speakers' buffers). See <see cref="StreamEngine.Pump"/>.</summary>
+    int? LiveAheadMs => null;
 }
 
 public interface IStreamSubscriber
@@ -132,6 +135,11 @@ public sealed class StreamEngine
     /// <summary>Zone turned on / late join / reconnect: start at the current timeline position (spec 7.6). Players do not resume where they stopped.</summary>
     public void Subscribe(IStreamSubscriber sub)
     {
+        // Premium 0.1.2 (Trevor, Dec 13 2026: Sonos silent in a mixed zone): the SAME subscriber subscribing again (an AirPlay / Cast / DLNA card
+        // push re-enables it on every zone patch, e.g. each volume change) must not rewind its feed to "now - 60 ms". That re-sent the last
+        // ~3 s it already had, the AirPlay 2 sender saw its RTP timeline jump back, restarted its AAC encoder without a new anchor, and the
+        // speaker went silent. A reconnect is a new object and still starts at the current position as before (spec 7.6).
+        if (_subs.Any(s => ReferenceEquals(s, sub))) return;
         _subs.RemoveAll(s => s.Id == sub.Id);
         _subs.Add(sub);
         if (!Playing) return;
@@ -165,6 +173,10 @@ public sealed class StreamEngine
         int maxDepthMs = 0;
         foreach (var s in _subs) maxDepthMs = Math.Max(maxDepthMs, s.BufferDepthMs);
         long horizon = now + maxDepthMs * 1000L;
+        // HWMP-162: a real-time sender (phone AirPlay) only delivers about 2 s ahead, less than the 3 - 4.5 s the speakers buffer. Reading that far
+        // ahead emptied the live buffer, counted a drop-out and then waited to refill it (about 1.8 s of silence every couple of seconds).
+        // Such a source is read only up to its own lead ahead of now; frames keep their play times, so speakers stay in sync.
+        if (_src.LiveAheadMs is int liveMs && liveMs >= 0) horizon = Math.Min(horizon, now + liveMs * 1000L);
         while (!_sourceDone && EpochStartUs + _produced * FrameUs <= horizon)
         {
             // accumulate a whole 20 ms frame (a decoder may deliver it in pieces); never pad mid-stream unless the frame is due

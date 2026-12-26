@@ -21,6 +21,11 @@ public sealed class CalPhoneLink
     /// <summary>0.7.1: what an administrator's link calibrates: "all" (Whole house) or a zone id, as picked in Calibrate on the PC (or on the phone).
     /// Null = not picked yet (the phone page then starts on the phone's own selected zone).</summary>
     public string? Scope { get; set; }
+    /// <summary>HWMP-114: the reference speaker and the speakers picked in the desktop "Speakers to calibrate" checklist (null = not picked, the phone uses its defaults).</summary>
+    public long? RefId { get; set; }
+    public List<long>? SpeakerIds { get; set; }
+    public string? Quality { get; set; }
+    public double? TestVolume { get; set; }
 }
 
 /// <summary>
@@ -59,7 +64,10 @@ public static class CalPhoneApi
 
     /// <summary>The phone's secure calibration address. 0.2.5: the dedicated mic-only page (it never joins as a speaker or plays sound); the one-time
     /// code authorizes the calibration by itself, so no pairing code is passed on any more (<paramref name="pair"/> is ignored, kept for old callers).</summary>
-    public static string SecureUrl(string host, int httpsPort, string token, string? pair = null) => $"https://{host}:{httpsPort}{MicPage}?cal={token}";
+    public static string SecureUrl(string host, int httpsPort, string token, string? pair = null) => PremiumUi ? $"https://{host}:{httpsPort}/?cal={token}" : $"https://{host}:{httpsPort}{MicPage}?cal={token}";
+    /// <summary>HWMP-114: Premium (desktop + phone) opens the built-in Premium phone calibration at /?cal=CODE instead of the legacy mic-only page.</summary>
+    public static bool PremiumUi { get; set; }
+    public static string MicTarget(string token) => PremiumUi ? $"/?cal={token}" : $"{MicPage}?cal={token}";
     public const string MicPage = "/calmic.html";
     public const string Header = "X-WavWiz-Cal";
 
@@ -127,7 +135,13 @@ public static class CalPhoneApi
             bool admin = ZoneApi.IsAdmin(c) || LinkOf(c)?.ByAdmin == true;
             long? owner = LinkOf(c)?.OwnerZoneId ?? s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress).FirstOrDefault(z => z.Mine)?.Id;
             var l = Create(admin, DateTimeOffset.UtcNow, owner); var host = PhoneApi.PhoneHost(c, s);
-            if (admin) { var b = await c.Request.Body(); l.Scope = CleanScope(b.Str("scope")); }   // 0.7.1: the Whole house / zone choice of Calibrate
+            if (admin) { var b = await c.Request.Body(); l.Scope = CleanScope(b.Str("scope"));   // 0.7.1: the Whole house / zone choice of Calibrate
+                // HWMP-114: the desktop checklist choice rides along with the link, so the phone measures only the picked speakers
+                if (b.Long("ref") is long rf && rf > 0) l.RefId = rf;
+                if (b.LongList("ids") is { } ids) l.SpeakerIds = ids.Where(x => x > 0).Distinct().ToList();
+                if (b.Str("quality") is "quick" or "thorough") l.Quality = b.Str("quality");
+                if (b.Num("testVolume") is double tv && double.IsFinite(tv)) l.TestVolume = Math.Clamp(tv, 0, 100);
+            }
             // 0.2.5: signsIn stays false - the mic-only page needs no sign-in; allSpeakers says whether the phone may measure every speaker (an admin's link)
             return Results.Json(new { token = l.Token, shortUrl = $"http://{host}:{s.Cfg.HttpPort}/c/{l.Token}", secureUrl = SecureUrl(host, s.Cfg.HttpsPort, l.Token), micUrl = MicPage + "?cal=" + l.Token, https = s.Ca.Enabled, signsIn = false, allSpeakers = l.ByAdmin, ownSpeaker = l.OwnerZoneId != null, expires = l.Expires });
         }).Req(Role.Control);
@@ -169,7 +183,9 @@ public static class CalPhoneApi
             var host = PhoneApi.PhoneHost(c, s);
             var p = System.Text.Json.JsonSerializer.SerializeToNode(Plan(s, l, scope), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.AsObject();
             p["device"] = l.Device; p["https"] = s.Ca.Enabled; p["secureUrl"] = SecureUrl(host, s.Cfg.HttpsPort, l.Token); p["host"] = host; p["httpPort"] = s.Cfg.HttpPort; p["httpsPort"] = s.Cfg.HttpsPort;
-            p["patternMs"] = new WavWiz.Measure.ChirpPattern().LengthMs; p["quality"] = "quick";
+            p["patternMs"] = new WavWiz.Measure.ChirpPattern().LengthMs; p["quality"] = l.Quality ?? "quick";
+            // HWMP-114: the desktop's checklist choice (Premium phone calibration pre-checks exactly these)
+            p["refId"] = l.RefId; p["picked"] = l.SpeakerIds == null ? null : new System.Text.Json.Nodes.JsonArray(l.SpeakerIds.Select(x => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(x)).ToArray()); p["testVolume"] = l.TestVolume;
             return Results.Json(p);
         }).Req(Role.Control);
 
@@ -188,7 +204,7 @@ public static class CalPhoneApi
         g.MapPost("/calibration/phone-link/{token}/reference", async (string token, HttpContext c) =>
         {
             var l = Valid(token, DateTimeOffset.UtcNow); if (l == null || l.Stopped) return Ext.Bad("This phone link has expired. Make a new one.", 404);
-            if (!l.ByAdmin || !AdminFor(c, l)) return Ext.Bad(ZoneApi.AdminOnly("change the reference speaker"), 403);
+            if (!l.ByAdmin || !AdminFor(c, l)) return Ext.Bad(ZoneApi.AdminOnly("change the reference"), 403);
             var b = await c.Request.Body(); var id = b.Long("zoneId") ?? 0;
             if (s.Zones.Zone(id) == null) return Ext.Bad("device not found", 404);
             if (s.Zones.GroupOfSpeaker(id) is long gid) { var e = s.Zones.SetZoneReference(gid, id); return e != null ? Ext.Bad(e, 409) : Results.Json(new { ok = true, zoneId = id, groupId = gid }); }
@@ -226,7 +242,7 @@ public static class CalPhoneApi
             // mic page by itself once the phone trusts WavWiz); without HTTPS: the mic page explains that the microphone needs HTTPS.
             var q = $"cal={l.Token}";
             // 0.7.3 t2248u: with HTTPS the F274 secure set-up page (was the older /tls/check page)
-            return Results.Redirect(s.Ca.Enabled ? $"http://{host}:{s.Cfg.HttpPort}{PhoneApi.SecurePath("cal", l.Token)}" : $"http://{host}:{s.Cfg.HttpPort}{MicPage}?{q}");
+            return Results.Redirect(s.Ca.Enabled ? $"http://{host}:{s.Cfg.HttpPort}{PhoneApi.SecurePath("cal", l.Token)}" : $"http://{host}:{s.Cfg.HttpPort}{(PremiumUi ? MicTarget(l.Token) : MicPage + "?" + q)}");
         }).Anon();
     }
     static string PhoneHost(HttpContext c, Services s) => PhoneApi.PhoneHost(c, s);

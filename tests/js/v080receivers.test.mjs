@@ -26,11 +26,11 @@ test('0.8.0 receivers: the tarball and the Docker image carry them; the image al
   assert.match(p, /receivers\/out-\$rid/); assert.match(p, /cp -a "\$rcv\/bin\/\." "\$dest\/receivers\/"/);
   assert.match(d, /FROM --platform=\$BUILDPLATFORM rust:1-bookworm AS receivers/);
   assert.match(d, /build\/linux\/build-receivers-linux\.sh "\$RID"/);
-  assert.match(d, /COPY --from=receivers \/out\/ \/opt\/wavwiz-server\/receivers\//);
+  assert.match(d, /COPY --from=receivers \/out\/ \/opt\/wavwiz-premium-server\/receivers\//);
   assert.match(d, /setcap cap_net_bind_service=\+ep "\$\(readlink -f \/usr\/bin\/dotnet\)"/);
   assert.match(d, /ARG RECEIVERS=1/);
   for (const x of ['!build/build-receivers.sh', '!build/linux/build-receivers-linux.sh', '!build/receivers/']) assert.ok(i.includes(x), x);
-  assert.match(R('build/linux/wavwiz-server.service'), /^AmbientCapabilities=CAP_NET_BIND_SERVICE$/m);
+  assert.match(R('build/linux/wavwiz-premium-server.service')   /* HWMP-173: Premium unit name */, /^AmbientCapabilities=CAP_NET_BIND_SERVICE$/m);
 });
 
 test('0.8.0 receivers: server code uses the Linux helper names and Linux hints', () => {

@@ -261,7 +261,7 @@ Test 'setup.ps1 role=both under -NonInteractive: service, firewall, config, defa
     Has $calls 'tool icacls.exe'; Has $calls '*S-1-5-19:(OI)(CI)M'
     $rules = Get-Rules $sb
     Has $rules 'protocol=TCP'; Has $rules 'localport=47800,47443,47801'; Has $rules 'protocol=UDP'; Has $rules 'localport=47802,47803,5353'; Has $rules 'profile=private'; Has $rules 'remoteip=localsubnet'
-    Eq (Count $rules 'name=WavWiz Server') 2 'one TCP + one UDP rule'
+    Eq (Count $rules 'name=WavWiz Premium Server (web, audio, clock)') 2 'one TCP + one UDP rule'
     $cfgPath = Join-Path $sb.Data 'server.json'; if (-not (Test-NoBom $cfgPath)) { throw 'server.json has a BOM' }
     $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json; Eq $cfg.bindAddress $lanIp; Eq $cfg.httpPort 47800; Has $cfg.ffmpegPath 'ffmpeg.exe'
     HasNot (Get-Content $cfgPath -Raw) '0.0.0.0'
@@ -299,7 +299,7 @@ Test 'running setup twice: same final state, service updated not re-created, exa
     $r2 = Invoke-Setup $sb; Fail-IfNotOk $r2 $sb
     Eq (Get-FileHash (Join-Path $sb.Data 'server.json')).Hash $h1 'server.json changed'; Eq (Get-Item (Join-Path $sb.Data 'server.json')).LastWriteTimeUtc $t1 'server.json rewritten'
     Eq (Count (Get-Calls $sb) 'tool sc.exe create') 1 'created twice'; Has (Get-Calls $sb) 'tool sc.exe config WavWizServer'; Has (Get-Calls $sb) 'tool sc.exe stop WavWizServer'
-    Eq (Count (Get-Rules $sb) 'name=WavWiz Server') 2 'duplicated firewall rules'
+    Eq (Count (Get-Rules $sb) 'name=WavWiz Premium Server (web, audio, clock)') 2 'duplicated firewall rules'
     if (Test-Path (Join-Path $sb.Data 'server.json.bak')) { throw 'backup made for an unchanged file' }
     Has (Get-Log $sb) 'service account preserved: NT AUTHORITY\LocalService'
 }
@@ -410,23 +410,27 @@ Test 'player-only install does not set a service SID type or change CD-ROM class
 Test '0.7.0 t1930: AirPlay PTP firewall rule (UDP 319-320) is always added; audio UDP rule stays opt-in; re-run without the option keeps PTP and removes audio; uninstall removes both' {
     $sb = New-Sandbox; $r = Invoke-Setup $sb; Fail-IfNotOk $r $sb
     $rules = Get-Rules $sb
-    Eq (Count $rules 'name=WavWiz AirPlay speakers (PTP)') 1 'PTP rule missing on a default install'
-    HasNot $rules 'WavWiz AirPlay speakers (audio)' 'audio rule added without the opt-in'
-    $ptp = ($rules -split "`n" | Where-Object { $_ -like 'WavWiz AirPlay speakers (PTP) |*' }) -join ''
+    Eq (Count $rules 'name=WavWiz Premium AirPlay speakers (PTP)') 1 'PTP rule missing on a default install'
+    HasNot $rules 'WavWiz Premium AirPlay speakers (audio)' 'audio rule added without the opt-in'
+    $ptp = ($rules -split "`n" | Where-Object { $_ -like 'WavWiz Premium AirPlay speakers (PTP) |*' }) -join ''
     Has $ptp 'localport=319-320'; Has $ptp 'protocol=UDP'; Has $ptp 'profile=private'; Has $ptp 'remoteip=localsubnet'; Has $ptp 'wavwiz-server.exe'
+    $dacp = ($rules -split "`n" | Where-Object { $_ -like 'WavWiz Premium AirPlay speaker buttons (DACP) |*' }) -join ''
+    Eq (Count $rules 'name=WavWiz Premium AirPlay speaker buttons (DACP)') 1 'DACP (speaker buttons) rule missing on a default install'
+    Has $dacp 'localport=47911'; Has $dacp 'protocol=TCP'; Has $dacp 'remoteip=localsubnet'; Has $dacp 'wavwiz-server.exe'
     Set-Content (Join-Path $sb.State 'rules.txt') ((Get-Rules $sb).TrimEnd() + "`nWavWiz AirPlay PTP | netsh hand-made")
     $r1 = Invoke-Setup $sb @{ AirPlayOut = 1 }; Fail-IfNotOk $r1 $sb
     $rules = Get-Rules $sb
-    Eq (Count $rules 'name=WavWiz AirPlay speakers (PTP)') 1 'PTP rule'; Eq (Count $rules 'name=WavWiz AirPlay speakers (audio)') 1 'audio rule'
+    Eq (Count $rules 'name=WavWiz Premium AirPlay speakers (PTP)') 1 'PTP rule'; Eq (Count $rules 'name=WavWiz Premium AirPlay speakers (audio)') 1 'audio rule'
     HasNot $rules 'WavWiz AirPlay PTP |' 'hand-made rule not replaced'
-    $r2 = Invoke-Setup $sb @{ AirPlayOut = 1 }; Fail-IfNotOk $r2 $sb; Eq (Count (Get-Rules $sb) 'name=WavWiz AirPlay speakers') 2 'duplicated on re-run'
+    $r2 = Invoke-Setup $sb @{ AirPlayOut = 1 }; Fail-IfNotOk $r2 $sb; Eq (Count (Get-Rules $sb) 'name=WavWiz Premium AirPlay speakers') 2 'duplicated on re-run'
     $r3 = Invoke-Setup $sb; Fail-IfNotOk $r3 $sb
     $rules = Get-Rules $sb
-    Eq (Count $rules 'name=WavWiz AirPlay speakers (PTP)') 1 'PTP rule removed when the audio option is off'
-    HasNot $rules 'WavWiz AirPlay speakers (audio)' 'audio rule not removed when the option is off'
+    Eq (Count $rules 'name=WavWiz Premium AirPlay speakers (PTP)') 1 'PTP rule removed when the audio option is off'
+    HasNot $rules 'WavWiz Premium AirPlay speakers (audio)' 'audio rule not removed when the option is off'
     $r4 = Invoke-Setup $sb @{ AirPlayOut = 1 }; Fail-IfNotOk $r4 $sb
     $u = Invoke-Direct $sb @('-NoProfile', '-NonInteractive', '-File', (Join-Path $scripts 'uninstall.ps1'), '-Root', $sb.App); Eq $u.ExitCode 0 $u.Output
-    HasNot (Get-Rules $sb) 'WavWiz AirPlay speakers' 'left behind by uninstall'
+    HasNot (Get-Rules $sb) 'WavWiz Premium AirPlay speakers' 'left behind by uninstall'
+    HasNot (Get-Rules $sb) 'WavWiz Premium AirPlay speaker buttons' 'DACP rule left behind by uninstall'
 }
 Test 'Get-ServerUdpPorts: clock + discovery + mDNS by default; custom discovery port honored; discovery:false leaves only the clock port' {
     $sb = New-Sandbox
@@ -449,7 +453,7 @@ Test 'UPGRADE over 0.0.1: database, server.json (custom keys), admin data and pa
     Eq (Get-FileHash (Join-Path $sb.Data 'player-defaults.json')).Hash $defHash 'player defaults rewritten'
     if (Test-Path (Join-Path $sb.Data 'server.json.bak')) { throw 'backup made for an unchanged file' }
     $calls = Get-Calls $sb; HasNot $calls 'tool sc.exe create' 'service re-created'; Has $calls 'tool sc.exe config WavWizServer'; Has $calls 'tool sc.exe stop WavWizServer'; Has $calls 'tool sc.exe start WavWizServer'
-    $rules = Get-Rules $sb; Eq ((($rules -split "`n") | Where-Object { $_ -like 'WavWiz Server*' }).Count) 2 'rules were duplicated'
+    $rules = Get-Rules $sb; Eq ((($rules -split "`n") | Where-Object { $_ -like 'WavWiz Premium Server*' }).Count) 2 'rules were duplicated'
     Has $rules 'localport=47802,47803,5353'; HasNot $rules 'localport=47802`n' 'old UDP rule left'
     Eq ((Get-Content (Join-Path $sb.Data 'server.json') -Raw | ConvertFrom-Json).leadMs) 900 'custom leadMs lost'
 }
@@ -680,7 +684,7 @@ Test 'F268 PCBOXV2 case: upgrade over 0.0.0.0 with defaults keeps all networks; 
     Eq (Get-Content (Join-Path $sb.Data 'server.json') -Raw) $before 'wildcard kept byte-for-byte'
     $log = Get-Log $sb
     Has $log 'bindAddress preserved: 0.0.0.0'; Has $log 'network choice: Home network + Tailscale/VPN (all networks) - kept'; HasNot $log 'deliberately changed'
-    Has (Get-Rules $sb) 'WavWiz Server (Tailscale/VPN web)'; Has (Get-Rules $sb) 'remoteip=100.64.0.0/10'
+    Has (Get-Rules $sb) 'WavWiz Premium Server (Tailscale/VPN web)'; Has (Get-Rules $sb) 'remoteip=100.64.0.0/10'
 }
 Test 'F268 typing 0.0.0.0 in Advanced = the all-networks choice' {
     $d = Get-WizardLanIpArgsAfterCallbacks -ExistingBind '0.0.0.0' -TypedLan '0.0.0.0' -Detail
@@ -736,7 +740,7 @@ Test 'F268 fresh install, person picks Home network + Tailscale/VPN: 0.0.0.0 + a
     Eq ($w.Emitted -join ',') 'ALL'
     $cfg = Get-Content (Join-Path $sb.Data 'server.json') -Raw | ConvertFrom-Json
     Eq $cfg.bindAddress '0.0.0.0'; Eq $cfg.allowAllInterfaces $true; Eq ($cfg.extraAllowedSubnets -join ',') '100.64.0.0/10'
-    $rules = Get-Rules $sb; Has $rules 'WavWiz Server (Tailscale/VPN web)'; Has $rules 'remoteip=100.64.0.0/10'
+    $rules = Get-Rules $sb; Has $rules 'WavWiz Premium Server (Tailscale/VPN web)'; Has $rules 'remoteip=100.64.0.0/10'
 }
 Test 'F268 upgrade over a LAN address (PCBOXV2 today: 192.168.1.169): Home network only preselected; picking all networks switches + keeps keys' {
     $d = Get-WizardLanIpArgsAfterCallbacks -ExistingBind '192.168.1.169' -DetectedLan '192.168.1.169' -Detail
@@ -836,7 +840,7 @@ Test 'sc create fails (access denied): setup exits 1, done=1, the error holds th
     $err = Get-Log $sb 'last-setup-error.txt'
     Has $err 'sc.exe create'; Has $err 'exit code 5'; Has $err 'Access is denied'; Has $err 'install-server.ps1:'; Has $err 'last step: server: Windows service'
     Has (Get-Log $sb) 'SETUP FAILED'; Has (Get-Log $sb) 'full log:'
-    HasNot (Get-Rules $sb) 'name=WavWiz Server' 'firewall rules created after a failed service step'
+    HasNot (Get-Rules $sb) 'name=WavWiz Premium Server (web, audio, clock)' 'firewall rules created after a failed service step'
 }
 Test 'service does not reach RUNNING: failure names server log + startup-error.txt; exit 1' {
     $sb = New-Sandbox; $r = Invoke-Setup $sb @{} @{ WAVWIZ_TEST_SC_NOSTART = '1' }
@@ -943,7 +947,7 @@ Write-Host 'uninstall'
 Test 'uninstall keeps data by default, removes service + rules; running it again is harmless' {
     $sb = New-Sandbox; $r = Invoke-Setup $sb; Fail-IfNotOk $r $sb
     $u = Invoke-Direct $sb @('-NoProfile', '-NonInteractive', '-File', (Join-Path $scripts 'uninstall.ps1'), '-Root', $sb.App); Eq $u.ExitCode 0 $u.Output
-    if (Test-Path (Join-Path $sb.State 'svc.state')) { throw 'service still registered' }; Eq (Count (Get-Rules $sb) 'name=WavWiz Server') 0
+    if (Test-Path (Join-Path $sb.State 'svc.state')) { throw 'service still registered' }; Eq (Count (Get-Rules $sb) 'name=WavWiz Premium Server (web, audio, clock)') 0
     if (-not (Test-Path (Join-Path $sb.Data 'server.json'))) { throw 'data deleted without Purge' }; Has (Get-Log $sb 'uninstall.log') 'Your data was kept'
     $u2 = Invoke-Direct $sb @('-NoProfile', '-NonInteractive', '-File', (Join-Path $scripts 'uninstall.ps1'), '-Root', $sb.App); Eq $u2.ExitCode 0; Has (Get-Log $sb 'uninstall.log') 'No WavWiz service to remove'
 }
@@ -967,13 +971,46 @@ Test 'F173: uninstall writes ProgramData\WavWiz\uninstall.log (kept even with -P
     $u2 = Invoke-Direct $sb @('-NoProfile', '-NonInteractive', '-File', (Join-Path $scripts 'uninstall.ps1'), '-Root', $sb.App, '-Purge', '1'); Eq $u2.ExitCode 0 $u2.Output
     if (Test-Path (Join-Path $sb.Data 'server.json')) { throw 'purge left server.json' }; Has (Get-Log $sb 'uninstall.log') 'only uninstall.log is kept'
 }
-Test 'F173: setup scrubs stray WavWiz Apps & features entries, keeps the stable AppId and foreign apps' {
+Test 'F173: setup keeps the Premium and regular WavWiz Apps & features entries (side by side), scrubs older stray AppIds, leaves foreign apps' {
     $sb = New-Sandbox; $ur = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
-    Set-Content (Join-Path $sb.State 'registry.txt') @(($ur + '\{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1|DisplayName|WavWiz (BETA)'), ($ur + '\{DEADBEEF-0000-0000-0000-000000000001}_is1|DisplayName|WavWiz (BETA)'), ($ur + '\OtherApp|DisplayName|WavWizard Pro Not Ours'), ($ur + '\Foo|DisplayName|Foo App'))
+    Set-Content (Join-Path $sb.State 'registry.txt') @(($ur + '\{6E0F3C2A-91B4-4D7E-A5C8-57505245504D}_is1|DisplayName|WavWiz Premium (BETA)'), ($ur + '\{6E0F3C2A-91B4-4D7E-A5C8-57505245504D}_is1|Inno Setup: App Path|C:\Program Files\WavWizPremium'), ($ur + '\{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1|DisplayName|WavWiz (BETA)'), ($ur + '\{DEADBEEF-0000-0000-0000-000000000001}_is1|DisplayName|WavWiz (BETA)'), ($ur + '\OtherApp|DisplayName|WavWizard Pro Not Ours'), ($ur + '\Foo|DisplayName|Foo App'))
     $r = Invoke-Setup $sb; Fail-IfNotOk $r $sb
     $reg = Get-Content (Join-Path $sb.State 'registry.txt') -Raw
-    Has $reg '57415657495A}_is1|DisplayName' 'stable AppId removed'; HasNot $reg 'DEADBEEF' 'stray entry left'; Has $reg 'Foo App' 'foreign app touched'; Has $reg 'WavWizard Pro' 'similar-named app touched'
-    Has (Get-Log $sb) 'Removed a stray Apps & features entry'
+    Has $reg '57505245504D}_is1|DisplayName|WavWiz Premium (BETA)' 'Premium AppId removed (upgrade forgets folder and components)'
+    Has $reg '57505245504D}_is1|Inno Setup: App Path' 'Premium previous install folder removed'
+    Has $reg '57415657495A}_is1|DisplayName' 'regular WavWiz AppId removed'
+    HasNot $reg 'DEADBEEF' 'stray entry left'; Has $reg 'Foo App' 'foreign app touched'; Has $reg 'WavWizard Pro' 'similar-named app touched'
+    $plog = Get-Content (Join-Path $sb.PD 'WavWizPremium/install.log') -Raw   # Premium logs to ProgramData\WavWizPremium
+    Has $plog 'Removed a stray Apps & features entry: HKLM\{DEADBEEF'
+    HasNot $plog 'Removed a stray Apps & features entry: HKLM\{6E0F3C2A' 'log says Premium entry removed'
+    HasNot $plog 'Removed a stray Apps & features entry: HKLM\{B5C2D7E1' 'log says regular WavWiz entry removed'
+}
+Test 'Premium upgrade: a player-only PC keeps its Premium Apps & features entry on a Player-only re-run' {
+    $sb = New-Sandbox; $ur = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    Remove-Item -Recurse -Force (Join-Path $sb.App 'Server')
+    Set-Content (Join-Path $sb.State 'registry.txt') @(($ur + '\{6E0F3C2A-91B4-4D7E-A5C8-57505245504D}_is1|DisplayName|WavWiz Premium (BETA)'))
+    $r = Invoke-Setup $sb @{ Role = 'player' }; Fail-IfNotOk $r $sb
+    Has (Get-Content (Join-Path $sb.State 'registry.txt') -Raw) '57505245504D}_is1|DisplayName' 'Premium AppId removed'
+}
+Write-Host 'Premium installer (.iss): upgrade keeps its own entry, preselects installed parts, no folder-exists prompt'
+$iss = Get-Content (Join-Path $repo 'installer/WavWiz.iss') -Raw
+Test 'Premium .iss: uninstall never deletes the regular WavWiz Apps & features entry' {
+    HasNot $iss 'RegDeleteKeyIncludingSubkeys(HKLM64, K)' 'uninstall deletes the classic key'
+    HasNot $iss '{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1' 'classic AppId referenced by Premium uninstall'
+}
+Test 'Premium .iss: a missing previous-install record is restored before Inno reads it (folder page skipped, no "already exists" question)' {
+    Has $iss 'function InitializeSetup: Boolean;'
+    Has $iss "RegWriteStringValue(HKLM64, PremiumUninstallKey, 'Inno Setup: App Path', Dir);"
+    Has $iss "PremiumUninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6E0F3C2A-91B4-4D7E-A5C8-57505245504D}_is1'"
+    HasNot $iss 'DirExistsWarning=no' 'folder-exists warning disabled for every folder'
+    HasNot $iss 'DisableDirPage=no'
+}
+Test 'Premium .iss: upgrade checks only the parts already installed; fresh install and /COMPONENTS= are left alone' {
+    Has $iss "if HasServer then WizardSelectComponents('server') else WizardSelectComponents('!server');"
+    Has $iss "if HasPlayer then WizardSelectComponents('player') else WizardSelectComponents('!player');"
+    Has $iss 'if (not HasServer) and (not HasPlayer) then Exit;'
+    Has $iss 'if InstalledComponentsApplied or CommandLineChoosesComponents then Exit;'
+    Has $iss 'ApplyInstalledComponents;   { Premium upgrade: only the parts already installed are checked }'
 }
 
 Write-Host '0.2.2 T11: closing a running WavWiz before the files are replaced'

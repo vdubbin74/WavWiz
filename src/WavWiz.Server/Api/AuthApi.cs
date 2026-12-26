@@ -14,6 +14,10 @@ public static class AuthApi
         g.MapGet("/auth/state", (HttpContext c) =>
         {
             var w = c.Who();
+            // Premium r5: name the device and the person, not the IP ("Trevor · Admin", "Chrome on PCBOXV3D")
+            var devName = w?.Name;
+            if (w != null && w.PlayerId == null && Ext.IsRawDeviceName(w.Name)) { devName = c.DeviceName(); s.Db.Exec("UPDATE api_token SET name=$n WHERE id=$i", ("$n", devName), ("$i", w.TokenId)); }
+            var who = w?.UserName ?? (w != null && w.PlayerId == null && (w.Elevated ? w.BaseRole : w.Role) == Role.Admin ? s.Auth.Users().FirstOrDefault(u => u.Owner)?.Name : null);
             return Results.Json(new
             {
                 appVersion = WavWizInfo.Version, artCv = Library.ArtService.UrlVersion, channel = WavWizInfo.Channel, display = WavWizInfo.DisplayName, beta = true,
@@ -21,9 +25,9 @@ public static class AuthApi
                 machineName = AuthService.IsThisMachine(c.Connection.RemoteIpAddress) ? Environment.MachineName : null,   // 0.7.3: pcname.js shows "This PC" for this PC's own inputs
                 headless = s.Cfg.Headless, serverOs = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux" : "other",
                 claim = s.Auth.SetupRequired && s.Claim is { Enabled: true } cl ? new { windowSecondsLeft = cl.WindowSecondsLeft, codeRequired = !cl.WindowOpen, file = cl.FilePath } : null,
-                authenticated = w != null && w.Role != Role.Player, role = w?.Role.ToString().ToLowerInvariant(), name = w?.Name,
+                authenticated = w != null && w.Role != Role.Player, role = w?.Role.ToString().ToLowerInvariant(), name = devName, deviceName = devName,
                 elevated = w?.Elevated ?? false, baseRole = w == null ? null : (w.Elevated ? w.BaseRole : w.Role).ToString().ToLowerInvariant(),
-                https = c.Request.IsHttps, tlsEnabled = s.Ca.Enabled, serverName = s.DisplayName, serverId = s.ServerId,
+                userId = w?.UserId, userName = who, zones = w?.Zones, https = c.Request.IsHttps, tlsEnabled = s.Ca.Enabled, serverName = s.DisplayName, serverId = s.ServerId,
             });
         }).Anon();
 
@@ -41,7 +45,7 @@ public static class AuthApi
             }
             var err = s.Auth.SetPassword(b.Str("password") ?? ""); if (err != null) return Ext.Bad(err);
             s.Claim?.Done();
-            c.SetSession(s.Auth.CreateToken(local ? "Browser on server PC" : "Browser " + c.Client(), Role.Admin));
+            c.SetSession(s.Auth.CreateOwnerToken(c.DeviceName()));
             return Results.Json(new { ok = true });
         }).Anon();
 
@@ -52,7 +56,7 @@ public static class AuthApi
             var b = await c.Request.Body();
             if (s.Auth.SetupRequired) return Ext.Bad("Set the password first (on the server PC).", 409);
             if (!s.Auth.CheckPassword(b.Str("password") ?? "")) { s.Auth.NoteFailure(ip); return Ext.Bad("That password is not right.", 401); }
-            var tok = s.Auth.CreateToken("Browser " + ip, Role.Admin); c.SetSession(tok);
+            var tok = s.Auth.CreateOwnerToken(c.DeviceName()); c.SetSession(tok);
             return Results.Json(new { ok = true, token = b.Bool("wantToken") == true ? tok : null });
         }).Anon();
 
@@ -73,8 +77,8 @@ public static class AuthApi
 
         g.MapPost("/auth/logout", (HttpContext c) =>
         {
-            var w = c.Who(); if (w != null && c.Request.Cookies.ContainsKey("wavwiz_session")) s.Auth.Revoke(w.TokenId);
-            c.Response.Cookies.Delete("wavwiz_session", new CookieOptions { Path = "/" }); return Results.Json(new { ok = true });
+            var w = c.Who(); if (w != null && c.Request.Cookies.ContainsKey(WavWiz.Core.WavWizInfo.SessionCookie)) s.Auth.Revoke(w.TokenId);
+            c.Response.Cookies.Delete(WavWiz.Core.WavWizInfo.SessionCookie, new CookieOptions { Path = "/" }); return Results.Json(new { ok = true });
         }).Req(Role.View);
 
         g.MapPost("/pairing/code", () => { var (code, exp) = s.Auth.NewPairingCode(); return Results.Json(new { code, expires = exp }); }).Req(Role.Admin);
@@ -211,11 +215,11 @@ public static class AuthApi
             if (neu.Length == 0)
             {
                 s.Auth.ClearPassword();
-                c.Response.Cookies.Delete("wavwiz_session", new CookieOptions { Path = "/" });
+                c.Response.Cookies.Delete(WavWiz.Core.WavWizInfo.SessionCookie, new CookieOptions { Path = "/" });
                 return Results.Json(new { ok = true, setupRequired = true });
             }
             var err = s.Auth.SetPassword(neu); if (err != null) return Ext.Bad(err);
-            c.SetSession(s.Auth.CreateToken("Browser on server PC", Role.Admin));
+            c.SetSession(s.Auth.CreateOwnerToken(c.DeviceName()));
             return Results.Json(new { ok = true, setupRequired = false });
         }).Anon();
     }

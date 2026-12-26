@@ -24,6 +24,7 @@ public class ConductorTests
     public async Task Play_streams_audio_frames_tracks_position_pause_resume_and_ends_cleanly()
     {
         var (c, db, t) = Make(); using var _ = t; using var __ = c;
+        c.SetRepeat(RepeatMode.Off);   // Premium 0.1.4: a new queue repeats all, this test is about playing to the end
         TestMedia.Tone(t.File("a.flac"), 6, 440, "A"); var rec = new Recorder(); c.Subscribe(rec);
         var item = new QueueItem(0, "track", t.File("a.flac"), "A", "x", "y", 6000, 1);
         c.PlayItems(new[] { item }, 0);

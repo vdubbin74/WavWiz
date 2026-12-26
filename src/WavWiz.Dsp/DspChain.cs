@@ -80,6 +80,15 @@ public sealed class DspChain : IAudioProcessor
         if (_preset.Loudness.Enabled && !_preset.Bypass && !_preset.Direct) _pending = new DspProgram(_preset, _fs, _volumePercent);
     }
 
+    /// <summary>Hardware-volume speakers (AirPlay / Sonos) apply volume on the speaker itself, so DSP keeps unity output gain (1.0)
+    /// while still updating Loudness compensation for the speaker's actual listening volume.</summary>
+    public void SetLoudnessVolume(double percent)
+    {
+        _volumePercent = Math.Clamp(double.IsFinite(percent) ? percent : 0, 0, 100);
+        _gainTarget = 1;
+        if (_preset.Loudness.Enabled && !_preset.Bypass && !_preset.Direct) _pending = new DspProgram(_preset, _fs, _volumePercent);
+    }
+
     public void SetMuted(bool muted) { _muted = muted; _gainTarget = muted || _selfMuted ? 0 : VolumeToGain(_volumePercent); }
     /// <summary>0.7.2 t2183u: silence this PC's copy while its own sound (loopback, Real time) is what the zone plays: Windows already plays it live,
     /// a second copy 1.4 s later is an echo and twice as loud. Separate from the zone mute (which the user sees and the calibration guard saves).</summary>

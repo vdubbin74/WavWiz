@@ -3,7 +3,7 @@ using WavWiz.Server.Receivers;
 namespace WavWiz.Server.Tests;
 
 /// <summary>0.7.1 t2075u: Settings > Network "AirPlay boost" / "Spotify Connect boost" (airplay.levelDb / spotify.levelDb, 0..+6 dB on top of the phone's volume)
-/// reached only "WavWiz – Everywhere". A zone's own AirPlay / Spotify name kept the old level until the phone volume changed or the next session.
+/// reached only "WavWiz Premium – Everywhere". A zone's own AirPlay / Spotify name kept the old level until the phone volume changed or the next session.
 /// Now every receiver applies a change at once. Receiver programs are fed through OnLine like the child processes do (no shairplay / librespot needed).</summary>
 public class Release071BoostTests
 {

@@ -4,9 +4,9 @@ using WavWiz.Server.Receivers;
 using WavWiz.Server.Zones;
 namespace WavWiz.Server.Tests;
 
-/// <summary>0.7.1 t2078u: "WavWiz – Everywhere" (house AirPlay / Spotify Connect) shows on phones only while a speaker IN A ZONE is online - an Unassigned
+/// <summary>0.7.1 t2078u: "WavWiz Premium – Everywhere" (house AirPlay / Spotify Connect) shows on phones only while a speaker IN A ZONE is online - an Unassigned
 /// speaker is silent, so a phone sending to Everywhere with only Unassigned speakers played nowhere. And a zone named "Everywhere" no longer gets the
-/// same "WavWiz – Everywhere" name for its own receiver.</summary>
+/// same "WavWiz Premium – Everywhere" name for its own receiver.</summary>
 public class Release071HouseGateTests
 {
     private static ZoneDto D(long id, bool online, List<long>? groups) =>
@@ -23,11 +23,11 @@ public class Release071HouseGateTests
     [Fact]
     public void A_zone_called_Everywhere_gets_its_own_name()
     {
-        Assert.Equal("WavWiz – Everywhere zone", ZoneReceivers.NameOf("Everywhere"));
-        Assert.Equal("WavWiz – everywhere zone", ZoneReceivers.NameOf(" everywhere "));
+        Assert.Equal("WavWiz Premium – Everywhere zone", ZoneReceivers.NameOf("Everywhere"));
+        Assert.Equal("WavWiz Premium – everywhere zone", ZoneReceivers.NameOf(" everywhere "));
         Assert.NotEqual(AirPlayReceiver.Name, ZoneReceivers.NameOf("Everywhere"));
-        Assert.Equal("WavWiz – Kitchen", ZoneReceivers.NameOf("Kitchen"));
-        Assert.Equal("WavWiz – Everywhere Else", ZoneReceivers.NameOf("Everywhere Else"));
+        Assert.Equal("WavWiz Premium – Kitchen", ZoneReceivers.NameOf("Kitchen"));
+        Assert.Equal("WavWiz Premium – Everywhere Else", ZoneReceivers.NameOf("Everywhere Else"));
     }
 
     [Fact]

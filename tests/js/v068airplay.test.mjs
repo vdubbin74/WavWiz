@@ -18,14 +18,14 @@ test('three steps, and only implemented devices can be picked', () => {
   assert.equal(apRow({ block: 'HomePod and Apple TV need a pairing WavWiz can’t do yet.', blockCode: 'auth' }).pick, false);
   assert.equal(apRow({ added: true }).pick, false);
   const ap2 = apRow({ airplay2: true, route: 'airplay2-ptp', manufacturer: 'Sonos' });
-  assert.equal(ap2.pick, true); assert.match(ap2.note, /AirPlay 2 \(experimental\)/);
+  assert.equal(ap2.pick, true); assert.match(ap2.note, /AirPlay 2$/);
   assert.match(apRow({ route: 'raop', tv: true, manufacturer: 'Samsung' }).note, /TV/);
   assert.equal(apRow({ remembered: true, online: false, added: true }).pick, false);
 });
 
 test('badges and status text match the guided card', () => {
   assert.deepEqual(apBadge({ route: 'raop' }), { text: 'AirPlay 1 · Supported', kind: 'ap1' });
-  assert.deepEqual(apBadge({ airplay2: true, route: 'airplay2-ptp' }), { text: 'AirPlay 2 · Experimental', kind: 'ap2' });
+  assert.deepEqual(apBadge({ airplay2: true, route: 'airplay2-ptp' }), { text: 'AirPlay 2', kind: 'ap2' });
   assert.equal(apBadge({ block: 'HomePod and Apple TV need a pairing WavWiz can’t do yet.', blockCode: 'auth' }).kind, 'blocked');
   assert.equal(apStatus({}).text, '');
   assert.equal(apStatus({}, { busy: 'Connecting…' }).text, 'Testing…');

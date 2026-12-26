@@ -4,7 +4,7 @@ using WavWiz.Server.Receivers;
 using WavWiz.Server.Zones;
 namespace WavWiz.Server.Tests;
 
-/// <summary>0.4.9 fix: AirPlay zone casts and "WavWiz – Everywhere" coexist. Simulated sessions (INIT + PCM into the feeds), three one-speaker zones.</summary>
+/// <summary>0.4.9 fix: AirPlay zone casts and "WavWiz Premium – Everywhere" coexist. Simulated sessions (INIT + PCM into the feeds), three one-speaker zones.</summary>
 public class Release049CastCoexistTests
 {
     [Fact]
@@ -18,7 +18,7 @@ public class Release049CastCoexistTests
         long den = await Zone("Den", "pc-a"), kit = await Zone("Kitchen", "pc-b"), off = await Zone("Office", "pc-c");
         // Office has its own saved group (the layout Everywhere must give back)
         S.Db.SetSetting(ZoneLinks.MapKey, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [off.ToString()] = ZoneLinks.OwnId(off) })); S.Links.Apply();
-        AirPlayReceiver Zr(long id, int port) => new(S, null, new ZoneReceiverTarget(id, "airplay:" + id, "WavWiz – " + id, port, "02:00:00:00:00:0" + port % 10, () => S.Links.CondFor("g:" + id), () => true));
+        AirPlayReceiver Zr(long id, int port) => new(S, null, new ZoneReceiverTarget(id, "airplay:" + id, "WavWiz Premium – " + id, port, "02:00:00:00:00:0" + port % 10, () => S.Links.CondFor("g:" + id), () => true));
         var zd = Zr(den, 47991); var zk = Zr(kit, 47992); zd.Bind(); zk.Bind(); S.Links.Applied += () => { zd.Bind(); zk.Bind(); };
         var hr = new AirPlayReceiver(S, null); S.AirPlay = hr;
         string G(string p) => reg.GroupOf(p)!; Conductor C(string p) => reg.Get(G(p))!;

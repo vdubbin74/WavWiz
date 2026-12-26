@@ -67,11 +67,50 @@ public sealed class ScheduleService
     public Func<string?, List<long>?>? DevicesOf { get; set; }
     public Func<string?, string?>? KeyName { get; set; }
     public Action? StopAll { get; set; }
+    /// <summary>HWMP-124: Queue-first playback. Set by the host; used when an alarm / schedule targets SEVERAL zones (zoneKeys): the queues those zones'
+    /// speakers listen to are played / stopped, and the speakers are checked onto the queue the alarm plays on.</summary>
+    public Zones.QueueService? Queues { get; set; }
+    public Func<string, Playback.Conductor?>? QueueCond { get; set; }
+    private Playback.Conductor? CondOfQueue(string q) => QueueCond?.Invoke(q) ?? (q == Playback.Conductor.DefaultGroupId ? _cond : null);
     private Playback.Conductor CondOf(string? key) => CondFor?.Invoke(key) ?? _cond;
     private static string? KeyIn(string payloadJson) { try { using var d = JsonDocument.Parse(string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson); var k = d.RootElement.Str("zoneKey"); return string.IsNullOrWhiteSpace(k) ? null : k; } catch { return null; } }
+    /// <summary>HWMP-124: every zone key a schedule targets. "zoneKeys" (array) wins when it names 2+ zones; otherwise the legacy single "zoneKey".
+    /// Empty = everywhere. Payloads saved before zoneKeys existed behave exactly as before.</summary>
+    public static List<string> KeysIn(string payloadJson)
+    {
+        var list = new List<string>();
+        try
+        {
+            using var d = JsonDocument.Parse(string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson);
+            if (d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.TryGetProperty("zoneKeys", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                foreach (var e in arr.EnumerateArray()) if (e.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(e.GetString()) && !list.Contains(e.GetString()!)) list.Add(e.GetString()!.Trim());
+        }
+        catch { }
+        if (list.Count >= 2) return list;
+        var k = KeyIn(payloadJson); return k != null ? new List<string> { k } : list;
+    }
+    /// <summary>Speakers of several zone keys (union, in key order).</summary>
+    private List<long> DevicesOfKeys(List<string> keys) { var ids = new List<long>(); foreach (var k in keys) foreach (var d in DevicesOf?.Invoke(k) ?? new List<long>()) if (!ids.Contains(d)) ids.Add(d); return ids; }
+    /// <summary>Queue-first: the distinct queues the given speakers are checked onto.</summary>
+    private List<string> QueuesOfDevices(IEnumerable<long> ids)
+    {
+        var set = ids.ToHashSet(); var qs = new List<string>();
+        if (Queues == null || set.Count == 0) return qs;
+        foreach (var sp in Queues.State().Speakers) if (set.Contains(sp.Id) && !string.IsNullOrEmpty(sp.QueueId) && !qs.Contains(sp.QueueId!)) qs.Add(sp.QueueId!);
+        return qs;
+    }
+    private void StopRinging(Ringing a)
+    {
+        if (a.ZoneKeys.Count < 2) { CondOf(a.ZoneKey).Stop(); return; }
+        var done = new HashSet<Playback.Conductor>();
+        foreach (var k in a.ZoneKeys) { var c = CondOf(k); if (done.Add(c)) c.Stop(); }
+        if (Queues != null) foreach (var q in QueuesOfDevices(a.Zones)) { var c = CondOfQueue(q); if (c != null && done.Add(c)) c.Stop(); }
+    }
 
     public sealed class Ringing { public long Id; public string Name = ""; public DateTime StartedAt; public double StartVol, EndVol, FadeSec; public List<long> Zones = new();
-        public int SnoozeMin = 9; public int AutoStopMin = 30; public DateTime? SnoozedUntil; public string Payload = "{}"; public double Progress; public string? ZoneKey; }
+        public int SnoozeMin = 9; public int AutoStopMin = 30; public DateTime? SnoozedUntil; public string Payload = "{}"; public double Progress; public string? ZoneKey; public List<string> ZoneKeys = new();
+        /// <summary>HWMP-124 (t3654u): fade each speaker up to its own volume (the volume it had, or the scene set) instead of one start/end volume.</summary>
+        public bool FadeToOwn; public Dictionary<long, double> OwnTargets = new(); }
     public Ringing? Active { get; private set; }
 
     public ScheduleService(Db db, Zones.ZoneManager zones, Playback.Conductor cond, EventHub ev) { _db = db; _zones = zones; _cond = cond; _ev = ev; }
@@ -92,6 +131,7 @@ public sealed class ScheduleService
             return new { id = r.Id, name = r.Name, enabled = r.Enabled, days = r.Days, time = r.Time, action = r.Action, actionLabel = ScheduleMath.Label(r.Action),
                 payload = JsonDocument.Parse(string.IsNullOrWhiteSpace(r.Payload) ? "{}" : r.Payload).RootElement.Clone(), lastRunAt = r.LastRunAt, createdAt = r.CreatedAt,
                 zoneKey = zk, zoneName = KeyName?.Invoke(zk), onceDate = r.OnceDate, skipUntil = r.SkipUntil, lastResult = r.LastResult, alarm = r.Action == "play",
+                sceneSchedule = SceneSchedOf(r.Action, r.Payload) != null, startOn = SceneSchedOf(r.Action, r.Payload)?.StartOn, offTime = SceneSchedOf(r.Action, r.Payload)?.OffTime,
                 nextRunAt = next?.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), skippedRunAt = skippedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture) };
         }).OrderBy(x => x.nextRunAt ?? "9999").ThenBy(x => x.id).ToList();
     }
@@ -115,8 +155,12 @@ public sealed class ScheduleService
     {
         var err = Validate(b, true, out var days, out var once); if (err != null) return (0, err);
         var name = b.Str("name")!.Trim();
-        var time = b.Str("time") ?? b.Str("timeHm") ?? ""; if (!ScheduleMath.IsHm(time)) return (0, "time must be HH:MM (24-hour)");
+        var time = b.Str("time") ?? b.Str("timeHm") ?? "";
         var action = b.Str("action") ?? ""; if (!Actions.Contains(action)) return (0, "Pick what should happen.");
+        var payload0 = b.Prop("payload") is JsonElement p0 ? p0.GetRawText() : "{}";
+        if (SceneSchedOf(action, payload0) is { StartOn: false } so0 && so0.OffTime != null && !ScheduleMath.IsHm(time)) time = so0.OffTime;   // off only
+        if (!ScheduleMath.IsHm(time)) return (0, "time must be HH:MM (24-hour)");
+        if (ValidateSceneSched(b, action, payload0, time) is string se0) return (0, se0);
         days ??= "0123456"; if (string.IsNullOrEmpty(once)) once = null;
         var payload = b.Prop("payload") is JsonElement p ? p.GetRawText() : "{}";
         var id = _db.Insert("INSERT INTO schedule(name,enabled,days,time_hm,action,payload_json,created_at,once_date) VALUES($n,$e,$d,$t,$a,$p,$c,$o)",
@@ -136,6 +180,10 @@ public sealed class ScheduleService
         if (b.Prop("onceDate") is JsonElement) _db.Exec("UPDATE schedule SET once_date=$o WHERE id=$i", ("$o", string.IsNullOrEmpty(once) ? null : once), ("$i", id));
         if (b.Bool("enabled") is bool en) _db.Exec("UPDATE schedule SET enabled=$e, skip_until=CASE WHEN $e=1 THEN skip_until ELSE NULL END WHERE id=$i", ("$e", en ? 1 : 0), ("$i", id));
         if (b.Prop("payload") is JsonElement p) _db.Exec("UPDATE schedule SET payload_json=$p WHERE id=$i", ("$p", p.GetRawText()), ("$i", id));
+        {   // HWMP-167: check the saved scene schedule (start / off) as a whole
+            var cur = Rows("WHERE id=$i", ("$i", id)).FirstOrDefault();
+            if (cur != null && ValidateSceneSched(b, cur.Action, cur.Payload, cur.Time) is string se) return se;
+        }
         _ev.Publish("schedules"); return null;
     }
 
@@ -158,7 +206,15 @@ public sealed class ScheduleService
     public string? RunNow(long id, double? testFadeSec = null)
     {
         var r = Rows("WHERE id=$i", ("$i", id)).FirstOrDefault(); if (r == null) return "schedule not found";
-        lock (_l) { var res = Run(r.Id, r.Name, r.Action, r.Payload, Clock(), testFadeSec); Record(r.Id, Clock(), res); }
+        lock (_l)
+        {
+            if (SceneSchedOf(r.Action, r.Payload) is { StartOn: false } so)
+            {   // HWMP-167: "Test now" on an off-only schedule stops playback on the scene's speakers
+                var ids = so.SceneId is long sid ? new SceneService(_db, _zones, _ev).SceneSpeakerIds(sid) : new List<long>();
+                StopSpeakers(ids); Record(r.Id, Clock(), "Stopped playback on the scene's speakers"); _ev.Publish("zones"); _ev.Publish("now"); return null;
+            }
+            var res = Run(r.Id, r.Name, r.Action, r.Payload, Clock(), testFadeSec); Record(r.Id, Clock(), res);
+        }
         return null;
     }
 
@@ -167,11 +223,11 @@ public sealed class ScheduleService
         lock (_l)
         {
             if (Active is not { } a) return "No alarm is ringing.";
-            a.SnoozedUntil = Clock().AddMinutes(Math.Clamp(a.SnoozeMin, 1, 60)); CondOf(a.ZoneKey).Stop();
+            a.SnoozedUntil = Clock().AddMinutes(Math.Clamp(a.SnoozeMin, 1, 60)); StopRinging(a);
             _ev.Publish("alarm", AlarmState()); return null;
         }
     }
-    public string? StopAlarm() { lock (_l) { if (Active == null) return "No alarm is ringing."; var k = Active.ZoneKey; Active = null; CondOf(k).Stop(); _ev.Publish("alarm", new { stopped = true }); return null; } }
+    public string? StopAlarm() { lock (_l) { if (Active == null) return "No alarm is ringing."; var a0 = Active; Active = null; StopRinging(a0); _ev.Publish("alarm", new { stopped = true }); return null; } }
 
     private DateTime _lastMinute = DateTime.MinValue;
     /// <summary>Called every second by the server timer (and by tests with a fake time).</summary>
@@ -183,19 +239,24 @@ public sealed class ScheduleService
             RampActive(now);
             var minute = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
             if (minute == _lastMinute) return; _lastMinute = minute;
+            TickSceneOffs(minute);   // HWMP-167: off times of scene schedules
             foreach (var s in Rows("WHERE enabled=1"))
             {
                 if (!ScheduleMath.DueAt(s.Days, s.Time, s.OnceDate, minute)) continue;
+                var ss0 = SceneSchedOf(s.Action, s.Payload);
+                if (ss0 is { StartOn: false }) continue;   // HWMP-167: off-only schedule: time_hm is its off time, handled above
                 // never twice in the same minute (also across a restart)
                 if (Dt(s.LastRunAt) is DateTime lr && new DateTime(lr.Year, lr.Month, lr.Day, lr.Hour, lr.Minute, 0) == minute) continue;
                 if (Dt(s.SkipUntil) is DateTime su && minute <= su)
                 {
+                    if (ss0 is { OffOn: true }) _skippedStart[s.Id] = minute;   // HWMP-167: the off time of this occurrence is skipped too
                     _db.Exec("UPDATE schedule SET skip_until=NULL, last_run_at=$t, last_result=$r WHERE id=$i", ("$t", minute.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)), ("$r", "Skipped"), ("$i", s.Id));
                     _ev.Publish("schedules"); continue;
                 }
                 string res; try { res = Run(s.Id, s.Name, s.Action, s.Payload, now, null); } catch (Exception e) { res = "Failed: " + e.Message; }
                 Record(s.Id, minute, res);
-                if (s.OnceDate != null) _db.Exec("UPDATE schedule SET enabled=0 WHERE id=$i", ("$i", s.Id));   // once-only alarms switch themselves off
+                // once-only alarms switch themselves off; a once-only scene schedule with a later off time waits for that off time
+                if (s.OnceDate != null && !(ss0 is { OffOn: true, StartOn: true })) _db.Exec("UPDATE schedule SET enabled=0 WHERE id=$i", ("$i", s.Id));
                 _ev.Publish("schedules");
             }
         }
@@ -214,18 +275,45 @@ public sealed class ScheduleService
             _ev.Publish("alarm", AlarmState()); return;
         }
         var sec = (now - a.StartedAt).TotalSeconds;
-        if (a.AutoStopMin > 0 && sec >= a.AutoStopMin * 60) { var k = a.ZoneKey; Active = null; CondOf(k).Stop(); _ev.Publish("alarm", new { stopped = true, auto = true }); return; }
-        var v = ScheduleMath.Ramp(a.StartVol, a.EndVol, a.FadeSec, sec); a.Progress = a.FadeSec <= 0 ? 1 : Math.Clamp(sec / a.FadeSec, 0, 1);
-        if (a.FadeSec > 0 && sec <= a.FadeSec + 1) { foreach (var z in a.Zones) _zones.Patch(z, null, v, null, null); _ev.Publish("zones"); }
+        if (a.AutoStopMin > 0 && sec >= a.AutoStopMin * 60) { Active = null; StopRinging(a); _ev.Publish("alarm", new { stopped = true, auto = true }); return; }
+        a.Progress = a.FadeSec <= 0 ? 1 : Math.Clamp(sec / a.FadeSec, 0, 1);
+        if (a.FadeSec > 0 && sec <= a.FadeSec + 1)
+        {
+            if (a.FadeToOwn) { foreach (var z in a.Zones) _zones.Patch(z, null, ScheduleMath.Ramp(0, a.OwnTargets.TryGetValue(z, out var tv) ? tv : a.EndVol, a.FadeSec, sec), null, null); }
+            else { var v = ScheduleMath.Ramp(a.StartVol, a.EndVol, a.FadeSec, sec); foreach (var z in a.Zones) _zones.Patch(z, null, v, null, null); }
+            _ev.Publish("zones");
+        }
     }
 
     private string Run(long id, string name, string action, string payloadJson, DateTime now, double? testFadeSec)
     {
         using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson);
         var p = doc.RootElement; string result = "OK"; var zkey = KeyIn(payloadJson); var cond = CondOf(zkey);
+        var zkeys = KeysIn(payloadJson); var multi = zkeys.Count >= 2;   // HWMP-124: several zones picked
         switch (action)
         {
-            case "stop": cond.Stop(); break;   // 0.4.0: only the target zone's music when the schedule names one
+            case "stop":
+            {
+                // HWMP-125: speaker-first stop — stop the queues those selected speakers are on (spans zones or ungrouped)
+                var stopDevs = p.LongList("deviceIds") ?? new List<long>();
+                if (stopDevs.Count > 0 && Queues != null)
+                {
+                    var done = new HashSet<Playback.Conductor>();
+                    foreach (var q in QueuesOfDevices(stopDevs)) { var c = CondOfQueue(q); if (c != null && done.Add(c)) c.Stop(); }
+                    if (done.Count == 0) cond.Stop();
+                }
+                else
+                {
+                    cond.Stop();   // 0.4.0: only the target zone's music when the schedule names one
+                    if (multi)   // HWMP-124: every picked zone, plus the queues its speakers listen to (queue-first)
+                    {
+                        var done = new HashSet<Playback.Conductor> { cond };
+                        foreach (var k in zkeys) { var c = CondOf(k); if (done.Add(c)) c.Stop(); }
+                        foreach (var q in QueuesOfDevices(DevicesOfKeys(zkeys))) { var c = CondOfQueue(q); if (c != null && done.Add(c)) c.Stop(); }
+                    }
+                }
+                break;
+            }
             case "all_off":
                 if (StopAll != null) StopAll(); else _cond.Stop();   // everything off stops every playback group
                 foreach (var z in _zones.Zones()) _zones.Patch(z.Id, null, null, null, false);
@@ -239,7 +327,8 @@ public sealed class ScheduleService
             case "scene":
             {
                 var sid = p.Long("sceneId");
-                if (sid != null) result = new SceneService(_db, _zones, _ev).Apply(sid.Value) ?? "OK";
+                // HWMP-167: a scheduled scene changes only its own speakers (a later scene overrides only its members)
+                if (sid != null) result = new SceneService(_db, _zones, _ev).ApplyMembers(sid.Value) ?? "OK";
                 break;
             }
             case "volumes":
@@ -254,7 +343,8 @@ public sealed class ScheduleService
             {
                 var a = new Ringing { Id = id, Name = name, StartedAt = now, Payload = payloadJson,
                     StartVol = Math.Clamp(p.Num("startVol") ?? 10, 0, 100), EndVol = Math.Clamp(p.Num("endVol") ?? 40, 0, 100),
-                    FadeSec = testFadeSec ?? Math.Clamp(p.Num("fadeMin") ?? 0, 0, 30) * 60, SnoozeMin = (int)Math.Clamp(p.Num("snoozeMin") ?? 9, 1, 60), AutoStopMin = (int)Math.Clamp(p.Num("autoStopMin") ?? 30, 0, 24 * 60), ZoneKey = zkey };
+                    FadeToOwn = p.Bool("fadeToOwn") == true,
+                    FadeSec = testFadeSec ?? Math.Clamp(p.Num("fadeMin") ?? 0, 0, 30) * 60, SnoozeMin = (int)Math.Clamp(p.Num("snoozeMin") ?? 9, 1, 60), AutoStopMin = (int)Math.Clamp(p.Num("autoStopMin") ?? 30, 0, 24 * 60), ZoneKey = zkey, ZoneKeys = zkeys };
                 result = StartPlay(payloadJson, a, now);
                 Active = a; _ev.Publish("alarm", AlarmState());
                 break;
@@ -267,15 +357,40 @@ public sealed class ScheduleService
     private string StartPlay(string payloadJson, Ringing a, DateTime now)
     {
         using var doc = JsonDocument.Parse(payloadJson); var p = doc.RootElement;
-        if (p.Long("sceneId") is long sc) new SceneService(_db, _zones, _ev).Apply(sc);
+        if (p.Long("sceneId") is long sc) new SceneService(_db, _zones, _ev).ApplyMembers(sc);   // HWMP-167: the scene's speakers and volumes; other speakers keep theirs
+        // HWMP-125: speaker-first payload supports explicit per-speaker target volumes via payload.devices [{deviceId, volume}]
+        var explicitTargets = new Dictionary<long, double>();
         var zones = p.LongList("deviceIds") ?? new List<long>();
+        var hasExplicitDevs = zones.Count > 0;
+        if (p.Prop("devices") is JsonElement devArr && devArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var e in devArr.EnumerateArray())
+            {
+                var did = e.Long("deviceId") ?? e.Long("id"); if (did == null) continue;
+                hasExplicitDevs = true;
+                if (!zones.Contains(did.Value)) zones.Add(did.Value);
+                if (e.Num("volume") is double v) explicitTargets[did.Value] = Math.Clamp(v, 0, 100);
+            }
+        }
         if (zones.Count == 0 && p.Long("sceneId") is long sc2) zones = _db.Query("SELECT device_id FROM scene_member WHERE scene_id=$s AND enabled=1", r => r.GetInt64(0), ("$s", sc2));
         // 0.4.0: an alarm for one zone rings in that zone only: its speakers come on, every other zone keeps its own music
         var tz = a.ZoneKey != null ? DevicesOf?.Invoke(a.ZoneKey) : null;
+        var multi = a.ZoneKeys.Count >= 2;
+        if (multi) tz = DevicesOfKeys(a.ZoneKeys);   // HWMP-124: speakers of every picked zone
         if (zones.Count == 0 && tz is { Count: > 0 }) zones = tz;
         if (zones.Count > 0 && p.Long("sceneId") == null && a.ZoneKey == null) foreach (var z in _zones.Zones()) _zones.Patch(z.Id, null, null, null, zones.Contains(z.Id));
         a.Zones = zones.Count > 0 ? zones : _zones.Zones().Where(z => z.Enabled).Select(z => z.Id).ToList();
-        foreach (var z in a.Zones) _zones.Patch(z, null, a.FadeSec > 0 ? a.StartVol : a.EndVol, null, true);
+        if (a.FadeToOwn)
+        {
+            // HWMP-124/125: each speaker's target is its configured alarm volume (payload.devices), else its current volume (or scene volume).
+            if (a.OwnTargets.Count == 0)
+            {
+                var vols = _zones.Zones().ToDictionary(d => d.Id, d => d.Volume);
+                foreach (var z in a.Zones) a.OwnTargets[z] = explicitTargets.TryGetValue(z, out var ev) ? ev : (vols.TryGetValue(z, out var cv) ? cv : a.EndVol);
+            }
+            foreach (var z in a.Zones) _zones.Patch(z, null, a.FadeSec > 0 ? 0 : a.OwnTargets[z], null, true);
+        }
+        else foreach (var z in a.Zones) _zones.Patch(z, null, a.FadeSec > 0 ? a.StartVol : (explicitTargets.TryGetValue(z, out var ev) ? ev : a.EndVol), null, true);
         var src = p.Str("source") ?? "radio";
         var q = new Dictionary<string, object?>();
         switch (src)
@@ -287,6 +402,106 @@ public sealed class ScheduleService
         }
         var items = Resolve?.Invoke(JsonSerializer.SerializeToElement(q)) ?? new();
         if (items.Count == 0) return "Nothing to play (the source is gone)";
-        CondOf(a.ZoneKey).PlayItems(items); return "OK";
+        if ((multi || (hasExplicitDevs && a.ZoneKey != "jukebox")) && Queues != null && a.Zones.Count > 0)
+        {
+            // HWMP-124/125 (queue-first): check every picked speaker onto the queue the alarm plays on, so they all hear it (even across zones or ungrouped)
+            var target = CondOf(a.ZoneKey).GroupId;
+            // a legacy zone playback group (zg:N) is not a queue: play on the Main Queue instead
+            if (target.StartsWith("zg:")) target = Playback.Conductor.DefaultGroupId;
+            foreach (var d in a.Zones) Queues.AssignSpeaker(target, d, true);
+            Queues.ApplyRouting();
+            (QueueCond?.Invoke(target) ?? CondOf(a.ZoneKey)).PlayItems(items); return "OK";
+        }
+        CondOf(a.ZoneKey).PlayItems(items);
+        if (multi) { var done = new HashSet<Playback.Conductor> { CondOf(a.ZoneKey) }; foreach (var k in a.ZoneKeys) { var c = CondOf(k); if (done.Add(c)) c.PlayItems(items); } }
+        return "OK";
     }
+
+    // ---------------- HWMP-167: scene schedules with an optional start time and an optional off time ----------------
+    // A scene schedule (action "scene" saved from the new editor, payload.sceneSchedule = true) has:
+    //   start: payload.startOn (default true). When on, the row's time_hm is the start time and the scene is applied (its own speakers only).
+    //   off:   payload.offOn + payload.offTime "HH:MM". When on, playback stops at that time on the scene's speakers only.
+    //   start off + off on = "off only": time_hm holds the off time.
+    // Older scene schedules (no sceneSchedule flag) keep working as start-only, exactly as before.
+    public sealed record SceneSched(long? SceneId, bool StartOn, bool OffOn, string? OffTime);
+    public static SceneSched? SceneSchedOf(string action, string payloadJson)
+    {
+        if (action != "scene") return null;
+        try
+        {
+            using var d = JsonDocument.Parse(string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson);
+            var p = d.RootElement;
+            if (p.ValueKind != JsonValueKind.Object || p.Bool("sceneSchedule") != true) return null;
+            var startOn = p.Bool("startOn") ?? true;
+            var offTime = p.Str("offTime");
+            var offOn = (p.Bool("offOn") ?? !string.IsNullOrEmpty(offTime)) && !string.IsNullOrEmpty(offTime);
+            return new SceneSched(p.Long("sceneId"), startOn, offOn, offOn ? offTime : null);
+        }
+        catch { return null; }
+    }
+    /// <summary>The off time falls on the day after the start when both are set and the off time is not later than the start (e.g. 10 PM to 1 AM).</summary>
+    private static bool OffNextDay(SceneSched ss, string time) => ss.StartOn && ss.OffOn && ss.OffTime != null && string.CompareOrdinal(ss.OffTime, time) <= 0;
+
+    private static string? ValidateSceneSched(JsonElement b, string? action, string? payloadJson, string? time)
+    {
+        if (action != "scene" || payloadJson == null) return null;
+        var ss = SceneSchedOf(action, payloadJson); if (ss == null) return null;
+        if (ss.SceneId == null) return "Choose a scene.";
+        if (!ss.StartOn && !ss.OffOn) return "Set a start time, an off time, or both.";
+        if (ss.StartOn && (time == null || !ScheduleMath.IsHm(time))) return "time must be HH:MM (24-hour)";
+        if (ss.OffOn && !ScheduleMath.IsHm(ss.OffTime!)) return "The off time must be HH:MM (24-hour).";
+        if (!ss.StartOn && time != null && time != ss.OffTime) return "time must be HH:MM (24-hour)";
+        return null;
+    }
+
+    /// <summary>Stop playback on the given speakers only. A queue whose every speaker is in the set is stopped; otherwise only the set's
+    /// speakers on that queue are switched off (they stop hearing it, the other speakers keep playing). Speakers on no queue are not playing, so they are left as they are.</summary>
+    private void StopSpeakers(List<long> ids)
+    {
+        if (ids.Count == 0) return;
+        var set = ids.ToHashSet();
+        var done = new HashSet<long>();
+        if (Queues != null)
+        {
+            var byQueue = new Dictionary<string, List<long>>();
+            foreach (var sp in Queues.State().Speakers) if (!string.IsNullOrEmpty(sp.QueueId)) { if (!byQueue.TryGetValue(sp.QueueId!, out var l)) byQueue[sp.QueueId!] = l = new(); l.Add(sp.Id); }
+            foreach (var (q, members) in byQueue)
+            {
+                var hit = members.Where(set.Contains).ToList(); if (hit.Count == 0) continue;
+                if (hit.Count == members.Count) { CondOfQueue(q)?.Stop(); foreach (var m in members) done.Add(m); }
+                else foreach (var m in hit) { _zones.Patch(m, null, null, null, false); done.Add(m); }
+            }
+        }
+        // speakers on no queue are not playing anything: leave their on/off state alone
+    }
+
+    private readonly Dictionary<long, DateTime> _lastOff = new();
+    private readonly Dictionary<long, DateTime> _skippedStart = new();   // schedule id -> start day of an occurrence skipped with "Skip next"
+    /// <summary>Called once per new minute from Tick. Fires the off time of scene schedules.</summary>
+    private void TickSceneOffs(DateTime minute)
+    {
+        foreach (var s in Rows("WHERE enabled=1 AND action='scene'"))
+        {
+            var ss = SceneSchedOf(s.Action, s.Payload); if (ss == null || !ss.OffOn) continue;
+            if (minute.ToString("HH:mm", CultureInfo.InvariantCulture) != ss.OffTime) continue;
+            var day = OffNextDay(ss, s.Time) ? minute.AddDays(-1) : minute;   // the start day of this occurrence
+            if (ScheduleMath.IsDate(s.OnceDate)) { if (day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) != s.OnceDate) continue; }
+            else if (!s.Days.Contains(((int)day.DayOfWeek).ToString())) continue;
+            if (_lastOff.TryGetValue(s.Id, out var lo) && lo == minute) continue;
+            _lastOff[s.Id] = minute;
+            if (!ss.StartOn && Dt(s.SkipUntil) is DateTime su && minute <= su)
+            {
+                _db.Exec("UPDATE schedule SET skip_until=NULL WHERE id=$i", ("$i", s.Id));
+                Record(s.Id, minute, "Skipped"); _ev.Publish("schedules"); continue;
+            }
+            if (ss.StartOn && _skippedStart.TryGetValue(s.Id, out var sk) && sk.Date == day.Date) { _skippedStart.Remove(s.Id); continue; }
+            string res;
+            try { var ids = ss.SceneId is long sid ? new SceneService(_db, _zones, _ev).SceneSpeakerIds(sid) : new List<long>(); StopSpeakers(ids); res = "Stopped playback on the scene's speakers"; }
+            catch (Exception e) { res = "Failed: " + e.Message; }
+            if (!ss.StartOn) Record(s.Id, minute, res);
+            if (s.OnceDate != null) _db.Exec("UPDATE schedule SET enabled=0 WHERE id=$i", ("$i", s.Id));
+            _ev.Publish("zones"); _ev.Publish("now"); _ev.Publish("schedules");
+        }
+    }
+
 }

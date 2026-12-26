@@ -7,9 +7,9 @@
 # if "wavwiz-player find" finds nothing behind a strict firewall, pair with --server <address> instead.
 # The AirPlay / Spotify receivers pick their own ports at run time: with a strict firewall allow the home network to this machine (shown below).
 set -euo pipefail
-APPLY=0; PTP=0; REMOVE=0
+APPLY=0; PTP=1; REMOVE=0   # AirPlay 2 is on by default, so UDP 319/320 are opened by default (--airplay-out kept for old command lines)
 for a in "$@"; do case "$a" in --apply) APPLY=1;; --airplay-out) PTP=1;; --remove) REMOVE=1;; -h|--help) sed -n '2,9p' "$0"; exit 0;; *) echo "unknown option $a" >&2; exit 2;; esac; done
-TCP="${WAVWIZ_FW_TCP:-47800 47443 47801}"; UDP="${WAVWIZ_FW_UDP:-47802 47803 5353}"; [ "$PTP" = 1 ] && UDP="$UDP 319 320"
+TCP="${WAVWIZ_FW_TCP:-47800 47443 47801 47811}"; UDP="${WAVWIZ_FW_UDP:-47802 47803 5353}"; [ "$PTP" = 1 ] && UDP="$UDP 319 320"
 # the home network = the subnet of the default route's interface (e.g. 192.168.1.0/24)
 dev="$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
 net="$(ip -o -f inet route show dev "${dev:-lo}" scope link 2>/dev/null | awk '{print $1; exit}')"

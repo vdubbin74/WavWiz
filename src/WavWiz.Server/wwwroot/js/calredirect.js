@@ -4,6 +4,8 @@
 (function () {
   try {
     var q = new URLSearchParams(location.search), cal = q.get('cal') || '';
-    if (/^[A-Za-z0-9]{6}$/.test(cal) && location.pathname === '/') { window.__wwCalRedirect = true; location.replace('/calmic.html?cal=' + encodeURIComponent(cal)); }
+    // HWMP-114: Premium (desktop + phone) handles ?cal=CODE itself - its built-in phone calibration. Only TV browsers keep the legacy mic-only page.
+    var tv = /Web0S|webOS|Tizen|SmartTV|SMART-TV|NetCast|BRAVIA|AFT[A-Z]/i.test(navigator.userAgent) || q.has('tv');
+    if (tv && /^[A-Za-z0-9]{6}$/.test(cal) && location.pathname === '/') { window.__wwCalRedirect = true; location.replace('/calmic.html?cal=' + encodeURIComponent(cal)); }
   } catch (e) { /* old browser: main.js does the same check */ }
 })();

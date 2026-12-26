@@ -71,6 +71,19 @@ public class Release041Tests
     }
 
     [Fact]
+    public async Task A_zone_made_with_own_starts_on_its_own_and_without_it_starts_linked_as_before()
+    {
+        // Dec 13 2026 (Trevor, HWMP-54): zones made in Premium must not follow Kitchen; classic / older clients keep the old default.
+        await using var f = await ServerFixture.StartAsync(); var admin = f.As(f.Token(Role.Admin));
+        await MakeZone(admin, "Kitchen");
+        var own = await (await admin.PostAsJsonAsync("/api/v1/groups", new { name = "Patio", own = true })).Json();
+        var split = await admin.PostAsJsonAsync($"/api/v1/groups/{own.GetProperty("id").GetInt64()}/split", new { });
+        Assert.Equal(HttpStatusCode.Conflict, split.StatusCode);   // already plays its own music
+        long linked = await MakeZone(admin, "Den");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/v1/groups/{linked}/split", new { })).StatusCode);
+    }
+
+    [Fact]
     public async Task A_queue_can_be_copied_or_moved_to_another_zone_and_optionally_started_there()
     {
         var (f, admin, dA, dB, a, b) = await Setup(); await using var _f = f; await using var _a = a; await using var _b = b; var S = f.Server.S;

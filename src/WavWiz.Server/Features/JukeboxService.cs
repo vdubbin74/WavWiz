@@ -15,7 +15,25 @@ public sealed class JukeboxService
     public JukeboxService(Db db, Playback.Conductor cond, EventHub ev) { _db = db; _cond = cond; _ev = ev; }
     /// <summary>0.4.0: the Jukebox's own zone (its picked speakers) once there is one; else the house group, like 0.3.9.</summary>
     public Func<Playback.Conductor?>? Zone { get; set; }
-    private Playback.Conductor Cond => Zone?.Invoke() ?? _cond;
+    private Playback.Conductor Cond => _queueRouted && QueueCond?.Invoke() is { } qc ? qc : _zoneKey != null ? (ZoneOf?.Invoke(_zoneKey) ?? _cond) : Zone?.Invoke() ?? _cond;
+    /// <summary>HWMP-132 (Trevor, Dec 21 2026: the Jukebox did not play on the zone picked): Premium routes every speaker to its QUEUE conductor, so the old
+    /// per-zone conductor (CondFor) and the classic Jukebox zone have no speakers. A start with speakers now plays in the Jukebox's own "jukebox" conductor and
+    /// QueueService.ApplyRouting moves the picked speakers onto it until Stop. QueueCond returns that conductor (wired by the host); null = classic behavior.</summary>
+    public Func<Playback.Conductor?>? QueueCond { get; set; }
+    /// <summary>HWMP-132: re-applies speaker routing (QueueService.ApplyRouting), called right after Start and right after Stop.</summary>
+    public Action? Route { get; set; }
+    private bool _queueRouted;
+    private List<long> _speakers = new();
+    /// <summary>HWMP-132: speakers the running Jukebox borrowed onto its own conductor (empty when not running or started the classic way).</summary>
+    public List<long> Speakers { get { lock (_l) return Active && _queueRouted ? _speakers.ToList() : new(); } }
+    /// <summary>HWMP-132: true while the running Jukebox plays in its own "jukebox" conductor (the big screen's host controls follow it).</summary>
+    public bool QueueRouted { get { lock (_l) return Active && _queueRouted; } }
+    /// <summary>Premium (Dec 16 2026, Trevor: "don't need to have a zone for it"): the Jukebox plays in a normal zone the host picks in Start Jukebox.
+    /// zoneKey "g:&lt;zone id&gt;" chosen at start; null = the classic way (own Jukebox zone / house group). ZoneOf resolves the key (CondFor).</summary>
+    public Func<string, Playback.Conductor?>? ZoneOf { get; set; }
+    private string? _zoneKey;
+    /// <summary>The zone key the running Jukebox plays in (null when not running or started the classic way).</summary>
+    public string? ZoneKey { get { lock (_l) return Running ? _zoneKey : null; } }
 
     public sealed class Config
     {
@@ -30,6 +48,12 @@ public sealed class JukeboxService
         public string WifiName { get; set; } = "";
         /// <summary>0.8.0 t2311u: optional Wi-Fi password for a WIFI: join QR on the big screen only. Empty = no join QR. Never sent on guest or non-admin APIs.</summary>
         public string WifiPassword { get; set; } = "";
+        /// <summary>Premium 0.1.4: show the join-network QR on the big screen when a name and password are set (default on; off keeps the password out of the QR).</summary>
+        public bool WifiQr { get; set; } = true;
+        /// <summary>Premium 0.1.4: how see-through the frosted-glass cards are over the live visualizer background, 0 (solid) to 90 (almost clear). Saved on the server so every screen agrees.</summary>
+        public int CardTransparency { get; set; } = 30;
+        /// <summary>Premium 0.1.4: draw the live visualizer behind the Jukebox page (default on).</summary>
+        public bool VizBg { get; set; } = true;
     }
     public sealed class AutoFill { public string Kind { get; set; } = "playlist"; public long? Id { get; set; } public string Genre { get; set; } = ""; }
     private static readonly JsonSerializerOptions J = new(JsonSerializerDefaults.Web);
@@ -63,6 +87,7 @@ public sealed class JukeboxService
         if (c.DefaultSpeakers != null) c.DefaultSpeakers = c.DefaultSpeakers.Where(x => x > 0).Distinct().Take(200).ToList();   // 0.4.9 F76
         c.WifiName = TrimWifi(c.WifiName, 64);
         c.WifiPassword = TrimWifi(c.WifiPassword, 63);
+        c.CardTransparency = Math.Clamp(c.CardTransparency, 0, 90);
         if (!string.Equals(prevName, c.WifiName) || !string.Equals(prevPw, c.WifiPassword)) _wifiCv++;
         _db.SetSetting("jukebox.config", JsonSerializer.Serialize(JsonSerializer.Serialize(c, J)));
         try { Saved?.Invoke(); } catch { }   // 0.6.9 #19: the Jukebox zone's speakers follow a saved OFF / ON
@@ -123,32 +148,38 @@ public sealed class JukeboxService
     private readonly Dictionary<string, DateTime> _artistAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _votes = new(); private long _voteItem = -1;
 
-    public object State() => new { running = Running, locked = Locked, style = Cfg().Style, code = Running ? Code : null };
+    public object State() => new { running = Running, locked = Locked, style = Cfg().Style, code = Running ? Code : null, zoneKey = ZoneKey, speakers = Running ? Speakers : new List<long>(), deviceIds = Running ? Speakers : new List<long>(), queueRouted = Running && QueueRouted };
     /// <summary>The host's look (theme colors) so the guest page matches the big screen. Only #RRGGBB values are kept.</summary>
     public Dictionary<string, string> Theme { get; private set; } = new();
-    public string Start(JsonElement? theme = null, List<long>? speakers = null)
+    public string Start(JsonElement? theme = null, List<long>? speakers = null, string? zoneKey = null, bool queueSpeakers = false)
     {
         var t = new Dictionary<string, string>();
         if (theme is { ValueKind: JsonValueKind.Object } th)
             foreach (var k in new[] { "accent", "accent2", "hl", "bg", "ink" })
                 if (th.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, "^#[0-9a-fA-F]{6}$")) t[k] = v.GetString()!;
-        Theme = t; return StartCore(speakers);
+        Theme = t; return StartCore(speakers, zoneKey, queueSpeakers);
     }
-    private string StartCore(List<long>? speakers = null)
+    private string StartCore(List<long>? speakers = null, string? zoneKey = null, bool queueSpeakers = false)
     {
         lock (_l)
         {
+            // HWMP-132: speakers picked (or resolved from the picked zone) play on the Jukebox's own conductor; they are not borrowed into the classic Jukebox zone
+            if (!Running && queueSpeakers && QueueCond != null) { _queueRouted = true; _speakers = (speakers ?? new()).Where(x => x > 0).Distinct().ToList(); speakers = null; zoneKey = string.IsNullOrWhiteSpace(zoneKey) ? null : zoneKey.Trim(); }
+            if (!Running && !_queueRouted) _zoneKey = string.IsNullOrWhiteSpace(zoneKey) ? null : zoneKey.Trim();   // Premium: the chosen normal zone (no speakers borrowed)
+            else if (!Running) _zoneKey = zoneKey;
             // 0.3.5 J13: start with an EMPTY playlist so guest picks play promptly; the host's playlist is kept and comes back on Stop
             // 0.4.9 F76 fix: borrow the picked speakers first (Active while starting), so the Jukebox zone is the queue set aside below
             if (speakers != null) { _starting = true; try { Borrow?.Invoke(speakers); } catch { } }
             if (!Running)
             {
                 var q = Cond.Queue(); var now = Cond.Now();
-                _saved = q.Count > 0 ? (q.ToList(), Math.Clamp(now.Index, 0, q.Count - 1)) : null;
+                // 0.1.8 (Trevor): keep the zone's queue, song, position and playing / paused / stopped state, so Stop can put them all back
+                _saved = (q.ToList(), q.Count == 0 ? 0 : Math.Clamp(now.Index, 0, q.Count - 1), Math.Max(0, now.PositionMs), now.State);
                 if (q.Count > 0) Cond.Clear();
             }
             Running = true; _starting = false; Locked = false; Code = Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(); _req.Clear(); _banned.Clear(); _votes.Clear(); _filler.Clear(); _bannedNet.Clear(); _voteNets.Clear(); _salt = RandomNumberGenerator.GetBytes(16);
         }
+        if (_queueRouted) try { Route?.Invoke(); } catch { }   // HWMP-132: the picked speakers move onto the Jukebox conductor now
         _ev.Publish("jukebox", State()); return Code!;
     }
     public void Stop()
@@ -158,25 +189,32 @@ public sealed class JukeboxService
             HostTokenId = 0;   // 0.8.0 (review): the big screen's Wi-Fi QR access ends with the session
             if (!Running) return;
             Running = false; Code = null;
-            // 0.3.5 J13: put the host's playlist back. The song playing now keeps playing; the old playlist sits around it in its old order and
-            // carries on from the song that was playing when Jukebox started. Jukebox songs still to come are dropped.
+            // 0.1.8 (Trevor: "Bathroom keeps playing the song queued in the Jukebox"): put back exactly what the zone had before Start -
+            // the same queue, the same song at the same position, and playing / paused as it was. A zone that was idle (stopped or empty) stops.
             var sv = _saved; _saved = null; _filler.Clear();
-            if (sv is { } s0 && s0.Items.Count > 0)
+            if (sv is { } s0)
             {
-                var now = Cond.Now(); var q = Cond.Queue();
-                if (now.Item != null && now.State != "stopped")
+                if (s0.Items.Count == 0 || s0.State == "stopped") { Cond.Clear(); if (s0.Items.Count > 0) Cond.Add(s0.Items, false); }
+                else
                 {
-                    for (int i = q.Count - 1; i >= 0; i--) if (q[i].Id != now.Item.Id) Cond.Remove(i);
-                    Cond.Insert(s0.Items.Skip(s0.Index), 1);
-                    Cond.Insert(s0.Items.Take(s0.Index), 0);
+                    Cond.PlayItems(s0.Items, s0.Index, s0.PositionMs);
+                    if (s0.State == "paused") Cond.Pause();
                 }
-                else { Cond.Clear(); Cond.Add(s0.Items, false); }
             }
+            else Cond.Clear();
         }
+        bool routed; lock (_l) { _zoneKey = null; routed = _queueRouted; }   // Premium: the chosen zone is only for this session (after the host playlist went back into it)
         try { Release?.Invoke(); } catch { }   // 0.4.9 F76 fix: Exit Jukebox returns every borrowed speaker to its zone
+        if (routed)
+        {
+            // HWMP-132: the Jukebox conductor goes quiet and every borrowed speaker goes straight back to its own queue
+            try { QueueCond?.Invoke()?.Stop(); } catch { }
+            lock (_l) { _queueRouted = false; _speakers = new(); }
+            try { Route?.Invoke(); } catch { }
+        }
         _ev.Publish("jukebox", State()); _ev.Publish("queue");
     }
-    private (List<QueueItem> Items, int Index)? _saved;
+    private (List<QueueItem> Items, int Index, long PositionMs, string State)? _saved;
     private readonly HashSet<long> _filler = new();   // 0.3.5 J13: queue item ids added as random filler (guest picks go in front of them)
     /// <summary>0.3.5 J13: true when the host's playlist is being kept aside (tests / host UI).</summary>
     public int SavedCount { get { lock (_l) return _saved?.Items.Count ?? 0; } }
@@ -376,7 +414,7 @@ public sealed class JukeboxService
         var now = Cond.Now(); var q = Cond.Queue(); var c = Cfg();
         string? Who(long id) => _req.TryGetValue(id, out var r) ? r.Name : null;
         int? left = null; if (!string.IsNullOrEmpty(me)) lock (_l) left = Math.Max(0, c.PerGuest - Waiting(me, net));
-        return new { running = Running, locked = Locked, style = c.Style, playsLeft = left, filler = now.Item != null && _filler.Contains(now.Item.Id), voteSkip = c.VoteSkip, votesNeeded = c.VotesNeeded, votes = _voteItem == now.Item?.Id ? _votes.Count : 0, voted = !string.IsNullOrEmpty(me) && _voteItem == now.Item?.Id && (_votes.Contains(me) || net != null && _voteNets.Contains(net)), beat = c.Beat, cdSound = c.CdSound, theme = Theme, perGuest = c.PerGuest, libraryEmpty = LibraryEmpty(), wifiName = !string.IsNullOrWhiteSpace(c.WifiName) ? c.WifiName.Trim() : null, hasWifiQr = host && WifiQrPayload(c.WifiName, c.WifiPassword) != null, wifiQrCv = host && WifiQrPayload(c.WifiName, c.WifiPassword) != null ? _wifiCv : (int?)null,
+        return new { running = Running, locked = Locked, style = c.Style, playsLeft = left, filler = now.Item != null && _filler.Contains(now.Item.Id), voteSkip = c.VoteSkip, votesNeeded = c.VotesNeeded, votes = _voteItem == now.Item?.Id ? _votes.Count : 0, voted = !string.IsNullOrEmpty(me) && _voteItem == now.Item?.Id && (_votes.Contains(me) || net != null && _voteNets.Contains(net)), beat = c.Beat, cdSound = c.CdSound, theme = Theme, perGuest = c.PerGuest, libraryEmpty = LibraryEmpty(), wifiName = !string.IsNullOrWhiteSpace(c.WifiName) ? c.WifiName.Trim() : null, hasWifiQr = host && c.WifiQr && WifiQrPayload(c.WifiName, c.WifiPassword) != null, wifiQrCv = host && c.WifiQr && WifiQrPayload(c.WifiName, c.WifiPassword) != null ? _wifiCv : (int?)null, cardTransparency = c.CardTransparency, vizBg = c.VizBg,
             now = now.Item == null ? null : new { title = now.Item.Title, artist = now.Item.Artist, album = now.Item.Album, trackId = now.Item.Kind == "track" ? now.Item.RefId : null, art = GuestArt(now.Item), by = Who(now.Item.Id), mine = !string.IsNullOrEmpty(me) && _req.TryGetValue(now.Item.Id, out var r0) && Same(r0, me, net), state = now.State, positionMs = now.PositionMs, durationMs = now.DurationMs },
             next = q.Skip(Math.Max(0, now.Index + 1)).Take(10).Select((x, i) => new { id = x.Id, index = Math.Max(0, now.Index + 1) + i, title = x.Title, artist = x.Artist, trackId = x.Kind == "track" ? x.RefId : null, art = GuestArt(x), by = Who(x.Id), guest = host && _req.TryGetValue(x.Id, out var r) && r.Guest.Length > 0 ? r.Guest : null, mine = !string.IsNullOrEmpty(me) && _req.TryGetValue(x.Id, out var r2) && Same(r2, me, net) }) };
     }

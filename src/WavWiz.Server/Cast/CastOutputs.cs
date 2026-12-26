@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using WavWiz.Core.Cast;
+using WavWiz.Dsp;
 using WavWiz.Server.Playback;
 namespace WavWiz.Server.Cast;
 
@@ -17,6 +18,8 @@ public sealed class CastOutputs : IAsyncDisposable
         public required string Key, Name, Address, Kind, Token, Url; public required CastSink Sink; public required CastClient Client;
         public int Volume = 50, DelayMs; public string State = "connected"; public string? Error; public bool Subscribed; public int Reloads;
         public DateTimeOffset Since = DateTimeOffset.UtcNow;
+        /// <summary>Per-speaker 48 kHz DSP chain (Trim, Loudness, EQ, Bass/Treble, Balance, Channel, Room EQ, FIR).</summary>
+        public readonly DspChain Dsp = new(CastSink.Rate);
     }
     readonly ConductorRegistry _reg; readonly Func<CastBrowser?> _browser; readonly Action<string>? _log;
     readonly Dictionary<string, Out> _outs = new(); readonly SemaphoreSlim _gate = new(1, 1);
@@ -69,10 +72,11 @@ public sealed class CastOutputs : IAsyncDisposable
             {
                 await client.LaunchAsync(CastProto.DefaultMediaReceiver, ct);
                 sink = new CastSink(PlayerId(key), _reg.Clock) { DelayMs = delayMs, LatencyMs = LatencyMs, Log = m => _log?.Invoke($"cast {key}: {m}") };
-                sink.Start();
                 var token = NewToken();
                 var url = StreamUrl(StreamHost(BindAddress(), ep.Address), HttpPort(), token);
                 o = new Out { Key = key, Name = name, Address = ep.ToString(), Kind = kind, Token = token, Url = url, Sink = sink, Client = client, Volume = volume, DelayMs = delayMs };
+                var o1 = o; sink.PcmTransform = (pcm, frames) => o1.Dsp.Process(pcm, frames);
+                sink.Start();
                 // register before LOAD: a receiver may GET the stream URL before it even answers LOAD (seen under QEMU as a 404 race)
                 lock (_outs) _outs[key] = o;
                 await LoadAsync(o, ct);
@@ -138,6 +142,22 @@ public sealed class CastOutputs : IAsyncDisposable
     {
         var o = Get(key); if (o == null) return false;
         o.DelayMs = Math.Clamp(delayMs, -1000, 2000); o.Sink.DelayMs = o.DelayMs; return true;
+    }
+
+    /// <summary>Updates per-speaker DSP (Trim, Loudness, EQ, Bass/Treble, Balance, Channel, Room EQ, FIR) and loudness reference volume for a Cast speaker.</summary>
+    public bool SetDsp(string key, DspPreset preset, double volumePercent)
+    {
+        var o = Get(key); if (o == null) return false;
+        o.Dsp.SetLoudnessVolume(volumePercent);
+        o.Dsp.SetPreset(preset);
+        return true;
+    }
+
+    public bool SetDspVolume(string key, double volumePercent)
+    {
+        var o = Get(key); if (o == null) return false;
+        o.Dsp.SetLoudnessVolume(volumePercent);
+        return true;
     }
 
     /// <summary>Setup chime: leaves the group for the chime (+ the receiver's buffer), then rejoins - same rule as AirPlay.</summary>

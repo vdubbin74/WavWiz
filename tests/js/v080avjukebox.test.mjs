@@ -88,7 +88,7 @@ test('t2311u: admin Wi-Fi name is empty by default; password is optional, hidden
   assert.match(svc, /public string WifiName \{ get; set; \} = "";/);
   assert.match(svc, /public string WifiPassword \{ get; set; \} = "";/);
   assert.match(svc, /n\.Remove\("wifiPassword"\)/);
-  assert.match(svc, /hasWifiQr = host && WifiQrPayload/);
+  assert.match(svc, /hasWifiQr = host && c\.WifiQr && WifiQrPayload/);
   assert.match(svc, /wifiName = !string\.IsNullOrWhiteSpace\(c\.WifiName\) \? c\.WifiName\.Trim\(\) : null/);
   assert.match(svc, /WIFI:T:WPA;S:/);
   assert.doesNotMatch(svc, /Log\w*\([^;]*WifiPassword/);

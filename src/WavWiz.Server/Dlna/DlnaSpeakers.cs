@@ -81,7 +81,7 @@ public static class DlnaSpeakers
     public static void Attach(Services s, Action<string>? log)
     {
         var z = s.Zones;
-        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound;
+        var online = z.ExternalOnline; var patched = z.ExternalPatched; var removed = z.ExternalRemoved; var test = z.ExternalTestSound; var dsp = z.ExternalDsp;
         var state = z.ExternalState; var wake = z.ExternalWake; var wakeKind = z.ExternalWakeKind; var layout = z.ExternalLayoutChanged;
         z.ExternalOnline = pid => KeyOf(pid) is string k ? s.DlnaOut?.IsConnected(k) == true : online?.Invoke(pid) == true;
         z.ExternalState = pid => KeyOf(pid) is string k ? StateOf(s, k) : state?.Invoke(pid);
@@ -102,6 +102,7 @@ public static class DlnaSpeakers
                 await ConnectNowAsync(s, log, k);
             }, e => log?.Invoke($"dlna {k}: connect-now {e.Message}"));
         };
+        z.ExternalDsp = (devKey, preview, bypass) => { if (KeyOf(devKey) != null) PushDsp(s, devKey, preview, bypass); else dsp?.Invoke(devKey, preview, bypass); };
         z.ExternalRemoved = pid =>
         {
             if (KeyOf(pid) is not string k) { removed?.Invoke(pid); return; }
@@ -581,6 +582,24 @@ public static class DlnaSpeakers
         var z = zones.Zones().FirstOrDefault(x => x.PlayerId == pid); if (z == null) return;
         outs.SetEnabled(k, z.Enabled);
         await outs.SetVolumeAsync(k, z.Muted ? 0 : (int)Math.Round(z.Volume));
-        var o = z.Outputs.FirstOrDefault(); if (o != null && (!o.NotCalibrated || z.HouseOffsetMs != 0) && double.IsFinite(o.LatencyMs)) outs.SetDelay(k, (int)Math.Round(o.LatencyMs - z.HouseOffsetMs));
+        var o = z.Outputs.FirstOrDefault(); if (o != null && (!o.NotCalibrated || z.HouseOffsetMs != 0 || o.LatencyMs != 0) && double.IsFinite(o.LatencyMs))
+        // HWMP-108: an uncalibrated speaker also gets its default delay (AirPlay / DLNA default, 0 = as before)
+        outs.SetDelay(k, (int)Math.Round(o.LatencyMs - z.HouseOffsetMs));
+        PushDsp(s, pid);
+    }
+
+    /// <summary>Pushes the speaker's assigned (or preview) DspPreset + Loudness reference volume into its in-process DLNA DspChain.</summary>
+    public static void PushDsp(Services s, string pid, JsonElement? preview = null, bool? previewBypass = null)
+    {
+        if (KeyOf(pid) is not string k || s.DlnaOut is not { } outs || !outs.IsConnected(k) || s.Zones is not { } zones) return;
+        var z = zones.Zones().FirstOrDefault(x => x.PlayerId == pid);
+        double vol = z == null ? 100 : (z.Muted ? 0 : Math.Min(z.Volume, zones.EffectiveCap(z.Id)));
+        JsonElement? raw; bool bypass;
+        if (preview != null) { raw = preview; bypass = previewBypass ?? false; }
+        else { var (_, bp, p) = s.Dsp.Effective(pid); raw = s.Dsp.ForPlayer(p); bypass = bp; }
+        if (z != null) raw = Zones.ZoneManager.WithChannel(raw, zones.ChannelOf(z.Id));
+        var parsed = raw is { ValueKind: JsonValueKind.Object } je ? Dsp.DspService.Parse(je).Preset : null;
+        var preset = (parsed ?? WavWiz.Dsp.DspPreset.Flat) with { Bypass = bypass };
+        outs.SetDsp(k, preset, vol);
     }
 }

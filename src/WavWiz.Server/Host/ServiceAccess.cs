@@ -6,7 +6,7 @@ namespace WavWiz.Server.Host;
 /// the check itself is pure (unit-tested on any OS).</summary>
 public static class ServiceAccess
 {
-    public const string ServiceName = "WavWizServer";
+    public const string ServiceName = WavWiz.Core.WavWizInfo.ServiceName;
     /// <summary>One folder: Read = listing works; Write = null when the folder does not need it.</summary>
     public sealed record Probe(string Path, bool Read, bool? Write, string? Error = null);
 

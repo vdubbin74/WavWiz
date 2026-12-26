@@ -34,16 +34,16 @@ public class AirPlaySetupTests
     public void Own_receiver_is_recognised_only_on_this_pc()
     {
         var local = new[] { "192.168.1.20", "10.0.0.2", "MYPC", "MYPC.local" };
-        Assert.True(AirPlaySetup.IsSelf("WavWiz – Everywhere", new[] { "192.168.1.20" }, null, local));
+        Assert.True(AirPlaySetup.IsSelf("WavWiz Premium – Everywhere", new[] { "192.168.1.20" }, null, local));
         Assert.True(AirPlaySetup.IsSelf("WavWiz - Kitchen", new string[0], "mypc.local.", local));
-        Assert.False(AirPlaySetup.IsSelf("WavWiz – Everywhere", new[] { "192.168.1.77" }, "otherpc.local", local));   // another WavWiz server
+        Assert.False(AirPlaySetup.IsSelf("WavWiz Premium – Everywhere", new[] { "192.168.1.77" }, "otherpc.local", local));   // another WavWiz server
         Assert.False(AirPlaySetup.IsSelf("Kitchen Sonos", new[] { "192.168.1.20" }, null, local));
         // A 0.0.0.0 A-record (wildcard bind advertised as-is) is not a local address; name alone is not enough
-        Assert.False(AirPlaySetup.IsSelf("WavWiz – Basement", new[] { "0.0.0.0" }, "0000.local", local));
+        Assert.False(AirPlaySetup.IsSelf("WavWiz Premium – Basement", new[] { "0.0.0.0" }, "0000.local", local));
         // but the wwid TXT marker, or our own RAOP port, still recognises it
-        Assert.True(AirPlaySetup.IsSelf("WavWiz – Basement", new[] { "0.0.0.0" }, "0000.local", local, wwid: "abc123", serverId: "abc123"));
-        Assert.False(AirPlaySetup.IsSelf("WavWiz – Everywhere", new[] { "192.168.1.77" }, "otherpc.local", local, wwid: "other", serverId: "abc123"));
-        Assert.True(AirPlaySetup.IsSelf("WavWiz – Everywhere", new[] { "0.0.0.0" }, "0000.local", local, raopPort: 5000, ownPorts: new[] { 5000 }));
+        Assert.True(AirPlaySetup.IsSelf("WavWiz Premium – Basement", new[] { "0.0.0.0" }, "0000.local", local, wwid: "abc123", serverId: "abc123"));
+        Assert.False(AirPlaySetup.IsSelf("WavWiz Premium – Everywhere", new[] { "192.168.1.77" }, "otherpc.local", local, wwid: "other", serverId: "abc123"));
+        Assert.True(AirPlaySetup.IsSelf("WavWiz Premium – Everywhere", new[] { "0.0.0.0" }, "0000.local", local, raopPort: 5000, ownPorts: new[] { 5000 }));
         Assert.Equal("192.168.1.20", AirPlaySetup.DisplayAddress(new[] { "0.0.0.0", "192.168.1.20" }, "0000.local"));
         Assert.Null(AirPlaySetup.DisplayAddress(new[] { "0.0.0.0" }, "0000.local"));
         Assert.Contains("wwid=abc123", AirPlayReceiver.TxtKeys("abc123"));

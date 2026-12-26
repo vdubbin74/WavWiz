@@ -1,7 +1,7 @@
 ; WavWiz (BETA) installer. Compile:  ISCC /DAppVersion=0.0.4 /DDistDir=<dist> /DRepoDir=<repo> /DOutDir=<out> installer\WavWiz.iss   (build\make-installer.ps1 does this; works under Wine)
 ; FULL self-contained installer only: the target PCs have no .NET. There is no slim / framework-dependent variant.
 #ifndef AppVersion
-  #define AppVersion "0.8.4"
+  #define AppVersion "0.9.2"
 #endif
 #ifndef RepoDir
   #define RepoDir ".."
@@ -116,14 +116,19 @@ Type: filesandordirs; Name: "{app}"
 ; F173: Start Menu group + desktop shortcuts, whatever Inno's own log missed (older installs, renamed links)
 Type: filesandordirs; Name: "{group}"
 Type: filesandordirs; Name: "{commonprograms}\WavWiz (BETA)"
+Type: filesandordirs; Name: "{commonprograms}\WavWiz Premium (BETA)"
 Type: files; Name: "{commondesktop}\WavWiz Player (BETA).lnk"
+Type: files; Name: "{commondesktop}\WavWiz Premium Player (BETA).lnk"
 Type: files; Name: "{commondesktop}\WavWiz web page (BETA).url"
 Type: files; Name: "{userdesktop}\WavWiz Player (BETA).lnk"
+Type: files; Name: "{userdesktop}\WavWiz Premium Player (BETA).lnk"
 Type: files; Name: "{userdesktop}\WavWiz web page (BETA).url"
 
 [Code]
 var
-  NetPage, HostPage: TWizardPage;
+  UpgradePage, NetPage, HostPage: TWizardPage;
+  ClassicDetected, ClassicHasServer, ClassicHasPlayer, ClassicHasData: Boolean;
+  ClassicDir, ClassicVersion: String;
   LanEdit, HostEdit: TNewEdit;
   LanDetected: Boolean;
   { F257/F268: listening choice (LanOnlyRadio = home network only, AllIfRadio = home network + Tailscale/VPN, SpecRadio = advanced
@@ -146,6 +151,7 @@ var
   FinCard: TPanel; FinTitle, FinSteps, FinRow, FinLater, FinWait, FinSkip: TNewStaticText; FinOpenBtn, FinCheckBtn, FinFixBtn: TNewButton;
   ServiceWasRunning, PlayerWasRunning, PlayerRestartedFlag: Boolean;
   CloseFailure: String;
+  InstalledComponentsApplied: Boolean;   { Premium upgrade: the installed-parts preselection is applied once, so the user's own changes stick }
 
 function GetTickCount: LongWord; external 'GetTickCount@kernel32.dll stdcall';
 
@@ -485,9 +491,164 @@ begin
   UpdateNetChoice;
 end;
 
-procedure InitializeWizard;
-var L, ApNote: TNewStaticText; Y, W: Integer;
+{ ---------------- Premium upgrade: remember what is already installed ----------------
+  Earlier Premium setups deleted Premium's own Apps & features entry (see lib.ps1 Remove-StrayWavWizArp), so on PCs upgraded before this fix
+  Inno Setup finds no previous install: the folder page is shown and asks "The folder already exists...", and Server + Player are both checked.
+  InitializeSetup runs before Inno reads the previous-install record, so when Premium is installed but its entry (or its "Inno Setup: App Path")
+  is missing, the entry is put back with the folder that holds the installed files. Inno then treats this run as an upgrade: the folder page is
+  skipped (DisableDirPage=auto) and the existing folder is used without the "already exists" question. Nothing is written on a fresh install. }
+const
+  WavWizUninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1';
+
+function PremiumFolderHasFiles(const Dir: String): Boolean;
 begin
+  Result := (Dir <> '') and (FileExists(Dir + '\Player\wavwiz-player.exe') or FileExists(Dir + '\Server\wavwiz-server.exe') or FileExists(Dir + '\Server\WavWiz.Server.dll'));
+end;
+
+{ the install folder recorded in the WavWiz Premium Server service command line ("C:\...\WavWiz\Server\wavwiz-server.exe" ...) }
+function PremiumServiceFolder: String;
+var Img: String; P: Integer;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKLM64, 'SYSTEM\CurrentControlSet\Services\WavWizServer', 'ImagePath', Img) then Exit;
+  Img := Trim(Img);
+  if Copy(Img, 1, 1) = '"' then
+  begin
+    Delete(Img, 1, 1); P := Pos('"', Img); if P > 0 then Img := Copy(Img, 1, P - 1);
+  end;
+  if Img = '' then Exit;
+  Result := ExtractFileDir(ExtractFileDir(Img));   { ...\Server\wavwiz-server.exe -> install folder }
+  if not PremiumFolderHasFiles(Result) then Result := '';
+end;
+
+{ where Premium is installed now: the default folder, else the folder the service runs from; '' = not installed }
+function FindInstalledPremiumFolder: String;
+var D: String;
+begin
+  Result := '';
+  D := ExpandConstant('{autopf}\WavWiz');
+  if PremiumFolderHasFiles(D) then begin Result := D; Exit; end;
+  Result := PremiumServiceFolder;
+end;
+
+function InitializeSetup: Boolean;
+var AppPath, Dir, Unins: String;
+begin
+  Result := True;
+  try
+    AppPath := '';
+    RegQueryStringValue(HKLM64, WavWizUninstallKey, 'Inno Setup: App Path', AppPath);
+    if Trim(AppPath) <> '' then Exit;   { the previous-install record is there: Inno handles the upgrade itself }
+    Dir := FindInstalledPremiumFolder;
+    if Dir = '' then Exit;             { fresh install }
+    Dir := RemoveBackslashUnlessRoot(Dir);
+    RegWriteStringValue(HKLM64, WavWizUninstallKey, 'Inno Setup: App Path', Dir);
+    if not RegKeyExists(HKLM64, WavWizUninstallKey) then Exit;
+    { make the restored entry a working Apps & features entry when the uninstaller is still in the folder }
+    Unins := Dir + '\unins000.exe';
+    if FileExists(Unins) then
+    begin
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'DisplayName', 'WavWiz (BETA)');
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'UninstallString', '"' + Unins + '"');
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'QuietUninstallString', '"' + Unins + '" /SILENT');
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'InstallLocation', Dir + '\');
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'DisplayIcon', Dir + '\wavwiz.ico');
+      RegWriteStringValue(HKLM64, WavWizUninstallKey, 'Publisher', 'WavWiz');
+    end;
+    Log('Premium upgrade: the Apps & features entry was missing; restored it for ' + Dir);
+  except
+    Log('Premium upgrade: could not check/restore the Apps & features entry');
+  end;
+end;
+
+procedure DetectClassicInstall;
+var Loc, Ver, DefDir: String; AlreadyUpgraded: Boolean;
+begin
+  ClassicDetected := False; ClassicHasServer := False; ClassicHasPlayer := False; ClassicHasData := False;
+  ClassicDir := ''; ClassicVersion := '';
+  AlreadyUpgraded := FileExists(ExpandConstant('{commonappdata}\WavWiz\classic-upgrade.json'));
+  if RegQueryStringValue(HKLM64, WavWizUninstallKey, 'InstallLocation', Loc) or RegQueryStringValue(HKLM32, WavWizUninstallKey, 'InstallLocation', Loc) then
+    ClassicDir := RemoveBackslashUnlessRoot(Trim(Loc));
+  if not RegQueryStringValue(HKLM64, WavWizUninstallKey, 'DisplayVersion', Ver) then
+    RegQueryStringValue(HKLM32, WavWizUninstallKey, 'DisplayVersion', Ver);
+  ClassicVersion := Trim(Ver);
+  if ClassicDir = '' then
+  begin
+    DefDir := ExpandConstant('{autopf}\WavWiz');
+    if FileExists(DefDir + '\Server\wavwiz-server.exe') or FileExists(DefDir + '\Player\wavwiz-player.exe') then ClassicDir := DefDir;
+  end;
+  if ClassicDir <> '' then
+  begin
+    if FileExists(ClassicDir + '\Server\wavwiz-server.exe') or FileExists(ClassicDir + '\Server\WavWiz.Server.dll') then ClassicHasServer := True;
+    if FileExists(ClassicDir + '\Player\wavwiz-player.exe') then ClassicHasPlayer := True;
+  end;
+  if RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\WavWizServer') then ClassicHasServer := True;
+  if FileExists(ExpandConstant('{commonappdata}\WavWiz\wavwiz.db')) or FileExists(ExpandConstant('{commonappdata}\WavWiz\server.json')) then ClassicHasData := True;
+  { Classic 0.8.x (or earlier) upgrade: existing WavWiz data without classic-upgrade.json, or installed version < 0.9. }
+  if (not AlreadyUpgraded) and (ClassicHasData or ((ClassicVersion <> '') and (Copy(ClassicVersion, 1, 2) = '0.') and (Copy(ClassicVersion, 1, 3) <> '0.9'))) then
+    ClassicDetected := True;
+  if ClassicDetected then
+    Log('Classic WavWiz detected for in-place upgrade: version=' + ClassicVersion + ' dir=' + ClassicDir + ' server=' + IfThenStr(ClassicHasServer, 'yes', 'no') + ' player=' + IfThenStr(ClassicHasPlayer, 'yes', 'no') + ' data=' + IfThenStr(ClassicHasData, 'yes', 'no'));
+end;
+
+function CommandLineChoosesComponents: Boolean;
+var I: Integer; P: String;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    P := Uppercase(ParamStr(I));
+    if (Copy(P, 1, 12) = '/COMPONENTS=') or (Copy(P, 1, 6) = '/TYPE=') then begin Result := True; Exit; end;
+  end;
+end;
+
+{ On an upgrade, check only the parts that are installed: Player only -> Player; Server only -> Server; both -> both.
+  Detected from the installed files (and the service), because the saved component choice is gone on PCs upgraded by earlier Premium setups.
+  A fresh install (nothing installed) keeps the default: both checked. /COMPONENTS= or /TYPE= on the command line is respected. }
+procedure ApplyInstalledComponents;
+var Dir, SvcDir: String; HasServer, HasPlayer: Boolean;
+begin
+  if InstalledComponentsApplied or CommandLineChoosesComponents then Exit;
+  Dir := RemoveBackslashUnlessRoot(WizardDirValue);
+  HasPlayer := FileExists(Dir + '\Player\wavwiz-player.exe');
+  HasServer := FileExists(Dir + '\Server\wavwiz-server.exe') or FileExists(Dir + '\Server\WavWiz.Server.dll');
+  if not HasServer then
+  begin
+    SvcDir := PremiumServiceFolder;
+    if (SvcDir <> '') and (CompareText(RemoveBackslashUnlessRoot(SvcDir), Dir) = 0) then HasServer := True;
+  end;
+  if (not HasServer) and (not HasPlayer) then
+  begin
+    if ClassicDetected and (ClassicHasServer or ClassicHasPlayer) then
+    begin
+      InstalledComponentsApplied := True;
+      if ClassicHasServer then WizardSelectComponents('server') else WizardSelectComponents('!server');
+      if ClassicHasPlayer then WizardSelectComponents('player') else WizardSelectComponents('!player');
+      Log('Classic upgrade: preselected classic parts: server=' + IfThenStr(ClassicHasServer, 'yes', 'no') + ' player=' + IfThenStr(ClassicHasPlayer, 'yes', 'no'));
+    end;
+    Exit;
+  end;
+  InstalledComponentsApplied := True;
+  if HasServer then WizardSelectComponents('server') else WizardSelectComponents('!server');
+  if HasPlayer then WizardSelectComponents('player') else WizardSelectComponents('!player');
+  Log('Premium upgrade: installed parts found in ' + Dir + ': server=' + IfThenStr(HasServer, 'yes', 'no') + ' player=' + IfThenStr(HasPlayer, 'yes', 'no'));
+end;
+
+procedure InitializeWizard;
+var L, ApNote: TNewStaticText; Y, W: Integer; VerLabel: String;
+begin
+  DetectClassicInstall;
+  VerLabel := IfThenStr(ClassicVersion <> '', 'WavWiz ' + ClassicVersion, 'an earlier WavWiz');
+  UpgradePage := CreateCustomPage(wpInfoBefore, 'Upgrade from previous WavWiz', 'Setup found ' + VerLabel + ' on this PC and will upgrade it automatically.');
+  L := TNewStaticText.Create(UpgradePage); L.Parent := UpgradePage.Surface; L.WordWrap := True; L.AutoSize := False;
+  L.SetBounds(0, 0, UpgradePage.SurfaceWidth, UpgradePage.SurfaceHeight);
+  L.Caption := 'Setup will upgrade ' + VerLabel + ' to WavWiz {#AppVersion} in place:' + #13#10#13#10 +
+    '  1. Stop the running WavWiz server and player before replacing files.' + #13#10 +
+    '  2. Copy C:\ProgramData\WavWiz to a dated safety backup folder (C:\ProgramData\WavWiz-backup-0.8.4-...) BEFORE anything writes into it.' + #13#10 +
+    '  3. Update WavWiz in C:\Program Files\WavWiz and keep the same Windows service (WavWizServer) and ports (47800 / 47443).' + #13#10 +
+    '  4. Automatically convert your library, zones, speakers, and saved queues on first start (no manual backup export or import needed).' + #13#10#13#10 +
+    'The dated safety backup copy is never deleted, so you can always restore it if needed.';
+  L.AdjustHeight;
   NetPage := CreateCustomPage(wpSelectComponents, 'Network access (BETA)', 'Which devices may reach the WavWiz server?');
   { 0.6.9 #17: the Network page flows top to bottom from each control's real height (TNewStaticText.AdjustHeight) instead of fixed 100 % offsets,
     so nothing is clipped or overlapped at 200 % scaling; option rows are ScaleY(20) tall (the check / radio glyph plus text), and the long AirPlay
@@ -509,9 +670,9 @@ begin
   { 0.6.8-#14g: opt-in, remembered on reinstall (previous-data), /AIRPLAYOUT=1|0 for silent installs }
   AirPlayOutCheck := TNewCheckBox.Create(NetPage); AirPlayOutCheck.Parent := NetPage.Surface; AirPlayOutCheck.SetBounds(0, Y, W, ScaleY(20)); Y := Y + ScaleY(21);
   AirPlayOutCheck.Caption := 'Allow AirPlay speakers through the firewall';
-  AirPlayOutCheck.Checked := Trim(ExpandConstant('{param:AIRPLAYOUT|' + GetPreviousData('AirPlayOut', '0') + '}')) = '1';
+  AirPlayOutCheck.Checked := True; AirPlayOutCheck.Enabled := False;   { Premium 0.1.0: always on (AirPlay 2 is on by default) }
   ApNote := TNewStaticText.Create(NetPage); ApNote.Parent := NetPage.Surface; ApNote.WordWrap := True; ApNote.AutoSize := False; ApNote.SetBounds(ScaleX(18), Y, W - ScaleX(18), ScaleY(14));
-  ApNote.Caption := 'AirPlay 2 timing (UDP 319-320) is always allowed on the home network. Tick this for extra AirPlay audio UDP ports.'; ApNote.FocusControl := AirPlayOutCheck; ApNote.AdjustHeight; Y := ApNote.Top + ApNote.Height + ScaleY(8);
+  ApNote.Caption := 'AirPlay speakers (timing UDP 319-320 plus audio/control UDP) are always allowed on the home network.'; ApNote.FocusControl := AirPlayOutCheck; ApNote.AdjustHeight; Y := ApNote.Top + ApNote.Height + ScaleY(8);
   PrivTip := TNewStaticText.Create(NetPage); PrivTip.Parent := NetPage.Surface; PrivTip.WordWrap := True; PrivTip.AutoSize := False; PrivTip.SetBounds(0, Y, W, NetPage.SurfaceHeight - Y); { F257-A R1: fills the rest of the page at any DPI }
   PrivTip.Caption := 'Tip: Windows should list this Wi-Fi/Ethernet as Private (not Public), or phones and discovery may fail.';
   { F273: short red bar instead of the tip when the network WavWiz uses is Public (the full 3 steps are on the Finish page) }
@@ -539,6 +700,7 @@ begin
   LanEdit.Text := Trim(ExpandConstant('{param:LANIP|}'));
   HostEdit.Text := Trim(ExpandConstant('{param:SERVERHOST|}'));
   WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 + 'This is a BETA version ({#AppVersion}).';
+  ApplyInstalledComponents;   { Premium upgrade: only the parts already installed are checked }
 end;
 
 { 0.7.0 item 3: the existing WavWiz Server service's account (services key ObjectName; sc qc prints the same value) }
@@ -556,6 +718,7 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  if PageID = UpgradePage.ID then Result := not ClassicDetected;
   if PageID = NetPage.ID then Result := not WantServer;
   if PageID = SvcPage.ID then Result := (not WantServer) or (not ServiceRunsAsLocalSystem);   { 0.7.0 item 3 }
   if PageID = HostPage.ID then Result := WantServer or (not WantPlayer);
@@ -612,7 +775,7 @@ begin
     FinSkip := FinLabel(Lbl.Parent, False); FinSkip.WordWrap := False; FinSkip.AutoSize := True; FinSkip.Caption := 'Skip for now';
     FinSkip.Font.Style := [fsUnderline]; FinSkip.Font.Color := $CC6600; { BGR: link blue } FinSkip.Cursor := crHand; FinSkip.OnClick := @FinSkipClick;
   end;
-  Pub := NetCat = 'public'; Wait := Pub and (not FinSkipped); Upgrade := ExistingBindSeeded <> '';
+  Pub := NetCat = 'public'; Wait := Pub and (not FinSkipped); Upgrade := (ExistingBindSeeded <> '') or ClassicDetected;
   Lbl.Caption := 'WavWiz is installed. What next:'; Lbl.AdjustHeight;
   Y := Lbl.Top + Lbl.Height + ScaleY(6);
   CW := W - ScaleX(16);
@@ -684,6 +847,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpSelectComponents then ApplyInstalledComponents;   { Premium upgrade: folder may have been changed on the folder page }
   if CurPageID = NetPage.ID then
   begin
     WizardForm.NextButton.Enabled := False;
@@ -754,10 +918,10 @@ end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  Result := 'WavWiz (BETA) {#AppVersion}' + NewLine + NewLine + MemoDirInfo + NewLine + NewLine + MemoComponentsInfo + NewLine + NewLine;
+  Result := 'WavWiz (BETA) {#AppVersion}' + NewLine + NewLine + IfThenStr(ClassicDetected, 'Upgrade: In-place upgrade over previous WavWiz (dated safety backup of C:\ProgramData\WavWiz saved first; settings and queues convert automatically on first start)' + NewLine + NewLine, '') + MemoDirInfo + NewLine + NewLine + MemoComponentsInfo + NewLine + NewLine;
   if WantServer and KeepAllInterfaces then Result := Result + 'Network access: Home network + Tailscale/VPN (all networks)' + NewLine + Space + IfThenStr(ConnUrl(DetectedLanIp) = '', 'Connect link: see WavWiz Settings > Devices > Phone & HTTPS', 'Connect at ' + ConnUrl(DetectedLanIp)) + NewLine + NewLine
   else if WantServer then Result := Result + 'Network access: ' + IfThenStr(LanOnlyRadio.Checked, 'Home network only (' + ChosenLanAddress + ')', IfThenStr(ChosenLanAddress = '', '127.0.0.1 (this PC only)', ChosenLanAddress)) + NewLine + Space + 'Windows service "WavWiz Server (BETA)" + a private-network-only firewall rule' + NewLine + NewLine;
-  if WantServer then Result := Result + 'Firewall: AirPlay 2 timing (UDP 319-320) on the home network' + IfThenStr(AirPlayOutCheck.Checked, ' + extra AirPlay audio UDP ports', '') + NewLine + NewLine;   { 0.6.8-#14g / 0.7.0 t1930 }
+  if WantServer then Result := Result + 'Firewall: AirPlay 2 timing (UDP 319-320) on the home network' + ' + AirPlay audio/control UDP + speaker buttons (TCP 47811)' + NewLine + NewLine;   { 0.6.8-#14g / 0.7.0 t1930 }
   if WantServer and ServiceRunsAsLocalSystem then Result := Result + 'Service account: ' + IfThenStr(LimitedSvcCheck.Checked, 'switch from LocalSystem to Local Service', 'keep LocalSystem') + NewLine + NewLine;   { 0.7.0 item 3 }
   if WantPlayer and (not WantServer) then Result := Result + 'Player will connect to: ' + IfThenStr(Trim(HostEdit.Text) = '', '(ask on first start)', Trim(HostEdit.Text)) + NewLine + NewLine;
   Result := Result + MemoTasksInfo;
@@ -814,6 +978,7 @@ begin
     DeleteFile(DoneFile); DeleteFile(StateFile);
     Exe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
     Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + QuoteArg(ExpandConstant('{tmp}\close-wavwiz.ps1')) + ' -Root ' + QuoteArg(ExpandConstant('{app}')) +
+      IfThenStr(ClassicDir <> '', ' -ClassicRoot ' + QuoteArg(ClassicDir), '') +
       ' -StateFile ' + QuoteArg(StateFile) + ' -DoneFile ' + QuoteArg(DoneFile);
     Finished := False; LastStep := '';
     if Exec(Exe, Params, '', SW_HIDE, ewNoWait, Code) then
@@ -866,7 +1031,7 @@ begin
   { F273: silent installs get no dialog; setup.ps1 writes network-status.txt and logs the network type to install.log }
   Result := '';
   { 0.2.2 T11: always close a running WavWiz first (not only the service): an open Player or receiver locks its files. /NOCLOSE skips it (tests). }
-  if (not BoolParam('NOCLOSE', False)) and (DirExists(ExpandConstant('{app}')) or RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\WavWizServer')) then
+  if (not BoolParam('NOCLOSE', False)) and (DirExists(ExpandConstant('{app}')) or RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\WavWizServer') or ClassicDetected) then
   begin
     CloseFailure := CloseRunningWavWiz;
     if CloseFailure <> '' then
@@ -1001,7 +1166,7 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var App, K: String; Code: Integer;
+var App: String; Code: Integer;
 begin
   App := ExpandConstant('{app}');
   if CurUninstallStep = usUninstall then
@@ -1015,8 +1180,7 @@ begin
   end;
   if CurUninstallStep = usPostUninstall then
   begin
-    K := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B5C2D7E1-4F3A-4B8E-9C61-57415657495A}_is1';
-    RegDeleteKeyIncludingSubkeys(HKLM64, K); RegDeleteKeyIncludingSubkeys(HKLM32, K); RegDeleteKeyIncludingSubkeys(HKCU64, K); RegDeleteKeyIncludingSubkeys(HKCU32, K);
+    { Premium installs beside regular WavWiz: never delete regular WavWiz's Apps & features entry here (Inno removes Premium's own entry itself). }
     if DirExists(App) and (CompareText(ExtractFileName(RemoveBackslashUnlessRoot(App)), 'WavWiz') = 0) then DelTree(App, True, True, True);
     if DirExists(App) and (FileExists(App + '\Server\wavwiz-server.exe') or FileExists(App + '\Player\wavwiz-player.exe') or FileExists(App + '\Server\WavWiz.Server.dll')) then
     begin

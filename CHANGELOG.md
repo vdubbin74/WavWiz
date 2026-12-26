@@ -8,6 +8,33 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.9.2] - 2026-12-26 (beta)
+
+The first public release of the new WavWiz desktop and iPhone layout. It follows 0.8.4.
+
+### Added
+
+- **New desktop and iPhone layout.** A left menu on a desktop and a floating tab bar on an iPhone, with Home, Devices, Library, Queue, Scenes, Jukebox and Settings. Queues are kept separate from zones: a queue holds the music, and each zone plays one queue.
+- **Zone AirPlay switch.** Zone settings has an AirPlay switch for that zone. It is off until you turn it on, and then the zone shows up as its own AirPlay speaker ("WavWiz – " and the zone name).
+- **Redesigned speakers, scenes, alarms, schedules and the sleep timer.** Alarms and schedules now use scenes. The sleep timer can apply to Everywhere or to chosen zones.
+- **Library updates:** the A-Z rail, playlist import and export, and Recent radio stations on Home. Playing a station from the directory no longer saves it.
+- **Compact mini player**, opened from the redesigned dark system tray menu.
+
+### Changed
+
+- **Upgrade from 0.8.4.** Setup upgrades an existing 0.8.4 install in place, keeps a safety copy of the old data, and brings over the library, settings, speakers and queues. Each old zone that had speakers becomes its own queue.
+- **AirPlay** starts on the queue the speakers are already on.
+- Tidy up, Tag & cover fix, Library health and tag editing follow the app theme and button style on phone and desktop.
+
+### Fixed
+
+- **Long queue names on the phone Devices page** no longer push the zone menu (•••) off the right edge. The queue picker shows only the queue name and shortens it when it is long.
+- Speaker reconnects and the first Add a speaker search.
+- House AirPlay and Spotify start when a queued speaker is online, and the Jukebox preview scrolls with the page.
+- Phone fixes: the lock screen, the PIN screen on short windows, and slide-up menus that close with a swipe.
+- The 6-digit pairing code box is wider, so all six digits stay visible at high display scaling.
+- The Docker image includes the receiver helper and reports version 0.9.2.
+
 ## [0.8.4] - in progress (beta)
 
 ### Changed

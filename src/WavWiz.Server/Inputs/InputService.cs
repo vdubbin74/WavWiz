@@ -186,6 +186,10 @@ public sealed class InputService : IDisposable
         {
             l = _live.Values.FirstOrDefault(x => ReferenceEquals(x.Sess, sess) && x.Info.Id == endpointId);
             if (l == null || !l.Capturing) return;
+            // HWMP-118: audio from an input that is turned off (or a microphone that is not a live source) is dropped, even if the Player is still
+            // sending it (a stop that has not reached the Player yet). It never reaches the meter or a zone.
+            var gc = CfgOf(LoadCfg(), l);
+            if (!gc.Enabled || gc.Kind == "mic" && !gc.LiveSource) return;
             l.Error = null; l.Privacy = false; l.GotAudio = true;        // it is delivering: any earlier open error is over
             float g = l.Feed.Gain; float peak = 0;
             foreach (var v in pcm) { var a = Math.Abs(v); if (a > peak) peak = a; }
@@ -368,7 +372,13 @@ public sealed class InputService : IDisposable
             bool everywhere = zone == Everywhere;
             Conductor cond;
             if (everywhere) cond = _s.Conductor;
-            else if (zone != null) { var gid = _s.Links.ResolveZone(zone, forPlay: true); if (gid == null) return "no such zone"; cond = _s.Registry.Get(gid) ?? _s.Conductor; }
+            else if (zone != null)
+            {
+                if (_s.Registry.Exists(zone)) cond = _s.Registry.Get(zone) ?? _s.Conductor;
+                else if (zone.StartsWith("g:") && long.TryParse(zone.AsSpan(2), out var zid) && _s.Queues?.State().Zones.FirstOrDefault(z => z.Id == zid)?.QueueId is { } qid && _s.Registry.Exists(qid))
+                    cond = _s.Registry.Get(qid) ?? _s.Conductor;
+                else { var gid = _s.Links.ResolveZone(zone, forPlay: true); if (gid == null) return "no such zone"; cond = _s.Registry.Get(gid) ?? _s.Conductor; }
+            }
             else cond = _s.Conductor;
             if (_s.Jukebox != null && ReferenceEquals(_s.Jukebox.Owns, cond)) return "Audio inputs can't play in the Jukebox zone";
             if (l.Cond != null) StopNoLock(l, "moved");                    // already playing somewhere: move it

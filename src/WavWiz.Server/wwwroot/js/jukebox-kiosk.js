@@ -14,14 +14,19 @@ let kiosk = null;
 /** m:ss like the approved renders (1:46 / 4:12). */
 const mss = ms => { const t = Math.max(0, Math.floor((ms || 0) / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 /** 0.4.0: the Jukebox's own queue (its own zone once speakers are picked, else the house queue) - the host's Skip / Remove must not touch the zone being controlled in the app. */
-const JBQ = p => p + (p.includes('?') ? '&' : '?') + 'zoneId=' + (jbOwn ? 'jukebox' : 'default');
-let jbOwn = false; api('/jukebox/zone').then(z => { jbOwn = !!z.own; }).catch(() => {});
+// Premium (Dec 16 2026): a Jukebox started on a normal zone (playZone, e.g. "g:3") plays there; else the classic Jukebox zone / house queue.
+let jbPlay = null; const jbZone = () => jbPlay || (jbOwn ? 'jukebox' : 'default');
+const JBQ = p => p + (p.includes('?') ? '&' : '?') + 'zoneId=' + jbZone();
+let jbOwn = false; const jbZoneLoad = () => api('/jukebox/zone').then(z => { jbOwn = !!z.own; jbPlay = z.playZone || null; }).catch(() => {});
+jbZoneLoad();
 export const kioskOpen = () => !!kiosk;
 /** 0.6.9 #18 (t1845): how long the logo is held to open the host PIN pad (the fill bar runs this long), and its tooltip. */
 export const HOLD_MS = 1200;
 export const EXIT_TIP = 'Host: press and hold to exit · Ctrl+Shift+J';
 /** 0.6.9 #18: the big screen in another PC's browser - the app's address with ?jukebox=tv (sign in or pair once; it then opens the big screen). */
 export const DISPLAY = (() => { try { return new URLSearchParams(location.search).get('jukebox') === 'tv'; } catch { return false; } })();
+/** HWMP-98: ?jukebox=tv&preview=1 is the Premium Jukebox page's live Screen preview (an iframe): the kiosk shows even while the Jukebox is off and never offers fullscreen. */
+export const PREVIEW = (() => { try { const q = new URLSearchParams(location.search); return q.get('jukebox') === 'tv' && q.get('preview') === '1'; } catch { return false; } })();
 export const displayUrl = joinUrl => { try { return new URL(joinUrl).origin + '/?jukebox=tv'; } catch { return ''; } };
 let displayLeft = false;   // the host left the display with the PIN (Switch to app): do not reopen it by itself
 
@@ -69,13 +74,14 @@ export function jukeboxChip(S, st) {
   jbRunning = !!st?.running;
   try { window.chrome?.webview?.postMessage({ cmd: 'jukebox', running: jbRunning }); } catch { /* not the Player */ }   // 0.3.5 J15: tray Start / Stop
   let c = document.getElementById('jbchip');
-  if (!st?.running) { c?.remove(); if (kiosk) closeKiosk(); paintReturn(S); return; }
+  if (DISPLAY && !PREVIEW && !st?.running && !kiosk) document.documentElement.classList.remove('jb-prehide');   // HWMP-121: Jukebox off: the big screen shows the classic page, as before
+  if (!st?.running) { c?.remove(); if (kiosk && !PREVIEW) closeKiosk(); if (PREVIEW && !kiosk) openKiosk(S); paintReturn(S); return; }   // HWMP-98: the preview shows the idle kiosk while the Jukebox is off
   if (!c) { c = h('button', { id: 'jbchip', class: 'chip jbchip', type: 'button', onclick: () => hostControls(S) }); (document.querySelector('.topbar .grow') || document.body).after(c); }
   // 0.6.9 #26 (t1876): icon + label spans - on a phone header only the ♫ shows (the label stays for screen readers / the tooltip), so it never wraps
   const lbl = st.locked ? 'Jukebox on · locked' : 'Jukebox on';
   if (c.dataset.lbl !== lbl) { c.dataset.lbl = lbl; c.replaceChildren(h('span', { class: 'jbc-ic', 'aria-hidden': 'true' }, '♫'), h('span', { class: 'jbc-t' }, ' ' + lbl)); c.setAttribute('aria-label', lbl + ' - Jukebox controls'); c.title = lbl + ' - Jukebox controls'; }
   paintReturn(S);
-  if (DISPLAY && !kiosk && !displayLeft) openKiosk(S);   // 0.6.9 #18: ?jukebox=tv shows the big screen whenever the Jukebox runs
+  if ((DISPLAY && st?.running || PREVIEW) && !kiosk && !displayLeft) openKiosk(S);   // HWMP-98: the preview shows the kiosk even while the Jukebox is off. 0.6.9 #18: ?jukebox=tv shows the big screen whenever the Jukebox runs
 }
 /** 0.3.5 J9 #13: Jukebox host controls are a small panel that drops down from the "Jukebox on" chip (no window). Ban guest and Stop Jukebox keep their confirms. */
 async function hostControls(S) {
@@ -218,8 +224,9 @@ export function openKiosk(S) {
     h('div', { class: 'row jb-times' }, mPos, h('span', { class: 'grow' }), mDur), mBy);
   const nextBox = h('div', { class: 'jb-next' }), jUrl = h('code', { class: 'jb-url' }), jQr = h('img', { class: 'jb-qr', alt: 'QR code to join the Jukebox' });
   const jWifi = h('b', { class: 'jb-wifi', hidden: true }), jWifiQr = h('img', { class: 'jb-wifiqr', alt: 'QR code to join the Wi-Fi', hidden: true });
+  const wifiBadge = h('div', { class: 'jb-wificorner', hidden: true }, jWifi, jWifiQr);   // HWMP-133: inside the bottom-right join row, left of the song QR
   const right = h('div', { class: 'jb-right' }, nextBox,
-    h('div', { class: 'jb-join' }, h('div', { class: 'jb-jtxt' }, jWifi, h('b', null, 'Scan to add a song'), jUrl, h('small', { class: 'jb-dim' }, 'No app, no login'), h('small', { class: 'jb-dim' }, JUKEBOX_FIREWALL_HINT)), jWifiQr, jQr));
+    h('div', { class: 'jb-join' }, h('div', { class: 'jb-jtxt' }, h('b', null, 'Add music')), wifiBadge, jQr));   // HWMP-133 (Trevor): small Join Wi-Fi QR badge sits just left of the big song QR, bottom-aligned; the troubleshooting lines under the URL are gone   // HWMP-158 layout 3 (Trevor, Dec 23 2026): the text reads "Add music" and sits under the song QR; the jukebox.html address (jUrl) is no longer shown on Modern
   const chips = h('div', { class: 'jb-chips' });
   let nextSig = null;
   mod.append(left, right);
@@ -237,9 +244,12 @@ export function openKiosk(S) {
           : [h('p', { class: 'jb-dim' }, b.libraryEmpty ? EMPTY_LIBRARY_HOST : 'Nothing queued yet. Scan the code to add a song.')]));
     }
     txt(jUrl, joinUrl); if (jQr.getAttribute('src') !== qrSrc()) jQr.src = qrSrc();
-    const wifi = joinWifiLabel(b.wifiName); txt(jWifi, wifi); jWifi.hidden = !wifi;
+    if (PREVIEW) jQr.onerror = () => jQr.classList.add('jb-qr-none');   // HWMP-98: no broken-image icon in the preview while the Jukebox is off
+    if (b.cardTransparency != null) mod.style.setProperty('--jb-card-a', (100 - b.cardTransparency) + '%');   // Premium 0.1.4: the Up next card's see-through amount, set in Premium > Jukebox
+    txt(jWifi, 'Join WiFi'); jWifi.hidden = false;   // HWMP-158 (Trevor, Dec 23 2026): the Modern badge label is just "Join WiFi", no network name; Retro keeps joinWifiLabel
     if (b.hasWifiQr) { const wsrc = wifiQrSrc(b.wifiQrCv); if (jWifiQr.getAttribute('src') !== wsrc) jWifiQr.src = wsrc; jWifiQr.hidden = false; }
     else { jWifiQr.removeAttribute('src'); jWifiQr.hidden = true; }
+    wifiBadge.hidden = !b.hasWifiQr;
   }
 
   // ---- 0.3.4 H4 Retro CD: rebuilt to the approved render (980 x 551 design stage, scaled to the screen) ----
@@ -249,7 +259,7 @@ export function openKiosk(S) {
     <div class="jbr-plac"><span class="jbr-kick">NOW&nbsp;&nbsp;PLAYING</span><span class="jbr-vfd"></span><div class="jbr-line"><b class="jbr-title"></b><span class="jbr-artist"></span></div><span class="jbr-by"></span></div>
     <div class="jbr-rack"><span class="jbr-h a">UP NEXT</span><span class="jbr-h b">MORE TO PICK</span><div class="jbr-col a"></div><div class="jbr-col b"></div></div>
     <div class="jbr-qr"><span class="jbr-joinwifi" hidden></span><span class="jbr-scan">Scan to pick<br>a song</span><img class="jbr-songqr" alt="QR code to join the Jukebox"><small></small></div>
-    <div class="jbr-wifiqr" hidden><img alt="QR code to join the Wi-Fi"></div>`;
+    <div class="jbr-wifiqr" hidden><span class="jbr-wlbl">Join Wi-Fi</span><img alt="QR code to join the Wi-Fi"></div>`;
   const q = sel => ret.querySelector(sel);
   const strip = (cls, codeTxt, kids) => h('div', { class: 'jbr-strip ' + cls }, h('span', { class: 'jbr-code' }, codeTxt), h('span', { class: 'jbr-st' }, kids));
   async function loadPicks() { if (!code || Date.now() - picksAt < 45000) return; picksAt = Date.now(); try { picks = await guestApi(code)('/picks?n=5'); } catch { /* keep the old ones */ } }
@@ -266,9 +276,11 @@ export function openKiosk(S) {
     q('.jbr-col.a').replaceChildren(...[0, 1, 2, 3, 4].map(i => { const x = b.next[i]; return strip(x ? '' : 'empty', 'A' + (i + 1), x ? [h('span', { class: 'jbr-tt' }, x.title), x.by ? h('span', { class: 'jbr-who' }, ' · ' + x.by) : null] : ''); }));
     const more = picks.filter(p => !b.next.some(x => x.trackId === p.id)).slice(0, 5);
     q('.jbr-col.b').replaceChildren(...[0, 1, 2, 3, 4].map(i => { const p = more[i]; return strip('dim', 'B' + (i + 1), p ? `${p.title} · ${p.artist}` : ''); }));
-    const qi = q('.jbr-songqr'); if (qi.getAttribute('src') !== qrSrc()) qi.src = qrSrc(); q('.jbr-qr small').textContent = joinUrl ? joinUrl + ' · ' + SAME_WIFI_HINT : SAME_WIFI_HINT;
+    const qi = q('.jbr-songqr'); if (qi.getAttribute('src') !== qrSrc()) qi.src = qrSrc(); if (PREVIEW) qi.onerror = () => qi.classList.add('jb-qr-none'); q('.jbr-qr small').textContent = joinUrl ? joinUrl + ' · ' + SAME_WIFI_HINT : SAME_WIFI_HINT;
     const wifi = joinWifiLabel(b.wifiName), wlab = q('.jbr-joinwifi');
-    wlab.textContent = wifi; wlab.hidden = !wifi; q('.jbr-qr').classList.toggle('has-name', !!wifi);
+    // HWMP-132: the Wi-Fi name goes on the small corner Wi-Fi QR, not on top of the main "Scan to pick a song" card
+    wlab.textContent = ''; wlab.hidden = true; q('.jbr-qr').classList.remove('has-name');
+    const rl = q('.jbr-wifiqr .jbr-wlbl'); if (rl) rl.textContent = wifi || 'Join Wi-Fi';
     const wbox = q('.jbr-wifiqr'), wi = q('.jbr-wifiqr img');
     if (b.hasWifiQr) { const wsrc = wifiQrSrc(b.wifiQrCv); if (wi.getAttribute('src') !== wsrc) wi.src = wsrc; wbox.hidden = false; }
     else { wi.removeAttribute('src'); wbox.hidden = true; }
@@ -286,10 +298,12 @@ export function openKiosk(S) {
     if (chips.dataset.sig !== cs) { chips.dataset.sig = cs; chips.replaceChildren(h('span', { class: 'jb-chip' }, `${plural(b.perGuest, 'song')} per guest`), h('span', { class: 'jb-chip' }, `Vote to skip: ${b.voteSkip ? 'on' : 'off'}`), b.locked ? h('span', { class: 'jb-chip' }, 'Requests paused') : null); }
     if (isRetro) { loadPicks().then(() => board === b && drawRetro(b)); drawRetro(b); } else drawModern(b);
   }
-  async function refresh() { try { const [st, b] = await Promise.all([api('/jukebox'), api('/jukebox/board')]); if (!st.running) { closeKiosk(); return; } code = st.code; board = b; draw(); } catch { /* keep the last picture */ } }
+  async function refresh() { try { const [st, b] = await Promise.all([api('/jukebox'), api('/jukebox/board'), jbZoneLoad()]); if (!st.running && !PREVIEW) { closeKiosk(); return; }   // HWMP-98: the preview keeps the (idle) kiosk on screen
+    code = st.code; board = b; draw(); } catch { /* keep the last picture */ } }
+  // HWMP-132 (Trevor: "make the join WiFi and the WiFi qr code smaller and more off in the corner"): a quiet corner badge, Modern only (Retro has its own corner box)
   const stage = h('div', { class: 'jb-stage' }, mod, logo, chips);   // 0.3.5 J14
   root.append(bg, stage, ret);
-  document.body.append(root); document.body.classList.add('jb-kiosk');
+  document.body.append(root); document.body.classList.add('jb-kiosk'); document.documentElement.classList.remove('jb-prehide');
   fit(); addEventListener('resize', fit);
   api('/jukebox/join').then(j => { joinUrl = j.url.replace(/^https?:\/\//, '').replace(/\?.*$/, ''); draw(); }).catch(() => {});
   document.addEventListener('keydown', block, true); document.addEventListener('contextmenu', noMenu, true);
@@ -304,20 +318,21 @@ export function openKiosk(S) {
   }
   function paintFs() {
     const full = !!document.fullscreenElement; if (full) wasFull = true;
-    fsBtn.hidden = full || player || !document.fullscreenEnabled; fsBtn.classList.toggle('again', wasFull);
+    fsBtn.hidden = full || player || PREVIEW || !document.fullscreenEnabled;   // HWMP-98: no fullscreen button in the preview
+    fsBtn.classList.toggle('again', wasFull);
     fsBtn.lastChild.textContent = wasFull ? 'Fullscreen' : 'Go fullscreen';
   }
   root.append(fsBtn); document.addEventListener('fullscreenchange', paintFs);
-  goFull(); try { navigator.keyboard?.lock?.(['Escape', 'Tab', 'AltLeft', 'MetaLeft', 'F11'])?.catch?.(() => {}); } catch { /* not supported */ }
+  if (!PREVIEW) goFull(); try { navigator.keyboard?.lock?.(['Escape', 'Tab', 'AltLeft', 'MetaLeft', 'F11'])?.catch?.(() => {}); } catch { /* not supported */ }
   setTimeout(() => { paintFs(); if (!fsBtn.hidden) fsBtn.focus(); }, 700);   // a TV remote's OK key presses it
   // 0.6.9 J5: the background visualizer shows the JUKEBOX's music. It used to follow the zone this PC controls in the app (say Basement), which
   // is quiet while the Jukebox plays in its own zone, so it sat in its idle picture: an empty bar grid with one lit row across the middle.
   // crisp: sized in real screen pixels under Display size (html zoom), so the picture is never a stretched low-resolution copy.
-  setVizZone(jbOwn ? 'jukebox' : 'default'); api('/jukebox/zone').then(z => { jbOwn = !!z.own; if (kiosk) setVizZone(jbOwn ? 'jukebox' : 'default'); }).catch(() => {});
+  setVizZone(jbPlay || (jbOwn ? 'jukebox' : 'default')); jbZoneLoad().then(() => { if (kiosk) setVizZone(jbPlay || (jbOwn ? 'jukebox' : 'default')); });
   try { viz = new Viz(bg, { preview: false, crisp: true }); requestAnimationFrame(() => viz?.start?.()); } catch { viz = null; }
   window.dispatchEvent(new CustomEvent('wavwiz:kiosk', { detail: true })); retS = S;
   refresh(); iv = setInterval(refresh, 1000);
-  kiosk = { root, refresh, close: () => { clearInterval(iv); removeEventListener('resize', fit); viz?.destroy?.(); setVizZone(undefined); document.removeEventListener('keydown', block, true); document.removeEventListener('contextmenu', noMenu, true); document.removeEventListener('fullscreenchange', paintFs); root.remove(); document.body.classList.remove('jb-kiosk'); try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ } if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); window.dispatchEvent(new CustomEvent('wavwiz:kiosk', { detail: false })); } };
+  kiosk = { root, refresh, close: () => { clearInterval(iv); removeEventListener('resize', fit); viz?.destroy?.(); setVizZone(undefined); document.removeEventListener('keydown', block, true); document.removeEventListener('contextmenu', noMenu, true); document.removeEventListener('fullscreenchange', paintFs); root.remove(); document.body.classList.remove('jb-kiosk'); if (!PREVIEW) document.documentElement.classList.remove('jb-prehide'); try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ } if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); window.dispatchEvent(new CustomEvent('wavwiz:kiosk', { detail: false })); } };
   paintReturn(S);   // F76: after kiosk is set, so the header's Return to Jukebox goes away
 }
 /** 0.3.5 J14: scale factors for the two stages from the window size in device px and the page zoom (pure). */

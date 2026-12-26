@@ -47,11 +47,74 @@ public sealed class AnnounceService : IDisposable
     /// null = the house group. Groups nobody listens to are left out.</summary>
     public List<Conductor> Targets(string? zone)
     {
+        // HWMP-102: a zone ("g:<id>", sent by Premium) means the queues its own speakers are checked onto. The old lookup below turns it into the
+        // zone's old playback group, which under queue-first is usually "default" - so it announced to whoever is on the Main Queue, not to that zone.
+        if (zone != null && zone != Everywhere && (zone.StartsWith("g:") || zone.StartsWith("zg:")))
+        {
+            var qf = QueueFirstTargets(zone);
+            if (qf.Count > 0) return qf;
+        }
         IEnumerable<Conductor> list;
         if (zone == Everywhere) list = _s.Registry.Live();
         else if (zone == null) list = new[] { _s.Conductor };
-        else { var gid = _s.Links.ResolveZone(zone, forPlay: true); if (gid == null) return new(); list = _s.Registry.Get(gid) is { } c ? new[] { c } : Array.Empty<Conductor>(); }
-        return list.Distinct().Where(c => c.Subscribers().Count > 0).ToList();
+        else { var gid = _s.Links.ResolveZone(zone, forPlay: false); if (gid == null) return new(); list = _s.Registry.Get(gid) is { } c ? new[] { c } : Array.Empty<Conductor>(); }
+        var found = list.Distinct().Where(c => c.Subscribers().Count > 0).ToList();
+        // HWMP-102: queue-first playback. Speakers listen to the queue they are checked onto ("default", "q:<id>", "jukebox"), not to their zone's old
+        // playback group, so the old lookup above often finds an empty group ("No speaker is playing in that zone"). When it does, look the target up by
+        // queue membership instead: a zone = the queues its speakers are checked onto, a queue = that queue, the house = the Main Queue (else every queue).
+        if (found.Count == 0 && zone != Everywhere) found = QueueFirstTargets(zone);
+        return found;
+    }
+
+    /// <summary>HWMP-102: the queue id a speaker is checked onto, or null when it is on no queue (silent) or unknown.</summary>
+    private string? QueueOf(string playerId)
+    {
+        if (_s.Registry.IsSilent(playerId)) return null;
+        var g = _s.Registry.GroupOf(playerId);
+        return g == ConductorRegistry.SilentGroupId ? null : g;
+    }
+
+    private List<Conductor> Listening(IEnumerable<string> queueIds)
+        => queueIds.Distinct().Select(id => _s.Registry.Get(id)).Where(c => c != null && c.Subscribers().Count > 0).Select(c => c!).Distinct().ToList();
+
+    /// <summary>HWMP-102: queue-first lookup of the streams an announcement should play on (see <see cref="Targets"/>).</summary>
+    public List<Conductor> QueueFirstTargets(string? zone)
+    {
+        try
+        {
+            var devs = _s.Zones.Zones();
+            if (zone == null || zone == Conductor.DefaultGroupId)
+            {
+                var main = Listening(new[] { Conductor.DefaultGroupId });
+                if (main.Count > 0 || zone != null) return main;
+                // no zone given and the Main Queue has nobody listening: every queue someone is listening to
+                return Listening(devs.Select(d => QueueOf(d.PlayerId)).Where(q => q != null).Select(q => q!));
+            }
+            List<long>? members = null;
+            if (zone.StartsWith("g:") && long.TryParse(zone.AsSpan(2), out var zid)) members = _s.Zones.Groups().FirstOrDefault(g => g.Id == zid)?.DeviceIds;
+            else if (zone.StartsWith("zg:") && long.TryParse(zone[3..].Split('#')[0], out var oid)) members = _s.Zones.Groups().FirstOrDefault(g => g.Id == oid)?.DeviceIds;
+            if (members != null)
+            {
+                var set = members.ToHashSet();
+                return Listening(devs.Where(d => set.Contains(d.Id)).Select(d => QueueOf(d.PlayerId)).Where(q => q != null).Select(q => q!));
+            }
+            if (_s.Registry.Exists(zone)) return Listening(new[] { zone });   // a queue id ("q:<id>", "jukebox")
+            return new();
+        }
+        catch (Exception e) { try { _s.Log?.Invoke("announce: queue lookup failed: " + e.Message); } catch { } return new(); }
+    }
+
+    /// <summary>HWMP-102: a target exists when it is an old playback group / queue the registry knows, or a zone ("g:&lt;id&gt;", "zg:&lt;id&gt;").
+    /// Unlike <c>ResolveZone(forPlay: true)</c> this never claims a zone, so announcing to a smaller zone no longer splits it off its larger zone.</summary>
+    public bool KnownTarget(string zone)
+    {
+        try
+        {
+            if (_s.Links.ResolveZone(zone, forPlay: false) != null) return true;
+            string? n = zone.StartsWith("g:") ? zone[2..] : zone.StartsWith("zg:") ? zone[3..].Split('#')[0] : null;
+            return n != null && long.TryParse(n, out var id) && _s.Zones.Groups().Any(g => g.Id == id);
+        }
+        catch { return false; }
     }
 
     /// <summary>Starts an announcement. Returns the session, or an error for the page.</summary>
@@ -60,7 +123,7 @@ public sealed class AnnounceService : IDisposable
         lock (_l)
         {
             if (_cur is { Ended: false } busy && NowMs() - busy.LastDataMs < IdleEndMs) return (null, $"{BusyText} ({busy.By})");
-            if (zone != null && zone != Everywhere && _s.Links.ResolveZone(zone, forPlay: true) == null) return (null, "no such zone");
+            if (zone != null && zone != Everywhere && !KnownTarget(zone)) return (null, "no such zone");
             var targets = Targets(zone); if (targets.Count == 0) return (null, NoSpeakersText);
             _cur?.Mixers.ForEach(m => m.Mix.End());
             bool ch = chime ?? ChimeDefault();

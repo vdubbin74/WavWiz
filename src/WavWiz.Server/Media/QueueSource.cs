@@ -54,6 +54,8 @@ public sealed class QueueSource : ISampleSource, IDisposable
     public int? RateBreakIndex { get; private set; }
     private bool RateBreak(int idx) => RateOf != null && RateOf(_items[idx]) != Rate;
     public int CurrentIndex { get { lock (_l) return _index; } }
+    /// <summary>HWMP-162: while a receiver feed (AirPlay, Spotify Connect, audio input) plays, the stream reads only a small lead ahead of now.</summary>
+    public int? LiveAheadMs { get { lock (_l) return _cur is LiveFeed.Decoder ? LiveFeed.ReadAheadMs : null; } }
 
     public int Read(Span<float> dst, int frames)
     {

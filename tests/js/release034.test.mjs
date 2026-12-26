@@ -15,7 +15,7 @@ test('H1 manifest + iOS meta + service worker rules', async () => {
   assert.equal(m.name, 'WavWiz'); assert.equal(m.id, '/'); assert.equal(m.scope, '/'); assert.ok(m.description);
   assert.ok(m.icons.some(i => i.sizes === '192x192' && i.purpose === 'any')); assert.ok(m.icons.filter(i => i.purpose === 'maskable').length >= 2);
   const html = readFileSync(join(srcWeb, 'index.html'), 'utf8');
-  for (const re of [/rel="apple-touch-icon" sizes="180x180" href="\/assets\/logo-180\.png(\?v=[\w.]+)?"/,   /* 0.7.0 item 5c: F237 added sizes + a cache-buster */ /apple-mobile-web-app-capable" content="yes"/, /name="mobile-web-app-capable" content="yes"/, /apple-mobile-web-app-title" content="WavWiz"/, /status-bar-style" content="black"/ /* 0.7.0 item 5c: F161 made the Home Screen status bar opaque (black-translucent blurred the header) */]) assert.match(html, re);
+  for (const re of [/rel="apple-touch-icon" sizes="180x180" href="\/assets\/logo-180\.png(\?v=[\w.]+)?"/,   /* 0.7.0 item 5c: F237 added sizes + a cache-buster */ /apple-mobile-web-app-capable" content="yes"/, /name="mobile-web-app-capable" content="yes"/, /apple-mobile-web-app-title" content="WavWiz Premium"/ /* HWMP-173: Premium 0.1.0 named the Home Screen app "WavWiz Premium" */, /status-bar-style" content="black"/ /* 0.7.0 item 5c: F161 made the Home Screen status bar opaque (black-translucent blurred the header) */]) assert.match(html, re);
   const sw = readFileSync(join(srcWeb, 'sw.js'), 'utf8');
   assert.match(sw, /'wavwiz-shell-' \+ VERSION/); assert.match(sw, /startsWith\('\/api\/'\)/); assert.match(sw, /fetch\(req\)\.then/, 'network first');
   assert.match(sw, /k !== CACHE\).map\(k => caches\.delete/, 'old caches dropped on activate');

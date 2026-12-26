@@ -42,7 +42,7 @@ public class Release040Stage1Tests
         TestMedia.Tone(t.File("a.flac"), 3, 440, "A");
         await Task.Delay(300); Assert.False(r.Default.PumpArmed);                         // nothing playing: no timer
         r.Split("d1"); var g = r.Get("p:d1")!; await Task.Delay(300); Assert.False(g.PumpArmed); Assert.True(g.IsIdle);
-        g.PlayItems(new[] { Item(t.File("a.flac"), "A", 3000) }); Assert.True(g.PumpArmed); Assert.False(r.Default.PumpArmed);
+        g.SetRepeat(RepeatMode.Off); g.PlayItems(new[] { Item(t.File("a.flac"), "A", 3000) }); Assert.True(g.PumpArmed); Assert.False(r.Default.PumpArmed);
         await Task.Delay(5000);                                                           // played to the end, then goes quiet again
         Assert.Equal("stopped", g.Now().State); Assert.False(g.PumpArmed);
         g.Pause(); Assert.False(r.Default.PumpArmed);

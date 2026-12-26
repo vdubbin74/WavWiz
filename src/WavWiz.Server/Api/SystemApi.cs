@@ -9,10 +9,10 @@ public static class SystemApi
 {
     private static readonly Dictionary<string, (double Min, double Max)> NumericSettings = new()
     {
-        ["bt.defaultLatencyMs"] = (0, 1000), ["wired.defaultLatencyMs"] = (0, 1000), ["calibration.recheckDays"] = (1, 365), ["calibration.winLatencyChangeMs"] = (1, 500), ["library.rescanHours"] = (0, 168),
+        ["bt.defaultLatencyMs"] = (0, 1000), ["wired.defaultLatencyMs"] = (0, 1000), ["airplay.defaultLatencyMs"] = (0, 1000), ["dlna.defaultLatencyMs"] = (0, 1000), ["calibration.recheckDays"] = (1, 365), ["calibration.winLatencyChangeMs"] = (1, 500), ["library.rescanHours"] = (0, 168),
         ["airplay.levelDb"] = (0, 6), [Announce.AnnounceService.LevelKey] = (-12, 6), ["spotify.levelDb"] = (0, 6), ["playback.crossfadeSec"] = (0, 12), ["calibration.testLevelDb"] = (-40, -6),
     };
-    private static readonly HashSet<string> BoolSettings = new() { "tls.redirect", "ui.checklistDismissed", "spotify.enabled", "library.onlineArt", Media.LiveLimiter.SettingKey, Announce.AnnounceService.ChimeKey };   // 0.7.2: live.limiter, announce.chime
+    private static readonly HashSet<string> BoolSettings = new() { "tls.redirect", "ui.checklistDismissed", "spotify.enabled", "airplay.enabled", "library.onlineArt", Media.LiveLimiter.SettingKey, Announce.AnnounceService.ChimeKey };   // 0.7.2: live.limiter, announce.chime
     private static readonly HashSet<string> StringSettings = new() { "server.name", "acoustid.apiKey" };
     private static readonly Dictionary<string, string[]> ChoiceSettings = new() { ["playback.replayGain"] = Media.Loudness.Modes, ["calibration.micDefault"] = new[] { "pc", "phone", "ear" }, ["playback.streamRate"] = new[] { "48000", "96000" } };     // 0.4.9 F77     // 0.1.3
 
@@ -89,11 +89,15 @@ public static class SystemApi
             }
             foreach (var p in b.EnumerateObject()) s.Db.SetSetting(p.Name, p.Value.GetRawText());
             if (b.TryGetProperty("spotify.enabled", out _)) s.Spotify?.Apply();
+            if (b.TryGetProperty(Receivers.AirPlayReceiver.EnabledKey, out _)) { if (s.ZoneRecv != null) s.ZoneRecv.Sync(); else if (s.AirPlay is { } apS) { if (apS.HouseEnabled) apS.Start(); else apS.Stop(); } s.Discovery?.AnnounceSoon(); }   // HWMP-156: AirPlay switch stops/starts the house receiver now
             if (b.TryGetProperty("airplay.levelDb", out var apLv) && apLv.ValueKind == JsonValueKind.Number) s.AirPlay?.SetLevelDb(apLv.GetDouble());
             if (b.TryGetProperty("spotify.levelDb", out var spLv) && spLv.ValueKind == JsonValueKind.Number) s.Spotify?.SetLevelDb(spLv.GetDouble());
             if (b.TryGetProperty("airplay.levelDb", out _) || b.TryGetProperty("spotify.levelDb", out _)) s.ZoneRecv?.ApplyLevels();   // 0.7.1 t2075: each zone's own name too, live
             if (b.TryGetProperty(Media.LiveLimiter.SettingKey, out _)) { s.AirPlay?.ApplyLevelGain(); s.Spotify?.ApplyLevelGain(); s.ZoneRecv?.ApplyLevels(); s.Inputs?.ApplyLevels(); }   // 0.7.2: limiter on/off, live
             s.Events.Publish("settings"); foreach (var z in s.Zones.Zones()) if (s.Audio.Get(z.PlayerId) is { } ps) s.Zones.PushZone(ps);
+            // HWMP-108: a changed AirPlay / DLNA default delay reaches those speakers now (they are not player sessions, so PushZone above skips them)
+            if (b.TryGetProperty("airplay.defaultLatencyMs", out _) || b.TryGetProperty("dlna.defaultLatencyMs", out _))
+                foreach (var z in s.Zones.Zones()) if (z.PlayerId.StartsWith("airplay:", StringComparison.Ordinal) || z.PlayerId.StartsWith("dlna:", StringComparison.Ordinal)) s.Zones.ExternalPatched?.Invoke(z.PlayerId);
             return Results.Json(new { ok = true });
         }).Req(Role.Admin);
 
@@ -226,6 +230,7 @@ public static class SystemApi
             try { s.LastScan = s.Library.Scan(s.Stop.Token); }
             catch (Exception e) { s.LastScan = new Library.ScanResult(0, 0, 0, 0, 1, TimeSpan.Zero, new() { e.Message }); }
             finally { s.Scanning = false; s.Events.Publish("library"); }
+            if (!s.Stop.IsCancellationRequested) Library.OnlineArtLookup.AfterScan(s.Art, s.Library);   // Phase 3: the lookup runs after the scan, not while browsing
         });
     }
 
@@ -247,8 +252,8 @@ public static class SystemApi
         var spSt = WavWiz.Server.Receivers.HelperHints.Status(s.Spotify?.Installed ?? false, spPath, s.Spotify?.LastError, win);
         return new
         {
-            airplay = new { name = Receivers.AirPlayReceiver.Name, enabled = s.Cfg.AirPlay, installed = s.AirPlay?.Installed ?? false, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, port = s.Cfg.AirPlayPort, inSession = s.AirPlay?.InSession ?? false, title = s.AirPlay?.Title, lastSender = s.AirPlay?.LastSender, levelDb = s.AirPlay?.LevelDb ?? 0, lastError = s.AirPlay?.LastError, restarts = s.AirPlay?.Restarts ?? 0, path = apPath, hint = apSt.Hint, shortHint = apSt.ShortHint },
-            houseReady = s.ZoneRecv?.HouseAllowed ?? true,   // 0.7.1 t2078u: false = "WavWiz – Everywhere" hidden until a speaker in a zone is online
+            airplay = new { name = Receivers.AirPlayReceiver.Name, enabled = s.AirPlay?.HouseEnabled ?? s.Cfg.AirPlay, installed = s.AirPlay?.Installed ?? false, running = s.AirPlay?.Running ?? false, ready = s.AirPlay?.Ready ?? false, port = s.Cfg.AirPlayPort, inSession = s.AirPlay?.InSession ?? false, title = s.AirPlay?.Title, lastSender = s.AirPlay?.LastSender, levelDb = s.AirPlay?.LevelDb ?? 0, lastError = s.AirPlay?.LastError, restarts = s.AirPlay?.Restarts ?? 0, path = apPath, hint = apSt.Hint, shortHint = apSt.ShortHint },
+            houseReady = s.ZoneRecv?.HouseAllowed ?? true,   // 0.7.1 t2078u: false = "WavWiz – Everywhere" hidden until a connected speaker is checked onto a queue
             spotify = new { name = Receivers.SpotifyReceiver.Name, enabled = s.Spotify?.Enabled ?? false, installed = s.Spotify?.Installed ?? false, running = s.Spotify?.Running ?? false, port = s.Cfg.SpotifyPort, inSession = s.Spotify?.SessionActive ?? false, title = s.Spotify?.Title, user = s.Spotify?.User, levelDb = s.Spotify?.LevelDb ?? 0, zeroconfFallback = s.Spotify?.ZeroconfFallback ?? false, lastError = s.Spotify?.LastError, restarts = s.Spotify?.Restarts ?? 0, path = spPath, hint = spSt.Hint, shortHint = spSt.ShortHint, hookInstalled = s.Spotify?.HookInstalled ?? false, hookPath = s.Spotify?.HookPath },
         };
     }

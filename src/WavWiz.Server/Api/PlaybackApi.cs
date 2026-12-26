@@ -137,6 +137,8 @@ public static class PlaybackApi
     public static IResult? Zone(Services s, HttpContext c, JsonElement body, out Conductor cond)
     {
         var zid = c.Request.Query["zoneId"].FirstOrDefault() ?? body.Str("zoneId");
+        // Premium r5: zone limit of a User account (house group = no zone = not allowed for a limited account); reads stay open
+        if (c.Request.Method != "GET" && !AuthService.AllowsZone(c.Who(), zid)) { cond = s.Conductor; return Ext.Bad("your account can't control this zone", 403); }
         // 0.4.1: "g:<zone id>" names a zone (play inside a smaller zone claims its devices automatically); an unknown zone only falls back to the house group for reads
         bool play = c.Request.Method != "GET" && (c.Request.Path.Value!.EndsWith("/stream/play") || c.Request.Path.Value!.EndsWith("/stream/resume"));
         var gid = s.Links != null && !string.IsNullOrWhiteSpace(zid) ? s.Links.ResolveZone(zid, play) : (s.Registry.Exists(zid) ? zid : null);
@@ -175,12 +177,23 @@ public static class PlaybackApi
 
         g.MapPost("/stream/play", async (HttpContext c) =>
         {
-            var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; var items = ResolveItems(s, b, out var err);
+            var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad;
+            // HWMP-133 (Trevor: after stopping a loopback input, the zone still showed the previous radio station, but Play said "no tracks given"):
+            // the Play button on a stopped queue sends a bare POST /stream/play {} (no kind). With songs (or a radio station) still in the queue,
+            // that means "play what is in the queue": restart it from the current item, like Resume. An empty queue keeps the old answer.
+            if ((b.ValueKind != JsonValueKind.Object || b.Str("kind") == null) && cd.Queue().Count > 0)
+            {
+                AirPlay.AirPlaySpeakers.RetryOnPlay();
+                cd.Resume();
+                return Results.Json(new { ok = true, resumed = true });
+            }
+            var items = ResolveItems(s, b, out var err);
             if (err != null) return Ext.Bad(err); if (items.Count == 0) return Ext.Bad("nothing to play");
             if (NoLiveInJukebox(s, cd, items) is { } live) return live;   // 0.6.9 #27
             int index = (int)(b.Long("index") ?? 0); long start = b.Long("startMs") ?? 0;
             if (b.Bool("enqueue") == true) { bool was0 = cd.Queue().Count == 0; cd.Add(items, b.Bool("next") == true); LinkAfterPlay(s, cd, b, was0); return Results.Json(new { ok = true, added = items.Count }); }
             var undo = s.QHistory.Snapshot(cd, "Before Play now");   // Play now replaces the queue: keep what was there for Undo / Recent queues
+            AirPlay.AirPlaySpeakers.RetryOnPlay();   // Dec 14 2026: every play retries AirPlay members whose session died (Kitchen never rejoined)
             cd.PlayItems(items, index, start); MarkFirstSound(s); LinkAfterPlay(s, cd, b, true); return Results.Json(new { ok = true, queueUndo = undo });
         }).Req(Role.Control);
 
@@ -280,8 +293,10 @@ public static class PlaybackApi
         }).Req(Role.Control);
 
         void Simple(string path, Action<Conductor> act) => g.MapPost(path, async (HttpContext c) => { var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; act(cd); return Results.Json(new { ok = true }); }).Req(Role.Control);
-        Simple("/stream/pause", cd => cd.Pause()); Simple("/stream/resume", cd => cd.Resume()); Simple("/stream/stop", cd => cd.Stop());
-        Simple("/stream/next", cd => { s.Keep.FillForSkip(cd); cd.Next(); });   // 0.6.8-#3: Skip works in Keep playing Simple("/stream/prev", cd => cd.Prev());
+        Simple("/stream/pause", cd => cd.Pause()); Simple("/stream/resume", cd => { AirPlay.AirPlaySpeakers.RetryOnPlay(); cd.Resume(); }); Simple("/stream/stop", cd => cd.Stop());
+        // 0.6.8-#3: Skip works in Keep playing. Dec 16 2026 (Trevor, lock screen next / previous): on a radio station next / previous step through My stations, like the Sonos buttons.
+        Simple("/stream/next", cd => { if (cd.Now().Item?.Kind == "radio") { Features.RadioStations.StepStation(s.Db, cd, 1); return; } s.Keep.FillForSkip(cd); cd.Next(); });
+        Simple("/stream/prev", cd => { if (cd.Now().Item?.Kind == "radio") { Features.RadioStations.StepStation(s.Db, cd, -1); return; } cd.Prev(); });
         g.MapPost("/stream/jump", async (HttpContext c) => { var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; cd.Jump((int)(b.Long("index") ?? -1)); return Results.Json(new { ok = true }); }).Req(Role.Control);
         g.MapPost("/stream/seek", async (HttpContext c) =>
         {
@@ -498,8 +513,10 @@ public static class PlaybackApi
 
     private static object ListRadio(Services s)
     {
-        var rows = s.Db.Query("SELECT id,name,url,genre,favorite,logo_url FROM radio_station ORDER BY favorite DESC, name COLLATE NOCASE, id",
-            r => new { id = r.GetInt64(0), name = r.GetString(1), url = r.GetString(2), genre = r.IsDBNull(3) ? null : r.GetString(3), favorite = r.GetInt32(4) != 0, logoUrl = r.IsDBNull(5) ? null : r.GetString(5) });
+        // HWMP-180: playCount / lastPlayedAt (saved stations only) ride along for the Home "Recent radio stations" row; the list order is unchanged.
+        var rows = s.Db.Query("SELECT id,name,url,genre,favorite,logo_url,play_count,last_played_at FROM radio_station ORDER BY favorite DESC, name COLLATE NOCASE, id",
+            r => new { id = r.GetInt64(0), name = r.GetString(1), url = r.GetString(2), genre = r.IsDBNull(3) ? null : r.GetString(3), favorite = r.GetInt32(4) != 0, logoUrl = r.IsDBNull(5) ? null : r.GetString(5),
+                playCount = r.IsDBNull(6) ? 0 : r.GetInt64(6), lastPlayedAt = r.IsDBNull(7) ? null : r.GetString(7) });
         return Features.RadioOrder.Apply(rows, Features.RadioOrder.Load(s.Db), r => r.id);
     }
 

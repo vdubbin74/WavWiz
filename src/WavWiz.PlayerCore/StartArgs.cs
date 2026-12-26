@@ -6,7 +6,7 @@ namespace WavWiz.PlayerCore;
 public static class StartArgs
 {
     /// <summary>Single-instance mutex (per Windows session).</summary>
-    public const string MutexName = @"Local\WavWizPlayer";
+    public const string MutexName = @"Local\" + WavWiz.Core.WavWizInfo.AppId + "Player";
     /// <summary>Set by a second manual launch: the running Player brings its window to the front.</summary>
     public const string ShowEventName = @"Local\WavWizPlayer.Show";
     /// <summary>Set by the installer (or "wavwiz-player.exe --exit"): the running Player exits cleanly.</summary>

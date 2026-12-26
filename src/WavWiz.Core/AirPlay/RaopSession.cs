@@ -28,8 +28,8 @@ public sealed class RaopSession : IAsyncDisposable
     public RaopOptions Opt { get; }
     public RtspClient Rtsp { get; } = new();
     public string Sid { get; } = ((uint)Random.Shared.Next()).ToString();
-    public string DacpId { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
-    public uint ActiveRemote { get; } = (uint)Random.Shared.Next();
+    public string DacpId { get; } = DacpIdentity.Id;   // Premium 0.1.4: stable, see DacpIdentity
+    public uint ActiveRemote { get; } = DacpIdentity.ActiveRemote;
     public UdpClient Control { get; private set; } = null!;
     public UdpClient Timing { get; private set; } = null!;
     public UdpClient Audio { get; private set; } = null!;

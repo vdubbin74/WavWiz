@@ -1,0 +1,1316 @@
+/* Premium app glue (hand-written): real-viewport sizing, interaction states, no-blur fallback, 1280px collapse. */
+html.pm body{height:100vh}
+html.pm .app{height:100vh}
+html.pm .main{height:100vh;overflow-y:auto;padding-bottom:130px;scrollbar-width:none}
+html.pm .main::-webkit-scrollbar{display:none}
+html.pm .nav,html.pm .btn,html.pm .ibtn,html.pm .chip,html.pm .sc,html.pm .pp,html.pm .tinyp,html.pm .pills span,html.pm .tabs2 span,html.pm .seg span,html.pm .sw,html.pm .g,html.pm .al .art,html.pm .tile,html.pm .room,html.pm [data-act]{cursor:pointer;user-select:none}
+html.pm .nav:hover{color:#fff}
+html.pm .track{cursor:pointer}
+html.pm .ttl{overflow:hidden;white-space:nowrap}
+html.pm .ttl>span{display:inline-block}
+html.pm .ttl.ell{text-overflow:ellipsis}
+.pm-pop{position:fixed;z-index:40;width:250px;padding:8px;border-radius:20px}
+.pm-pop div{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:550;cursor:pointer}
+.pm-pop div:hover{background:rgba(255,255,255,.08)}
+.pm-pop div svg.i{width:17px;height:17px;color:var(--dim)}
+.pm-pop hr{border:0;height:1px;background:var(--hair);margin:5px 6px}
+.pm-pop .h{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);cursor:default}
+.pm-pop .h:hover{background:none}
+.pm-toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:60;padding:10px 18px;border-radius:99px;font-size:13.5px;font-weight:600}
+html.pm .empty{color:var(--dim);font-size:14px;padding:30px 0}
+html.pm .sheetwrap{position:fixed;inset:0;z-index:20}
+html.pm .sheetwrap .scrim{position:absolute}
+html.pm input.pmin{background:none;border:0;outline:0;color:var(--ink);font:inherit;flex:1;min-width:0}
+html.pm .tip.hidden{display:none}
+html.pm .ann.rec{background:rgba(255,60,0,.35)}
+/* no-blur fallback (spec 2): unsupported backdrop-filter, Reduce transparency, or the user's Glass off */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html.pm .glass{background:#1b1f23}html.pm .scrim{background:rgba(8,10,12,.85)}}
+@media (prefers-reduced-transparency:reduce){html.pm .glass{background:#1b1f23;backdrop-filter:none;-webkit-backdrop-filter:none}html.pm .scrim{background:rgba(8,10,12,.85);backdrop-filter:none}}
+html.pm.noglass .glass{background:#1b1f23;backdrop-filter:none;-webkit-backdrop-filter:none}
+html.pm.noglass .scrim{background:rgba(8,10,12,.85);backdrop-filter:none}
+html.pm.noglass .sheet,html.pm.noglass .pg-room .sh{background:#1a1e22}
+/* 65-inch TV at 300% (~1280 CSS px): collapsed rail and tighter spacing */
+@media (max-width:1400px){
+ html.pm:not(.handset) .app{grid-template-columns:76px 1fr}
+ html.pm:not(.handset) .rail{padding-top:18px}
+ html.pm:not(.handset) .rail .emblem{width:38px;height:38px;margin-bottom:12px}
+ html.pm:not(.handset) .nav{width:60px;font-size:0;gap:0;padding:12px 0}
+ html.pm:not(.handset) .nav.on::before{left:-8px}
+ html.pm:not(.handset) .main{padding:24px 28px 130px}
+ html.pm:not(.handset) .bar{left:96px;right:20px;grid-template-columns:240px 1fr auto;gap:12px}
+ html.pm:not(.handset) .bvol .track{width:60px}
+ html.pm:not(.handset) .pg-home .srch{display:none}
+ html.pm:not(.handset) .pg-library .agrid{grid-template-columns:repeat(5,1fr)}
+ html.pm:not(.handset) .pg-settings{grid-template-columns:260px 1fr;gap:24px}
+ html.pm:not(.handset) .pg-room .sh{left:96px;right:20px;top:20px;bottom:20px}
+}
+@media (max-height:780px){html.pm:not(.handset) .pg-home .room{height:176px;padding:16px 20px}}
+/* phone shell */
+html.pm.handset,html.pm.handset body{width:100%;height:100%;overflow:hidden}
+html.handset .scr{position:fixed;inset:0}
+html.handset .pg{top:env(safe-area-inset-top,0px);overflow-y:auto;padding-bottom:200px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+html.handset .pg::-webkit-scrollbar{display:none}
+html.handset .tabs{bottom:calc(env(safe-area-inset-bottom,0px) - 8px)}
+html.handset .mp{bottom:calc(env(safe-area-inset-bottom,0px) + 64px)}
+html.handset .npw{top:env(safe-area-inset-top,0px)}
+html.handset .zsp{top:env(safe-area-inset-top,0px);overflow-y:auto}
+html.handset .zsheet{top:calc(env(safe-area-inset-top,0px) + 12px)}
+html.handset .sbody{overflow-y:auto;padding-bottom:60px}
+html.handset .sbar,html.handset .hind{display:none}
+
+/* talk tip: first time, then only on hover */
+html.pm .ann:hover .tip.hidden{display:block}
+html.pm .pm-pop div.warn,html.pm .pm-pop div.warn svg.i{color:var(--accent-hi)}
+/* 0.1.0 review fixes: phone */
+html.handset .agrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.handset .al{min-width:0}
+html.handset .bvol .track{width:auto}
+html.handset .zp .ttl{min-width:0}
+html.handset .nph .zp{min-width:0;max-width:calc(100% - 120px)}
+html.handset .where .grow{min-width:0}
+html.handset .zc2 .h h3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.handset .zc2 .h .chip{flex:none;white-space:nowrap}
+/* full-screen Now Playing: the 1496x1000 design scaled by --npk (set from the window size) */
+html.pm .pg-np{--rw:104px}
+@media (max-width:1400px){html.pm .pg-np{--rw:76px}}
+html.pm .pg-np .amb,html.pm .pg-np .top{left:var(--rw)}
+html.pm .pg-np .pnl.l,html.pm .pg-np .mid{left:calc(var(--rw) + 36px)}
+html.pm .pg-np .stg{position:absolute;left:var(--rw);right:0;top:0;bottom:0;overflow:hidden;pointer-events:none}
+html.pm .pg-np .dsg{position:absolute;left:50%;top:0;width:1496px;height:1000px;margin-left:-748px;transform-origin:50% 0;transform:scale(var(--npk,1));pointer-events:none}
+html.pm .pg-np .dsg>*{pointer-events:auto}
+html.pm .pg-np .ringw{left:328px;pointer-events:none}
+html.pm .pg-np .cov{left:538px;box-shadow:0 50px 100px -20px rgba(0,0,0,.9);border-radius:30px}
+html.pm .pg-np .info{left:0;right:0}
+html.pm .pg-np .ctrl{left:398px}
+html.handset .chip{white-space:nowrap}
+html.handset .qt .chip,html.handset .qt .ibtn{flex:none}
+/* #3 desktop zone panel: per-zone hold-to-talk row, same look as the phone zone panel */
+.pg-room .lc .talk{display:flex;align-items:center;gap:12px;margin-top:16px;padding:10px 14px 10px 10px;border-radius:99px;background:rgba(255,60,0,.12);border:1px solid rgba(255,60,0,.45);cursor:pointer;user-select:none;touch-action:none}
+.pg-room .lc .talk .micb{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(180deg,#ff5a22,#ff3c00);box-shadow:0 8px 20px -8px rgba(255,60,0,.7);flex:none}
+.pg-room .lc .talk b{display:block;font-size:14px;font-weight:600}
+.pg-room .lc .talk small{display:block;font-size:11.5px;color:var(--dim)}
+.pg-room .lc .talk.rec{background:rgba(255,60,0,.35)}
+
+/* Premium title bar (Windows Player with the WavWizChrome/1 token only; html.pmtb) */
+html.pmtb{--pmtb-h:32px}
+html.pmtb .pmtb-bar{position:fixed;left:0;right:0;top:0;height:var(--pmtb-h);z-index:70;display:flex;align-items:center;gap:8px;padding-left:12px;background:#0e1113;border-bottom:1px solid rgba(255,255,255,.06);app-region:drag;-webkit-app-region:drag;user-select:none;-webkit-user-select:none;color:#e8edf0}
+html.pmtb .pmtb-logo{width:16px;height:16px;pointer-events:none}
+html.pmtb .pmtb-name{font-size:12px;font-weight:600;letter-spacing:-.01em;color:rgba(232,237,240,.85);pointer-events:none}
+html.pmtb .pmtb-beta{font-size:9px;font-weight:700;letter-spacing:.12em;color:var(--accent-hi,#ff6a3a);border:1px solid rgba(255,60,0,.4);border-radius:99px;padding:1px 6px;pointer-events:none}
+html.pmtb .pmtb-sp{flex:1}
+html.pmtb .pmtb-ctl{display:flex;align-self:stretch;app-region:no-drag;-webkit-app-region:no-drag}
+html.pmtb .pmtb-btn{width:46px;border:0;margin:0;padding:0;background:transparent;color:rgba(232,237,240,.85);display:grid;place-items:center;cursor:default;app-region:no-drag;-webkit-app-region:no-drag}
+html.pmtb .pmtb-g{font-family:'Segoe Fluent Icons','Segoe MDL2 Assets','Segoe UI Symbol',sans-serif;font-size:10px;line-height:1}
+html.pmtb .pmtb-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+html.pmtb .pmtb-close:hover{background:#c42b1c;color:#fff}
+html.pmtb.pmtb-inactive .pmtb-bar{color:rgba(232,237,240,.5)}
+html.pmtb.pmtb-inactive .pmtb-name,html.pmtb.pmtb-inactive .pmtb-btn{color:rgba(232,237,240,.5)}
+html.pmtb body{padding-top:var(--pmtb-h);box-sizing:border-box}
+html.pmtb body{height:100vh}
+html.pmtb #app{height:calc(100vh - var(--pmtb-h));position:relative}
+html.pmtb .app,html.pmtb .main{height:calc(100vh - var(--pmtb-h))!important}
+html.pmtb .sheetwrap{top:var(--pmtb-h)}
+
+/* Anchored name popover (desktop): opens at the pointer / trigger instead of a centered browser prompt */
+.pm-pop.pm-ask{width:270px;padding:10px;z-index:75}
+.pm-pop.pm-ask input{width:100%;box-sizing:border-box;margin:4px 0 10px;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.35);color:#e8edf0;font:inherit;font-size:13.5px;outline:none}
+.pm-pop.pm-ask input:focus{border-color:var(--accent-hi,#ff6a3a)}
+.pm-ask-b{display:flex;justify-content:flex-end;gap:8px}
+.pm-pop.pm-ask .pm-ask-b button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e8edf0;border-radius:99px;padding:6px 14px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pm-pop.pm-ask .pm-ask-b button.pri{background:var(--accent,#ff3c00);border-color:transparent;color:#fff}
+
+/* Premium 0.1.0: title bar sizing fix (border-box body), panels, sign-in gate, coming-soon markers, phone sheets */
+html.pmtb body{height:100vh;box-sizing:border-box}
+.pm-signin{margin-top:8px;border:1px solid rgba(255,106,58,.55);background:rgba(255,60,0,.16);color:#ffb199;border-radius:12px;padding:6px 6px;font:600 10px/1.15 inherit;cursor:pointer;width:76px}
+.rail .role.notadmin{color:#ffb199}
+.pm-pop.pm-soon .pm-soon-t{padding:6px 12px 2px;font-weight:650;font-size:14px}
+.pm-pop.pm-soon .nt{padding:0 12px 8px}
+.pm-pop.pm-panel{width:340px;max-width:calc(100vw - 16px);padding:12px;z-index:75}
+.pm-pn-h{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:15px}
+.pm-pn-x{border:0;background:transparent;color:var(--dim,#9aa3ab);font-size:14px;cursor:pointer;padding:4px 6px;border-radius:8px}
+.pm-pn-b .nt,.pm-pn-msg{font-size:12.5px;color:var(--dim,#9aa3ab);padding:4px 6px;margin:0}
+.pm-pn-b .bad,.pm-pn-msg.bad{color:#ff8a66}
+.pm-pn-in{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:#e8edf0;font:inherit;font-size:13.5px;outline:none}
+.pm-pn-in:focus{border-color:var(--accent-hi,#ff6a3a)}
+.pm-pn-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.pm-pn-btns button,.pm-pn-row button,.pm-pn-tabs button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e8edf0;border-radius:99px;padding:6px 13px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pm-pn-btns button.pri,.pm-pn-row button.pri,.pm-gate .pri{background:var(--accent,#ff3c00);border-color:transparent;color:#fff}
+.pm-pn-tabs{display:flex;gap:6px;margin-bottom:6px}
+.pm-pn-tabs button.on{background:rgba(255,255,255,.16)}
+.pm-pn-list{max-height:300px;overflow:auto}
+.pm-pn-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;cursor:default}
+.pm-pn-row:hover{background:rgba(255,255,255,.08)}
+.pm-pn-row .grow{flex:1;min-width:0}
+.pm-pn-row b{display:block;font-size:13.5px}
+.pm-pn-row small{display:block;font-size:11.5px;color:var(--dim,#9aa3ab)}
+.pm-pn-row.off{opacity:.55}
+.pm-pn-l{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px}
+.pm-pn-l select{flex:1;margin:0}
+.pm-pn-acts [data-b]{display:block;padding:9px 12px;border-radius:12px;cursor:pointer}
+.pm-pn-acts [data-b]:hover{background:rgba(255,255,255,.08)}
+.pm-pn-acts b{display:block;font-size:13.5px}
+.pm-pn-acts small{display:block;font-size:11.5px;color:var(--dim,#9aa3ab);font-weight:500}
+.pm-sheet{position:fixed;inset:0;z-index:80}
+.pm-sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.pm-sheet .pm-sheet-c{position:absolute!important;left:8px!important;right:8px!important;bottom:8px!important;top:auto!important;width:auto!important;max-height:78vh;overflow:auto;padding:10px}
+.pm-sheet-grip{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.25);margin:2px auto 8px}
+.pm-pop [data-i].kbd{background:rgba(255,255,255,.08)}
+[data-act="classic"]:not([data-what="addspk"]):not([data-what="general"]):not([data-what="jukeboxpage"]){opacity:.55}
+.pm-gate{min-height:100vh;display:grid;place-items:center;background:#0e1113;color:#e8edf0;font-family:"Segoe UI",system-ui,sans-serif}
+.pm-gate-card{width:360px;max-width:calc(100vw - 32px);padding:28px 26px;border-radius:26px;display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.pm-gate-card img{width:44px;height:44px}
+.pm-gate-card h1{margin:0;font-size:22px}
+.pm-gate-card p{margin:0;color:#aab2ba;font-size:13.5px}
+.pm-gate-card label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#aab2ba}
+.pm-gate-card input{padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:#e8edf0;font:inherit}
+.pm-gate-card button{padding:10px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e8edf0;font:inherit;font-weight:600;cursor:pointer}
+.pm-gate-err{color:#ff8a66;font-size:12.5px;min-height:16px}
+
+/* Premium 0.1.0 (item 13): card grids size themselves to the window. Fixed repeat(N,1fr) columns have a min-content floor, so long
+   no-wrap titles stretched tiles and pushed the last column off the right edge at widths below full screen. */
+html.pm:not(.handset) .pg-library .agrid{grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));padding-right:0}
+html.pm:not(.handset) .pg-library .al,html.pm:not(.handset) .pg-library .al .art{min-width:0}
+html.pm:not(.handset) .pg-library .al span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm:not(.handset) .pg-radio .st{grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))}
+html.pm:not(.handset) .pg-radio .s{min-width:0}
+html.pm:not(.handset) .pg-home .grid,html.pm:not(.handset) .pg-zones .grid{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+html.pm:not(.handset) .pg-home .room,html.pm:not(.handset) .pg-zones .rm{min-width:0}
+html.pm:not(.handset) .pg-room .rg{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+html.pm:not(.handset) .pg-room .cd{min-width:0}
+html.pm:not(.handset) .pg-inputs .g{grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
+html.pm:not(.handset) .pg-inputs .in{min-width:0}
+html.pm:not(.handset) .pg-home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+html.pm:not(.handset) .pg-home .tile{min-width:0}
+/* missing art: same-size placeholder (emblem mark on the dark tile) */
+html.pm .al .art.noart,html.pm .tile .art.noart{background-color:#1d2226;background-image:url(/premium/art/emblem.svg)!important;background-size:38%!important;background-repeat:no-repeat!important;background-position:center!important}
+
+/* Premium 0.1.0 (item 13 sweep): two- and three-column page layouts and the bottom bar could not shrink below their content at ~900-1100 CSS px
+   (Settings, Scenes, Queue, Library toolbar, player bar). minmax(0,…) lets the columns shrink; cards keep min-width:0. */
+html.pm:not(.handset) .pg-settings{grid-template-columns:260px minmax(0,1fr)}
+html.pm:not(.handset) .pg-settings .cards{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+html.pm:not(.handset) .pg-settings .card,html.pm:not(.handset) .pg-settings > section{min-width:0}
+html.pm:not(.handset) .pg-scenes .c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,.85fr)}
+html.pm:not(.handset) .pg-scenes .c3 > section{min-width:0}
+html.pm:not(.handset) .pg-queue .cols{grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+html.pm:not(.handset) .pg-queue .cols > *{min-width:0}
+html.pm:not(.handset) .pg-library .toolbar{flex-wrap:wrap;gap:10px}
+html.pm:not(.handset) .bar{grid-template-columns:minmax(0,240px) minmax(0,1fr) auto}
+html.pm:not(.handset) .bar > *{min-width:0}
+html.pm:not(.handset) .bar{grid-template-columns:minmax(0,320px) minmax(0,1fr) minmax(0,auto)}
+
+/* Premium 0.1.0 (Wiz r4 review): tile action buttons (play, +, heart, •••) show only on hover / keyboard focus on desktop, like the A2 render,
+   and scale with the tile (container units) so they never overlap, even on small tiles. */
+html.pm:not(.handset) .al .art{container-type:inline-size}
+html.pm:not(.handset) .pg-library .ov{opacity:0;transition:opacity .15s;padding:6cqw;gap:3cqw;align-items:flex-end}
+html.pm:not(.handset) .al:hover .ov,html.pm:not(.handset) .al:focus-within .ov{opacity:1}
+html.pm:not(.handset) .pg-library .ov .tinyp{width:24cqw;height:24cqw;flex:none}
+html.pm:not(.handset) .pg-library .ov .tinyp svg.i{width:50%;height:50%}
+html.pm:not(.handset) .pg-library .ov .mb{gap:3cqw;min-width:0;flex:none}
+html.pm:not(.handset) .pg-library .ov .mb span{width:18cqw;height:18cqw;flex:none}
+html.pm:not(.handset) .pg-library .ov .mb span svg.i{width:50%;height:50%}
+html.pm .ov [role=button]:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* phone: no hover; a tap plays the tile and long-press opens the action sheet, so the overlay buttons stay hidden */
+html.handset .ov{display:none}
+@media (prefers-reduced-motion:reduce){html.pm:not(.handset) .pg-library .ov{transition:none}}
+
+/* ---- Premium r5: user accounts (render: accounts-*.png, context-menu-user-row.png) ---- */
+html.pm .uav{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#fff;flex:none;background:linear-gradient(135deg,#ff6a2a,#c22a00)}
+html.pm .uav.b{background:linear-gradient(135deg,#12d6c2,#0a7f78)}html.pm .uav.c{background:linear-gradient(135deg,#8b6cff,#4a2fb0)}html.pm .uav.d{background:linear-gradient(135deg,#f2b33d,#b06d0a)}
+html.pm .accs{grid-column:1/-1}
+html.pm .urow{display:flex;align-items:center;gap:14px;padding:12px 4px;border-top:1px solid var(--hair)}
+html.pm .urow .nm{flex:1.3;min-width:0}html.pm .urow .nm b{font-size:14.5px;display:block}html.pm .urow .nm small{color:var(--dim);font-size:12.5px}
+html.pm .urow .la{flex:1;color:var(--dim);font-size:13px}html.pm .urow .dots{color:var(--dim);padding:4px 8px;cursor:pointer;border-radius:10px}html.pm .urow .dots:hover{background:rgba(255,255,255,.08)}
+html.pm .udev{margin:0 0 6px 56px;border-left:1px solid var(--hair2);padding-left:16px}
+html.pm .udev .dh{font-size:11px;letter-spacing:.12em;color:var(--dim);font-weight:650;padding:6px 0 2px;text-transform:uppercase}
+html.pm .udev .dr{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px}html.pm .udev .dr .grow{flex:1;min-width:0}html.pm .udev .dr small{color:var(--dim)}
+html.pm .udev .dr .ic{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.06);color:var(--dim);flex:none}
+html.pm .uhd{display:flex;align-items:center;gap:14px;padding:10px 4px 8px;color:var(--dim);font-size:11px;letter-spacing:.1em;font-weight:650}
+html.pm .card .sr{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--hair)}html.pm .card .sr:first-of-type{border-top:0}
+html.pm .card .sr b{display:block;font-size:14px;font-weight:600}html.pm .card .sr small{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}
+html.pm .card .sm,html.pm .pm-pop .sm{font-size:12.5px;color:var(--dim);line-height:1.45}
+html.pm .btn.dng{color:#ff8a6a;border-color:rgba(255,110,80,.45)}
+html.handset .udev{margin-left:20px}html.handset .urow{gap:12px}html.handset .urow .uav{width:40px;height:40px}
+/* account form popover / sheet */
+html.pm .acc-form,html.pm .pm-pop.pm-panel.acc-form{width:440px}
+html.pm .pm-pop .lb2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:650;margin:14px 0 7px;padding:0;cursor:default}
+html.pm .pm-pop .lb2:hover,html.pm .pm-pop .zms:hover,html.pm .pm-pop .pf:hover,html.pm .pm-pop .seg:hover{background:none}
+html.pm .pm-pop input.inp{width:100%;box-sizing:border-box;height:40px;border-radius:12px;border:1px solid var(--hair2);background:rgba(0,0,0,.28);color:var(--ink);padding:0 12px;font:inherit;font-size:14px}
+html.pm .pm-pop .seg.full{display:flex;padding:3px}html.pm .pm-pop .seg.full span{flex:1;text-align:center;cursor:pointer}
+html.pm .zms{display:flex;flex-wrap:wrap;gap:8px;padding:0}html.pm .zms span{padding:7px 13px;border-radius:99px;border:1px solid var(--hair2);font-size:13px;font-weight:600;color:var(--dim);cursor:pointer}
+html.pm .zms span.on{color:#fff;background:rgba(255,90,30,.18);border-color:rgba(255,110,50,.6)}
+html.pm .pm-pop .pf{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding:0}html.pm .pm-pop .pf .dng{margin-right:auto}
+html.pm .pm-pop .pm-pn-msg.bad{color:#ff8a6a}
+/* "Who's listening?" sign-in (desktop full screen; phone hides the mini player and tab bar because the app is not mounted) */
+html.pm .pm-who{position:fixed;inset:0;overflow:auto;background:radial-gradient(1000px 700px at 10% 0,rgba(255,60,0,.2),transparent 60%),radial-gradient(900px 700px at 100% 100%,rgba(18,214,194,.16),transparent 60%),#0e1113;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;padding:30px 16px;box-sizing:border-box}
+html.pm .pm-who>img{width:64px}html.pm .pm-who h1{font-size:40px;font-weight:700;letter-spacing:-.02em;margin:0}
+html.pm .pm-who-people{display:flex;gap:34px;flex-wrap:wrap;justify-content:center}
+html.pm .pm-who .who{display:flex;flex-direction:column;align-items:center;gap:10px;width:120px;background:none;border:0;color:var(--ink);cursor:pointer;font:inherit}
+html.pm .pm-who .who .uav{width:84px;height:84px;font-size:30px}html.pm .pm-who .who.sel .uav{outline:3px solid var(--accent,#ff3c00);outline-offset:4px}
+html.pm .pm-who .who b{font-size:16px}html.pm .pm-who .who small{color:var(--dim);font-size:12.5px}
+html.pm .pm-who-card{padding:26px 34px 28px;border-radius:30px;display:flex;flex-direction:column;gap:18px;align-items:center;min-width:300px}
+html.pm .pm-who-card .t{font-size:15px;font-weight:600}
+html.pm .pm-who-card input{width:260px;height:44px;border-radius:14px;border:1px solid var(--hair2);background:rgba(0,0,0,.3);color:var(--ink);padding:0 14px;font:inherit}
+html.pm .pm-who-card .pri{height:42px;padding:0 22px;border-radius:99px;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:650;cursor:pointer}
+html.pm .pm-who-card .pri[disabled]{opacity:.35;cursor:default}
+html.pm .pm-who-card a.sm{color:var(--dim);font-size:12.5px}
+html.pm .dots4{display:flex;gap:14px;justify-content:center;align-items:center}html.pm .dots4 i{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim)}html.pm .dots4 i.on{background:#fff;border-color:#fff}html.pm .dots4 .more{font-size:12px;color:var(--dim)}
+html.pm .pin{display:grid;grid-template-columns:repeat(3,72px);gap:12px;justify-content:center}
+html.pm .pin button{height:60px;border-radius:18px;font:inherit;font-size:22px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--hair);cursor:pointer}
+html.pm .pin button.t{background:none;border:0;font-size:14px;color:var(--dim)}
+html.handset .pm-who{justify-content:flex-start;gap:14px;padding-top:70px}html.handset .pm-who>img{display:none}html.handset .pm-who h1{font-size:28px}
+html.handset .pm-who-people{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%}html.handset .pm-who .who{width:auto}html.handset .pm-who .who .uav{width:64px;height:64px;font-size:24px}
+html.handset .pm-who-card{width:100%;padding:20px 12px 14px;gap:12px;min-width:0}html.handset .pin{grid-template-columns:repeat(3,64px)}html.handset .pin button{height:50px}
+/* r5: tile +, heart and ••• on a darker translucent round backdrop (render) */
+html.pm .al .ov .mb span{background:rgba(10,12,14,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
+
+html.pm .accs h3{display:flex;align-items:center;gap:12px}
+html.pm .pm-pop .accf{display:block;padding:0 4px 4px;cursor:default}
+html.pm .pm-pop .accf div{cursor:default}html.pm .pm-pop .accf div:hover{background:none}
+html.pm .pm-pop .accf .lb2,html.pm .pm-pop .accf .sm,html.pm .pm-pop .accf .pm-pn-msg{display:block;padding:0}
+html.pm .pm-pop .accf .pm-pn-msg{margin-top:8px;font-size:12.5px}
+html.pm .pm-pop .accf .zms,html.pm .pm-pop .accf .pf{padding:0}html.pm .pm-pop .accf .seg{padding:3px;border-radius:12px}
+html.pm .pm-pop .accf .zms span,html.pm .pm-pop .accf .seg span,html.pm .pm-pop .accf .btn{cursor:pointer}
+html.pm .pm-pop.acc-conf{width:360px}
+html.handset .pm-sheet .acc-form,html.handset .pm-sheet .pm-pop{width:auto}
+html.handset .pacc{padding:0 4px}html.handset .pacc .back{display:inline-flex;align-items:center;gap:4px;color:var(--dim);font-size:15px;margin:6px 0 10px;cursor:pointer}html.handset .pacc h1{margin:4px 0 14px}html.handset .pacc .card{margin-bottom:14px;padding:16px;border-radius:22px;background:rgba(255,255,255,.05);border:1px solid var(--hair)}html.handset .pacc .card h3{margin:0 0 6px}html.handset .pacc .card .d{color:var(--dim);font-size:13px}
+html.handset .pm-sheet.acc-form,html.handset .pm-sheet.acc-conf{width:auto}
+html.pm .firsts{display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:22px;margin:0 0 18px;border:1px solid rgba(255,110,50,.45)}html.pm .firsts b{display:block;font-size:15px}html.pm .firsts small{display:block;color:var(--dim);font-size:13px;margin-top:3px}html.handset .firsts{margin:8px 12px 12px;flex-wrap:wrap}html.pm .mfr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--hair)}html.pm .pm-pop .mfr b{display:block;font-size:13.5px;word-break:normal;overflow-wrap:break-word}   /* the path wraps after / and \ (<wbr>), never mid-word unless one name is wider than the sheet */html.pm .pm-pop .mfr small{display:block;color:var(--dim);font-size:12px}html.pm .pm-pop .mfr .grow{display:block;flex:1;min-width:0}html.pm .pm-pop .mfadd{display:flex;gap:8px;padding:0}
+html.pm .pm-pop .mfr .btn{flex:none;white-space:nowrap}
+
+/* Premium 0.1.0: AirPlay session errors + per-speaker Test sound */
+html.pm .chip.aperr{color:#ffb199;background:rgba(255,110,80,.16);border-color:rgba(255,110,80,.35)}
+html.pm .aperr-t{font-size:11.5px;line-height:1.35;color:#ffb199;background:rgba(255,110,80,.10);border:1px solid rgba(255,110,80,.28);border-radius:10px;padding:6px 9px;margin-top:6px;white-space:normal}
+html.pm .spt{display:inline-flex;align-items:center;flex:none;margin-left:8px;padding:3px 9px;border-radius:999px;font-size:11.5px;color:var(--teal);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);cursor:pointer;white-space:nowrap}
+html.pm .spt:hover{background:rgba(255,255,255,.12)}
+html.pm .spk .aperr-t{flex-basis:100%}
+
+/* ---- Premium r5: render controls (lib.py CTL) + zone panel Sound / Timing & sync / Output (zone5.js) ---- */
+html.pm .r5 .sr{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--hair)}
+html.pm .r5 .sr:first-of-type{border-top:0}
+html.pm .r5 .sr>.grow>b,html.pm .r5 .sr .t{display:block;font-weight:600;font-size:14px}
+html.pm .r5 .sr small,html.pm .r5 .sm:not(.btn):not(.tabs2){color:var(--dim);font-size:12.2px;line-height:1.45;display:block}
+html.pm .r5 .card h3{display:flex;align-items:center;gap:8px}
+html.pm .r5 .card h3 .chip{margin-left:auto}
+html.pm .r5 .card .d{margin-bottom:8px}
+html.pm .r5 .inp{display:flex;align-items:center;gap:8px;height:36px;border-radius:11px;padding:0 12px;background:rgba(0,0,0,.28);border:1px solid var(--hair2);font-size:13px;color:var(--ink);min-width:0;white-space:nowrap;overflow:hidden}
+html.pm .r5 .inp.phd{color:var(--dim2)}
+html.pm .r5 .inp svg.i{width:15px;height:15px;color:var(--dim);margin-left:auto}
+html.pm .r5 .lr{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:13px;background:rgba(0,0,0,.22);border:1px solid var(--hair);margin-top:8px}
+html.pm .r5 .lr .grow b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .r5 .lr small{color:var(--dim);font-size:11.8px;display:block}
+html.pm .r5 .lr .ic{color:var(--dim);display:grid;place-items:center}
+html.pm .r5 .btn.dng{color:#ff8a6a;border-color:rgba(255,90,60,.35)}
+html.pm .r5 .bts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+html.pm .r5 .fld{display:grid;gap:8px;margin-top:10px}
+html.pm .r5 .f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html.pm .r5 .rng{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--dim);margin-top:10px}
+html.pm .r5 .rng .track{flex:1}
+html.pm .r5 .rng>b{color:var(--ink);font-weight:600;min-width:46px;text-align:right}
+html.pm .r5 .opt{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border-radius:14px;border:1px solid var(--hair);background:rgba(0,0,0,.18);margin-top:8px}
+html.pm .r5 .opt.on{border-color:rgba(18,214,194,.45);background:rgba(18,214,194,.07)}
+html.pm .r5 .opt .rd{width:18px;height:18px;border-radius:50%;border:2px solid var(--dim2);flex:none;margin-top:1px}
+html.pm .r5 .opt.on .rd{border-color:var(--teal);box-shadow:inset 0 0 0 3px #15191c;background:var(--teal)}
+html.pm .r5 .opt b{display:block;font-size:13.5px;font-weight:600}
+html.pm .r5 .opt small{color:var(--dim);font-size:12px}
+html.pm .r5 .ck{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--dim2);flex:none;display:grid;place-items:center}
+html.pm .r5 .ck.on{background:var(--teal);border-color:var(--teal);color:#06201d}
+html.pm .r5 .ck.on svg.i{width:13px;height:13px;stroke-width:2.6}
+html.pm .r5 .tbl{width:100%;border-collapse:collapse;font-size:12.8px;margin-top:6px}
+html.pm .r5 .tbl th{text-align:left;color:var(--dim);font-weight:600;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:6px 6px;border-bottom:1px solid var(--hair)}
+html.pm .r5 .tbl td{padding:8px 6px;border-bottom:1px solid var(--hair)}
+html.pm .r5 .tbl tr:last-child td{border-bottom:0}
+html.pm .r5 .lb2{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:600;margin-top:14px}
+html.pm .r5 .ok{color:var(--teal)}
+html.pm .r5 .warn{color:var(--gold)}
+html.pm .r5 .err{color:#ff7a5c}
+html.pm .r5 .seg.full{display:flex}
+html.pm .r5 .seg.full span{flex:1;text-align:center}
+html.pm .r5 .note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px dashed var(--hair2)}
+html.pm .r5 .rc{overflow:auto}
+html.pm .r5 .cd h4 .chip{margin-left:auto}
+html.pm .r5 .rg2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+html.pm .r5 .rg3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+html.pm .r5 .curve{height:120px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid var(--hair);position:relative;margin-top:12px;overflow:hidden}
+html.pm .r5 .curve svg{position:absolute;inset:0;width:100%;height:100%}
+html.pm .r5 .track[data-z5r],html.pm .r5 .tr[data-z5r]{cursor:pointer;touch-action:none}
+html.pm .r5 .track[data-z5r]:focus-visible,html.pm .r5 .tr[data-z5r]:focus-visible,html.pm .r5 [data-z5]:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+html.pm .r5 .sw[data-z5],html.pm .r5 .seg [data-z5],html.pm .r5 .opt[data-z5],html.pm .r5 .inp[data-z5],html.pm .r5 .btn[data-z5]{cursor:pointer}
+html.pm .r5 .z5peq select,html.pm .r5 .z5peq input{width:100%;min-width:0;height:28px;border-radius:8px;border:1px solid var(--hair2);background:rgba(0,0,0,.28);color:var(--ink);font:inherit;font-size:12px;padding:0 6px}
+html.pm .r5 .z5peq td{padding:5px 4px}
+html.pm .r5 .z5peq td:first-child{color:var(--dim);width:34px}
+html.pm .r5 .z5x{color:var(--dim);cursor:pointer;display:grid;place-items:center}
+html.pm .r5 input.inp.z5in{height:36px;border-radius:11px;border:1px solid var(--hair2);background:rgba(0,0,0,.28);color:var(--ink);font:inherit;font-size:13px;padding:0 8px}
+html.pm .r5 .btn[aria-disabled=true]{opacity:.4;pointer-events:none}
+html.pm .sheetwrap .rc.r5{overflow-y:auto;overscroll-behavior:contain}
+html.pm:not(.handset) .r5 .rg3{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+html.pm:not(.handset) .r5 .rg2{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+html.handset .z5p{position:fixed;inset:0;top:0;z-index:40;overflow-y:auto;background:var(--bg,#0e1114);padding-top:54px}
+html.handset .z5p .zsi{padding:6px 16px 120px}html.handset .z5p .card{padding:16px;border-radius:22px;margin-bottom:12px}html.handset .z5p .card h3{font-size:16px;display:flex;align-items:center;gap:8px}
+html.handset .z5p .zh h1{font-size:28px;font-weight:650;letter-spacing:-.03em;margin-top:3px}html.handset .z5p .zh{margin-bottom:12px}
+html.handset .z5p .back{display:flex;align-items:center;gap:2px;font-size:14px;font-weight:600;margin:0 0 6px -4px;cursor:pointer}html.handset .z5p .back .ib{width:32px;height:32px;display:grid;place-items:center}
+html.handset .z5p .eqg{height:150px}
+
+/* r5 fixes: Test sound appears over the tile on hover / keyboard focus (desktop) so names never wrap; AirPlay error rows keep it visible */
+html.pm:not(.handset) .spk,html.pm:not(.handset) .spp>div{position:relative}
+html.pm:not(.handset) .spk .spt,html.pm:not(.handset) .spp .spt{position:absolute;right:8px;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:rgba(20,24,28,.92);transition:opacity .12s}
+html.pm:not(.handset) .spk:hover .spt,html.pm:not(.handset) .spk:focus-within .spt,html.pm:not(.handset) .spk.bad .spt,html.pm:not(.handset) .spp>div:hover .spt,html.pm:not(.handset) .spp>div:focus-within .spt{opacity:1;pointer-events:auto}
+html.pm:not(.handset) .spk.bad{border-color:rgba(255,110,80,.45)}
+html.pm .chip.aperr{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+html.handset .zc2 .aperr-t,html.handset .unas .aperr-t{margin:-2px 0 8px}
+html.handset .z5p .zh{display:block}
+
+/* Premium r5 calibrate popover / sheet (cal5.js) */
+html.pm .pm-pop.cal5{width:420px;max-width:calc(100vw - 24px)}
+html.pm .cal5 .c5now{margin-top:8px;font-weight:600}
+html.pm .cal5 .c5bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);margin:10px 0 6px;overflow:hidden}
+html.pm .cal5 .c5bar i{display:block;height:100%;width:0;background:var(--teal,#2dd4bf);transition:width .3s}
+html.pm .cal5 .c5log{margin:8px 0 0;padding-left:18px;color:var(--dim)}
+html.pm .cal5 .c5qr{width:132px;height:132px;background:#fff;border-radius:10px;padding:6px;flex:none}
+html.pm .cal5 .note .bts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+html.pm .cal5 table.tbl{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+html.pm .cal5 table.tbl th{text-align:left;color:var(--dim);font-weight:500;padding:4px}
+html.pm .cal5 table.tbl td{padding:6px 4px;border-top:1px solid rgba(255,255,255,.06);vertical-align:top}
+html.pm .cal5 td.warn,html.pm .cal5 .nt.warn{color:#f5b041}
+html.pm .cal5 .c5nudge{display:flex;gap:8px;margin-top:10px}html.pm .cal5 .c5nudge .btn{min-width:48px;justify-content:center}
+html.pm .cal5 .c5qrrow{display:grid;grid-template-columns:132px 1fr;gap:16px;align-items:center;margin-top:6px}html.pm .cal5 .c5qrrow .mono{word-break:break-all}
+html.pm .cal5 .lr .grow b,html.pm .cal5 .sr .grow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}html.pm .cal5 .lr .grow small,html.pm .cal5 .sr .grow small{display:block}
+html.pm .cal5 .lr .grow,html.pm .cal5 .sr .grow{min-width:0}
+
+html.pm .pm-pop.cal5 .lr .grow,html.pm .pm-pop.cal5 .sr .grow,html.pm .pm-pop.cal5 .c5qrrow>div{display:block}
+html.pm .pm-pop.cal5 .btn{padding:0 16px;height:34px;min-width:64px;width:auto;border-radius:17px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex:none}
+html.pm .pm-pop.cal5 .c5nudge .btn{min-width:52px;padding:0 10px}
+
+/* Premium r5 Add a speaker (panels.js addSpeakerPanel) */
+html.pm .pm-pop.add5,html.pm .pm-sheet .add5{width:440px;max-width:calc(100vw - 24px)}
+html.pm .pm-pop .a5tabs{display:flex;padding:3px;border-radius:12px;margin-top:4px}html.pm .pm-pop .a5tabs span{flex:1;text-align:center;padding:7px 4px;font-size:12px;border-radius:9px;cursor:pointer;white-space:nowrap}
+html.pm .pm-pop .a5h{display:flex;align-items:center;justify-content:space-between;margin:12px 0 8px}html.pm .pm-pop .a5sa{display:flex;flex-direction:column;align-items:flex-end;gap:4px;cursor:pointer}
+html.pm .pm-pop .a5r{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);margin-bottom:8px}
+html.pm .pm-pop .a5r .grow{display:block;min-width:0}html.pm .pm-pop .a5r b{display:block;font-size:13px}html.pm .pm-pop .a5r small{display:block;font-size:11.5px;color:var(--dim)}
+html.pm .pm-pop .a5r.added{opacity:.6}html.pm .pm-pop .a5i{opacity:.7;width:18px;text-align:center}html.pm .pm-pop .a5added{font-size:12px;color:var(--dim)}
+html.pm .pm-pop .a5r .btn,html.pm .pm-pop .a5btns .btn,html.pm .pm-pop .a5ip .btn{padding:0 14px;height:32px;border-radius:16px;display:inline-flex;align-items:center;white-space:nowrap;flex:none;width:auto}
+html.pm .pm-pop .a5also{margin-top:6px}html.pm .pm-pop .a5note{margin-top:12px;padding:10px 12px;border-radius:12px;border:1px dashed rgba(255,255,255,.14)}
+html.pm .pm-pop .a5ip{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:10px}
+html.pm .pm-pop .a5btns{justify-content:flex-start;flex-wrap:wrap}
+html.pm .pm-pop .add5 .pm-pn-l,html.pm .pm-pop.add5 .pm-pn-l{padding:14px 0 2px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);font-weight:700}
+html.pm .pm-pop .a5list,html.pm .pm-pop .a5note{display:block}html.pm .pm-pop .a5r b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Premium r5 Settings › Sound / Zones & speakers Advanced (set5.js) */
+html.pm .s5c .tgl{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .s5c .tgl:first-of-type{border-top:0}
+html.pm .s5c .tgl b{display:block;font-size:13.5px;font-weight:600}html.pm .s5c .tgl small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+html.pm .s5rng{display:flex;align-items:center;gap:14px;margin-top:14px;flex:1}html.pm .s5rng .s5v{min-width:52px;text-align:right;font-size:13px}
+html.pm .s5lbl{gap:14px;margin-top:6px;font-size:12.5px;color:var(--dim)}html.pm .s5lbl .s5rng{margin-top:0}
+html.pm .s5sel{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;margin-top:12px}
+html.pm .s5rad{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);margin-top:10px;cursor:pointer}
+html.pm .s5rad.on{border-color:rgba(45,212,191,.5);background:rgba(45,212,191,.08)}
+html.pm .s5rad .rb{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.4);flex:none;margin-top:2px;box-sizing:border-box}
+html.pm .s5rad.on .rb{border-color:var(--teal,#2dd4bf);box-shadow:inset 0 0 0 3px #111;background:var(--teal,#2dd4bf)}
+html.pm .s5rad b{display:block;font-size:13.5px}html.pm .s5rad small{display:block;font-size:12px;color:var(--dim);margin-top:3px}
+html.pm .s5st{display:flex;align-items:center;gap:10px}html.pm .s5st b{min-width:48px;text-align:center;font-size:13px}html.pm .s5st .ibtn{width:30px;height:30px;cursor:pointer}
+html.pm .s5num{width:90px;text-align:right;padding:8px 10px}
+html.pm .s5wide{grid-column:1/-1}
+html.pm .s5c .lr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);margin-top:10px}html.pm .s5c .lr b{display:block;font-size:13px}html.pm .s5c .lr small{display:block;font-size:12px;color:var(--dim)}
+html.pm .s5c .seg span{cursor:pointer}
+html.pm .s5p{padding:0 18px 140px}html.pm .s5p .s5back{display:block;padding:14px 0 10px;color:var(--dim);font-weight:600;cursor:pointer}html.pm .s5p h1{margin:4px 0 14px}
+html.pm .s5p .s5cards{display:flex;flex-direction:column;gap:14px}html.pm .s5p .s5c .tgl{flex-wrap:wrap}
+
+html.pm .s5c input.s5num{width:90px;text-align:right;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:var(--ink,#e8edf0);font:inherit;font-size:13.5px}
+html.pm .s5mic{padding:12px 0;border-top:1px solid rgba(255,255,255,.06)}html.pm .s5mic b{display:block;font-size:13.5px;font-weight:600;margin-bottom:10px}html.pm .s5mic .seg{display:flex}html.pm .s5mic .seg span{flex:1;text-align:center;font-size:12.5px}
+html.pm .s5c .btn.pri{color:#fff}
+/* Premium r5 Input settings / Turn on another input (inp5.js) */
+html.pm .pm-pop.inp5,html.pm .pm-sheet .inp5{width:400px;max-width:calc(100vw - 24px)}
+html.pm .pm-pop.inp5 .s5rad>div,html.pm .pm-pop.inp5 .i5t .grow,html.pm .pm-pop.inp5 .a5r .grow{display:block}
+html.pm .pm-pop.inp5 .s5rad{display:flex}html.pm .pm-pop.inp5 .s5rad b{display:block;font-size:13px}html.pm .pm-pop.inp5 .s5rad small{display:block;font-size:12px;color:var(--dim)}
+html.pm .pm-pop.inp5 .i5g{display:flex;align-items:center;gap:12px;margin-top:12px}html.pm .pm-pop.inp5 .i5g .i5gv{min-width:56px;text-align:right;font-size:13px}
+html.pm .pm-pop.inp5 .i5t{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(255,255,255,.06);margin-top:10px}
+html.pm .pm-pop.inp5 .i5t b{display:block;font-size:13.5px}html.pm .pm-pop.inp5 .i5t small{display:block;font-size:12px;color:var(--dim)}
+html.pm .pm-pop.inp5 .i5sel{display:block;margin-top:10px;cursor:pointer;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);font-size:13px}
+html.pm .pm-pop.inp5 .seg{display:flex;padding:3px;border-radius:12px}html.pm .pm-pop.inp5 .seg span{flex:1;text-align:center;cursor:pointer;white-space:nowrap;font-size:12.5px;padding:6px 10px}
+html.pm .pm-pop.inp5 .btn{padding:0 16px;height:34px;border-radius:17px;display:inline-flex;align-items:center;white-space:nowrap;flex:none;width:auto}
+html.pm .pm-pop.inp5 .pf .ghost{margin-right:auto}
+html.pm .in .acts{flex-wrap:wrap}
+/* Premium r5 This computer tabs (pc5.js) */
+html.pm .pc5tabs{display:flex;padding:3px;border-radius:12px}html.pm .pc5tabs span{cursor:pointer;white-space:nowrap;padding:6px 12px;font-size:12.5px}
+html.pm .s5p .pc5tabs{overflow-x:auto}
+html.pm .pc5tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}html.pm .pc5tbl th{text-align:left;color:var(--dim);font-weight:600;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;padding:6px 4px}html.pm .pc5tbl td{padding:8px 4px;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .s5c a.btn{text-decoration:none;color:inherit}
+/* Premium r5 Settings › Music (mus5.js) */
+html.pm .s5c .m5in{display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:var(--ink,#e8edf0);font:inherit;font-size:13px}
+html.pm .s5c .m5row{display:flex;gap:8px;align-items:center;margin-top:10px}html.pm .s5c .m5row .m5in{margin:0;flex:1}
+html.pm .s5c .m5two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html.pm .s5c .lr .btn{flex:none;margin-left:6px}html.pm .s5c .btn.dng{color:#ff8a7a}
+/* Premium r5 Appearance (look5.js) */
+html.pm .l5th{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+html.pm .l5t{padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);cursor:pointer;text-align:center;font-size:11.5px}
+html.pm .l5t i{display:block;height:24px;border-radius:7px;margin-bottom:6px}html.pm .l5t.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+html.pm .l5t i.cu{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.25) 0 6px,transparent 6px 12px)!important}
+html.pm .l5seg,html.pm .l5grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}html.pm .l5seg{grid-auto-flow:column;grid-template-columns:none}
+html.pm .l5seg span,html.pm .l5grid span{padding:8px 6px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);text-align:center;font-size:12px;cursor:pointer}
+html.pm .l5seg span.on,html.pm .l5grid span.on{border-color:color-mix(in srgb,var(--teal) 60%,transparent);background:color-mix(in srgb,var(--teal) 12%,transparent);color:var(--teal)}
+html.pm .l5cu{gap:16px;margin-top:10px;font-size:12.5px;color:var(--dim)}html.pm .l5cu input{vertical-align:middle;margin-left:6px;width:40px;height:26px;border:0;background:none}
+html.pm .s5p .l5th{grid-template-columns:repeat(3,1fr)}html.pm .s5p .l5grid{grid-template-columns:repeat(2,1fr)}
+html.pm.pm-reduce *,html.pm.pm-reduce *::before,html.pm.pm-reduce *::after{animation-duration:.001s!important;transition-duration:.001s!important}
+html.pm.pm-flat .track i{background:var(--accent)!important}
+/* Premium r5 Sharing & access (share5.js) */
+html.pm .cards:has(.sh5grid){display:block}
+html.pm .sh5grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+html.pm .s5p .sh5grid{grid-template-columns:1fr}
+html.pm .sh5wide{grid-column:1/-1}
+html.pm .sh5c .tgl{padding:10px 0;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .sh5chip{display:inline-flex;align-items:center;gap:6px}html.pm .sh5chip i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+html.pm .sh5chip.ok{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 45%,transparent)}html.pm .sh5chip.ok i{background:var(--teal)}
+html.pm .sh5warn{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,170,0,.08);border:1px solid rgba(255,170,0,.25);font-size:12.5px;color:#ffcf7a}
+html.pm .sh5note{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);font-size:12px;color:var(--dim)}
+html.pm .sh5pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}html.pm .sh5pick .btn.on{border-color:var(--teal);color:var(--teal)}
+html.pm .sh5qr{display:flex;gap:14px;align-items:flex-start;margin-top:12px;font-size:12.5px}html.pm .sh5qr img,html.pm .sh5pair img{background:#fff;border-radius:12px;padding:6px;flex:none}
+html.pm .sh5qr p{margin:0 0 8px}html.pm .sh5fp{word-break:break-all;color:var(--dim);font-size:11px}
+html.pm .sh5pair{display:flex;gap:14px;align-items:center;margin-top:12px}html.pm .sh5dig{display:flex;gap:6px}
+html.pm .sh5dig span{width:38px;height:50px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);display:grid;place-items:center;font:600 24px/1 var(--mono,monospace)}
+html.pm .s5p .sh5dig span{width:34px;height:46px}
+/* Premium r5 Backup (bk5.js) */
+html.pm .cards:has(.bk5grid){display:block}
+html.pm .bk5grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}html.pm .s5p .bk5grid{grid-template-columns:1fr}
+html.pm .bk5wide{grid-column:1/-1}html.pm .bk5c .tgl{padding:10px 0;border-top:1px solid rgba(255,255,255,.06);gap:12px}
+html.pm .bk5c .tgl .btn{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+html.pm .bk5list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+html.pm .bk5row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+html.pm .bk5row b{display:block;font-size:13px}html.pm .bk5row small{color:var(--dim);font-size:11.5px}html.pm .bk5row .ic{color:var(--dim);display:inline-flex}
+html.pm .pm-pop.bk5pop{min-width:340px}html.pm .bk5tbl{width:100%;margin:10px 0;font-size:12.5px;border-collapse:collapse}
+html.pm .bk5tbl th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);text-align:left;padding:6px}
+html.pm .bk5tbl td{padding:8px 6px;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .bk5pop .pf{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+/* Premium r5 Music › Library view card (mus5.js) */
+html.pm .m5lvc .tgl{padding:10px 0;border-top:1px solid rgba(255,255,255,.06);gap:12px}
+html.pm .m5lvc .seg span{white-space:nowrap}
+html.pm .s5p .m5lvc .tgl{flex-wrap:wrap}html.pm .s5p .m5lvc .tgl .seg{flex-wrap:wrap}
+/* Premium r5 Library pills / list view (lib5.js) */
+html.pm .lb5tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+html.pm .lb5tbl th{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);text-align:left;font-weight:600;padding:8px 10px}
+html.pm .lb5tbl td{padding:8px 10px;border-top:1px solid rgba(255,255,255,.06);color:var(--dim)}html.pm .lb5tbl td b{color:var(--fg,#fff);font-weight:600}
+html.pm .lb5r{cursor:pointer}html.pm .lb5r:hover td{background:rgba(255,255,255,.03)}
+html.pm .lb5th{display:block;width:32px;height:32px;border-radius:7px;background:#222 center/cover}html.pm .lb5th.rd{border-radius:50%}
+html.pm .lb5a{text-align:right;white-space:nowrap;opacity:.0}html.pm .lb5r:hover .lb5a,html.pm .lb5r:focus-within .lb5a{opacity:1}
+html.pm .lb5t{cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+html.pm .lb5t .art{position:relative;aspect-ratio:1;border-radius:14px;background:#1b1b1f center/cover}
+html.pm .lb5g.rd .lb5t .art{border-radius:50%}
+html.pm .lb5t b{font-size:13.5px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html.pm .lb5t span{font-size:12px;color:var(--dim)}
+html.pm .lb5t .ov{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:flex-end;padding:10px;opacity:0;transition:opacity .15s}html.pm .lb5t:hover .ov{opacity:1}
+html.pm .lb5crumb{display:flex;align-items:center;gap:12px;margin:4px 0 14px}html.pm .lb5crumb b{font-size:16px}html.pm .lb5crumb .btn{margin-left:auto;display:inline-flex;gap:6px;align-items:center}
+html.pm .lb5fr{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);margin-bottom:8px;cursor:pointer}
+html.pm .lb5fr small{display:block;color:var(--dim);font-size:11.5px}html.pm .lb5h{margin:16px 0 8px;font-size:15px}
+@media (hover:none){html.pm .lb5a{opacity:1}html.pm .lb5t .ov{opacity:1}}
+html.pm .lb5t .tinyp{width:42px;height:42px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+html.pm .lb5t .tinyp svg{width:18px;height:18px}html.pm .lb5g.rd .lb5t .ov{justify-content:center;align-items:center}
+html.pm .lb5g .lb5t .ov .tinyp{width:42px!important;height:42px!important;min-width:0!important;flex:none!important;position:static!important;transform:none!important}
+html.pm .lb5tbl td{padding:5px 10px;height:40px}html.pm .lb5a .ibtn{width:28px;height:28px;display:inline-grid;place-items:center}
+/* Premium r5 Radio add (radd5.js) */
+html.pm .pm-pop.rad5{min-width:340px}html.pm .rad5 .inp{width:100%;display:block;margin-bottom:8px}
+html.pm .rad5 .rad5h{font-size:12px;color:var(--dim);min-height:16px}html.pm .rad5 .rad5h.bad{color:#ff8a7a}
+html.pm .rad5 .pf{display:flex;justify-content:flex-end;margin-top:10px}
+/* Premium r5 search results (two-line rows) */
+html.pm .pm-pop.pm-srch{min-width:340px;max-width:420px}
+html.pm .pm-pop .pl2{display:flex;flex-direction:column;min-width:0}html.pm .pm-pop .pl2 b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .pm-pop .pl2 small{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Premium r5 Library tools (tools5.js): classic engines in Premium chrome */
+html.pm .t5h{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}html.pm .t5h h1{margin:4px 0}html.pm .t5h p{margin:0;font-size:13px}
+html.pm .t5seg{align-self:center}html.pm .t5body{padding:20px;border-radius:20px;min-height:200px}
+html.pm .t5body .btn.primary{background:var(--accent);color:#fff;border-color:transparent}
+html.pm .t5body h2{font-size:18px}html.pm .t5body table{width:100%}
+/* classic <dialog> as an anchored popover (desktop) or a bottom sheet (phone) */
+html.pm dialog.pm-dlg-pop{position:fixed;margin:0;max-height:calc(100vh - 16px);overflow:auto;border-radius:18px;background:rgba(24,24,30,.97);border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 60px rgba(0,0,0,.55);color:#fff}
+html.pm dialog.pm-dlg-pop::backdrop{background:transparent}
+html.pm dialog.pm-dlg-sheet{position:fixed;margin:0;inset:auto 0 0 0;width:100%;max-width:100%;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;background:rgba(24,24,30,.98);border:0;color:#fff}
+html.pm dialog.pm-dlg-sheet::backdrop{background:rgba(0,0,0,.45)}
+/* Premium r5 bridge: classic engine markup (rip/tags/cleanup/health/tag editor/smart editor) in Premium styling */
+html.pm :is(.t5body,dialog.pm-dlg) :is(button,.btn){font:600 12.5px/1 inherit;font-family:inherit;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;margin:2px 4px 2px 0;min-height:32px}
+html.pm :is(.t5body,dialog.pm-dlg) :is(button.primary,.btn.primary,button[aria-pressed=true],button.on,[aria-selected=true]){background:var(--accent);border-color:transparent;color:#fff}
+html.pm :is(.t5body,dialog.pm-dlg) :is(button.ghost,.linkbtn){background:transparent}
+html.pm :is(.t5body,dialog.pm-dlg) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){font:13px/1.2 inherit;font-family:inherit;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.3);color:#fff;margin:2px 4px 2px 0;min-height:34px}
+html.pm :is(.t5body,dialog.pm-dlg) select option{background:#1b1b22;color:#fff}
+html.pm :is(.t5body,dialog.pm-dlg) :is(.row,.setrow){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+html.pm :is(.t5body,dialog.pm-dlg) :is(.dim,.small){color:var(--dim);font-size:12.5px}html.pm :is(.t5body,dialog.pm-dlg) .grow{flex:1}
+html.pm :is(.t5body,dialog.pm-dlg) :is(h2,h3){margin:0 0 8px;font-weight:650}html.pm :is(.t5body,dialog.pm-dlg) p{margin:6px 0}
+html.pm :is(.t5body,dialog.pm-dlg) table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}
+html.pm :is(.t5body,dialog.pm-dlg) :is(th,td){padding:7px 8px;border-top:1px solid rgba(255,255,255,.07);text-align:left}
+html.pm :is(.t5body,dialog.pm-dlg) th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border-top:0}
+html.pm :is(.t5body,dialog.pm-dlg) .card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:14px;margin:10px 0}
+html.pm :is(.t5body,dialog.pm-dlg) :is(.err,.warn-t,.bad){color:#ff8a7a}
+html.pm dialog.pm-dlg{padding:0;min-width:380px;font-size:13px}
+html.pm dialog.pm-dlg>header{display:flex;align-items:center;gap:8px;padding:14px 16px 6px;font-weight:650;font-size:14px}
+html.pm dialog.pm-dlg>header .ww-close{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;margin:0}
+html.pm dialog.pm-dlg>.body{padding:6px 16px 10px}html.pm dialog.pm-dlg>footer{display:flex;justify-content:flex-end;gap:8px;padding:8px 16px 16px}
+html.pm dialog.pm-dlg>footer .btn.primary{background:var(--accent);border-color:transparent}
+html.pm dialog.pm-dlg :is(.lb-presets,.lb-rules)>*{margin:3px 0}html.pm dialog.pm-dlg .lb-presets{display:flex;flex-wrap:wrap;gap:6px}
+html.pm .t5body .hl-root [role=tablist],html.pm .t5body .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+html.pm dialog.pm-dlg-pop{width:min(580px,calc(100vw - 16px));max-width:min(580px,calc(100vw - 16px))}
+html.pm dialog.pm-dlg img{max-width:132px;max-height:132px;border-radius:12px;object-fit:cover}
+html.pm dialog.pm-dlg :is(input:not([type=checkbox]):not([type=radio]),select){max-width:100%}
+/* Premium r5 scene editor (sched5.js) */
+html.pm .pm-pop.sc5{min-width:420px}html.pm .sc5 .inp{width:100%}
+html.pm .sc5 .lb2{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:12px 0 6px}
+html.pm .sc5ic{display:grid!important;grid-template-columns:repeat(6,1fr);gap:6px}
+html.pm .sc5ic button{height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff;display:grid;place-items:center;cursor:pointer}
+html.pm .sc5ic button.on{border-color:var(--teal);color:var(--teal);background:color-mix(in srgb,var(--teal) 12%,transparent)}
+html.pm .sc5r{display:flex!important;align-items:center;gap:12px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .sc5r b{flex:1;font-size:13px;font-weight:600}html.pm .sc5r input[type=range]{width:120px;accent-color:var(--accent)}html.pm .sc5r .mono{width:40px;text-align:right;font-size:12px}
+html.pm .sc5b{display:flex!important;flex-wrap:wrap;gap:8px;margin-top:12px}html.pm .sc5 .btn.dng{color:#ff8a7a}
+html.pm .sc5 .pf{display:flex!important;justify-content:flex-end;gap:8px;margin-top:12px}html.pm .sc5 .sm{font-size:11.5px;color:var(--dim);margin-top:6px}
+html.pm .c3 .glass.al[data-act]{cursor:pointer}
+html.pm dialog.pm-dlg input[type=range]{accent-color:var(--accent)}
+html.pm .pm-pop.ql5{max-width:360px}html.pm .ql5 .tgl{display:flex!important;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.06);margin-top:10px}
+html.pm .ql5 .tgl small{display:block;color:var(--dim);font-size:11.5px}html.pm .ql5 .nt{margin-top:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12px;color:var(--dim)}
+html.pm .ql5 .sm{font-size:12px;color:var(--dim)}
+/* Premium r5 Jukebox popovers (jb5.js) */
+html.pm .pm-pop.jb5{min-width:340px;max-width:380px}html.pm .jb5 .jb5r{display:flex!important;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06);cursor:pointer;font-size:13px}
+html.pm .jb5 .jb5r input{accent-color:var(--teal);width:16px;height:16px}html.pm .jb5 .tgl{display:flex!important;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}
+html.pm .jb5 .tgl small{display:block;color:var(--dim);font-size:11.5px}html.pm .jb5 .lb2{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:12px 0 4px}
+html.pm .jb5 .inp{width:100%}html.pm .jb5 .sm{font-size:12px;color:var(--dim);margin:6px 0}html.pm .jb5 .pf{display:flex!important;justify-content:flex-end;gap:8px;margin-top:12px}
+/* scene editor: speaker-profile picker per device (classic profileId) */
+html.pm .sc5r .sc5p{max-width:130px;font-size:12px;padding:6px 8px}
+@media (max-width:700px){html.pm .sc5r{flex-wrap:wrap;gap:8px}html.pm .sc5r b{flex:1 1 40%}html.pm .sc5r .sc5p{flex:1 1 40%;max-width:none}html.pm .sc5r input[type=range]{flex:1 1 100%;width:auto;order:5}html.pm .sc5r .mono{order:6}}
+/* phone Scenes & schedules page (phoneScenes): the desktop cards, stacked */
+html.pm .ph5sc .ph{display:block;margin:6px 0 14px}html.pm .ph5sc .c3{display:block}html.pm .ph5sc .c3>*{margin-bottom:16px}
+html.pm .ph5sc .tabs2{display:none}html.pm .ph5sc .glass.sc{min-height:84px}
+/* phone: scene editor sheet stays inside the screen; selects styled; Scenes page cards */
+html.pm .sc5 select.sc5p,html.pm .sc5 select{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 8px;font:inherit;font-size:12.5px}
+html.pm .sc5 select option{background:#1b1b22;color:#fff}
+@media (max-width:700px){html.pm .pm-sheet-c.sc5{box-sizing:border-box;max-width:100vw;width:100%;overflow-x:hidden}html.pm .sc5 *{min-width:0;box-sizing:border-box}html.pm .sc5 input[data-n]{width:100%}html.pm .sc5r .sw{flex:none}}
+html.pm .ph5sc .glass.al{display:block;padding:14px 16px;border-radius:20px;margin-bottom:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+html.pm .ph5sc .glass.al>.row{display:flex;align-items:center;gap:12px}
+html.pm .ph5sc .glass.sleep{display:block;padding:16px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+html.pm .ph5sc .pl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}html.pm .ph5sc .pl>span{padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.12);font-size:13px}
+@media (max-width:700px){html.pm .pm-sheet .pm-sheet-c.sc5{width:calc(100% - 16px)!important;max-width:calc(100% - 16px)!important;min-width:0!important}}
+/* phone: tag editor fields stack label-over-input inside the bottom sheet */
+html.pm dialog.pm-dlg-sheet .te-f{display:flex;flex-direction:column;gap:5px;margin:10px 0}
+html.pm dialog.pm-dlg-sheet .te-l{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+html.pm dialog.pm-dlg-sheet .te-f input{width:100%;box-sizing:border-box}
+/* Scenes & schedules page (desktop + phone): zone chips, alarm cards with day letters, schedule rows */
+html.pm .sc5page .sc5card{min-height:150px;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+html.pm .sc5page .sc5card .rs{display:flex;flex-wrap:wrap;gap:6px}html.pm .sc5page .sc5card .rs span{font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1)}
+html.pm .sc5page .sc5card .rs i{font-style:normal;color:var(--dim)}
+html.pm .al5c{padding:18px 20px!important}html.pm .al5c .tm{font-size:30px;font-weight:600;letter-spacing:-.5px}html.pm .al5c .ap{font-size:12px;color:var(--dim);margin-left:4px;font-weight:600}
+html.pm .al5c .dl{display:flex;gap:6px;margin:10px 0 8px;align-items:center}html.pm .al5c .dl span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;color:var(--dim);border:1px solid rgba(255,255,255,.08)}
+html.pm .al5c .dl span.on{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.2)}html.pm .al5c .dl em{font-style:normal;font-size:12px;color:var(--dim);margin-left:6px}
+html.pm .al5c .meta{font-size:12.5px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}html.pm .al5c .meta b{color:#fff;font-weight:600}
+html.pm .al5s b{font-weight:600}
+/* alarm / schedule editor popover */
+html.pm .pm-pop.pm-panel.al5{width:min(540px,calc(100vw - 16px))!important;max-height:calc(100vh - 16px);overflow:auto}
+html.pm .al5 .al5name{font-weight:600}html.pm .al5 .al5seg{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.04)}
+html.pm .al5 .al5seg span{flex:1;text-align:center;padding:8px 10px;border-radius:10px;font-size:12.5px;cursor:pointer;color:var(--dim)}html.pm .al5 .al5seg span.on{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+html.pm .al5 .al5play{display:flex;gap:8px;align-items:center;flex-wrap:wrap}html.pm .al5 .al5play .al5seg{flex:0 0 auto}html.pm .al5 .al5play select,html.pm .al5 .al5play input{flex:1;min-width:140px}
+html.pm .al5 select.inp{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;width:100%}
+html.pm .al5 select.inp option{background:#1b1b22}
+html.pm .al5 .al5time{display:flex;gap:12px;align-items:center}html.pm .al5 .al5time input{width:130px}
+html.pm .al5 .al5days{display:flex;gap:6px;flex-wrap:wrap}html.pm .al5 .al5days span{padding:6px 8px;border-radius:999px;font-size:12px;cursor:pointer;background:rgba(255,255,255,.04);color:var(--dim);border:1px solid rgba(255,255,255,.08)}
+html.pm .al5 .al5days span.on{background:rgba(255,255,255,.14);color:#fff}
+html.pm .al5 .al5short{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}html.pm .al5 .al5short .btn.on{background:rgba(255,255,255,.16)}
+html.pm .al5 .al5fade{display:flex;gap:10px;align-items:center;margin-top:12px}html.pm .al5 .al5fade input{flex:1;accent-color:var(--accent)}
+html.pm .al5 .al5v{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}html.pm .al5 .al5v input{width:64px}
+html.pm .al5 .al5row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}html.pm .al5 .al5row select{width:auto;min-width:150px}
+html.pm .al5 .al5vol{display:flex;gap:10px;align-items:center;margin:6px 0}html.pm .al5 .al5vol span:first-child{flex:0 0 120px;font-size:12.5px}html.pm .al5 .al5vol input{flex:1;accent-color:var(--accent)}
+html.pm .al5 .al5f{display:flex;gap:8px;align-items:center;margin-top:10px}
+/* Appearance advanced: two columns (Visualizer + EQ style | Effects + Controls) */
+html.pm .l5cols{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}html.pm .l5col{display:flex;flex-direction:column;gap:16px;min-width:0}html.pm .l5col>.card{margin:0}
+@media (max-width:900px){html.pm .l5cols{grid-template-columns:1fr}}
+/* phone Settings > Jukebox page */
+html.pm .jb5pg .jb5card{margin:12px 0;padding:16px}html.pm .jb5pg .jb5card h3{margin:0 0 8px;font-size:16px}
+
+/* Dec 13 2026 (Trevor): no Windows-style text selection / drag ghosting anywhere in the app; text fields stay selectable and editable. */
+html.pm,html.pm body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html.pm input,html.pm textarea,html.pm select,html.pm [contenteditable],html.pm [contenteditable] *,html.pm .t5tag input,html.pm .t5tag textarea,html.pm .pm-ask input{-webkit-user-select:text;user-select:text}
+html.pm img,html.pm svg{-webkit-user-drag:none;user-drag:none}
+/* Dec 13 2026 (Trevor): Library tile hover buttons (+, heart, •••) - the inline SVG sat on the text baseline, up and left of the circle's centre. */
+html.pm .ov .mb span svg.i,html.pm .ov .tinyp svg.i{display:block;margin:auto}
+html.pm:not(.handset) .pg-library .ov{justify-content:flex-start}
+html.pm:not(.handset) .pg-library .ov .mb{margin-left:auto}
+/* the album title rule above (".al span{display:block}") also hit the round + / heart / ••• buttons and turned off their grid centering */
+html.pm:not(.handset) .pg-library .al .ov .mb span{display:grid;place-items:center;overflow:visible}
+/* Dec 13 2026 (Trevor): Enter search results page in the Library view - "Search: …" chip clears back to the Library. */
+html.pm .srq{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+html.pm .srq .srqchip{display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 12px}
+html.pm .srqt td:nth-child(2){width:45%}
+html.pm .srar{display:grid;place-items:center;font-size:26px;font-weight:650;color:rgba(255,255,255,.85)}
+html.pm .pm-pop.pm-srch{overscroll-behavior:contain}
+/* Dec 13 2026 (Trevor, iPhone): long-press must open the app menu, not select text / show the iOS callout. */
+html.pm,html.pm body,html.pm *{-webkit-touch-callout:none}
+html.pm.handset,html.pm.handset body,html.pm.handset *:not(input):not(textarea):not(select):not([contenteditable]):not([contenteditable] *){-webkit-user-select:none;user-select:none}
+html.pm input,html.pm textarea,html.pm [contenteditable]{-webkit-touch-callout:default}
+/* Dec 13 2026 (Trevor): Library ••• tools button moved from the top-right corner to right after the Music / Playlists / Radio / Inputs tab pill. */
+html.pm .libtools5{flex:none;cursor:pointer}
+html.pm:not(.handset) .top2 .libtools5{margin-left:10px;margin-right:auto}
+html.pm.handset .pg .tabs2.t4 + .libtools5{margin-left:8px}
+html.pm.handset .pg .tabs2.t4{flex:0 1 auto;min-width:0}
+html.pm.handset .pg:has(> .tabs2.t4 + .libtools5){}
+html.pm.handset .t4row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+html.pm.handset .t4row .tabs2.t4{flex:1 1 auto;width:auto;margin-bottom:0}
+html.pm.handset .t4row .libtools5{margin-left:0}
+/* Dec 13 2026 (Trevor): Max volume is a real slider; the lock toggles volLocked (lit when locked). */
+html.pm .capctl .track{cursor:pointer}
+html.pm .capctl .track.unlocked i{opacity:.55}
+html.pm .caplk{display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:1px 6px;border-radius:99px}
+html.pm .caplk.on{color:var(--accent,#ff6a3d);background:rgba(255,106,61,.12)}
+/* Dec 13 2026: Unassigned tray highlights as a drop target */
+html.pm .unas.drop,html.pm .tray.drop{outline:2px dashed var(--accent,#ff6a3d);outline-offset:-4px}
+/* Dec 13 2026: Forget speaker confirm */
+html.pm .pm-confirm{max-width:320px}
+html.pm .pm-confirm .d{margin:4px 0 10px;font-size:13px;line-height:1.4;color:var(--dim)}
+html.pm .pm-confirm button.pri.warn{background:#d9443a;border-color:#d9443a;color:#fff}
+/* Dec 13 2026 (HWMP-54 jank): the album tiles' hover buttons each had backdrop-filter:blur(10px), 18+ compositing layers on Library even
+   while hidden. A solid translucent fill looks the same on top of artwork and costs nothing. */
+html.pm .al .ov .mb span{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:rgba(12,12,16,.62)}
+/* Dec 13 2026: fields keep the iOS copy/paste callout */
+html.pm input,html.pm textarea,html.pm [contenteditable],html.pm [contenteditable] *{-webkit-touch-callout:default}
+/* Dec 13 2026: the browser-speaker "Tap anywhere to start sound" overlay (js/room.js) in Premium */
+html.pm .phone-unlock{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(6,8,10,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);cursor:pointer}
+html.pm .phone-unlock .card{max-width:320px;margin:0 20px;padding:26px 22px;border-radius:22px;text-align:center;background:rgba(28,32,38,.92);border:1px solid rgba(255,255,255,.1);color:#fff}
+html.pm .phone-unlock .unlock-icon{width:64px;height:64px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:var(--accent,#ff6a3d);color:#fff}
+html.pm .phone-unlock h2{margin:0 0 8px;font-size:20px}
+html.pm .phone-unlock p{margin:0;color:rgba(255,255,255,.7);font-size:14px;line-height:1.4}
+/* Dec 13 2026 (Trevor): phone height follows the real viewport (iOS keeps 100vh stale after a rotation) and the document never scrolls */
+html.pm.handset{height:var(--app-h,100%);overflow:hidden}
+html.pm.handset body{height:var(--app-h,100%);overflow:hidden;overscroll-behavior:none}
+/* Phone landscape: no landscape layout - a full-screen "Turn your phone upright" cover; everything underneath is hidden and untappable */
+@media (orientation:landscape) and (max-height:500px){
+  html.pm.handset body>*{visibility:hidden!important;pointer-events:none!important}
+  html.pm.handset body::after{content:"\21BB\A Turn your phone upright\A WavWiz works in portrait on a phone.";white-space:pre-line;position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0e1113;color:#e8edf0;font:600 20px/1.6 -apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;visibility:visible;pointer-events:auto}
+}
+/* Dec 13 2026 (layout sweep at 1280 CSS px): Settings > Zones & speakers cards were squeezed into three narrow columns ("Get a code" over the
+   AirPlay tile, "This PC's mic" wrapping); cards now need 340px before another column opens, and the pair row wraps instead of overlapping */
+html.pm:not(.handset) .pg-settings .cards{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
+html.pm .pg-settings .pair{flex-wrap:wrap;gap:12px 20px}
+html.pm .pg-settings .seg span{white-space:nowrap}
+/* Dec 14 2026 (Trevor, iPhone): phone bottom sheets slide up/down and always leave a tappable dimmed strip at the top (sheets5.js) */
+html.handset .pm-sheet .pm-sheet-c{max-height:calc(100% - 72px - env(safe-area-inset-top,0px))!important;overscroll-behavior:contain}
+html.handset .pm-sheet .pm-sheet-grip,html.handset .pm-sheet .pm-pn-h,html.handset .zsheet .grab,html.handset .zsheet .shd{touch-action:none}
+html.handset .pm-sheet .pm-sheet-grip{position:relative;padding:10px 0;background-clip:content-box;box-sizing:content-box}
+html.handset .zsheet .grab{padding:12px 30px;background-clip:content-box;box-sizing:content-box;width:38px}
+html.handset .pm-sheet.pm-gone,html.handset .zsheet.pm-gone{pointer-events:none}
+/* Dec 14 2026 (Trevor, iPhone): Premium never shows the classic full-screen "Tap anywhere to start sound" overlay; a small chip instead */
+html.pm .phone-unlock{display:none!important}
+html.pm .pm-unlockchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(176px + env(safe-area-inset-bottom,0px));z-index:8500;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 6px;border-radius:999px;background:rgba(28,32,38,.94);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);color:#fff;font-size:13px}
+html.pm:not(.handset) .pm-unlockchip{bottom:96px}
+html.pm .pm-unlockchip button{border:0;background:none;color:inherit;font:inherit;padding:6px 10px;border-radius:999px;cursor:pointer}
+html.pm .pm-unlockchip .go{font-weight:600}
+html.pm .pm-unlockchip .x{color:rgba(255,255,255,.6);padding:6px 8px}
+
+/* Dec 14 2026 (Trevor, iPhone): inline Library search results, queue sections, tab row fits 390 px */
+html.handset kbd{display:none!important}
+html.handset .srq{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
+html.handset .srqlist{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+html.handset .srqrow{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px;min-height:48px;cursor:pointer}
+html.handset .srqrow:active{background:rgba(255,255,255,.07)}
+html.handset .srqrow .grow{min-width:0;flex:1}
+html.handset .srqrow b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.handset .srqrow small{display:block;color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .srmore{display:flex;justify-content:center;padding:10px 0 6px}
+html.pm .srerr,html.pm .srbusy{margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);color:var(--dim);font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+html.pm .srerr{color:#ffb199}
+html.handset .qsum{color:var(--dim);font-size:12.5px;margin:2px 4px 6px}
+html.handset .qend{margin:6px 4px 10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.05);color:var(--dim);font-size:13px;line-height:1.4}
+html.handset .qplh{cursor:pointer}
+html.handset .qr.now{background:linear-gradient(90deg,rgba(255,60,0,.16),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.12)}
+html.handset .qr{cursor:pointer}
+html.pm.handset .tabs2.t4 span{padding:8px 8px;gap:4px;font-size:12.5px}
+html.pm.handset .tabs2.t4 span svg.i{width:14px;height:14px}
+
+html.handset .lb5row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 8px;border-radius:12px;cursor:pointer;min-height:44px}
+html.handset .lb5row:active{background:rgba(255,255,255,.07)}
+html.handset .lb5row b{font-size:14.5px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.handset .lb5row small{color:var(--dim);font-size:12.5px;flex:none}
+html.handset .srq~.sh{margin-top:14px}
+
+/* Dec 14 2026 (Trevor, iPhone: "I cannot side scroll the categories, they get cut off on edge of screen"): the phone Library category chips had overflow:hidden.
+   Horizontal chip / tab rows on the phone now scroll sideways with a finger, no scrollbar, with a fade at the right edge. */
+html.handset .pills.sc3,html.handset .rmpills .pills,html.handset .toolbar .pills,html.handset .seg:not(.full),html.handset .pc5tabs{
+  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scrollbar-width:none;overscroll-behavior-x:contain;flex-wrap:nowrap;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+html.handset .pills.sc3::-webkit-scrollbar,html.handset .rmpills .pills::-webkit-scrollbar,html.handset .toolbar .pills::-webkit-scrollbar,html.handset .seg::-webkit-scrollbar,html.handset .pc5tabs::-webkit-scrollbar{display:none}
+html.handset .pills.sc3{padding-right:28px}
+html.handset .pills.sc3 > span,html.handset .rmpills .pills > span,html.handset .toolbar .pills > span{flex:none}
+
+/* Dec 14 2026 (Trevor: volume sliders cannot be moved on phone / stick on PC): sliders own the touch, the page never scrolls or long-presses from them */
+html.pm [data-act="gvol"],html.pm [data-act="gvol"] .track,html.pm [data-act="master"],html.pm [data-act="master"] .track,html.pm [data-act="gcap"],html.pm [data-z5r],html.pm [data-s5r],html.pm .track[role=slider],html.pm input[type=range]{touch-action:none}
+html.pm [data-act="gvol"],html.pm [data-act="master"],html.pm [data-act="gcap"]{cursor:pointer}
+html.pm [data-act="gvol"] .track,html.pm [data-act="master"] .track,html.pm [data-act="gcap"]{min-height:4px}
+html.pm.handset [data-act="gvol"],html.pm.handset [data-act="master"]{padding:12px 0;margin:-12px 0}
+/* Dec 14 2026 (Trevor: volume sliders cannot be moved on phone / stick on PC): sliders own the touch, the page never scrolls or long-presses from them */
+html.pm [data-act="gvol"],html.pm [data-act="gvol"] .track,html.pm [data-act="master"],html.pm [data-act="master"] .track,html.pm [data-act="gcap"],html.pm [data-z5r],html.pm [data-s5r],html.pm .track[role=slider],html.pm input[type=range]{touch-action:none}
+html.pm [data-act="gvol"],html.pm [data-act="master"],html.pm [data-act="gcap"]{cursor:pointer}
+html.pm.handset [data-act="gvol"],html.pm.handset [data-act="master"]{padding:12px 0;margin:-12px 0}
+html.pm [data-act="gcap"]{padding:12px 0;margin:-12px 0;background-clip:content-box}
+/* Dec 14 2026 review: the 12px touch padding made the absolutely placed fill (i) as tall as the padding box = a thick gradient block; keep the fill on the 4px content box */
+html.pm [data-act="gcap"]{height:28px}   /* 4px slider + the 2 x 12px touch padding: the content box (where the grey track is painted) stays 4px */
+html.pm [data-act="gcap"]>i{top:12px;bottom:12px}
+/* Dec 14 2026: phone Home "+ New" = new zone sheet */
+html.handset .pm-newzone .nzin{display:block;width:100%;box-sizing:border-box;height:46px;border-radius:14px;border:1px solid var(--hair2);background:rgba(255,255,255,.06);color:var(--ink);font-size:16px;padding:0 14px;margin:6px 0 12px}
+html.handset .pm-newzone .nzlbl{font-size:12.5px;color:var(--dim);margin:4px 2px 6px}
+html.handset .pm-newzone .nzlist{max-height:38vh;overflow-y:auto}
+html.handset .pm-newzone .nzrow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-top:1px solid rgba(255,255,255,.06)}
+html.handset .pm-newzone .nzrow input{width:22px;height:22px;accent-color:var(--teal)}
+html.handset .pm-newzone .nzrow b{display:block;font-size:14.5px}
+html.handset .pm-newzone .nzrow small{display:block;color:var(--dim);font-size:12px}
+html.handset .pm-newzone .nzbtns{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+html.handset .pm-newzone .nzrow{flex-direction:row}
+html.handset .pg > .hdr h1{white-space:nowrap}
+html.handset .pg > .hdr .ibtn{width:38px;height:38px}
+html.handset .pg > .hdr{gap:8px}
+html.handset .pm-newzone .pm-pop .nzlist{display:block;padding:0}
+html.handset .pm-newzone .pm-pop .nzlbl{display:block;padding:0}
+html.handset .pm-newzone .pm-pop .nzbtns{display:flex;justify-content:flex-end;gap:10px;padding:0;margin-top:14px}
+html.handset .pm-newzone .pm-pop .nzrow{padding:10px 6px}
+html.handset .pm-newzone .pm-pop .nzrow .grow{display:block;padding:0}
+
+/* Dec 14 2026 (Trevor, iPhone: "No way to search for radio stations"): phone Library > Radio shows saved stations + online directory results */
+html.handset .phrres{display:flex;flex-direction:column;gap:6px}
+html.handset .phrres .rr{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:16px;background:var(--glass);border:1px solid var(--hair);min-width:0}
+html.handset .phrres .rr .m{width:42px;height:42px;flex:none;border-radius:11px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:15px}
+html.handset .phrres .rr .grow{flex:1;min-width:0}
+html.handset .phrres .rr b{font-weight:600;font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.handset .phrres .rr small{color:var(--dim);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.handset .phrres .rr .btn,html.handset .phrres .rr .chip,html.handset .phrres .rr .ibtn{flex:none;white-space:nowrap}
+html.handset .pg .sh .quiet{display:flex;gap:12px;color:var(--dim);font-size:13px;font-weight:600;margin-left:auto}
+html.handset .pg .sh .quiet span{display:flex;gap:6px;align-items:center;white-space:nowrap}
+
+/* Dec 14 2026 (Trevor, phone Library Tools: "back to library should be above the other stuff and some items are double wrapping lines") */
+html.handset .t5 .t5backrow{display:flex;margin:0 0 10px}
+html.handset .t5 .t5backrow .chip{white-space:nowrap}
+html.handset .t5h{flex-direction:column;align-items:stretch;gap:12px}
+html.handset .t5seg{align-self:stretch;display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+html.handset .t5seg::-webkit-scrollbar{display:none}
+html.handset .t5seg>span{white-space:nowrap;flex:none}
+
+/* Dec 14 2026 (Trevor, iPhone Library > Artists): clean round artist pictures with no square frame and no always-on play button */
+@media (hover:none){html.pm.handset .lb5t .ov,html.pm.handset .lb5g .lb5t .ov{display:none!important;opacity:0!important}}
+html.handset .lb5g.rd .lb5t .art{border-radius:50%;border:0;box-shadow:none;background-position:center;background-size:cover}
+html.handset .lb5g.rd .lb5t .art::before,html.handset .lb5g.rd .lb5t .art::after{display:none}
+
+/* Dec 14 2026 (Trevor, phone Music folders sheet): the panel header is not a menu row (no tinted hover box), folder rows line up, Remove centred */
+html.pm .pm-pop .pm-pn-h{cursor:default}
+html.pm .pm-pop .pm-pn-h:hover{background:none}
+html.pm .pm-pop .mfr{align-items:center}
+html.pm .pm-pop .mfr .btn{align-self:center;display:inline-flex;align-items:center;justify-content:center;line-height:1.2;overflow:visible}
+html.pm .pm-pop .accf .lb2 + .mfr{border-top:0}
+
+/* Dec 14 2026 (Trevor, iPhone): A-Z rail fitted between the chips and the mini player, finger slide, fisheye + letter bubble */
+html.handset .pg .abc{position:fixed;right:2px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:24px;padding:4px 0;line-height:1;touch-action:none;z-index:6;user-select:none;-webkit-user-select:none}
+html.handset .pg .abc span{display:flex;align-items:center;justify-content:center;flex:1 1 0;width:100%;min-height:0;transition:transform .08s ease,font-size .08s ease}
+html.pm .abc span{cursor:pointer;transition:transform .08s ease}
+/* Dec 14 2026 review: the fisheye grows the GLYPH (font-size) inside its 24px column - scaling the whole cell pushed X/Y/Z out past the rail */
+html.pm .abc span.fx2{font-size:1.2em}
+html.pm .abc span.fx1{font-size:1.5em;color:var(--ink)}
+html.pm .abc span.fx0{font-size:1.85em;font-weight:800;color:#fff}
+html.pm .abc{overflow:hidden;padding-top:10px!important;padding-bottom:10px!important}
+html.pm .abc-bubble{position:fixed;right:32px;transform:translateY(-50%);width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#fff;background:rgba(40,44,50,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 22px rgba(0,0,0,.4);z-index:90;pointer-events:none}
+
+/* Dec 14 2026 (Trevor: "Remote library search results are not populating"): desktop remote song rows in search results had no layout (the row style was phone-only) */
+html.pm:not(.handset) .srqlist{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+html.pm:not(.handset) .srqlist .srqrow{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;min-height:44px;cursor:pointer}
+html.pm:not(.handset) .srqlist .srqrow:hover{background:rgba(255,255,255,.06)}
+html.pm:not(.handset) .srqlist .srqrow .grow{min-width:0;flex:1}
+html.pm:not(.handset) .srqlist .srqrow b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm:not(.handset) .srqlist .srqrow small{display:block;color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Dec 14 2026: remote covers that are missing fall through to the emblem (rmArt stacks it underneath) */
+html.pm .rmal .art,html.pm .rmar .art{background-color:#1d2226;background-size:cover,38%;background-repeat:no-repeat;background-position:center}
+
+/* Dec 14 2026 (Trevor): zone reorder - Home pencil edit mode with drag handles, Move up / Move down */
+html.pm .zeditbar .zebtns{display:flex;gap:8px;flex:none}
+html.pm .zeditbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--hair);font-size:13px;color:var(--dim)}
+html.pm .zc.zedit,html.pm .room.zedit{position:relative;outline:1px dashed rgba(255,255,255,.18);outline-offset:2px}
+/* !important: html.handset .zc > :not(.bg) and the desktop card rules make every child position:relative */
+html.pm .zhd{position:absolute!important;left:6px!important;top:50%!important;margin:0!important;transform:translateY(-50%);width:36px;height:48px;display:grid;place-items:center;color:var(--dim);z-index:3;touch-action:none;cursor:grab;border-radius:10px}
+html.pm .zc.zedit .zt,html.pm .zc.zedit .tags{padding-left:34px}
+html.pm .pg-home .room.zedit{padding-left:46px!important}   /* beats the short-screen .room padding */
+html.pm .qr .gr{touch-action:none;cursor:grab}
+html.pm .zdrag{opacity:.85;box-shadow:0 18px 40px -12px rgba(0,0,0,.8);transform:scale(1.01);z-index:5}
+html.pm .zmove .btn.off{opacity:.4;pointer-events:none}
+html.pm .pg > .hdr .ibtn.on{background:var(--accent,#ff3c00);color:#fff}
+
+/* Dec 14 2026 (Trevor, DuckDuckGo on iPhone: the login password field cannot be typed in): every text field stays selectable / editable,
+   also on the sign-in screen before the Premium class is on <html>, and fields keep the normal touch callout (paste menu). */
+input,textarea,select,[contenteditable],[contenteditable] *{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
+
+/* Dec 14 2026 review: while editing zones the bottom player bar stays opaque (the art row behind it showed through and washed out its controls) */
+html.pm.pm-zedit .bar{background:#15181c!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-color:rgba(255,255,255,.1)}
+/* the tap-to-play chip hugs its content and never rides above a sheet */
+html.pm .pm-unlockchip{width:max-content;max-width:calc(100vw - 24px);z-index:70;white-space:nowrap}
+html.pm:has(.pm-sheet) .pm-unlockchip,html.pm:has(.pm-pop) .pm-unlockchip{display:none}
+html.handset .firsts .grow{flex:1 1 100%}html.handset .firsts .btn{flex:1 1 100%;justify-content:center}   /* Dec 14 2026 review: title and button stack on the phone instead of squeezing the text */
+
+/* Dec 14 2026: generated covers (original WavWiz js/gencover.js) replace the logo placeholder. The tile is dark while its picture loads; the cover
+   picture layers (--cover) are painted by ::after, ABOVE the generated cover svg, so a real cover always shows on top. */
+html.pm .art,html.pm .lb5th,html.pm .cov,html.pm .bg,html.pm .amb .b,html.pm .tile .art{background-image:none!important;background-color:#15181c}
+/* .cov (Now Playing, absolute inside the ring), .bg and .amb .b (absolute blurred backdrops) keep their own position */
+html.pm .art,html.pm .lb5th,html.pm .tile .art{position:relative}
+html.pm .al .art.noart,html.pm .tile .art.noart{background-image:none!important;background-color:#15181c}
+html.pm .art[data-gk],html.pm .lb5th[data-gk]{position:relative}
+html.pm [data-gk]{overflow:hidden}
+html.pm [data-gk]::after{content:"";position:absolute;inset:0;background-image:var(--cover,linear-gradient(transparent,transparent));background-size:cover;background-position:center;background-repeat:no-repeat;z-index:1;pointer-events:none;border-radius:inherit}
+html.pm [data-gk]>svg.gencover{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+html.pm [data-gk]>.ov,html.pm [data-gk]>.tinyp{z-index:2}
+html.pm .lb5th{overflow:hidden}
+/* phone artist circles hid their ::after (old ring); the cover layer lives on ::after now, so keep it */
+html.handset .lb5g.rd .lb5t .art[data-gk]::after{display:block}
+/* Dec 14 2026 design review: breathing room between a search-result section and the next heading ("2 albums" -> "Albums 2") */
+html.pm .srq ~ .sh{margin-top:26px}
+html.pm .srq + .sh{margin-top:0}
+/* Dec 14 2026 (Trevor, desktop: coming back to the Library froze for seconds): off-screen album tiles skip layout and paint, so putting the
+   Library back on screen lays out only the visible rows instead of all ~3,000 tiles (layout was ~1.7 s). */
+html.pm .pg-library .al,html.pm .pg-library .lb5t{content-visibility:auto;contain-intrinsic-size:auto 230px}
+/* Dec 14 2026 (Trevor, desktop): the Library A-Z rail scrolled away with the page; pin it to the right edge of the window. */
+html.pm:not(.handset) .pg-library .abc{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:6;padding:8px 4px;border-radius:99px;background:rgba(20,24,28,.55)}
+/* Dec 14 2026: small source badge on merged Local + Remote Library items */
+.srcb{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;font-size:10px;font-style:normal;font-weight:600;line-height:16px;letter-spacing:.02em;vertical-align:1px;background:rgba(255,255,255,.08);color:var(--dim,#9aa3b2);white-space:nowrap}
+.srcb.rm{background:rgba(45,212,191,.16);color:#5eead4}
+.srcb.both{background:rgba(129,140,248,.18);color:#a5b4fc}
+.srcwait{padding:6px 2px;font-size:12.5px}
+.srcpick[aria-pressed="true"]{cursor:default}
+/* Dec 14 2026 (Trevor, phone A-Z rail): the rail is a sibling of .pg inside .scr, so the old ".pg .abc" rules never applied. Fixed, letters spread evenly. */
+html.handset .scr > .abc, html.handset .pg .abc{position:fixed;right:2px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:24px;padding:4px 0!important;line-height:1;touch-action:none;z-index:6;user-select:none;-webkit-user-select:none;overflow:visible}
+html.handset .abc span{display:flex;align-items:center;justify-content:center;flex:1 1 0;width:100%;min-height:0}
+/* Dock-style fisheye: continuous scale set from JS (transform only) */
+html.pm .abc span{transition:none;transform-origin:100% 50%;position:relative;will-change:transform}
+html.pm .abc span.fx0,html.pm .abc span.fx1,html.pm .abc span.fx2{font-size:inherit}
+html.pm .abc{overflow:visible}
+/* Dec 14 2026 (phone Library re-entry ~0.6-1 s): the phone Library markup has no .pg-library, so the rule above never applied there. The phone Library is the .scr that holds the A-Z rail. */
+html.handset .scr:has(> .abc) .pg .al,html.handset .scr:has(> .abc) .pg .lb5t{content-visibility:auto;contain-intrinsic-size:auto 230px}
+
+/* HWMP-58 (Premium 0.1.4): speaker status dots, amber reconnect chip, exclusive speaker rows, cap chalk */
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;margin-right:2px;background:#6d7882;box-shadow:0 0 0 2px rgba(255,255,255,.06)}
+.sdot.ok{background:var(--green);box-shadow:0 0 8px rgba(66,201,107,.55)}
+.sdot.wait{background:var(--gold);box-shadow:0 0 8px rgba(255,203,61,.6);animation:sdotp 1.4s ease-in-out infinite}
+.sdot.off{background:#6d7882}
+@keyframes sdotp{50%{opacity:.45}}
+.chip.amber{color:#ffd978;background:rgba(255,203,61,.12);border:1px solid rgba(255,203,61,.38);display:inline-flex;align-items:center;gap:6px}
+.spk.offl{opacity:.8}
+html.pm .spp>div{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html.pm .spp>div .spn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.pm .spp>div .spt{pointer-events:auto}
+html.pm .spp>div:hover{background:rgba(255,255,255,.05);color:#fff}
+html.pm .spp>div.on{background:rgba(255,60,0,.16);color:#fff;border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+html.handset .spp>div .spt{margin-left:auto;position:static;opacity:1;pointer-events:auto}
+html.handset .spp>div.on{background:rgba(255,60,0,.18);border-color:var(--accent)}
+html.pm .z5whole{margin-top:6px}
+html.pm .wholenote{margin:12px 2px;color:var(--dim)}
+html.pm .capctl .capnote{font-size:11px;margin-top:6px}
+html.pm .track>u.chalk{position:absolute;top:0;bottom:0;right:0;border-radius:0 9px 9px 0;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 2px,transparent 2px 6px);opacity:.45;z-index:1}
+html.pm .track.unlocked>i{opacity:.7}
+
+/* HWMP-58: license / raw text viewer */
+.lic5{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);max-height:56vh;overflow:auto;background:rgba(0,0,0,.25);border:1px solid var(--hair2,rgba(255,255,255,.12));border-radius:12px;padding:12px;margin:0 0 12px;-webkit-overflow-scrolling:touch}
+html.pm .pm-panel.lic5p{width:min(640px,92vw)}
+.lic5w{width:100%;flex:1 1 100%;min-width:0}.lic5w .pf{display:flex;justify-content:flex-end}
+.lic5w{display:flex!important;flex-direction:column;align-items:stretch;gap:12px}.lic5w>.lic5{width:auto;margin:0}.lic5w .pf{padding:0}
+
+/* HWMP-58 item 4: speaker sheet polish */
+html.pm .r5 .inp.z5pre{width:auto;min-width:170px;max-width:min(300px,100%);flex:0 1 auto;justify-content:space-between}
+html.pm .r5 .inp.z5pre .z5pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+html.pm .r5 .inp.z5pre svg.i{margin-left:6px;flex:none}
+html.pm .r5 .rng{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;align-items:center;column-gap:12px}
+html.pm .r5 .rng>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .r5 .rng>b{min-width:0;white-space:nowrap}
+html.pm .r5 .seg.full{flex-wrap:nowrap;max-width:100%}
+html.pm .r5 .seg.full span{min-width:0;padding-left:4px;padding-right:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+html.pm .r5 .cd{min-width:0}
+html.pm:not(.handset) .spk .spt,html.pm:not(.handset) .spp .spt{transition:opacity .12s ease .18s}
+html.pm:not(.handset) .spk:hover .spt,html.pm:not(.handset) .spk:focus-within .spt,html.pm:not(.handset) .spp>div:hover .spt,html.pm:not(.handset) .spp>div:focus-within .spt{transition-delay:0s}
+html.pm:not(.handset) .spt:hover{background:rgba(40,46,52,.96)}
+html.pm .r5 .rng{grid-template-columns:52px minmax(70px,1fr) 56px;column-gap:8px}
+html.pm:not(.handset) .r5 .rg3{grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+
+/* HWMP-58 item 5: toggle glow, repeat badge, hidden scrollbars everywhere */
+html.pm .tgb{position:relative;cursor:pointer;transition:color .15s,filter .15s,box-shadow .15s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html.pm .tgb.glow{color:var(--teal)!important;filter:drop-shadow(0 0 6px rgba(18,214,194,.75)) drop-shadow(0 0 14px rgba(18,214,194,.35))}
+html.pm .ibtn.tgb.glow{border-color:var(--teal);box-shadow:0 0 12px rgba(18,214,194,.45),inset 0 0 8px rgba(18,214,194,.18)}
+html.pm .tgb.rep .rb1{position:absolute;right:-2px;top:-3px;font:700 9px/1 inherit;font-style:normal;color:#04201c;background:var(--teal);border-radius:7px;padding:2px 4px;filter:none}
+html.pm *{scrollbar-width:none;-ms-overflow-style:none}
+html.pm *::-webkit-scrollbar{display:none;width:0;height:0}
+html.pm{scrollbar-width:none}
+html.pm::-webkit-scrollbar{display:none}
+
+/* HWMP-58: one notification-card stack */
+#pm-toasts{position:fixed;z-index:400;right:18px;bottom:112px;display:flex;flex-direction:column-reverse;align-items:stretch;gap:8px;width:min(360px,calc(100vw - 24px));pointer-events:none}
+html.handset #pm-toasts{right:auto;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto;flex-direction:column;width:min(420px,calc(100vw - 20px))}
+#pm-toasts .pm-toast{position:relative;left:auto;bottom:auto;transform:none;z-index:auto;pointer-events:auto;display:flex;align-items:center;gap:10px;border-radius:16px;padding:11px 12px 11px 14px;font-size:13.5px;font-weight:600;line-height:1.3;cursor:pointer;animation:pmtin .18s ease-out;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#pm-toasts .pm-toast.out{opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
+#pm-toasts .pm-toast .ti{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(18,214,194,.18);color:var(--teal)}
+#pm-toasts .pm-toast.bad{color:#ffb199;border:1px solid rgba(255,110,80,.45)}
+#pm-toasts .pm-toast.bad .ti{background:rgba(255,110,80,.2);color:#ff8a66}
+#pm-toasts .pm-toast .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+#pm-toasts .pm-toast .tn{flex:none;color:var(--dim);font-weight:700;font-size:12px}
+#pm-toasts .pm-toast .tn:empty{display:none}
+#pm-toasts .pm-toast .tc{flex:none;background:none;border:0;color:var(--dim);padding:4px;cursor:pointer;border-radius:8px}
+@keyframes pmtin{from{opacity:0;transform:translateY(8px)}}
+
+/* HWMP-58: animated now-playing bars (bounce while the zone plays, frozen low when paused) */
+.eqb{display:flex;gap:3px;align-items:flex-end;height:20px;width:16px}
+.eqb i{display:block;width:4px;height:20px;border-radius:2px;background:var(--accent);transform-origin:50% 100%;transform:scaleY(.45);animation:eqbounce .9s ease-in-out infinite alternate}
+.eqb i:nth-child(1){animation-duration:.78s;animation-delay:-.2s}
+.eqb i:nth-child(2){animation-duration:.62s;animation-delay:-.5s}
+.eqb i:nth-child(3){animation-duration:.94s;animation-delay:-.05s}
+.eqb.paused i{animation:none;transform:scaleY(.22)}
+html.handset .eqb i{width:3.5px}
+@keyframes eqbounce{0%{transform:scaleY(.2)}100%{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.eqb i{animation:none!important;transform:scaleY(.6)}.eqb.paused i{transform:scaleY(.22)}}
+
+/* ---- HWMP-58 item 6: push-to-talk banner (classic .ann-live ported to the Premium look) ---- */
+@keyframes pm-ann-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+.ann-live{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:100000;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;min-height:48px;box-sizing:border-box;max-width:calc(100vw - 16px);width:max-content;border-radius:999px;color:#fff;font-size:14px;background:rgba(24,28,32,.92);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,90,30,.55);box-shadow:0 10px 36px rgba(0,0,0,.55),0 0 22px rgba(255,80,20,.28);transition:opacity .3s;cursor:pointer}
+.ann-live.done{opacity:0;pointer-events:none}
+.ann-live b{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.ann-live .ann-hint{white-space:nowrap;color:rgba(255,255,255,.6);font-size:12px}
+html.handset .ann-live .ann-hint{display:none}
+.ann-live .ann-dot{width:10px;height:10px;border-radius:50%;background:#ff4a1c;flex:none;animation:pm-ann-pulse 1s ease-in-out infinite}
+.ann-live.starting .ann-dot{background:#ffcb3d}
+.ann-live .ann-meter{width:60px;height:6px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden;flex:none}
+.ann-live.starting .ann-meter{opacity:.4}
+html.handset .ann-live .ann-meter{display:none}
+.ann-live .ann-lvl{display:block;height:100%;width:0;background:#ff7a3d;transition:width .08s linear}
+.ann-live .ann-stop{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:40px;min-width:44px;padding:0 14px 0 10px;border-radius:999px;border:1px solid #ff5a1e;background:#ff5a1e;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.ann-live .ann-x{font-size:15px;line-height:1}
+.ann-live .ann-cancel{display:inline-flex;align-items:center;flex:none;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font:inherit;cursor:pointer}
+.ann-live.sending{cursor:default}
+.ann-live.sending :is(.ann-cancel,.ann-stop,.ann-meter,.ann-hint){display:none}
+.ann-live.sending .ann-dot{animation-duration:.5s}
+@media (prefers-reduced-motion:reduce){.ann-live .ann-dot{animation:none}}
+.ann.rec{box-shadow:0 0 0 2px rgba(255,90,30,.7),0 0 18px rgba(255,80,20,.55)}
+.talk.rec{border-color:#ff5a1e;box-shadow:0 0 0 1px #ff5a1e,0 0 22px rgba(255,80,20,.4)}
+
+/* ---- HWMP-58 item 7: Now Playing slim pill (Cover | Visualizer + style), live ring canvas, visualizer stage ---- */
+.npill{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:13px;font-weight:600;z-index:6}
+.npill>span{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 14px;border-radius:99px;color:var(--dim);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.npill>span.on{background:linear-gradient(180deg,#ff5a22,#ff3c00);color:#fff;box-shadow:0 4px 14px -4px rgba(255,60,0,.7)}
+.npill>span.sty{margin-left:4px;border-left:1px solid rgba(255,255,255,.14);border-radius:0 99px 99px 0;color:var(--ink);max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.pg-np .npill{position:absolute;left:calc(var(--rw) + (100% - var(--rw)) / 2);top:40px;transform:translateX(-50%)}
+html.pm .pg-np .ringw{left:348px}   /* centred on the cover (the old art sat 20px left of it) */
+html.handset .npill{position:absolute;left:50%;top:612px;transform:translateX(-50%)}
+.pmring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ringw.live>img{opacity:0;transition:opacity .4s}
+.cov.vizc{background:#05070a;overflow:hidden}
+.cov.vizc .vizcanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pg-np .cov.vizc{width:560px;height:560px;margin:-70px 0 0 -70px}
+html.handset .cov.vizc{width:300px;height:300px;margin:-64px 0 0 -64px}
+
+/* ---- HWMP-58 item 8: Jukebox live visualizer backdrop, frosted-glass cards (see-through amount = server's cardTransparency via --jbo), Guest Wi-Fi card ---- */
+.jbvz{position:fixed;top:0;bottom:0;right:0;left:104px;z-index:0;pointer-events:none;opacity:.8;overflow:hidden}
+.jbvz::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,14,.25),rgba(10,12,14,.7));pointer-events:none}
+.jbvz .vizcanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+html.handset .jbvz{left:0}
+.pg-jukebox>:not(.jbvz),.jb5pg{position:relative;z-index:1}
+.pg-jukebox .jbvz{z-index:0}
+.pg-jukebox .card.s,.jb5pg .jb5card,.pg-jukebox .tv .up>div{background:rgba(24,28,32,var(--jbo,.7))!important;-webkit-backdrop-filter:blur(20px) saturate(1.35);backdrop-filter:blur(20px) saturate(1.35);border:1px solid rgba(255,255,255,.1)}
+.jb5look .rng,.jb5gw .inp{width:100%}
+.jb5look .val{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
+.jb5gw .lb2{display:block;margin:12px 0 5px}
+.jb5gw .pwrow{display:flex;gap:8px;align-items:center}
+.jb5gw .pwrow .inp{flex:1;min-width:0}
+.jb5gw .eye{flex:none;width:44px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.jb5gw .eye[aria-pressed=true]{color:var(--accent-hi,#ff7a3d);border-color:rgba(255,90,30,.5)}
+.jb5gw .jbqr{display:flex;align-items:center;gap:12px;margin:8px 0;padding:10px;border-radius:14px;background:rgba(255,255,255,.05)}
+.jb5gw .jbqr[hidden]{display:none}
+.jb5gw .jbqr img{background:#fff;padding:6px;border-radius:10px;flex:none}
+.jb5gw .jbqr small{color:var(--dim);font-size:12px}
+.jb5gw .tgl,.jb5look .tgl{display:flex!important;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.06)}
+.jb5gw .tgl small,.jb5look .tgl small{display:block;color:var(--dim);font-size:11.5px}
+
+.jb5gw .inp{box-sizing:border-box;height:42px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:var(--ink);font:inherit;font-size:14px;outline:none}
+.jb5gw .inp:focus{border-color:rgba(255,90,30,.7);box-shadow:0 0 0 3px rgba(255,90,30,.18)}
+.jb5gw .inp::placeholder{color:var(--dim)}
+
+.jb5look .jbmsg,.jb5gw+.jbmsg,[data-jb5host=guest] .jbmsg,[data-jb5host=look] .jbmsg{min-height:0;color:#ff8a6a;font-size:12.5px;margin-top:4px}
+/* Dec 14 2026 (0.1.4): the Jukebox Card transparency slider uses the theme accent like the other Premium sliders, not the browser blue */
+html.pm .jb5 input[type=range],html.pm .jb5rng{accent-color:var(--accent)}
+
+/* Library queue picker (Dec 15 2026): "Queue: Zone ▾" chip in the Library header + zone rows in menus (status dot, now-playing hint, check) */
+html.pm .qpick{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px 0 14px;border-radius:99px;font-size:13px;font-weight:600;color:var(--dim);white-space:nowrap;cursor:pointer;flex:none;max-width:260px;transition:border-color .15s,background .15s}
+html.pm .qpick:hover{border-color:var(--hair2);background:rgba(255,255,255,.09)}
+html.pm .qpick:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+html.pm .qpick b{color:var(--ink);font-weight:650;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html.pm .qpick svg.i{width:14px;height:14px;flex:none;color:var(--dim)}
+html.pm .qpick .sdot{margin:0}
+html.pm:not(.handset) .pg-library .top2 .qpick{margin-right:10px}
+html.pm.handset .hdr .qpick{height:34px;padding:0 10px 0 11px;gap:6px;font-size:12.5px;max-width:52%;align-self:flex-end;margin-bottom:4px}
+html.pm .pm-pop .pk-end{margin-left:auto;display:inline-flex;align-items:center;color:var(--dim)}
+html.pm .pm-pop .pk-end svg.i{width:16px;height:16px}
+html.pm .pm-pop div.on .pk-end{color:var(--accent-hi)}
+html.pm .pm-pop div.on{background:rgba(255,255,255,.05)}
+html.pm .pm-pop div .sdot{margin:0 3px 0 4px}
+html.pm .pm-pop div.on .pl2 b{color:#fff}
+
+/* Whole-zone overview (Dec 15 2026): now playing, speaker cards, up next. Desktop only (the phone zone sheet is unchanged). */
+html.pm:not(.handset) .pg-room .rc.zovw{overflow-y:auto;overflow-x:hidden;padding:26px 30px 30px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+html.pm .zov{display:flex;flex-direction:column;gap:22px;min-width:0}
+html.pm .zov>section{min-width:0}
+html.pm .zov-now{position:relative;display:flex;align-items:center;gap:24px;padding:20px 26px 20px 20px;border-radius:26px;overflow:hidden;isolation:isolate}
+html.pm .zov-now .zbg{position:absolute;inset:-70px;filter:blur(48px) saturate(1.5);opacity:.5;z-index:-2;pointer-events:none}
+html.pm .zov-now .zveil{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(18,22,25,.34),rgba(18,22,25,.78));pointer-events:none}
+html.pm .zov-now .art{width:132px;height:132px;flex:none;border-radius:18px;box-shadow:0 18px 40px -14px rgba(0,0,0,.75);position:relative;background:#222}
+html.pm .zov-now .zi{flex:1;min-width:0}
+html.pm .zov-now .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.62);font-weight:650}
+html.pm .zov-now h3{font-size:26px;font-weight:650;letter-spacing:-.025em;line-height:1.15;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .zov-now p{font-size:14px;color:rgba(255,255,255,.7);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .zov-now .zprog{display:flex;align-items:center;gap:12px;margin-top:16px;font-size:11.5px;color:rgba(255,255,255,.62);font-variant-numeric:tabular-nums}
+html.pm .zov-now .zprog .zpb{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
+html.pm .zov-now .zprog .zpb i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+html.pm .zov-now .ztr{display:flex;align-items:center;gap:14px;margin-top:12px}
+html.pm .zov-now .ztr .ib{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink);cursor:pointer;transition:background .15s}
+html.pm .zov-now .ztr .ib:hover{background:rgba(255,255,255,.12)}
+html.pm .zov-now .ztr .big{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--accent);box-shadow:0 10px 24px -8px var(--accent);cursor:pointer}
+html.pm .zov-now .ztr .big:hover{filter:brightness(1.1)}
+html.pm .zov-now.idle .art{border-radius:18px}
+html.pm .zov-now.idle h3{font-size:22px}
+html.pm .zov-now.idle .zi p{white-space:normal}
+html.pm .zsh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html.pm .zsh h4{font-size:17px;font-weight:650;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+html.pm .zsh h4 small{font-size:12.5px;font-weight:600;color:var(--dim)}
+html.pm .zcap{font-size:12.8px;color:var(--dim);margin:3px 0 14px;line-height:1.4}
+html.pm .zsg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (min-width:1700px){html.pm .zsg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+html.pm .zsc{display:flex;flex-direction:column;gap:12px;padding:16px 18px 14px;border-radius:20px;cursor:pointer;min-width:0;transition:border-color .15s,background .15s,transform .15s}
+html.pm .zsc:hover{border-color:var(--hair2);background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.045))}
+html.pm .zsc:focus-visible{outline:2px solid var(--accent-hi);outline-offset:2px}
+html.pm .zsc .zh{display:flex;align-items:center;gap:12px;min-width:0}
+html.pm .zsc .zh .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--ink);flex:none}
+html.pm .zsc .zh .grow{min-width:0}
+html.pm .zsc .zh b{display:block;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .zsc .zh small{display:block;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+html.pm .zsc .zh .sdot{margin:0;width:10px;height:10px}
+html.pm .zsc.offl .zh .ic{color:var(--dim)}
+html.pm .zsc .zoff{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+html.pm .zsc .zsv{display:flex;align-items:center;gap:12px;color:var(--dim)}
+html.pm .zsc .zsv>div{flex:1;min-width:0;padding:8px 0}
+html.pm .zsc .zsv .vi{display:inline-flex;flex:none}
+html.pm .zsc .zsv>span:last-child{min-width:28px;text-align:right;font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+html.pm .zsc.offl .zsv{opacity:.55}
+html.pm .zsc .zft{display:flex;align-items:center;gap:8px;margin-top:auto}
+html.pm .zsc .zft .zgo{margin-left:auto}
+html.pm .zov-q .zql{margin-top:12px;padding:6px;border-radius:20px}
+html.pm .zov-q .zq{display:flex;align-items:center;gap:14px;padding:7px 12px 7px 10px;border-radius:14px;min-width:0}
+html.pm .zov-q .zq:hover{background:rgba(255,255,255,.05)}
+html.pm .zov-q .zq .n{width:18px;text-align:center;font-size:12px;color:var(--dim2);font-variant-numeric:tabular-nums;flex:none}
+html.pm .zov-q .zq .art{width:40px;height:40px;border-radius:9px;flex:none;position:relative;background:#222}
+html.pm .zov-q .zq .grow{min-width:0;flex:1}
+html.pm .zov-q .zq b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .zov-q .zq small{display:block;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .zov-q .zq small.t{flex:none;font-variant-numeric:tabular-nums}
+html.pm .zqe{margin-top:12px;padding:22px;border-radius:18px;border:1px dashed var(--hair2);color:var(--dim);font-size:14px;text-align:center}
+
+/* Home zone cards (Dec 15 2026, Trevor): room for the art, the text and the slider; the slider is always the accent fill with a thumb (idle cards too) */
+html.pm:not(.handset) .pg-home .room{height:222px}
+@media (max-height:780px){html.pm:not(.handset) .pg-home .room{height:196px}}
+html.pm:not(.handset) .pg-home .room .np{margin-top:14px}
+html.pm:not(.handset) .pg-home .room .vol{padding-top:18px}
+html.pm .pg-home .room .vol .track>i,html.pm .pg-home .master .track>i,html.pm.handset .zc .vol .track>i{background:linear-gradient(90deg,var(--accent),var(--teal))}
+html.pm .pg-home .room.idle .vol .track>i{opacity:.8}
+html.pm.handset .zc .vol{padding-top:6px}
+
+/* Dec 15 2026 (Trevor): Home shelves under the zones (same shelves as the classic Home): horizontal art rows, hidden scrollbars, lazy covers */
+html.pm .hshelves{margin-top:28px;display:flex;flex-direction:column;gap:26px}
+html.pm .hshelf{min-width:0;content-visibility:auto;contain-intrinsic-size:auto 290px}
+html.pm .hsh{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+html.pm .hsh .grow{flex:1;min-width:0}
+html.pm .hsh h2{font-size:17px;font-weight:650;margin:0;line-height:1.2}
+html.pm .hsh small{display:block;margin-top:3px;font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .hall{font-size:13px;font-weight:600;color:var(--accent);padding:6px 12px;border-radius:999px;flex:none}
+html.pm .hall:hover{background:rgba(255,255,255,.08)}
+html.pm .harr{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--ink);flex:none}
+html.pm .harr:hover{background:rgba(255,255,255,.14)}
+html.pm .harr[data-d="-1"] svg{transform:rotate(180deg)}
+html.pm .hrow{display:flex;gap:16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;scroll-snap-type:x proximity;padding:2px 2px 6px;margin:0 -2px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+html.pm .hrow::-webkit-scrollbar{display:none}
+html.pm .hc{flex:0 0 168px;min-width:0;scroll-snap-align:start;position:relative;outline:none}
+html.pm .hc .art{width:100%;aspect-ratio:1;border-radius:16px;position:relative;overflow:hidden}
+html.pm .hc>b{display:block;margin-top:9px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .hc>span,html.pm .hc>small{display:block;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.pm .hc>small{font-size:11.5px;color:var(--dim2);margin-top:1px}
+html.pm .hc .art.noart{background-color:#15181c}
+html.pm .hc:focus-visible .art{box-shadow:0 0 0 2px var(--accent)}
+html.pm .hbadge{position:absolute;left:8px;top:8px;z-index:3;font-size:10.5px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:7px;background:rgba(0,0,0,.62);color:#fff;pointer-events:none}
+html.pm .hbadge.sm{background:var(--accent);color:#101316}
+html.pm .hc .tinyp{position:absolute;right:9px;bottom:9px;z-index:3;width:40px;height:40px;opacity:0;transform:translateY(5px);transition:opacity .15s,transform .15s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+html.pm .hc:hover .tinyp,html.pm .hc:focus-within .tinyp{opacity:1;transform:none}
+html.pm .hempty{margin:0;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.04);color:var(--dim);font-size:13px}
+html.pm .hshelves>.hempty{margin-top:4px}
+html.pm .hsk .hc .art{background:linear-gradient(110deg,#171b1f 30%,#20262b 50%,#171b1f 70%);background-size:200% 100%;animation:hsk 1.4s linear infinite}
+html.pm .hsk .hc>b,html.pm .hsk .hc>span{background:#171b1f;border-radius:5px;color:transparent;width:70%}
+@keyframes hsk{to{background-position:-200% 0}}
+/* phone: same rows, swipe instead of arrows, play button always shown */
+html.handset .hshelves{margin-top:22px;gap:22px}
+html.handset .hsh h2{font-size:16.5px}
+html.handset .hsh small{font-size:12px}
+html.handset .harr{display:none}
+html.handset .hrow{gap:12px;margin:0 -16px;padding:2px 16px 6px;scroll-padding-left:16px}
+html.handset .hc{flex-basis:136px}
+html.handset .hc .art{border-radius:14px}
+html.handset .hc .tinyp{opacity:1;transform:none;width:34px;height:34px;right:7px;bottom:7px}
+@media (prefers-reduced-motion:reduce){html.pm .hsk .hc .art{animation:none}html.pm .hc .tinyp{transition:none}}
+html.pm:not(.handset) .hrow{scroll-snap-type:none}
+
+/* Dec 15 2026: Zones & speakers - the grip beside a zone name drags the zone (reorders zones; never merges or links) */
+html.pm .pg-zones .rm>.h>.gr.zgrip{cursor:grab;touch-action:none;padding:6px 4px;margin:-6px -4px;border-radius:8px;color:var(--dim)}
+html.pm .pg-zones .rm>.h>.gr.zgrip:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+html.pm .pg-zones .rm.zdrag{opacity:1;cursor:grabbing;outline:2px dashed rgba(18,214,194,.75);outline-offset:4px;box-shadow:0 26px 50px -18px rgba(0,0,0,.85);transform:scale(1.015);transition:transform .12s}
+html.pm .pg-zones .rm.zdrag *{cursor:grabbing}
+html.pm .pg-zones .grid:has(.rm.zdrag) .rm:not(.zdrag){opacity:.72}
+
+/* Dec 15 2026 (Trevor): auto-contrast + Text color.
+   --on-accent / --on-teal are set by look5.js from the accent colors (dark on light accents, white on dark ones); --ink-hi is the bright "active" text
+   (white by default, the chosen Text color otherwise). Everything painted with the accent uses --on-accent for its text. */
+html.pm{--ink-hi:#fff;--on-accent:#fff;--on-teal:#06201d}
+html.pm .btn.pri,html.pm .pg-settings .g.on .gi,html.pm .pm-pop.pm-ask .pm-ask-b button.pri,html.pm .pm-pn-btns button.pri,html.pm .pm-pn-row button.pri,html.pm .pm-gate .pri,html.pm .pm-who-card .pri,html.pm .s5c .btn.pri,html.pm .t5body .btn.primary,
+html.pm :is(.t5body,dialog.pm-dlg) :is(button.primary,.btn.primary,button[aria-pressed=true],button.on,[aria-selected=true]),html.pm dialog.pm-dlg>footer .btn.primary,html.pm .phone-unlock .unlock-icon,html.pm .pg > .hdr .ibtn.on,html.pm .zov-now .ztr .big,html.pm .hbadge.sm{color:var(--on-accent)!important}
+html.pm .btn.pri *,html.pm .pm-who-card .pri *,html.pm .zov-now .ztr .big *{color:inherit}
+html.pm .btn.pri{box-shadow:0 8px 24px -8px color-mix(in srgb,var(--accent) 65%,transparent)}
+html.pm .pg-settings .g.on .gi{box-shadow:0 8px 20px -8px color-mix(in srgb,var(--accent) 80%,transparent)}
+html.pm .r5 .ck.on,html.pm .tgb.rep .rb1{color:var(--on-teal)}
+html.pm .sw.on::after{background:var(--on-teal)}
+html.pm .seg span.on,html.pm .nav.on,html.pm .tabs2 span.on,html.pm .pills span.on,html.pm .pg-room .spp div.on,html.pm .pg-library .abc .on,html.pm .pg-scenes .days span.on,html.pm .pg-scenes .pl span.on,html.pm .pg-np .vz span.on,html.pm.handset .tabs .t.on,html.pm.handset .spp div.on,html.pm.handset .pre span.on,html.pm.handset .abc .on,html.pm .zms span.on,html.pm .al5c .dl span.on,html.pm .al5 .al5seg span.on,html.pm .al5 .al5days span.on,html.pm .spp>div.on,html.pm .pm-pop div.on .pl2 b{color:var(--ink-hi)}
+/* Appearance: three color options */
+html.pm .l5cu{flex-wrap:wrap}
+html.pm .l5cu input[type=color]{width:44px;cursor:pointer}
+html.pm .l5txt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+html.pm .l5sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--hair2);cursor:pointer;flex:none;position:relative}
+html.pm .l5sw.def{background:conic-gradient(#e8edf0 0 50%,#98a4ad 50% 100%)}
+html.pm .l5sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+html.pm .l5warn{color:#ffb86b}
+
+/* Dec 15 2026: text painted in the Second / Accent color uses a lightened copy that stays readable on the dark panels (look5.js sets --teal-fg / --accent-fg) */
+.wm .z,
+.chip.teal,
+.pg-zones .rm.drop::after,
+.pg-inputs .in.live .ic,
+.pg-settings .ab .ic,
+.rail .acct .role,
+html.handset .rb,
+html.handset .role,
+html.pm .spt,
+html.pm .r5 .ok,
+html.pm .l5seg span.on,html.pm .l5grid span.on,
+html.pm .sh5chip.ok{color:var(--teal-fg,var(--teal))}
+html.pm .sh5pick .btn.on,
+html.pm .sc5ic button.on,
+html.pm .tgb.glow,
+#pm-toasts .pm-toast .ti{color:var(--teal-fg,var(--teal))}
+.wm .w,
+.beta,
+.chip.org,
+.pg-radio .live,
+.ann .micb,
+.ann .arr,
+html.handset .ann .micb,
+html.handset .ann .arr,
+html.handset .abc span.on,
+html.handset .setr .si,
+html.pm .pm-pop div.warn,html.pm .pm-pop div.warn svg.i,
+html.pmtb .pmtb-beta{color:var(--accent-fg,var(--accent))}
+html.pm .caplk.on,
+.jb5gw .eye[aria-pressed=true],
+html.pm .pm-pop div.on .pk-end,
+html.pm .hall{color:var(--accent-fg,var(--accent))}
+html.pm .tgb.glow{color:var(--teal-fg,var(--teal))!important}
+
+/* Dec 15 2026: phone speaker sheet = boxed cards with real controls (zone5.sheet) */
+html.handset .z5sheet{margin-top:10px}
+html.handset .z5sheet .cd{margin-bottom:12px}
+html.handset .z5sheet .cd h5{font-size:15px;font-weight:650}
+html.handset .z5sheet .cdrow{padding:13px 16px;cursor:pointer}
+html.handset .z5sheet .nt,html.handset .z5sheet .sm{color:var(--dim);font-size:12.5px;line-height:1.4}
+html.handset .z5sheet .rng{grid-template-columns:74px minmax(0,1fr) 64px;column-gap:10px;margin-top:12px}
+html.handset .z5sheet .rng .track{height:26px;touch-action:none}
+html.handset .z5sheet .sr{padding:12px 0 0;margin-top:6px}
+html.handset .z5sheet .sw{flex:none}
+html.handset .z5sheet .btn{min-height:40px}
+html.handset .z5sheet .bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+html.handset .z5sheet .inp{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+html.handset .z5sheet .seg.full span{padding:11px 4px}
+html.handset .z5sheet .z5dirty{position:sticky;bottom:12px;z-index:3;background:var(--panel2);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+html.handset .z5sheet .eqg{margin-top:8px}
+
+/* Dec 15 2026: phone parity - Tiles/List toggle, list rows, pairing code, whole-zone overview inside the zone sheet */
+html.handset .srcrow .seg.v5{margin-left:10px;flex:none}
+html.handset .srcrow .seg.v5 span{padding:7px 10px}
+html.handset .lb5tbl{display:block;width:100%;border-collapse:collapse}
+html.handset .lb5tbl tr:first-child:has(th){display:none}
+html.handset .lb5tbl tr.lb5r{display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hair)}
+html.handset .lb5tbl tr.lb5r td{display:block;padding:0;border:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.handset .lb5tbl tr.lb5r td:nth-child(1){grid-row:1/3;grid-column:1}
+html.handset .lb5tbl tr.lb5r td:nth-child(2){grid-column:2;grid-row:1;font-weight:600;color:var(--ink)}
+html.handset .lb5tbl tr.lb5r td:nth-child(3){grid-column:2;grid-row:2;color:var(--dim);font-size:12.5px}
+html.handset .lb5tbl tr.lb5r td:nth-child(n+4){grid-column:3;grid-row:1/3;color:var(--dim);font-size:12px;text-align:right}
+html.handset .lb5tbl tr.lb5r td:nth-child(n+5){display:none}
+html.handset .ph5pair{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+html.handset .ph5pair .code{display:flex;gap:6px}
+html.handset .ph5pair .code span{width:34px;height:44px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid var(--hair);display:grid;place-items:center;font-size:20px;font-weight:700}
+html.handset .zovph{margin-top:14px}
+html.handset .zovph .zov,html.handset .zovph .zovg{display:flex;flex-direction:column;gap:12px}
+
+html.handset .zovph .zsg{grid-template-columns:minmax(0,1fr)!important}
+html.handset .zovph .zsc .zft{flex-wrap:wrap}
+html.handset .zovph .zsc .zft .zgo{margin-left:0}
+html.handset .zovph .zov-now{min-width:0}
+html.handset .lb5tbl tr.lb5r td{height:auto!important;line-height:1.3}
+html.handset .lb5tbl tr.lb5r{row-gap:2px}
+
+/* Dec 15 2026 (Trevor: Radio cards outgrew their size, saved cards stretched to their row neighbours, wanted the station's own graphic).
+   Names clamp to 2 lines, genre/tag lines to 1 (the full text is in the card's title tooltip), cards keep one height and never stretch, the logo sits
+   inside the rounded tile (contain, neutral backdrop) over the initials tile, which stays as the fallback when there is no logo or it fails to load. */
+.pg-radio .st,.pg-radio .res{align-items:start}
+.stn.al{align-self:start;min-width:0}
+.pg-radio .s{min-width:0;overflow:hidden;align-self:start;height:auto}
+.pg-radio .s b,html.pm .stn.al b,:is(.pg-radio,.phrres) .rr b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.3;max-width:100%;text-overflow:ellipsis}
+.pg-radio .s b,html.pm .stn.al b{min-height:2.6em}
+.pg-radio .s small,html.pm .stn.al>span,:is(.pg-radio,.phrres) .rr small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pg-radio .s small .live{vertical-align:baseline}
+:is(.pg-radio,.phrres) .rr{min-width:0}
+:is(.pg-radio,.phrres) .rr .grow{min-width:0;flex:1}
+:is(.pg-radio,.phrres) .rr .btn,:is(.pg-radio,.phrres) .rr .chip,:is(.pg-radio,.phrres) .rr .ibtn{flex:none;white-space:nowrap}
+:is(.pg-radio,.phrres) .rr .m{position:relative;overflow:hidden;flex:none}
+:is(.pg-radio,.phrres) .rr .m span{position:relative}
+.pg-radio .s .lg,.stn.al .art{position:relative;overflow:hidden}
+.stn.al .art{aspect-ratio:1}
+.rlg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;box-sizing:border-box;padding:8%;background:#eef1f4;border-radius:inherit;z-index:1}
+:is(.pg-radio,.phrres) .rr .m .rlg{padding:3px}
+.pg-radio .s small,html.pm .stn.al>span{min-height:1.45em;line-height:1.45}
+html.pm .stn.al .art>span{font-size:inherit;color:inherit;font-weight:inherit}
+html.pm .stn.al .art:not(.noart){background-image:var(--stg)!important;color:#fff}
+html.pm .pg-radio .s b,html.pm .stn.al b,html.pm :is(.pg-radio,.phrres) .rr b{white-space:normal}
+html.pm .phrres{min-width:0;max-width:100%}
+html.pm :is(.pg-radio,.phrres) .rr small{white-space:nowrap}
+html.pm .pg-radio .s b,html.pm .stn.al b,html.pm :is(.pg-radio,.phrres) .rr b{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+/* Dec 15 2026: no blank grey square while a station logo loads - the picture is invisible (initials tile shows) until it has loaded (.ld) */
+.rlg{opacity:0;background:transparent}
+.rlg.ld{opacity:1;background:#eef1f4;transition:opacity .18s ease}
+
+/* Dec 15 2026 (Trevor, iPhone Library): (A) in the list view the year / count column sat under the A-Z rail - while the rail is on screen the rows end
+   a little before it (rail 24px + 2px edge gap, page padding 16px, 8px gap -> 18px). (B) Sort is one round icon button like the Tiles/List toggle, opening a
+   bottom sheet; a caption above the list says what it is sorted by. Tiles view, desktop and TV are untouched. */
+html.handset .scr:has(> .abc) .lb5tbl tbody{display:block;width:100%}
+html.handset .scr:has(> .abc) .lb5tbl tr.lb5r td:nth-child(n+4){margin-right:18px}
+html.handset .srcrow .seg.v5.srt5{margin-left:auto;width:42px;height:42px;box-sizing:border-box;padding:3px}
+html.handset .srcrow .seg.v5.srt5 + .seg.v5{margin-left:0}
+html.handset .srcrow .seg.v5.srt5 span{width:100%;height:100%;padding:0;display:grid;place-items:center}
+html.handset .sortcap5{font-size:12px;color:var(--dim2);margin:0 2px 8px}
+html.handset .pm-sort5 .s5rows{display:flex;flex-direction:column;gap:2px;width:100%}
+html.handset .pm-sort5 .pm-sheet-c>.h{width:100%;box-sizing:border-box}
+html.handset .pm-sort5 .h{padding:6px 10px 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+html.handset .pm-sort5 .s5r{text-align:left;justify-content:flex-start;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;min-height:50px;padding:6px 8px 6px 10px;border-radius:14px;cursor:pointer}
+html.handset .pm-sort5 .s5r.on{background:rgba(255,255,255,.07)}
+html.handset .pm-sort5 .s5r .ck{width:20px;flex:none;display:grid;place-items:center;color:var(--accent-hi)}
+html.handset .pm-sort5 .s5r b{flex:1;min-width:0;font-size:15px;font-weight:600;color:var(--ink)}
+html.handset .pm-sort5 .s5r .dirb{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;font-weight:700;color:var(--dim);background:rgba(0,0,0,.28);border:1px solid var(--hair)}
+html.handset .pm-sort5 .s5r.on .dirb{color:var(--ink)}
+
+/* Dec 15 2026 (Trevor, iPhone): the Source row ran past the screen and its fade mask faded the Sort button / cut the Tiles-List toggle, and the
+   Music/Playlists/Radio/Inputs tabs ran under the ••• button. Now the row is exactly three things: ONE source chip ("Local ▾", opens a sheet), then the round
+   Sort button and the Tiles/List toggle as one right-aligned group that never shrinks (no mask, no scroll). The four tabs share their width evenly with
+   tighter padding on narrow phones; ••• stays its own round button beside them. */
+html.handset .srcrow{flex-wrap:nowrap;min-width:0}
+html.handset .srcrow .srcdrop{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;overflow:hidden;cursor:pointer}
+html.handset .srcrow .srcdrop .sl5{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.handset .srcrow .srcend5{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+html.handset .srcrow .srcend5 .seg.v5{margin-left:0;flex:none;overflow:visible;-webkit-mask-image:none;mask-image:none}
+html.pm.handset .tabs2.t4 span{flex:1 1 auto;justify-content:center;min-width:0}
+html.handset .pm-src5 .s5r .pl2{display:flex;flex-direction:column;gap:1px;min-width:0;text-align:left}
+html.handset .pm-src5 .s5r .pl2 small{font-size:12px;color:var(--dim)}
+@media(max-width:389px){html.pm.handset .tabs2.t4 span{padding:8px 6px;gap:3px;font-size:12px}html.pm.handset .tabs2.t4 span svg.i{width:13px;height:13px}}
+@media(max-width:349px){html.pm.handset .tabs2.t4 span svg.i{display:none}}

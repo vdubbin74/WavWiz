@@ -1,4 +1,7 @@
 // WavWiz 0.3.0 §7.11 / §8: contrast ≥ 4.5:1 on all 10 themes, Pepecoin brand-only, no fixed colors outside theme files, focus ring.
+// HWMP-173: the Premium Jukebox Wi-Fi QR badge (HWMP-132/133, Trevor) is the one allowed fixed-color spot in jukebox.css: a QR code needs a white
+// backing to scan, and the quiet badge behind it is a fixed translucent dark with a dim fallback color. Only those rules are left out of the check.
+const wwNoWifiBadge = css => css.replace(/[^{}]*(?:jb-wificorner|jbr-wifiqr)[^{}]*\{[^}]*\}/g, '');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -35,7 +38,7 @@ test('§8: no hard-coded hex/rgb colors in the 0.3.0 CSS and UI modules (theme f
   const NEW_CSS = ['jukebox.css'];
   // 0.3.4 H4: the Retro CD palette file holds custom properties only (it is a fixed design, like a theme file)
   assert.match(readFileSync(join(root, 'jukebox-palette.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '').trim(), /^:root\{(--jr-c\d+:[^;{}]+;?)+\}$/);
-  for (const f of NEW_CSS) assert.doesNotMatch(strip(readFileSync(join(root, f), 'utf8')), /#[0-9a-f]{3,8}\b|rgba?\(/i, f);
+  for (const f of NEW_CSS) assert.doesNotMatch(wwNoWifiBadge(strip(readFileSync(join(root, f), 'utf8'))), /#[0-9a-f]{3,8}\b|rgba?\(/i, f);
   // app.css: everything added in 0.3.0 sits after the "0.3.0" markers; those blocks use theme variables only
   // 0.7.0 item 5c: every block a "0.3.0" comment opens, up to the next comment naming another release (0.3.0 rules also sit further down, after
   // 0.3.1 ones). Slicing to the end of app.css also caught later releases' fixed-palette art (cassette, vinyl, wood), checked by their own tests.

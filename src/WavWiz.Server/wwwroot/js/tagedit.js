@@ -130,7 +130,65 @@ export async function openTagEditor(S, ids, { title = '', onSaved } = {}) {
     try { await api(`/tags/jobs/${info.lastEdit}/undo`, { method: 'POST' }); toast('Last edit undone'); onSaved?.(); } catch (e) { toast(e.message, true); return false; }
     return true;
   };
-  const head = many ? `Edit tags · ${info.tracks.length} songs` : `Edit tags · ${title || info.tracks[0]?.title || ''}`;
+  // Dec 26 2026 (Trevor approved the phone "Edit tags" sheet): on the phone the editor is laid out like the approved preview -
+  // Title | Artist, Album, Album artist | Genre, Year | Track # | Disc #, a Cover row with Change, and "Where to save" as two choices
+  // ("Save into the music file" is the default; "Save in WavWiz only" leaves the file alone). Same fields, same save request.
+  // Dec 26 2026 (Trevor): desktop Premium gets the same redesigned Edit tags layout, with "Save into the music file" as the default when writable.
+  const premiumDesk = !handset() && !!document.documentElement?.classList?.contains('pm');
+  if (handset() || premiumDesk) layoutPhone();
+  if (premiumDesk) body.classList.add('te-mkdesk');
+  function layoutPhone() {
+    body.classList.add('te-mk');
+    const order = ['title', 'artist', 'album', 'albumArtist', 'genre', 'year', 'trackNo', 'discNo'];
+    const ph = { genre: 'Add genre', year: 'Add year', trackNo: '–', discNo: '–', albumArtist: 'Add album artist', album: 'Add album', artist: 'Add artist', title: 'Add title' };
+    for (const f of order) { const inp = inputs[f]; if (inp && !inp.placeholder) inp.placeholder = ph[f]; }
+    const fbox = h('div', { class: 'te-mkf' });
+    const put = f => { const row = fields.querySelector('.te-f[data-f="' + f + '"]'); if (row) fbox.append(row); };
+    put('title'); put('artist'); put('album');
+    fbox.append(h('div', { class: 'te-mk2' }, ...['albumArtist', 'genre'].map(f => fields.querySelector('.te-f[data-f="' + f + '"]'))));
+    fbox.append(h('div', { class: 'te-mk3' }, ...['year', 'trackNo', 'discNo'].map(f => fields.querySelector('.te-f[data-f="' + f + '"]'))));
+    const cbtns = coverBox.querySelector('.te-cbtns');
+    const change = h('button', { type: 'button', class: 'btn sm te-mkchange', onclick: () => { cbtns.hidden = !cbtns.hidden; } }, 'Change');
+    cbtns.hidden = true;
+    const coverRow = h('div', { class: 'te-mkcover' }, h('div', { class: 'te-mkart' }, img), h('div', { class: 't' }, h('b', null, 'Cover'), h('span', { class: 'small dim' }, coverNote.textContent || 'Choose a picture or look one up')), change);
+    new MutationObserver(() => { coverRow.querySelector('.t span').textContent = coverNote.textContent || 'Choose a picture or look one up'; }).observe(coverNote, { childList: true, characterData: true, subtree: true });
+    let whereEl;
+    if (allRo) whereEl = where;
+    else {
+      // Dec 26 2026 7:35 AM (Trevor: "Yes pill toggle"): "Where to save" is the app's segmented pill toggle, the same control as
+      // Phone role "Plays audio" / "Control only" (.seg, selected segment follows the theme). No radio buttons, no checkmarks.
+      // The labels are long, so both explanations sit under the toggle, in the same order, with the selected one lit.
+      // Same hidden "write" checkbox as before, so saving is unchanged.
+      const mk = (val, t) => h('span', { role: 'radio', 'data-v': val, tabindex: '-1' }, t);
+      const fileOpt = mk('file', 'Save into the music file');
+      const libOpt = mk('lib', 'Save in WavWiz only');
+      const opts = [fileOpt, libOpt];
+      const fileNote = h('div', { class: 'te-mknote', 'data-v': 'file' }, h('b', null, 'Save into the music file'), h('span', null, 'Other music apps will see the change too. WavWiz keeps a backup so you can undo.'));
+      const libNote = h('div', { class: 'te-mknote', 'data-v': 'lib' }, h('b', null, 'Save in WavWiz only'), h('span', null, 'The library shows your change. The music file stays the same.'));
+      const seg = h('div', { class: 'seg te-mkseg', role: 'radiogroup', 'aria-label': 'Where to save' }, fileOpt, libOpt);
+      const paint = () => {
+        for (const o of opts) { const on = (o.dataset.v === 'file') === write.checked; o.classList.toggle('on', on); o.setAttribute('aria-checked', String(on)); o.tabIndex = on ? 0 : -1; }
+        for (const n of [fileNote, libNote]) n.classList.toggle('on', (n.dataset.v === 'file') === write.checked);
+      };
+      const choose = (o, focus) => { write.checked = o.dataset.v === 'file'; paint(); if (focus) o.focus({ preventScroll: true }); };
+      for (const o of opts) {
+        o.addEventListener('click', () => choose(o, false));
+        o.addEventListener('keydown', e => {
+          if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); choose(o, true); }
+          else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); choose(opts[(opts.indexOf(o) + 1) % 2], true); }
+        });
+      }
+      paint();
+      whereEl = h('div', { class: 'te-mkwhere' }, h('div', { class: 'te-mkwh' }, 'Where to save'), seg, h('div', { class: 'te-mknotes' }, fileNote, libNote), someRo ? where.querySelector('.te-ro') : null);
+    }
+    const main = h('div', { class: 'te-main te-mkmain' }, fbox, coverRow, cbtns, coverNote, file, whereEl);
+    coverNote.hidden = true;
+    if (!many) songs.hidden = true;   // one song: the header already names it
+    body.replaceChildren(main, look, songs);
+  }
+  const sub = many ? `${info.tracks.length} songs` : [title || info.tracks[0]?.title, info.tracks[0]?.artist].filter(Boolean).join(' · ');
+  const head = handset() || premiumDesk ? h('span', { class: 'te-mkhead' }, h('span', { class: 'te-mkhic', 'aria-hidden': 'true' }, '♫'), h('span', { class: 'te-mkht' }, h('b', null, 'Edit tags'), h('span', null, sub)))
+    : many ? `Edit tags · ${info.tracks.length} songs` : `Edit tags · ${title || info.tracks[0]?.title || ''}`;
   return dialog(head, body, [
     ...(info.lastEdit ? [{ text: 'Undo last edit', cls: 'te-undo', onclick: undoLast }] : []),
     { text: 'Cancel' },

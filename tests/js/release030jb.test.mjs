@@ -1,4 +1,7 @@
 // WavWiz 0.3.0 §1 Jukebox + §2 Remote mode: pure helpers and source checks.
+// HWMP-173: the Premium Jukebox Wi-Fi QR badge (HWMP-132/133, Trevor) is the one allowed fixed-color spot in jukebox.css: a QR code needs a white
+// backing to scan, and the quiet badge behind it is a fixed translucent dark with a dim fallback color. Only those rules are left out of the check.
+const wwNoWifiBadge = css => css.replace(/[^{}]*(?:jb-wificorner|jbr-wifiqr)[^{}]*\{[^}]*\}/g, '');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -35,7 +38,7 @@ test('0.3.0 §1: guest page needs no sign-in and uses only the session code; sty
   const g = src('jukebox-guest.js'), core = src('jukebox-core.js');
   assert.match(core, /'X-WavWiz-Guest': code/); assert.doesNotMatch(g, /from '\.\/util\.js'/, 'no app api() (no token)');
   const css = readFileSync(join(js, '../jukebox.css'), 'utf8');
-  assert.doesNotMatch(css.replace(/\/\*[^]*?\*\//g, ''), /#[0-9a-f]{3,8}\b|rgba?\(/i, 'no fixed colors');
+  assert.doesNotMatch(wwNoWifiBadge(css.replace(/\/\*[^]*?\*\//g, '')), /#[0-9a-f]{3,8}\b|rgba?\(/i, 'no fixed colors');
   // 0.3.4 H4: Retro CD was rebuilt - the spinning disc and the beat-driven tube bubbles live in the .jbr stage now (fixed palette in jukebox-palette.css)
   assert.match(css, /\.jbr-mini\.spin\{animation:jb-spin/); assert.match(css, /\.jbr-bubbles\{animation:[^;]*var\(--beat/);
 });

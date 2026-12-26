@@ -21,8 +21,17 @@ public sealed class CalSession
     public bool ResumeAfter;
     /// <summary>0.4.0 Stage 4: the playback groups this session paused (only the groups of the speakers it measures - other zones keep playing).</summary>
     public readonly List<Playback.Conductor> PausedConds = new();
-    /// <summary>Group ids still paused when the session ended (the page offers Resume for each).</summary>
+    /// <summary>Group ids still paused when the session ended (kept empty when auto-resumed).</summary>
     public List<string> ResumeGroupIds = new();
+    /// <summary>Phase 3: playback groups automatically resumed when the session ended (finish, cancel, or failure).</summary>
+    public List<string> ResumedGroupIds = new();
+    /// <summary>Phase 3: snapshot of each playing group paused by this session (group id, position ms, queue index).</summary>
+    public readonly List<(string GroupId, long PositionMs, int Index)> PausedSnapshots = new();
+    /// <summary>Phase 3: target speaker zone ids requested when the session started, so all involved playback groups are snapshotted up front.</summary>
+    public readonly List<long> TargetZoneIds = new();
+    /// <summary>Phase 3: original AirPlay/Sonos volume and subscription state before the first test chirp, keyed by AirPlay key.</summary>
+    public readonly Dictionary<string, (int Volume, bool Subscribed)> AirPlaySaved = new(StringComparer.Ordinal);
+    public bool Resumed;
     public bool Ended;
     /// <summary>0.2.0 item 28: a regular user's session may only measure/save their own device (null = admin, no limit).</summary>
     public long? OnlyZoneId;
@@ -73,6 +82,12 @@ public sealed class CalibrationService
     public const double PairGapSec = 5.0;
 
     private readonly Playback.Conductor? _cond;
+    /// <summary>Phase 3: server-side AirPlay/Sonos output registry so calibration chirps can play directly to AirPlay/Sonos speakers without an AudioHost PlayerSession.</summary>
+    public Func<AirPlay.AirPlayOutputs?>? AirPlayOutputsProvider { get; set; }
+    /// <summary>Phase 3: optional callback (e.g. AirPlaySpeakers.Push) invoked after restoring an AirPlay/Sonos speaker so Sonos UPnP volume/DSP/delay return to card state.</summary>
+    public Action<string>? AirPlayRestoreHandler { get; set; }
+    /// <summary>Phase 3: server log sink (wired to wavwiz-server.log).</summary>
+    public Action<string>? Log { get; set; }
     public CalibrationService(Db db, IMonotonicClock clock, ZoneManager zones, AudioHost host, EventHub ev, Playback.Conductor? cond = null) { _db = db; _clock = clock; _zones = zones; _host = host; _ev = ev; _cond = cond;
         // 0.4.9 F71: the server stopped mid-calibration - tell those speakers to put their own volume back once they are reachable again
         var left = CalMarker(); if (left.Count > 0) _ = Task.Run(async () => { for (int i = 0; i < 12 && left.Count > 0; i++) { await Task.Delay(5000); left = left.Where(z => !SendRestore(z)).ToList(); } SetMarker(new()); }); }
@@ -85,18 +100,30 @@ public sealed class CalibrationService
     private readonly object _markL = new();
     /// <summary>Tell one zone's player to end the test sound now and restore its volume, mute and EQ. False when it is not reachable.</summary>
     private bool SendRestore(long zoneId) { try { var pid = _zones.ZonePlayer(zoneId); var ps = pid == null ? null : _host.Get(pid); if (ps == null) return false; ps.SendJson(MsgType.CalCmd, new CalCmd("restore", "restore", 0)); return true; } catch { return false; } }
-    /// <summary>Restore every speaker this session touched (finish, cancel, failure, timeout). Safe to call more than once.</summary>
+    /// <summary>Restore every speaker this session touched (finish, cancel, failure, timeout), including server-driven AirPlay/Sonos speakers. Safe to call more than once.</summary>
     public void RestoreVolumes(CalSession s)
     {
-        List<long> ids; lock (s.L) { ids = s.Touched.ToList(); s.Touched.Clear(); }
+        List<long> ids; List<(string Key, int Volume, bool Subscribed)> apSaved;
+        lock (s.L) { ids = s.Touched.ToList(); s.Touched.Clear(); apSaved = s.AirPlaySaved.Select(kv => (kv.Key, kv.Value.Volume, kv.Value.Subscribed)).ToList(); s.AirPlaySaved.Clear(); }
         foreach (var z in ids) SendRestore(z);
+        var outs = AirPlayOutputsProvider?.Invoke();
+        foreach (var (key, vol, wasSub) in apSaved)
+        {
+            try
+            {
+                outs?.RestoreAfterCalibration(key, vol, wasSub);
+                AirPlayRestoreHandler?.Invoke(AirPlay.AirPlayOutputs.PlayerId(key));
+                Log?.Invoke($"[cal] session {s.Id}: restored AirPlay/Sonos speaker {key} volume -> {vol}%");
+            }
+            catch (Exception e) { Log?.Invoke($"[cal] session {s.Id}: failed to restore AirPlay/Sonos speaker {key}: {e.Message}"); }
+        }
         lock (_markL) { var others = _sessions.Values.Where(x => x != s && !x.Ended).SelectMany(x => { lock (x.L) return x.Touched.ToList(); }).ToHashSet(); SetMarker(CalMarker().Where(z => !ids.Contains(z) || others.Contains(z)).ToList()); }
     }
 
     public CalSession? Get(string id) { Purge(); return _sessions.TryGetValue(id, out var s) ? s : null; }
     private void Purge() { foreach (var k in _sessions.Where(x => x.Value.Created < DateTime.UtcNow.AddHours(-1)).Select(x => x.Key).ToList()) if (_sessions.TryGetValue(k, out var old)) End(old, "expired"); }
 
-    /// <summary>0.2.0 item 29 safe rail: chirps must never be drowned by music. Pauses the house stream if it is playing and remembers to resume it.</summary>
+    /// <summary>0.2.0 item 29 safe rail: chirps must never be drowned by music. Snapshots and pauses each playing playback group involved in calibration so it can auto-resume afterwards.</summary>
     public void Quiet(CalSession s)
     {
         if (_cond == null || s.Ended) return;
@@ -104,17 +131,30 @@ public sealed class CalibrationService
         foreach (var c in InvolvedConds(s))
             if (c.State == Playback.PlayState.Playing)
             {
+                var snap = c.Now();
                 c.Pause();
-                lock (s.L) { s.ResumeAfter = true; if (!s.PausedConds.Contains(c)) s.PausedConds.Add(c); s.Notes.Add(Registry == null || Registry.Live().Count <= 1 ? "music paused for the measurement" : $"music in {(Registry.NameOf(c.GroupId))} paused for the measurement"); }
+                lock (s.L)
+                {
+                    s.ResumeAfter = true;
+                    if (!s.PausedConds.Contains(c))
+                    {
+                        s.PausedConds.Add(c);
+                        s.PausedSnapshots.Add((c.GroupId, snap.PositionMs, snap.Index));
+                    }
+                    s.Notes.Add(Registry == null || Registry.Live().Count <= 1 ? "music paused for the measurement" : $"music in {(Registry.NameOf(c.GroupId))} paused for the measurement");
+                }
+                Log?.Invoke($"[cal] session {s.Id}: paused group {c.GroupId} at {snap.PositionMs} ms (track #{snap.Index})");
             }
     }
     /// <summary>The registry that maps a speaker (player) to its playback group. Null = a single group (tests, old wiring).</summary>
     public Playback.ConductorRegistry? Registry { get; set; }
-    /// <summary>Speakers this session touches: the reference, the single device a regular user may measure, the plan's devices and every device with a pending test sound.</summary>
+    /// <summary>Speakers this session touches: the reference, the single device a regular user may measure, the requested target zones, the plan's devices and every device with a pending test sound.</summary>
     internal List<Playback.Conductor> InvolvedConds(CalSession s)
     {
         var ids = new HashSet<long>(); if (s.ReferenceZoneId != 0) ids.Add(s.ReferenceZoneId); if (s.OnlyZoneId is { } o) ids.Add(o);
-        List<PlanStep>? plan; lock (s.L) plan = s.Plan?.ToList(); if (plan != null) foreach (var p in plan) ids.Add(p.ZoneId);
+        List<PlanStep>? plan; List<long> targets; lock (s.L) { plan = s.Plan?.ToList(); targets = s.TargetZoneIds.ToList(); }
+        foreach (var tid in targets) ids.Add(tid);
+        if (plan != null) foreach (var p in plan) ids.Add(p.ZoneId);
         foreach (var p in s.Pending.Values) ids.Add(p.ZoneId);
         var r = new List<Playback.Conductor>();
         foreach (var id in ids)
@@ -126,17 +166,44 @@ public sealed class CalibrationService
         return r;
     }
 
-    /// <summary>Ends a session (finish, save, cancel or failure). Returns true when calibration paused the music and it is still paused (the page offers Resume). Safe to call more than once.</summary>
+    /// <summary>Phase 3: automatically resumes every playback group that was actively playing when calibration paused it. Previously paused or stopped groups are untouched. Safe to call more than once.</summary>
+    private int ResumePaused(CalSession s, string why)
+    {
+        List<Playback.Conductor> toResume;
+        lock (s.L)
+        {
+            if (s.Resumed) return 0;
+            s.Resumed = true;
+            s.ResumeAfter = false;
+            toResume = s.PausedConds.ToList();
+        }
+        var resumedIds = new List<string>();
+        foreach (var c in toResume)
+        {
+            if (c.State != Playback.PlayState.Paused) continue;
+            try
+            {
+                c.Resume();
+                if (c.State == Playback.PlayState.Playing) resumedIds.Add(c.GroupId);
+            }
+            catch (Exception e) { Log?.Invoke($"[cal] session {s.Id}: failed to auto-resume group {c.GroupId}: {e.Message}"); }
+        }
+        lock (s.L) { s.ResumedGroupIds = resumedIds; s.ResumeGroupIds = new List<string>(); }
+        if (resumedIds.Count > 0) Log?.Invoke($"[cal] session {s.Id}: auto-resumed {resumedIds.Count} group(s) on {why}: {string.Join(", ", resumedIds)}");
+        return resumedIds.Count;
+    }
+
+    /// <summary>Ends a session (finish, save, cancel or failure). Restores speaker volumes first, then automatically resumes any playback groups that were playing before calibration. Safe to call more than once.</summary>
     public bool End(CalSession s, string why = "ended")
     {
-        bool resume;
-        lock (s.L) { if (s.Ended) return false; s.Ended = true; resume = s.ResumeAfter; s.ResumeAfter = false; if (s.Phase is "running" or "ready") s.Phase = "canceled"; s.ResumeGroupIds = s.PausedConds.Where(c => c.State == Playback.PlayState.Paused).Select(c => c.GroupId).ToList(); }
+        lock (s.L) { if (s.Ended) return false; s.Ended = true; if (s.Phase is "running" or "ready") s.Phase = "canceled"; }
         try { s.Cancel.Cancel(); } catch { }
-        try { RestoreVolumes(s); } catch { }   // 0.4.9 F71
+        try { RestoreVolumes(s); } catch { }   // 0.4.9 F71 + Phase 3 AirPlay/Sonos restore BEFORE resuming music
+        int resumedCount = ResumePaused(s, why);
         _sessions.TryRemove(s.Id, out _);
         if (s.MicPlayerId != null || s.LinkToken != null) _ev.Publish("calmics");
-        // 0.3.7 L21: the music stays paused after calibration; the page OFFERS Resume (canResume) instead of starting it by itself
-        return resume && s.ResumeGroupIds.Count > 0;
+        Log?.Invoke($"[cal] session {s.Id}: ended ({why}), auto-resumed={resumedCount}");
+        return resumedCount > 0;
     }
 
     public int OpenSessions => _sessions.Count(x => !x.Value.Ended);
@@ -154,6 +221,14 @@ public sealed class CalibrationService
     {
         if (phase is "running" or "waiting" || (phase == null && s.Phase is "running" or "waiting")) Quiet(s);      // 0.3.7 L21: paused for the ENTIRE calibration (someone pressing Play mid-run is paused again at once)
         lock (s.L) { if (phase != null) s.Phase = phase; if (step != null) s.Step = step.Value; if (steps != null) s.Steps = steps.Value; if (label != null) s.Label = label; if (log != null) s.Log.Add(log); if (error != null) s.Error = error; }
+        if (phase is "failed" or "canceled")
+        {
+            Log?.Invoke($"[cal] session {s.Id}: {phase}{(error != null ? " - " + error : label != null ? " - " + label : "")}");
+            try { RestoreVolumes(s); } catch { }
+            ResumePaused(s, phase);
+        }
+        else if (error != null) Log?.Invoke($"[cal] session {s.Id}: error - {error}");
+        else if (label != null && step != null) Log?.Invoke($"[cal] session {s.Id}: step {step}/{s.Steps} - {label}");
         Push(s);
     }
 
@@ -255,9 +330,9 @@ public sealed class CalibrationService
                     lock (s.L) s.Silent.Remove(grp.Name); Report(s, phase: "running", log: $"{grp.Name}: trying again");
                 }
             }
-            if (!retry && refHeard == 0) { Report(s, phase: "failed", error: "The reference speaker was not heard. Turn it up, move the microphone closer to the listening spot, or check that the right mic is chosen."); return; }
+            if (!retry && refHeard == 0) { Report(s, phase: "failed", error: "The reference was not heard. Turn it up, move the microphone closer to the listening spot, or check that the right mic is chosen."); return; }
             var (props, msgs) = Finish(s); lock (s.L) { s.Proposals = props; s.Notes.Clear(); s.Notes.AddRange(msgs); }
-            Report(s, phase: "done", step: plan.Count, label: $"Measured {props.Count} speaker(s)", log: $"{heard} of {plan.Count} test sounds heard");
+            Report(s, phase: "done", step: plan.Count, label: $"Measured {props.Count} device" + (props.Count == 1 ? "" : "s"), log: $"{heard} of {plan.Count} test sounds heard");
         }
         catch (OperationCanceledException) { Report(s, phase: "canceled", label: "Canceled"); }
         catch (Exception e) { Report(s, phase: "failed", error: e.Message, log: "stopped: " + e.Message); }
@@ -313,10 +388,10 @@ public sealed class CalibrationService
         TaskCompletionSource<string>? g; GuidePrompt? p; lock (s.L) { g = s.Gate; p = s.Prompt; }
         if (g != null)
         {
-            if (action == "skip" && p is { CanSkip: false }) return "the reference speaker cannot be skipped";
+            if (action == "skip" && p is { CanSkip: false }) return "the reference cannot be skipped";
             g.TrySetResult(action); return null;
         }
-        if (action == "skip" && zoneId is long z) { if (z == s.ReferenceZoneId) return "the reference speaker cannot be skipped"; lock (s.L) s.Skipped.Add(z); Push(s); return null; }
+        if (action == "skip" && zoneId is long z) { if (z == s.ReferenceZoneId) return "the reference cannot be skipped"; lock (s.L) s.Skipped.Add(z); Push(s); return null; }
         return action == "ready" ? null : "nothing is waiting";
     }
     /// <summary>B3: Retry one speaker - forget only its measurements; a PC-mic run measures it again (with its Ready prompt), a phone re-runs it itself.</summary>
@@ -340,36 +415,74 @@ public sealed class CalibrationService
         return null;
     }
 
-    public (CalSession? S, string? Error) Start(string mode, long referenceZoneId, string? micSource, string? micProcessing, long? onlyZoneId = null)
+    public (CalSession? S, string? Error) Start(string mode, long referenceZoneId, string? micSource, string? micProcessing, long? onlyZoneId = null, IEnumerable<long>? targetZoneIds = null)
     {
         if (mode is not ("phone" or "same-recording" or "ear" or "pc-mic")) return (null, "mode must be pc-mic, phone, same-recording or ear");
         if (referenceZoneId == 0) referenceZoneId = onlyZoneId is long oz ? _zones.ReferenceFor(oz) : _zones.ReferenceZoneId;   // 0.6.8-#15: a zone measures against its own reference
         var z = _zones.Zone(referenceZoneId);
-        if (z == null) return (null, referenceZoneId == 0 ? "choose a reference speaker first" : "reference zone not found");
-        if (!z.Connected) return (null, $"the reference speaker \"{z.Name}\" is offline - start its player first, or pick another reference");
-        if (z.ActiveDeviceId == null) return (null, $"the reference speaker \"{z.Name}\" has no active output");
+        if (z == null) { var e = referenceZoneId == 0 ? "choose a reference first" : "reference zone not found"; Log?.Invoke($"[cal] start failed (mode={mode}): {e}"); return (null, e); }
+        if (!z.Connected) { var e = $"the reference \"{z.Name}\" is offline - start its player first, or pick another reference"; Log?.Invoke($"[cal] start failed (mode={mode}): {e}"); return (null, e); }
+        if (z.ActiveDeviceId == null) { var e = $"the reference \"{z.Name}\" has no active output"; Log?.Invoke($"[cal] start failed (mode={mode}): {e}"); return (null, e); }
         var s = new CalSession { Mode = mode, ReferenceZoneId = referenceZoneId, MicSource = micSource ?? "phone", MicProcessing = micProcessing ?? "unknown", OnlyZoneId = onlyZoneId };
-        _sessions[s.Id] = s; Quiet(s); return (s, null);
+        if (targetZoneIds != null) s.TargetZoneIds.AddRange(targetZoneIds.Distinct());
+        _sessions[s.Id] = s;
+        Log?.Invoke($"[cal] session {s.Id}: started (mode={mode}, ref={z.Name} (#{referenceZoneId}), targets=[{string.Join(",", s.TargetZoneIds)}])");
+        Quiet(s); return (s, null);
     }
 
-    private PlayerSession? SessionOfZone(long zoneId, out string? error)
+    private (PlayerSession? Ps, string? AirPlayKey, string? Error) ResolveZoneTarget(long zoneId)
     {
-        error = null;
-        var pid = _zones.ZonePlayer(zoneId); if (pid == null) { error = "zone not found"; return null; }
-        var ps = _host.Get(pid); if (ps == null) { error = "that zone's player is offline"; return null; }
-        if (ps.Outputs.FirstOrDefault(o => o.Active) == null) { error = "that zone has no active output"; return null; }
-        return ps;
+        var pid = _zones.ZonePlayer(zoneId); if (pid == null) return (null, null, "zone not found");
+        if (pid.StartsWith("airplay:", StringComparison.Ordinal))
+        {
+            var key = pid[8..];
+            var outs = AirPlayOutputsProvider?.Invoke();
+            if (outs == null || !outs.IsConnected(key)) return (null, null, "that AirPlay/Sonos speaker is offline - reconnect it in Zones & speakers and try again");
+            return (null, key, null);
+        }
+        var ps = _host.Get(pid); if (ps == null) return (null, null, "that zone's player is offline");
+        if (ps.Outputs.FirstOrDefault(o => o.Active) == null) return (null, null, "that zone has no active output");
+        return (ps, null, null);
     }
 
-    /// <summary>Schedule the pattern on one zone. Returns the DAC time T (server clock) so the phone can mark it.</summary>
+    private string? DispatchChirp(CalSession s, long zoneId, PlayerSession? ps, string? apKey, string sessionId, long atUs, double levelDb, string kind, string? req = null)
+    {
+        var tv = EffectiveTestVolume(s, zoneId);
+        if (ps != null)
+        {
+            ps.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", sessionId, atUs, levelDb, kind, Req: req, TestVolume: tv));
+            Log?.Invoke($"[cal] session {s.Id}: play {kind} on zone #{zoneId} ({ps.Id}) at {atUs}us (testVol={tv:0}%)");
+            return null;
+        }
+        if (apKey != null)
+        {
+            var outs = AirPlayOutputsProvider?.Invoke();
+            string? apErr = null; int savedVol = 0, frameCount = 0; bool wasSub = false;
+            if (outs == null || !outs.ScheduleCalibrationChirp(apKey, atUs, levelDb, (int)Math.Round(tv), out savedVol, out wasSub, out frameCount, out apErr))
+            {
+                var err = apErr ?? "that AirPlay/Sonos speaker is offline - reconnect it in Zones & speakers and try again";
+                Log?.Invoke($"[cal] session {s.Id}: airplay chirp failed for {apKey} (zone #{zoneId}): {err}");
+                return err;
+            }
+            lock (s.L) { if (!s.AirPlaySaved.ContainsKey(apKey)) s.AirPlaySaved[apKey] = (savedVol, wasSub); }
+            if (req != null) Mics?.CompleteAck(req, "ok;airplay");
+            Log?.Invoke($"[cal] session {s.Id}: airplay chirp scheduled on {apKey} (zone #{zoneId}, kind={kind}, at={atUs}us, msgs={frameCount}, savedVol={savedVol}%, testVol={tv:0}%)");
+            return null;
+        }
+        return "zone not found";
+    }
+
+    /// <summary>Schedule the pattern on one zone (regular Player or server-driven AirPlay/Sonos speaker). Returns the DAC time T (server clock) so the phone can mark it.</summary>
     public (long AtUs, string? Error) Play(CalSession s, long zoneId, string kind, double distanceM, double levelDb = -20, string? req = null, long leadUs = 0)
     {
-        var ps = SessionOfZone(zoneId, out var err); if (ps == null) return (0, err);
-        Quiet(s);      // someone may have pressed Play since the session started
+        var (ps, apKey, err) = ResolveZoneTarget(zoneId);
+        if (err != null) { Log?.Invoke($"[cal] session {s.Id}: play {kind} on zone #{zoneId} failed: {err}"); return (0, err); }
         long at = _clock.NowUs + (leadUs > 0 ? leadUs : LeadUs);
         long run = Interlocked.Increment(ref s.RunSeq);
         s.Pending[$"{zoneId}:{kind}"] = (zoneId, at, distanceM, kind, run);
-        ps.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", s.Id, at, levelDb, kind, Req: req, TestVolume: EffectiveTestVolume(s, zoneId)));
+        Quiet(s);      // after Pending: ensures this zone's playback group is paused even if it wasn't in TargetZoneIds
+        var derr = DispatchChirp(s, zoneId, ps, apKey, s.Id, at, levelDb, kind, req);
+        if (derr != null) { s.Pending.TryRemove($"{zoneId}:{kind}", out _); return (0, derr); }
         return (at, null);
     }
 
@@ -386,13 +499,13 @@ public sealed class CalibrationService
     /// <summary>Same-recording mode: reference at T, device at T + gap, one recording.</summary>
     public (long AtUs, double GapSec, string? Error) PlayPair(CalSession s, long deviceZoneId, double levelDb = -20)
     {
-        var rp = SessionOfZone(s.ReferenceZoneId, out var e1); if (rp == null) return (0, 0, "reference: " + e1);
-        var dp = SessionOfZone(deviceZoneId, out var e2); if (dp == null) return (0, 0, e2);
-        Quiet(s);
+        var (rp, rAp, e1) = ResolveZoneTarget(s.ReferenceZoneId); if (e1 != null) { Log?.Invoke($"[cal] session {s.Id}: play-pair reference #{s.ReferenceZoneId} failed: {e1}"); return (0, 0, "reference: " + e1); }
+        var (dp, dAp, e2) = ResolveZoneTarget(deviceZoneId); if (e2 != null) { Log?.Invoke($"[cal] session {s.Id}: play-pair zone #{deviceZoneId} failed: {e2}"); return (0, 0, e2); }
         long at = _clock.NowUs + LeadUs;
         s.Pending[$"{deviceZoneId}:pair"] = (deviceZoneId, at, 0, "pair", Interlocked.Increment(ref s.RunSeq));
-        rp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", s.Id, at, levelDb, "reference", TestVolume: EffectiveTestVolume(s, s.ReferenceZoneId)));
-        dp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", s.Id, at + (long)(PairGapSec * 1e6), levelDb, "device", TestVolume: EffectiveTestVolume(s, deviceZoneId)));
+        Quiet(s);
+        var err1 = DispatchChirp(s, s.ReferenceZoneId, rp, rAp, s.Id, at, levelDb, "reference"); if (err1 != null) return (0, 0, "reference: " + err1);
+        var err2 = DispatchChirp(s, deviceZoneId, dp, dAp, s.Id, at + (long)(PairGapSec * 1e6), levelDb, "device"); if (err2 != null) return (0, 0, err2);
         return (at, PairGapSec, null);
     }
 
@@ -403,13 +516,13 @@ public sealed class CalibrationService
     /// both are heard then tells how much later the checked zone sounds than the other one at that spot.</summary>
     public (long AtUs, double GapSec, string? Error) PlayZoneCheck(CalSession s, long againstSpeaker, double againstDelayMs, long zoneSpeaker, double zoneDelayMs, double levelDb = -20)
     {
-        var rp = SessionOfZone(againstSpeaker, out var e1); if (rp == null) return (0, 0, "the other zone's speaker: " + e1);
-        var dp = SessionOfZone(zoneSpeaker, out var e2); if (dp == null) return (0, 0, e2);
+        var (rp, rAp, e1) = ResolveZoneTarget(againstSpeaker); if (e1 != null) { Log?.Invoke($"[cal] session {s.Id}: zone-check against #{againstSpeaker} failed: {e1}"); return (0, 0, "the other zone's speaker: " + e1); }
+        var (dp, dAp, e2) = ResolveZoneTarget(zoneSpeaker); if (e2 != null) { Log?.Invoke($"[cal] session {s.Id}: zone-check zone #{zoneSpeaker} failed: {e2}"); return (0, 0, e2); }
         long at = _clock.NowUs + LeadUs;
         s.Pending[$"{zoneSpeaker}:{ZoneCheckKind}"] = (zoneSpeaker, at, 0, ZoneCheckKind, Interlocked.Increment(ref s.RunSeq));
         Quiet(s);      // after Pending: both zones' music pauses (the session's reference is the other zone's speaker)
-        rp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", s.Id, at - (long)Math.Round(againstDelayMs * 1000), levelDb, "reference", TestVolume: EffectiveTestVolume(s, againstSpeaker)));
-        dp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", s.Id, at + (long)(PairGapSec * 1e6) - (long)Math.Round(zoneDelayMs * 1000), levelDb, "device", TestVolume: EffectiveTestVolume(s, zoneSpeaker)));
+        var err1 = DispatchChirp(s, againstSpeaker, rp, rAp, s.Id, at - (long)Math.Round(againstDelayMs * 1000), levelDb, "reference"); if (err1 != null) return (0, 0, "the other zone's speaker: " + err1);
+        var err2 = DispatchChirp(s, zoneSpeaker, dp, dAp, s.Id, at + (long)(PairGapSec * 1e6) - (long)Math.Round(zoneDelayMs * 1000), levelDb, "device"); if (err2 != null) return (0, 0, err2);
         return (at, PairGapSec, null);
     }
 
@@ -429,13 +542,13 @@ public sealed class CalibrationService
     public (long AtUs, string? Error) PlayEar(long referenceZoneId, long deviceZoneId, double candidateMs, double levelDb = -20, CalSession? session = null)
     {
         if (session != null) Quiet(session);
-        var rp = SessionOfZone(referenceZoneId, out var e1); if (rp == null) return (0, "reference: " + e1);
-        var dp = SessionOfZone(deviceZoneId, out var e2); if (dp == null) return (0, e2);
+        var (rp, rAp, e1) = ResolveZoneTarget(referenceZoneId); if (e1 != null) { Log?.Invoke($"[cal] ear play reference #{referenceZoneId} failed: {e1}"); return (0, "reference: " + e1); }
+        var (dp, dAp, e2) = ResolveZoneTarget(deviceZoneId); if (e2 != null) { Log?.Invoke($"[cal] ear play zone #{deviceZoneId} failed: {e2}"); return (0, e2); }
         candidateMs = Math.Clamp(candidateMs, 0, 1500);
         long at = _clock.NowUs + LeadUs;
         var ev = session ?? new CalSession();
-        rp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", "ear", at, levelDb, "reference", TestVolume: EffectiveTestVolume(ev, referenceZoneId)));
-        dp.SendJson(MsgType.CalCmd, new CalCmd("play-pattern", "ear", at - (long)(candidateMs * 1000), levelDb, "device", TestVolume: EffectiveTestVolume(ev, deviceZoneId)));
+        var err1 = DispatchChirp(ev, referenceZoneId, rp, rAp, "ear", at, levelDb, "reference"); if (err1 != null) return (0, "reference: " + err1);
+        var err2 = DispatchChirp(ev, deviceZoneId, dp, dAp, "ear", at - (long)(candidateMs * 1000), levelDb, "device"); if (err2 != null) return (0, err2);
         return (at, null);
     }
 
@@ -455,7 +568,7 @@ public sealed class CalibrationService
         if (kind == "pair")
         {
             var (a, b) = _det.FindTwo(mono48k, PairGapSec);
-            if (!a.Found) return Fail(s, zoneId, kind, $"could not hear the reference speaker ({a.ChirpsFound}/8 chirps){(a.Warning != null ? ": " + a.Warning : "")}");
+            if (!a.Found) return Fail(s, zoneId, kind, $"could not hear the reference ({a.ChirpsFound}/8 chirps){(a.Warning != null ? ": " + a.Warning : "")}");
             if (!b.Found) return Fail(s, zoneId, kind, $"heard the reference but not the speaker being measured ({b.ChirpsFound}/8 chirps) - turn it up or move the phone closer");
             double off = LatencyMath.SameRecordingOffsetMs(a.StartSec, b.StartSec, PairGapSec);
             double pq = Math.Min(a.Quality, b.Quality);
@@ -496,7 +609,7 @@ public sealed class CalibrationService
             var refStart = runs.Where(r => r.Zone == s.ReferenceZoneId && r.Kind == "ref").Select(r => r.Raw).ToList();
             var refEnd = runs.Where(r => r.Zone == s.ReferenceZoneId && r.Kind == "ref-end").Select(r => r.Raw).ToList();
             var rm = LatencyMath.Median(refStart);
-            if (rm.Verdict == MeasureVerdict.NotFound) { msgs.Add("the reference speaker was not heard - nothing can be calibrated without it"); return (props, msgs); }
+            if (rm.Verdict == MeasureVerdict.NotFound) { msgs.Add("the reference was not heard - nothing can be calibrated without it"); return (props, msgs); }
             if (rm.Verdict == MeasureVerdict.Noisy) msgs.Add("reference: " + rm.Note);
             double refEndMs = refEnd.Count > 0 ? LatencyMath.Median(refEnd).RawLatencyMs : rm.RawLatencyMs;
             if (refEnd.Count == 0 && !s.Quick) msgs.Add("the reference was not re-checked at the end of the session; phone timing drift could not be ruled out");

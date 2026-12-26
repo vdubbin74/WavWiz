@@ -142,7 +142,7 @@ test('wiring: Library health is a Library tool tab (desktop), a phone page and a
   assert.match(m, /k === 'tags' \|\| k === 'health' \|\| k === 'cleanup'/);
   assert.match(menu, /\['Library health', \(\) => go\('health'\), \(\) => !control\(\)\],/, 'not hidden on html.handset');
   assert.match(m, /addEventListener\('wavwiz:openfolder'/); assert.match(l, /openFolder\(path\) \{/);
-  assert.match(src('playlists.js'), /open: id => \{ filter = ''; openId = id; \}/);
+  assert.match(src('playlists.js'), /open: id => \{ filter = ''; setKind\('playlists'\); openId = id;/);
 });
 
 test('CSS: theme variables, hover gated, narrow by container, phone tweaks on html.handset', () => {

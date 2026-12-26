@@ -12,7 +12,10 @@ const manifest = JSON.parse(rd(new URL('tools/legacy/legacy-inputs.json', repo))
 
 test('index.html and jukebox.html load legacyboot.js before their module, with the right entry', () => {
   const i = rd(new URL('index.html', web));
-  assert.ok(i.indexOf('/js/bootguard.js') < i.indexOf('/js/legacyboot.js') && i.indexOf('/js/legacyboot.js') < i.indexOf('/js/main.js'));
+  // HWMP-173: Premium 0.1.0 loads premium/boot.js as index.html's module (it imports /js/modok.js first, like main.js did).
+  assert.ok(i.indexOf('/js/bootguard.js') < i.indexOf('/js/legacyboot.js') && i.indexOf('/js/legacyboot.js') < i.indexOf('/premium/boot.js'));
+  assert.match(i, /<script type="module" src="\/premium\/boot\.js"><\/script>/);
+  assert.match(rd(new URL('premium/boot.js', web)), /^import "\/js\/modok\.js";/m, 'boot.js imports modok.js first');
   const j = rd(new URL('jukebox.html', web));
   assert.match(j, /<script src="\/js\/legacyboot\.js" data-entry="jukebox-guest"><\/script>/);
   assert.ok(j.indexOf('/js/legacyboot.js') < j.indexOf('/js/jukebox-guest.js'));

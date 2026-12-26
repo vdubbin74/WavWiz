@@ -29,7 +29,7 @@ public class Release042ShuffleTests
     public async Task Shuffle_next_plays_every_song_once_before_any_repeats_then_stops_or_starts_a_new_cycle()
     {
         var (c, db, t) = Make(); using var _ = t; using var __ = c; await Task.Delay(400);
-        c.SetShuffle(true); var seen = new List<int> { c.Now().Index };
+        c.SetRepeat(RepeatMode.Off); c.SetShuffle(true); var seen = new List<int> { c.Now().Index };
         for (int i = 0; i < 7; i++) { c.Next(); seen.Add(c.Now().Index); }
         Assert.Equal(8, seen.Distinct().Count());                                                   // no repeats until all have played
         c.Next(); await Task.Delay(200); Assert.Equal("stopped", c.Now().State);                    // repeat off: the cycle is done

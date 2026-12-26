@@ -161,7 +161,7 @@ public sealed class ConductorRegistry : IDisposable
             _groupOf.Remove(playerId); _silent.Add(playerId); wasOn = _enabled.Contains(playerId);
         }
         if (wasOn) from?.Release(playerId); else from?.Unsubscribe(playerId);
-        if (from != null && fromId != Conductor.DefaultGroupId && !from.Subscribers().Any() && from.State != PlayState.Stopped) from.Stop();
+        if (from != null && fromId != Conductor.DefaultGroupId && !from.Subscribers().Any() && from.State == PlayState.Playing) from.Pause();
         SaveLayout(); _events?.Publish("zones");
     }
     /// <summary>0.4.1: a zone's playback group exists even with 0 speakers (so a zoneId for it always resolves).</summary>
@@ -183,6 +183,21 @@ public sealed class ConductorRegistry : IDisposable
         foreach (var (id, c) in gone) { if (c != null) { try { c.Stop(); c.Dispose(); c.ForgetSaved(); } catch { } } else { try { _db?.DeleteSetting(LastQueueKeyFor(id)); } catch { } } }
         if (gone.Count > 0) SaveLayout();
         return gone.Count;
+    }
+    /// <summary>Phase 2: close a user-created or Jukebox queue: stop, dispose, and forget its conductor.</summary>
+    public bool Remove(string groupId)
+    {
+        if (IsDefault(groupId)) return false;
+        Conductor? c = null; bool existed;
+        lock (_l)
+        {
+            existed = _names.Remove(groupId) | _live.Remove(groupId, out c);
+            foreach (var k in _groupOf.Where(kv => kv.Value == groupId).Select(kv => kv.Key).ToList()) _groupOf.Remove(k);
+        }
+        if (c != null) { try { c.Stop(); c.Dispose(); c.ForgetSaved(); } catch { } }
+        else { try { _db?.DeleteSetting(LastQueueKeyFor(groupId)); } catch { } }
+        if (existed) SaveLayout();
+        return existed;
     }
     private static string LastQueueKeyFor(string id) => Conductor.LastQueueKey + "." + id;
     /// <summary>The name a group shows (the house group is "Everything").</summary>
@@ -222,7 +237,7 @@ public sealed class ConductorRegistry : IDisposable
         if (wasOn) from?.Release(playerId); else from?.Unsubscribe(playerId);
         if (wasOn && sess != null) to.Subscribe(sess);
         // a non-default group nobody listens to any more goes quiet (queue kept)
-        if (from != null && fromId != Conductor.DefaultGroupId && !from.Subscribers().Any() && from.State != PlayState.Stopped) from.Stop();
+        if (from != null && fromId != Conductor.DefaultGroupId && !from.Subscribers().Any() && from.State == PlayState.Playing) from.Pause();
         SaveLayout(); _events?.Publish("zones");
     }
 

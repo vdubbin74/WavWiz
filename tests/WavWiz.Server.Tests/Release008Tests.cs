@@ -48,7 +48,7 @@ public class Release008Tests
         var root = FindWebRoot();
         var html = File.ReadAllText(Path.Combine(root, "index.html"));
         Assert.Contains("/js/bootguard.js", html);
-        Assert.True(html.IndexOf("bootguard.js", StringComparison.Ordinal) < html.IndexOf("main.js", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("bootguard.js", StringComparison.Ordinal) < html.IndexOf("boot.js\"", StringComparison.Ordinal));   // Premium: /premium/boot.js loads main.js or the Premium UI
         Assert.Contains("Sign in again", File.ReadAllText(Path.Combine(root, "js", "bootguard.js")));
     }
 

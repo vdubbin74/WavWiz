@@ -33,7 +33,9 @@ export function setLivePlaying(p) { playing = !!p; refresh(); }
 function size(w, host, skipOff) {
   const r = host.getBoundingClientRect(), vh = globalThis.innerHeight || 1e9, vw = globalThis.innerWidth || 1e9;
   if (skipOff && (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw)) { w.w = 0; return false; }      // moving wave only: skip what is scrolled / docked off screen (a still wave is drawn once, wherever it is)
-  const W = Math.round(r.width), H = Math.max(12, Math.min(18, Math.round(r.height) || 18)), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  // HWMP-117 (Trevor, Dec 20 2026): the layout width, not the on-screen rect: desktop full-screen Now Playing scales its design stage by
+  // --npk, so getBoundingClientRect().width is the scaled width and the wave canvas (styled to that many CSS px) came out npk x too narrow.
+  const W = Math.round(host.clientWidth || r.width), H = Math.max(12, Math.min(18, Math.round(host.clientHeight || r.height) || 18)), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   if (!W) { w.w = 0; return false; }
   if (W !== w.w || H !== w.h || dpr !== w.dpr) {
     w.w = W; w.h = H; w.dpr = dpr; w.cv.width = Math.round(W * dpr); w.cv.height = Math.round(H * dpr); w.cv.style.width = W + 'px'; w.cv.style.height = H + 'px';

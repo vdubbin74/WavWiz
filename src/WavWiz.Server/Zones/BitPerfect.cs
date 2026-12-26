@@ -34,6 +34,8 @@ public static class BitPerfect
     /// a local sound card; an older player does not know the mode.</summary>
     public static string? CannotReason(string kind, string playerId, bool playerSpeaks)
     {
+        if (playerId.StartsWith("web-", StringComparison.Ordinal) || string.Equals(kind, "web", StringComparison.OrdinalIgnoreCase))
+            return "Browser speakers can't use bit-perfect output.";
         if (playerId.StartsWith("airplay:", StringComparison.Ordinal) || playerId.StartsWith("cast:", StringComparison.Ordinal) || playerId.StartsWith("dlna:", StringComparison.Ordinal))
             return "Only a USB DAC or sound card on a WavWiz Player can be bit-perfect.";
         if (string.Equals(kind, "bluetooth", StringComparison.OrdinalIgnoreCase)) return "Bluetooth always re-encodes the sound, so it can't be bit-perfect.";

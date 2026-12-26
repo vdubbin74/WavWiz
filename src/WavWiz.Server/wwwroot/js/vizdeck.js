@@ -32,7 +32,7 @@ export const litBlocks = (v, n) => { const x = Math.max(0, Math.min(1, v)) * n, 
 
 export class OctaveEqScene {
   constructor(opts = {}) {
-    this.kind = '2d'; this.preview = !!opts.preview; this.t = 0; this.v = new Float64Array(10); this.raw = new Float64Array(10); this.cap = new Float64Array(10); this.capV = new Float64Array(10); this.capHold = new Float64Array(10);
+    this.kind = '2d'; this.preview = !!opts.preview; this.transparent = !!opts.transparent; this.t = 0; this.v = new Float64Array(10); this.raw = new Float64Array(10); this.cap = new Float64Array(10); this.capV = new Float64Array(10); this.capHold = new Float64Array(10);
     this.configure(opts);
   }
   configure({ settings, theme, q } = {}) {
@@ -56,7 +56,7 @@ export class OctaveEqScene {
     // ---- panel
     ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     const bg = ctx.createLinearGradient(0, 0, 0, h), tint = mixc(C.p, [8, 10, 14], 0.93), tint2 = mixc(C.s, [6, 8, 11], 0.95);
-    bg.addColorStop(0, rgba(mixc(tint, [14, 17, 22], 0.4), 1)); bg.addColorStop(1, rgba(tint2, 1)); ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    bg.addColorStop(0, rgba(mixc(tint, [14, 17, 22], 0.4), 1)); bg.addColorStop(1, rgba(tint2, 1)); if (this.transparent) ctx.clearRect(0, 0, w, h); else { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); }   // HWMP-117: no dark panel in full-screen Now Playing
     const u = Math.min(w, h), tiny = w < 330 || h < 190, fs = Math.max(8, Math.min(u * 0.04, w / 10 * 0.27, 17)), pad = Math.max(6, u * 0.035);
     const showScale = mode === 'full' && !tiny, showFreq = mode !== 'none', showTitle = h > 200 && w > 300 && mode !== 'none';
     const titleH = showTitle ? fs * 2.1 : 0, freqH = showFreq ? fs * 2.2 : 0, gutter = showScale ? fs * 3.1 : 0;
@@ -84,7 +84,7 @@ export class OctaveEqScene {
           const a = on ? 0.96 : 0.25 + 0.7 * part, g = ctx.createLinearGradient(0, yt, 0, yb - sg * 0.2);
           g.addColorStop(0, rgba(mixc(c, WHITE, 0.32), a)); g.addColorStop(0.5, rgba(c, a)); g.addColorStop(1, rgba(mixc(c, [0, 0, 0], 0.22), a));
           rrect(ctx, bx, yt, bw, yb - yt - sg * 0.2, rad); ctx.fillStyle = g; ctx.fill();
-        } else { rrect(ctx, bx, yt, bw, yb - yt - sg * 0.2, rad); ctx.fillStyle = rgba(WHITE, 0.045); ctx.fill(); }
+        } else { rrect(ctx, bx, yt, bw, yb - yt - sg * 0.2, rad); ctx.fillStyle = rgba(WHITE, this.transparent ? 0.09 : 0.045); ctx.fill(); }   // unlit cells: faint glass over the album-art backdrop
       }
       if (glowK > 0.02 && !f.idle && v > 0.05) {
         const gy = yBot - v * H, gr = bw * (1.2 + 0.7 * glowK), gc = zoneCol(Math.min(1, v)), gg = ctx.createRadialGradient(cx, gy, 0, cx, gy, gr);

@@ -55,7 +55,7 @@ test('main.js: Pair, Administrator, the server-PC sign-in and first-run setup co
   assert.doesNotMatch(m, /auth\/(pair|login)', \{ method: 'POST', body: [^}]*\} \}\); location\.reload\(\)/);
   assert.match(m, /const lost = lostSignInMessage\(location, S\.auth\.authenticated\);/);
   assert.match(m, /history\.replaceState\(history\.state, '', withoutMark\(location\)\)/);
-  assert.match(m, /if \(!S\.auth\.authenticated\) return renderLogin\(undefined, lost\);/);
+  assert.match(m, /if \(!S\.auth\.authenticated\) \{ document\.documentElement\.classList\.remove\('jb-prehide'\); return renderLogin\(undefined, lost\); \}/);
   assert.match(m, /const msg = h\('p', \{ class: 'err', role: 'alert' \}, lost\); lost = '';/);
 });
 
@@ -74,9 +74,12 @@ test('F274 W5: the calibration QR (and the typed /c/ link with HTTPS on) open th
   const p = cs('Api/CalPhoneApi.cs');
   assert.match(p, /QrSvg\(\$"http:\/\/\{PhoneApi\.PhoneHost\(c, s\)\}:\{s\.Cfg\.HttpPort\}\{PhoneApi\.SecurePath\("cal", l\.Token\)\}"\)/);
   assert.doesNotMatch(p, /QrSvg\(\$"[^"]*\/c\/\{l\.Token\}"\)/, 'not the old /c/ short link');
-  assert.match(p, /s\.Ca\.Enabled \? \$"http:\/\/\{host\}:\{s\.Cfg\.HttpPort\}\{PhoneApi\.SecurePath\("cal", l\.Token\)\}" : \$"http:\/\/\{host\}:\{s\.Cfg\.HttpPort\}\{MicPage\}\?\{q\}"/);
+  // HWMP-173: HWMP-114 - with HTTPS off, Premium sends the phone to /?cal=CODE (its built-in phone calibration), not calmic.html.
+  assert.ok(p.includes('s.Ca.Enabled ? $"http://{host}:{s.Cfg.HttpPort}{PhoneApi.SecurePath("cal", l.Token)}" : $"http://{host}:{s.Cfg.HttpPort}{(PremiumUi ? MicTarget(l.Token) : MicPage + "?" + q)}"'), 'HTTPS off: Premium goes to /?cal=CODE');
+  assert.ok(p.includes('public static string MicTarget(string token) => PremiumUi ? $"/?cal={token}" : $"{MicPage}?cal={token}";'));
+  assert.match(cs('Program.cs'), /CalPhoneApi\.PremiumUi = true;/, 'Premium UI is on');
   assert.doesNotMatch(p, /\/tls\/check\?\{q\}/);
   assert.match(cs('Api/PhoneApi.cs'), /next == "cal" && cal is not null && CalCode\.IsMatch\(cal\) \? "\/tls\/setup\?next=cal&cal=" \+ cal : "\/tls\/setup\?next=app"/);
   // the set-up page keeps the hand-off: after trust it continues to the https mic page
-  assert.match(src('tls-setup.js'), /calQ \? `https:\/\/\$\{host\}:\$\{https\}\/calmic\.html\?` \+ calQ/);
+  assert.match(src('tls-setup.js'), /calQ \? `https:\/\/\$\{host\}:\$\{https\}\/\?` \+ calQ/);
 });

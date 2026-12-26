@@ -15,17 +15,21 @@ namespace WavWiz.Server.Receivers;
 /// </summary>
 public sealed class AirPlayReceiver : IDisposable
 {
-    public const string Name = "WavWiz – Everywhere";
+    public const string Name = WavWiz.Core.WavWizInfo.ProductName + " – Everywhere";
     /// <summary>0.4.0: the name this instance shows on phones ("WavWiz – Everywhere", or "WavWiz – Kitchen" for a zone's own receiver).</summary>
     public string DisplayName { get; set; } = Name;
     private readonly ZoneReceiverTarget? _zt; private Conductor? _regCond; private bool _rebinding;
     private string? _key => _zt?.Key;
-    private Conductor Cond => _zt?.Cond() ?? _s.Conductor;
+    private Conductor Cond => _castCond ?? _zt?.Cond() ?? _s.Conductor;
+    // HWMP-162: under Queue-first the speakers listen to the queue they are checked onto, not to the old per-zone playback groups, so a
+    // session plays on a queue conductor chosen when it starts (_castCond) and the speakers it should reach are routed there for the session.
+    private Conductor? _castCond; private List<long> _routed = new();
     private string ArtPath => "/api/v1/live/art/" + (_key ?? "airplay");
     /// <summary>Move the feed to the zone's CURRENT playback group (after link/split). A session that was open on the old group ends.</summary>
     public void Bind()
     {
         var c = Cond; if (ReferenceEquals(c, _regCond)) return;
+        if (_castCond != null && _session) return;   // HWMP-162: a running session keeps the queue it started on
         if (_regCond != null && _session && _zt != null && _s.Links is { Carrying: true } l && l.ZoneCasting(_zt.Id))
         { _regCond.EndLive("airplay", _key); _regCond.UnregisterFeed(_key ?? "airplay", Feed); c.RegisterFeed("airplay", Feed, _key); _regCond = c; c.BeginLive("airplay", Title ?? "AirPlay", Artist ?? "", "AirPlay", null, _key); return; }   // 0.4.9: Everywhere moved this casting zone - keep its cast
         if (_regCond != null) { _rebinding = true; try { EndSession(); } finally { _rebinding = false; } _regCond.UnregisterFeed(_key ?? "airplay", Feed); }
@@ -78,12 +82,19 @@ public sealed class AirPlayReceiver : IDisposable
         ApplyLevelGain();
     }
 
+    /// <summary>HWMP-156: Settings > Speakers &amp; zones "AirPlay" switch (setting airplay.enabled, like spotify.enabled). Missing = on, as AirPlay always was.
+    /// server.json "airPlay": false / WAVWIZ_AIRPLAY=0 still switches the house receiver off.</summary>
+    public const string EnabledKey = "airplay.enabled";
+    public bool SettingOn => _s.Db.Setting(EnabledKey) != "false";
+    /// <summary>House "WavWiz – Everywhere" receiver allowed by the server config AND the Settings switch.</summary>
+    public bool HouseEnabled => _s.Cfg.AirPlay && SettingOn;
+    public bool Enabled => _zt != null || HouseEnabled;
     public bool Installed => _proc.Installed;
     public string ExePath => _proc.Exe;
     public bool Running => _proc.Running;
     public string? LastError => _proc.LastError;
     public int Restarts => _proc.Restarts;
-    public void Start() { if (_zt != null || _s.Cfg.AirPlay) { Bind(); _proc.Start(); } }
+    public void Start() { if (Enabled) { Bind(); _proc.Start(); } }
     public void Stop() { _proc.Stop(); Ready = false; EndSession(); }
     /// <summary>0.1.3 Diagnostics "Restart AirPlay": end any session, stop the receiver and start it again (the phone sees the speaker re-appear).</summary>
     public void Restart() { EndSession(); _proc.Stop(); Ready = false; Start(); }
@@ -129,6 +140,7 @@ public sealed class AirPlayReceiver : IDisposable
                 _session = true; LastSessionAt = DateTimeOffset.Now; Title = null; _art = null; Feed.Flush(); SetGainFromPhone(1f);
                 // 0.4.9 fix: "Everywhere" (the house receiver) takes over every zone - the house group alone may have no speakers left (zones split / claimed)
                 if (_zt == null) try { _s.Links?.EverywhereBegin(); } catch (Exception ex) { _log?.Invoke("airplay: link all zones failed: " + ex.Message); }
+                StartOnQueue();
                 Cond.BeginLive("airplay", "AirPlay", "", "AirPlay", null, _key);
                 _log?.Invoke($"AirPlay: session on \"{DisplayName}\" (port {Port}) - playing in {(_zt == null ? "every zone" : "zone " + _zt.Id)}");
                 WatchAudio(); Cast(); break;
@@ -163,10 +175,67 @@ public sealed class AirPlayReceiver : IDisposable
     {
         if (!_session) return;
         _session = false; _art = null; Title = null; Artist = null; Feed.Flush();
-        (_regCond ?? Cond).EndLive("airplay", _key);
+        (_regCond ?? Cond).EndLive("airplay", _key, resumeIfWasPlaying: true);
+        EndQueueRouting();
         if (_zt == null) try { _s.Links?.EverywhereEnd(); } catch { }
         else try { _s.Links?.ZoneCastEnd(_zt.Id, !_rebinding); } catch { }
         Cast();
+    }
+
+    /// <summary>HWMP-162: choose the queue this session plays on and move the feed there.
+    /// House "Everywhere": the open queue most speakers are checked onto; speakers checked onto other queues listen to it until the session ends.
+    /// Zone name: when every speaker of the zone is checked onto one queue, that queue (the zone's speakers hear it, as the name promises only when
+    /// the zone has that queue to itself; otherwise see below). When the zone's speakers are spread over queues, or share a queue with speakers
+    /// outside the zone, the zone's checked speakers play on the zone's own conductor, so only that zone hears its cast.</summary>
+    private void StartOnQueue()
+    {
+        var qs = _s.Queues; if (qs == null) return;
+        try
+        {
+            Conductor? target = null;
+            if (_zt == null)
+            {
+                if (qs.LiveTargetQueue() is not { } t) return;             // no speaker is checked onto any queue: as before (house conductor)
+                target = _s.Registry.Get(t.Id) ?? _s.Conductor;
+                var all = qs.SpeakersOnQueues();
+                _routed = all.Where(x => _s.Registry.GroupOf(x.Player) != target.GroupId).Select(x => x.Device).ToList();
+                if (_routed.Count > 0) qs.RouteForLive(_routed, target.GroupId);
+                _log?.Invoke($"AirPlay: Everywhere plays on queue '{t.Name}'");
+            }
+            else
+            {
+                var spk = qs.ZoneSpeakerQueues(_zt.Id); var on = spk.Where(x => x.Queue != null).ToList();
+                if (on.Count == 0) return;                                  // none of the zone's speakers is on a queue: legacy behaviour
+                var queues = on.Select(x => x.Queue!).Distinct().ToList();
+                bool shared = queues.Count == 1 && OtherSpeakersOn(queues[0], spk.Select(x => x.Device).ToHashSet());
+                if (queues.Count == 1 && !shared) { target = _s.Registry.Get(queues[0]) ?? _s.Conductor; }
+                else
+                {
+                    var own = Zones.ZoneLinks.OwnId(_zt.Id); _s.Registry.Ensure(own, _zt.Name); target = _s.Registry.Get(own);
+                    _routed = on.Select(x => x.Device).ToList(); qs.RouteForLive(_routed, own);
+                }
+                if (target == null) return;
+            }
+            _castCond = target;
+            if (!ReferenceEquals(target, _regCond))
+            {
+                _regCond?.UnregisterFeed(_key ?? "airplay", Feed);
+                target.RegisterFeed("airplay", Feed, _key); _regCond = target;
+            }
+        }
+        catch (Exception ex) { _log?.Invoke("airplay: queue routing failed: " + ex.Message); }
+    }
+    private bool OtherSpeakersOn(string queueId, HashSet<long> mine)
+        => _s.Queues!.SpeakersOnQueues().Any(x => !mine.Contains(x.Device) && _s.Registry.GroupOf(x.Player) == (ConductorRegistry.IsDefault(queueId) ? Conductor.DefaultGroupId : queueId));
+    private void EndQueueRouting()
+    {
+        var moved = _routed; _routed = new(); _castCond = null;
+        if (moved.Count > 0 && _s.Queues != null) try { _s.Queues.UnrouteForLive(moved); } catch { }
+        if (_regCond != null && !ReferenceEquals(_regCond, _zt?.Cond() ?? _s.Conductor))
+        {   // put the feed registration back where Bind keeps it between sessions
+            var back = _zt?.Cond() ?? _s.Conductor;
+            _regCond.UnregisterFeed(_key ?? "airplay", Feed); back.RegisterFeed("airplay", Feed, _key); _regCond = back;
+        }
     }
     /// <summary>0.4.9 F78: the Devices "Casting" bar follows the house receiver's session live.</summary>
     private void Cast() { if (_zt == null) try { _s.Events.Publish("zones"); } catch { } }

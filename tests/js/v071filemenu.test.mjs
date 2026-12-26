@@ -1,3 +1,6 @@
+import './stoptimers.mjs';   // HWMP-173: must be first, so every timer an app module starts is tracked
+import { after as hwmp173After } from 'node:test';
+import { stopTrackedTimers } from './stoptimers.mjs';
 // 0.7.1 t2069u: the File menu (Player title bar / desktop menu bar) kept a themed focus box after a mouse-opened menu closed: File stayed
 // focused and the next key (Esc, or Alt for a shortcut) made it :focus-visible. Focus cues now show only for keyboard use (.menubar.kbd).
 import test from 'node:test';
@@ -70,3 +73,7 @@ test('the menu bar uses it: items / flyouts / File toggle drop the focus, Esc go
   assert.match(src, /toggle\(group, btn\); if \(!group\.classList\.contains\('open'\)\) dropFocus\(\);/);
   assert.match(src, /if \(ev\.key === 'Escape'\) cues\.escape\(\);/);
 });
+
+// HWMP-173: every check above passed, but app timers (slider-fill sweep, setup poll, calibration poll, viz feed) kept the
+// process alive until the 120 s timeout. Clear them once the file's tests are done so the file exits.
+hwmp173After(() => { stopTrackedTimers(); });

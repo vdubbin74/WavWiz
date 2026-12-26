@@ -9,7 +9,7 @@ namespace WavWiz.Player;
 internal sealed class PlayerApp : ApplicationContext
 {
     private readonly PlayerSettings _s; private readonly DpapiSecretStore _secrets = new(); private readonly StopwatchClock _clock = new();
-    private readonly WasapiOutputProvider _outputs; private readonly WasapiMicProvider _mics; private readonly WasapiInputProvider _inputs; private System.Threading.Timer? _inputPoll; private string _inputSig = ""; private PlayerClient? _client; private readonly NotifyIcon _tray; private readonly ContextMenuStrip _menu = new();
+    private readonly WasapiOutputProvider _outputs; private readonly WasapiMicProvider _mics; private readonly WasapiInputProvider _inputs; private System.Threading.Timer? _inputPoll; private string _inputSig = ""; private PlayerClient? _client; private readonly NotifyIcon _tray; private TrayMenuForm? _trayMenu;
     private readonly CancellationTokenSource _cts = new(); private WebUiForm? _web; private readonly SynchronizationContext _ui = SynchronizationContext.Current ?? new SynchronizationContext();
     private readonly string _logPath = Path.Combine(PlayerSettings.Dir, "logs", "player.log");
 
@@ -33,9 +33,8 @@ internal sealed class PlayerApp : ApplicationContext
             () => _client?.Dsp.VolumePercent);   // 0.7.2 t2175u; t2192u: the WavWiz level for the hand-back
         try { _sync.Restore("start (left over from a crash?)"); } catch (Exception e) { Log("localsync: " + e.Message); }        // a crash or power cut while synced: speakers back first
         SystemEvents.SessionEnding += (_, _) => { try { _sync.Restore("sign-out"); } catch { } };       // 0.7.2 audio inputs (Aux / S/PDIF in, mics, this PC's sound) - captured only when the server asks
-        _tray = new NotifyIcon { Icon = MakeIcon(), Text = Tip("Starting"), ContextMenuStrip = _menu, Visible = true };
-        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenUi(); };
-        _menu.Opening += (_, _) => BuildMenu();
+        _tray = new NotifyIcon { Icon = MakeIcon(), Text = Tip("Starting"), Visible = true };
+        _tray.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left) OpenUi(); else if (e.Button == MouseButtons.Right) ShowTrayMenu(); };
         ApplyAutostart();
         try
         {
@@ -189,39 +188,67 @@ internal sealed class PlayerApp : ApplicationContext
         if (st.Error != null && st.ActiveOutputId == null && st.Connected) _tray.ShowBalloonTip(6000, WavWizInfo.DisplayName, st.Error, ToolTipIcon.Warning);
     }
 
-    private void BuildMenu()
+    private void ShowTrayMenu()
     {
-        _menu.Items.Clear();
-        _menu.Items.Add(new ToolStripMenuItem(WavWizInfo.DisplayName) { Enabled = false });
+        if (_exiting) return;
+        if (_trayMenu is { IsDisposed: false }) { _trayMenu.Close(); _trayMenu = null; }
         var st = _client?.State;
-        if (_notPaired) _menu.Items.Add(new ToolStripMenuItem("Not paired - Pair again...", null, (_, _) => PairAgain()) { Font = new Font(SystemFonts.MenuFont!, FontStyle.Bold) });
-        _menu.Items.Add(new ToolStripMenuItem(st == null ? "Starting..." : st.Connected ? $"Connected to {(string.IsNullOrEmpty(_s.ServerName) ? _s.ServerHost : _s.ServerName)} ({_s.ServerHost})" : $"Not connected ({st.Status})") { Enabled = false });
-        if (st is { Connected: true }) _menu.Items.Add(new ToolStripMenuItem(st.NotCalibrated ? $"Delay: ~{st.LatencyMs:0} ms - NOT calibrated" : $"Delay: +{st.LatencyMs:0} ms ({st.LatencySource})") { Enabled = false });
-        _menu.Items.Add(new ToolStripSeparator());
-        var open = new ToolStripMenuItem("Open player...", null, (_, _) => OpenUi()) { Font = new Font(SystemFonts.MenuFont!, FontStyle.Bold), ToolTipText = "Opens WavWiz on this PC" }; _menu.Items.Add(open);
-        // 0.3.5 J15/J16 (next-menus-tray.png): Start Jukebox... (Stop Jukebox... while it runs, with the usual confirm in the page)
-        _menu.Items.Add(new ToolStripMenuItem(_jukeboxOn ? "Stop Jukebox..." : "Start Jukebox...", null, (_, _) => OpenUi(_jukeboxOn ? "jukebox-stop" : "jukebox")) { ToolTipText = _jukeboxOn ? "Guests can no longer add songs. The music keeps playing." : "Guests add songs from their phones (administrator)" });
-        _menu.Items.Add(new ToolStripMenuItem("Mini player", null, (_, _) => OpenMini()) { ShortcutKeyDisplayString = "Alt+M", ToolTipText = "A small window with play / pause, next, seek and volume. Pin it to keep it on top." });
-        _menu.Items.Add(new ToolStripMenuItem("Calibrate speakers...", null, (_, _) => OpenUi("calibrate")) { ToolTipText = "Measure every speaker's delay with this PC's microphone (or your phone)" });
-        var outs = new ToolStripMenuItem("Output (speaker on this PC)");
+        string statusText = _notPaired
+            ? "Not paired"
+            : st == null
+                ? "Starting..."
+                : st.Connected
+                    ? (st.NotCalibrated ? $"Connected · Delay ~{st.LatencyMs:0} ms (not calibrated)" : $"Connected · Delay +{st.LatencyMs:0} ms")
+                    : $"Not connected ({st.Status})";
+        Color dot = _notPaired ? Color.FromArgb(239, 68, 68)
+            : st is { Connected: true } ? (st.NotCalibrated ? Color.FromArgb(245, 158, 11) : Color.FromArgb(61, 206, 122))
+            : Color.FromArgb(245, 158, 11);
+
+        var outs = new List<TrayMenuForm.OutputOption>();
         if (_client != null)
+        {
             foreach (var o in _client.ListOutputs())
             {
-                var item = new ToolStripMenuItem($"{o.Name}  -  {(o.Connected ? _client.DescribeOutput(o.EndpointId) : "not connected")}") { Checked = o.Active, Enabled = o.Connected };
-                var id = o.EndpointId; item.Click += (_, _) => Task.Run(() => _client!.SwitchOutput(id));
-                outs.DropDownItems.Add(item);
+                var id = o.EndpointId;
+                outs.Add(new TrayMenuForm.OutputOption
+                {
+                    EndpointId = id,
+                    Label = o.Name,
+                    Detail = o.Connected ? _client.DescribeOutput(id) : "not connected",
+                    Active = o.Active,
+                    Connected = o.Connected,
+                    Select = () => Task.Run(() => _client!.SwitchOutput(id)),
+                });
             }
-        if (outs.DropDownItems.Count == 0) outs.DropDownItems.Add(new ToolStripMenuItem("No outputs found") { Enabled = false });
-        _menu.Items.Add(outs);
-        if (_sync.Pending) _menu.Items.Add(new ToolStripMenuItem("Restore my speakers", null, (_, _) => { var on = _sync.CurrentInput; _sync.Restore("tray"); if (on != null) _ = _client?.InputSide.ReportLocalSyncFallback(on, "You restored your speakers. Back to Real time."); }) { ToolTipText = "Puts Windows back on your own speakers (ends Sync with WavWiz)" });
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(new ToolStripMenuItem("Open in my web browser", null, (_, _) => WebUiForm.OpenInBrowser(WebUiForm.UiAddress(_s))));
-        _menu.Items.Add(new ToolStripMenuItem("Server && pairing...", null, (_, _) => Repair()));
-        var auto = new ToolStripMenuItem("Start with Windows") { Checked = _s.StartWithWindows, CheckOnClick = true }; auto.Click += (_, _) => { _s.StartWithWindows = auto.Checked; _s.Save(); ApplyAutostart(); }; _menu.Items.Add(auto);
-        _menu.Items.Add(new ToolStripMenuItem("Open log folder", null, (_, _) => { try { System.Diagnostics.Process.Start("explorer.exe", Path.GetDirectoryName(_logPath)!); } catch { } }));
-        // 0.3.5 J2/J16: Display size left the tray (Settings > Appearance > Theme has the size); About is Settings > About
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => ExitApp()));
+        }
+
+        var model = new TrayMenuForm.Model
+        {
+            Title = "WavWiz Player",
+            StatusText = statusText,
+            StatusDot = dot,
+            NotPaired = _notPaired,
+            JukeboxOn = _jukeboxOn,
+            SyncPending = _sync.Pending,
+            StartWithWindows = _s.StartWithWindows,
+            Outputs = outs,
+            OnPairAgain = PairAgain,
+            OnOpenPlayer = () => OpenUi(),
+            OnJukebox = () => OpenUi(_jukeboxOn ? "jukebox-stop" : "jukebox"),
+            OnMiniPlayer = () => OpenMini(),
+            OnCalibrate = () => OpenUi("calibrate"),
+            OnRestoreSpeakers = () => { var on = _sync.CurrentInput; _sync.Restore("tray"); if (on != null) _ = _client?.InputSide.ReportLocalSyncFallback(on, "You restored your speakers. Back to Real time."); },
+            OnOpenBrowser = () => WebUiForm.OpenInBrowser(WebUiForm.UiAddress(_s)),
+            OnServerPairing = Repair,
+            OnToggleAutostart = on => { _s.StartWithWindows = on; _s.Save(); ApplyAutostart(); },
+            OnOpenLogs = () => { try { System.Diagnostics.Process.Start("explorer.exe", Path.GetDirectoryName(_logPath)!); } catch { } },
+            OnExit = ExitApp,
+        };
+
+        _trayMenu = new TrayMenuForm(model, Cursor.Position);
+        _trayMenu.FormClosed += (_, _) => _trayMenu = null;
+        _trayMenu.Show();
+        _trayMenu.Activate();
     }
 
     private bool _notPaired;
@@ -249,7 +276,7 @@ internal sealed class PlayerApp : ApplicationContext
             // 0.2.2 T7: bring it to the front even when another app has the focus (a second launch from the Start menu)
             _web.TopMost = true; _web.Activate(); _web.BringToFront(); _web.TopMost = false; return;
         }
-        _web = new WebUiForm(_s) { StartScreen = screen }; _web.MiniRequested += toggle => _ui.Post(_ => { if (toggle && _mini is { IsDisposed: false }) _mini.Close(); else OpenMini(fromAppMenu: true); }, null); _web.JukeboxState += on => _jukeboxOn = on; _web.Show(); _web.Activate();
+        _web = new WebUiForm(_s) { StartScreen = screen }; _web.JukeboxState += on => _jukeboxOn = on; _web.Show(); _web.Activate();   // 0.9.1 (Trevor): mini player is opened from the Windows taskbar system tray only
     }
 
     private void ApplyAutostart()
@@ -258,13 +285,13 @@ internal sealed class PlayerApp : ApplicationContext
         {
             using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (k == null) return;
-            if (_s.StartWithWindows) k.SetValue("WavWizPlayer", $"\"{Application.ExecutablePath}\" --background"); else k.DeleteValue("WavWizPlayer", false);
+            if (_s.StartWithWindows) k.SetValue(WavWizInfo.AppId + "Player", $"\"{Application.ExecutablePath}\" --background"); else k.DeleteValue(WavWizInfo.AppId + "Player", false);
         }
         catch { }
     }
 
     private bool _exiting;
-    private void ExitApp() { if (_exiting) return; _exiting = true; try { _sync.Restore("exit"); } catch { } try { _media?.Dispose(); } catch { } try { _mini?.Close(); } catch { } try { _web?.Close(); } catch { } _cts.Cancel(); _tray.Visible = false; try { _client?.DisposeAsync().AsTask().Wait(1500); } catch { } _outputs.Dispose(); try { _inputPoll?.Dispose(); _inputs.Dispose(); } catch { } ExitThread(); }
+    private void ExitApp() { if (_exiting) return; _exiting = true; try { _sync.Restore("exit"); } catch { } try { _media?.Dispose(); } catch { } try { _trayMenu?.Close(); } catch { } try { _mini?.Close(); } catch { } try { _web?.Close(); } catch { } _cts.Cancel(); _tray.Visible = false; try { _client?.DisposeAsync().AsTask().Wait(1500); } catch { } _outputs.Dispose(); try { _inputPoll?.Dispose(); _inputs.Dispose(); } catch { } ExitThread(); }
 
     /// <summary>The final WavWiz logo (embedded multi-size .ico); Windows picks the size that fits the tray.</summary>
     private static Icon MakeIcon()

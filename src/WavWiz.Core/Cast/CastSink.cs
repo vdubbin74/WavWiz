@@ -32,6 +32,8 @@ public sealed class CastSink : IStreamSubscriber, IAsyncDisposable
     public long FramesIn, SlotsOut, SlotsSilent, Late;
     public int Readers { get { lock (_readers) return _readers.Count; } }
     public Action<string>? Log;
+    /// <summary>Optional per-speaker DSP (48 kHz interleaved stereo float, in place) applied before 16-bit PCM conversion.</summary>
+    public Action<Span<float>, int>? PcmTransform;
 
     public CastSink(string id, IMonotonicClock clock) { Id = id; _clock = clock; }
 
@@ -108,7 +110,7 @@ public sealed class CastSink : IStreamSubscriber, IAsyncDisposable
             if (_pending.Count > 0 && _pending.Keys[0] < want + SlotUs / 2) { hit = _pending.Values[0]; _pending.RemoveAt(0); }
         }
         var b = new byte[FrameSamples * 4];
-        if (hit != null) ToS16(hit, b, Gain); else SlotsSilent++;
+        if (hit != null) { if (PcmTransform is { } xform) xform(hit, FrameSamples); ToS16(hit, b, Gain); } else SlotsSilent++;
         SlotsOut++;
         return b;
     }

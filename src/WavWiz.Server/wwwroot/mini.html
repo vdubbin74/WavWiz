@@ -1,6 +1,27 @@
 <!doctype html>
-<html lang="en"><head><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-180.png?v=pf070"><link rel="apple-touch-icon" sizes="167x167" href="/assets/logo-167.png?v=pf070"><link rel="apple-touch-icon" sizes="152x152" href="/assets/logo-152.png?v=pf070"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="pm"><head><link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-180.png?v=pf070"><link rel="apple-touch-icon" sizes="167x167" href="/assets/logo-167.png?v=pf070"><link rel="apple-touch-icon" sizes="152x152" href="/assets/logo-152.png?v=pf070"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WavWiz mini player</title>
-<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/mini.css">
-</head><body class="minibody"><div id="mini" class="mp" role="region" aria-label="Mini player"></div>
-<script type="module" src="/js/mini.js"></script></body></html>
+<link rel="stylesheet" href="/premium/mini.css">
+</head><body class="pm-mini-body">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pm-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pm-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L19 12z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pm-next" viewBox="0 0 24 24"><path d="M5 5.5v13l11-6.5z" fill="currentColor" stroke="none"/><path d="M19 5.5v13"/></symbol>
+  <symbol id="pm-prev" viewBox="0 0 24 24"><path d="M19 5.5v13L8 12z" fill="currentColor" stroke="none"/><path d="M5 5.5v13"/></symbol>
+  <symbol id="pm-speaker" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3.5"/><circle cx="12" cy="14.5" r="3.2"/><circle cx="12" cy="7" r=".7"/></symbol>
+  <symbol id="pm-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="pm-muted" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="pm-shuffle" viewBox="0 0 24 24"><path d="M3 7h3c5 0 5 10 10 10h4M3 17h3c1.5 0 2.7-.8 3.6-2M13.4 9c.9-1.2 2-2 3.6-2h3m-3-3 3 3-3 3m0 4 3 3-3 3"/></symbol>
+  <symbol id="pm-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+  <symbol id="pm-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h9M17 14v7l4-3.5z"/></symbol>
+  <symbol id="pm-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="pm-pin" viewBox="0 0 24 24"><path d="M12 17v5M8 3h8l-1 7 3 3H6l3-3z"/></symbol>
+  <symbol id="pm-glass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pm-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="pm-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="pm-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="pm-note" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+</svg>
+<div id="mini" class="pm-mini-stage" role="region" aria-label="WavWiz mini player"></div>
+<script type="module" src="/premium/mini.js"></script>
+</body></html>

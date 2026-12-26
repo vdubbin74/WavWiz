@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using WavWiz.Core.Cast;
 using WavWiz.Core.Dlna;
+using WavWiz.Dsp;
 using WavWiz.Server.Playback;
 namespace WavWiz.Server.Dlna;
 
@@ -21,6 +22,8 @@ public sealed class DlnaOutputs : IAsyncDisposable
         public DateTimeOffset Since = DateTimeOffset.UtcNow; public CancellationTokenSource Watch = new();
         public string? Transport; public DateTimeOffset? LastEnsure;
         public readonly SemaphoreSlim Control = new(1, 1);
+        /// <summary>Per-speaker 48 kHz DSP chain (Trim, Loudness, EQ, Bass/Treble, Balance, Channel, Room EQ, FIR).</summary>
+        public readonly DspChain Dsp = new(CastSink.Rate);
     }
     readonly ConductorRegistry _reg; readonly Action<string>? _log; readonly HttpClient _control;
     readonly Dictionary<string, Out> _outs = new(); readonly SemaphoreSlim _gate = new(1, 1);
@@ -50,12 +53,13 @@ public sealed class DlnaOutputs : IAsyncDisposable
             if (_outs.TryGetValue(d.Key, out var existing)) return existing;
             var r = new DlnaRenderer(d, _control) { StopTimeout = StopTimeout, PlayTimeout = PlayTimeout };
             var sink = new CastSink(PlayerId(d.Key), _reg.Clock) { DelayMs = delayMs, LatencyMs = LatencyMs, Log = m => _log?.Invoke($"dlna {d.Key}: {m}") };
-            sink.Start();
             var token = Cast.CastOutputs.NewToken();
             var ip = IPAddress.TryParse(d.Address, out var a) ? a : (await Dns.GetHostAddressesAsync(d.Address, ct)).First();
             var url = StreamUrl(Cast.CastOutputs.StreamHost(BindAddress(), ip), HttpPort(), token);
             var kind = string.IsNullOrWhiteSpace(d.Manufacturer) ? "DLNA speaker" : $"DLNA ({d.Manufacturer})";
             var o = new Out { Key = d.Key, Name = d.Name, Address = d.Address, Kind = kind, Token = token, Url = url, Sink = sink, Renderer = r, Volume = volume, DelayMs = delayMs };
+            var o1 = o; sink.PcmTransform = (pcm, frames) => o1.Dsp.Process(pcm, frames);
+            sink.Start();
             lock (_outs) _outs[d.Key] = o;   // registered before Play: the renderer may fetch the URL at once
             try
             {
@@ -308,6 +312,22 @@ public sealed class DlnaOutputs : IAsyncDisposable
     {
         var o = Get(key); if (o == null) return false;
         o.DelayMs = Math.Clamp(delayMs, -1000, 2000); o.Sink.DelayMs = o.DelayMs; return true;
+    }
+
+    /// <summary>Updates per-speaker DSP (Trim, Loudness, EQ, Bass/Treble, Balance, Channel, Room EQ, FIR) and loudness reference volume for a DLNA speaker.</summary>
+    public bool SetDsp(string key, DspPreset preset, double volumePercent)
+    {
+        var o = Get(key); if (o == null) return false;
+        o.Dsp.SetLoudnessVolume(volumePercent);
+        o.Dsp.SetPreset(preset);
+        return true;
+    }
+
+    public bool SetDspVolume(string key, double volumePercent)
+    {
+        var o = Get(key); if (o == null) return false;
+        o.Dsp.SetLoudnessVolume(volumePercent);
+        return true;
     }
 
     /// <summary>Setup chime, the same rule as Cast: leave the group for the chime (+ the renderer's buffer), then rejoin.</summary>

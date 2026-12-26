@@ -14,6 +14,11 @@ public sealed class ArtService
 {
     private readonly LibraryService _lib; private readonly string _cache; private readonly string _ffmpeg;
     private readonly SemaphoreSlim _gate = new(2); private readonly ConcurrentDictionary<string, bool> _none = new();
+    // Dec 15 2026: remote pictures (Radio Browser favicons / station logos) have their own gate, so a slow logo host never queues behind album-cover work
+    // (or the other way round), and their "could not fetch" answers expire - a timeout or DNS hiccup used to hide the logo until the server restarted.
+    private readonly SemaphoreSlim _rgate = new(4); private readonly ConcurrentDictionary<string, long> _noneR = new();
+    public static readonly TimeSpan RemoteRetry = TimeSpan.FromMinutes(10);
+    bool RemoteMissed(string key) { if (!_noneR.TryGetValue(key, out var at)) return false; if (Environment.TickCount64 - at < (long)RemoteRetry.TotalMilliseconds) return true; _noneR.TryRemove(key, out _); return false; }
     private static readonly string[] Names = { "cover", "folder", "front", "album", "albumart", "albumartsmall", "artwork" };
     private static readonly string[] Exts = { ".jpg", ".jpeg", ".png", ".webp" };
     public static readonly int[] Sizes = { 96, 192, 384, 768 };
@@ -36,7 +41,7 @@ public sealed class ArtService
     /// <summary>0.3.2 F11: test hook - replaces the thumbnail check (throwing = a validator failure).</summary>
     public Func<byte[], bool>? ValidatorOverride { get; set; }
     /// <summary>0.3.2 F10: forget every "no picture" answer (on upgrade and when asked).</summary>
-    public void ClearNegative() => _none.Clear();
+    public void ClearNegative() { _none.Clear(); _noneR.Clear(); }
     /// <summary>F154: forget resized thumbnails (and the negative entry) built from an online cache key, so Tag Fix Apply/Undo shows at once.</summary>
     public void ForgetOnline(string key)
     {
@@ -44,7 +49,7 @@ public sealed class ArtService
         _none.TryRemove(hash, out _);
         foreach (var size in Sizes) { try { var f = Path.Combine(_cache, $"v{CacheVersion}-{hash}-{size}.jpg"); if (File.Exists(f)) File.Delete(f); } catch { } }
     }
-    public int NegativeCount => _none.Count;
+    public int NegativeCount => _none.Count + _noneR.Count;
     static void LogValidator(string msg)
     {
         ValidatorLog.Enqueue(DateTime.Now.ToString("s") + " art validator: " + msg); while (ValidatorLog.Count > 50) ValidatorLog.TryDequeue(out _);
@@ -75,6 +80,8 @@ public sealed class ArtService
         if (b[0] == (byte)'B' && b[1] == (byte)'M') return "bmp";
         return null;
     }
+    /// <summary>Dec 15 2026: many station favicons are .ico files; ffmpeg decodes them, so they may be resized (Sniff stays JPEG/PNG/WebP/GIF/BMP for tag editing).</summary>
+    static bool IsIco(byte[] b) => b.Length >= 16 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0 && b[4] > 0;
     /// <summary>A finished thumbnail: a complete JPEG (SOI ... EOI).</summary>
     public static bool LooksLikeJpeg(byte[]? j) => j != null && j.Length > 100 && j[0] == 0xFF && j[1] == 0xD8 && j[^2] == 0xFF && j[^1] == 0xD9;
     /// <summary>Striped-noise check on a small 8-bit RGB sample (w x h): the corruption shows as saturated magenta / green pixels alternating
@@ -162,7 +169,7 @@ public sealed class ArtService
         int removed = 0;
         foreach (var pat in new[] { "*.jpg", "*.none", "*.neg", "*.tmp" })
             foreach (var f in Directory.EnumerateFiles(_cache, pat)) { try { File.Delete(f); removed++; } catch { } }
-        _none.Clear(); _gen = ReadGen() + 1; try { File.WriteAllText(Path.Combine(_cache, "rebuild.gen"), _gen.ToString()); } catch { }
+        _none.Clear(); _noneR.Clear(); _gen = ReadGen() + 1; try { File.WriteAllText(Path.Combine(_cache, "rebuild.gen"), _gen.ToString()); } catch { }
         Rebuilding = true;
         _ = Task.Run(async () =>
         {
@@ -203,7 +210,39 @@ public sealed class ArtService
 
     /// <summary>Returns the cached/rendered JPEG bytes, or null when this track has no picture. 0.2.1: no embedded or folder picture
     /// falls back to the album's online cover (cached; looked up in the background the first time).</summary>
+    // Phase 3: covers already served, in memory (bounded), so scrolling back / re-opening the Library does not re-read the cache files.
+    // Cleared on library / art changes (LibraryCache). "No picture" answers are remembered per track for a while too, so a song without art
+    // does not re-check its file, folder and the online cache on every request.
+    private readonly ConcurrentDictionary<string, byte[]> _mem = new();
+    private readonly ConcurrentDictionary<long, (long At, int MissGen)> _noArt = new();
+    private int _missGen;
+    private const int MemMax = 1500;
+    public static readonly TimeSpan NoArtTtl = TimeSpan.FromMinutes(10);
+    public int MemoryHits;
+    /// <summary>Forget the in-memory covers and "no picture" answers (library scan, metadata edit, art rebuild, online art arrived).</summary>
+    public void ClearMemory()
+    {
+        _mem.Clear(); _noArt.Clear(); Interlocked.Increment(ref _missGen); _none.Clear();
+    }
     public async Task<byte[]?> GetAsync(TrackRow t, int size, CancellationToken ct)
+    {
+        size = SnapSize(size);
+        var mk = t.Id + "|" + size;
+        if (_mem.TryGetValue(mk, out var m)) { Interlocked.Increment(ref MemoryHits); return m; }
+        var gen = Volatile.Read(ref _missGen);
+        if (_noArt.TryGetValue(t.Id, out var na) && na.MissGen == gen && Environment.TickCount64 - na.At < (long)NoArtTtl.TotalMilliseconds && !OnlineCoverArrived(t)) return null;
+        var jpg = await GetUncachedAsync(t, size, ct);
+        if (jpg != null) { if (_mem.Count >= MemMax) _mem.Clear(); _mem[mk] = jpg; _noArt.TryRemove(t.Id, out _); }
+        else _noArt[t.Id] = (Environment.TickCount64, gen);
+        return jpg;
+    }
+    /// <summary>A remembered "no picture" is stale once an online cover for the album has been cached (looked up after a scan or manually).</summary>
+    private bool OnlineCoverArrived(TrackRow t)
+    {
+        try { if (Online == null || string.IsNullOrWhiteSpace(t.Album)) return false; var who = string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist; return Online.CacheKey("album", who, t.Album) != null; }
+        catch { return false; }
+    }
+    private async Task<byte[]?> GetUncachedAsync(TrackRow t, int size, CancellationToken ct)
     {
         var src = Source(t);
         if (src == null)
@@ -211,7 +250,9 @@ public sealed class ArtService
             var who = string.IsNullOrWhiteSpace(t.AlbumArtist) ? t.Artist : t.AlbumArtist;
             if (Online == null || string.IsNullOrWhiteSpace(t.Album)) return null;
             var key = Online.CacheKey("album", who, t.Album);
-            if (key == null) { Online.Album(who, t.Album); return null; }       // queues the lookup; the generated cover shows meanwhile
+            // Phase 3 (Trevor): browsing never starts an online lookup. Only a cover already found (by the lookup after a scan, or by a manual
+            // "Look up missing covers") is served; otherwise 204 and the page draws the generated cover.
+            if (key == null) return null;
             return await Cached("online|" + key, () => Online.Album(who, t.Album), size, ct);
         }
         return await Cached(src.Value.Key, src.Value.Load, size, ct);
@@ -221,8 +262,28 @@ public sealed class ArtService
     {
         if (Online == null || string.IsNullOrWhiteSpace(name)) return null;
         var key = Online.CacheKey("artist", name);
-        if (key == null) { Online.Artist(name); return null; }
+        if (key == null) return null;   // Phase 3: no online lookup while browsing (see GetAsync)
         return await Cached("online|" + key, () => Online.Artist(name), size, ct);
+    }
+
+    /// <summary>Premium 0.1.2: on Windows, replacing a cached picture that another request (or antivirus / the indexer) has open threw
+    /// UnauthorizedAccessException ("Access to the path is denied") out of the art endpoint (Kestrel 500s in Trevor's log). The picture is
+    /// still good: keep the existing cache file and drop the temp copy.</summary>
+    static void MoveIntoCache(string tmp, string file)
+    {
+        try { File.Move(tmp, file, true); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { try { File.Delete(tmp); } catch { } }
+    }
+    /// <summary>Premium 0.1.2: read a cached picture without blocking a concurrent replace/delete; null when it vanished or is locked (regenerate).</summary>
+    static async Task<byte[]?> ReadShared(string file, CancellationToken ct)
+    {
+        try
+        {
+            await using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, true);
+            var b = new byte[fs.Length]; int g = 0; while (g < b.Length) { int r = await fs.ReadAsync(b.AsMemory(g), ct); if (r == 0) break; g += r; }
+            return g == b.Length ? b : null;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return null; }
     }
 
     private async Task<byte[]?> Cached(string srcKey, Func<byte[]?> load, int size, CancellationToken ct)
@@ -230,16 +291,16 @@ public sealed class ArtService
         size = SnapSize(size);
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(srcKey))).ToLowerInvariant();
         var file = Path.Combine(_cache, $"v{CacheVersion}-{hash}-{size}.jpg");
-        if (File.Exists(file)) return await File.ReadAllBytesAsync(file, ct);
+        if (File.Exists(file) && await ReadShared(file, ct) is { } hit) return hit;
         if (_none.ContainsKey(hash)) return null;
         await _gate.WaitAsync(ct);
         try
         {
-            if (File.Exists(file)) return await File.ReadAllBytesAsync(file, ct);
+            if (File.Exists(file) && await ReadShared(file, ct) is { } hit2) return hit2;
             var raw = load(); if (raw == null || raw.Length == 0) { _none[hash] = true; return null; }
             var jpg = await ResizeAsync(raw, size, ct);
             if (jpg == null) { _none[hash] = true; return null; }
-            var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, jpg, ct); File.Move(tmp, file, true);
+            var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, jpg, ct); MoveIntoCache(tmp, file);
             return jpg;
         }
         finally { _gate.Release(); }
@@ -257,29 +318,34 @@ public sealed class ArtService
     /// SSRF: only http(s); loopback/private/link-local/CGNAT hosts are refused; redirects are followed manually and re-checked each hop. 8 MB cap, 8 s timeout.</summary>
     public async Task<byte[]?> GetRemoteAsync(string? url, int size, CancellationToken ct)
     {
-        if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var start) || start.Scheme is not ("http" or "https") || !RemoteAllowed(start)) return null;
+        if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var start) || start.Scheme is not ("http" or "https")) return null;
         size = SnapSize(size);
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(start.AbsoluteUri))).ToLowerInvariant();
         var file = Path.Combine(_cache, $"remote-v{CacheVersion}-{hash}-{size}.jpg");
-        if (File.Exists(file)) return await File.ReadAllBytesAsync(file, ct);
-        if (_none.ContainsKey("r:" + hash)) return null;
-        await _gate.WaitAsync(ct);
+        // Dec 15 2026 (Trevor: station logos slow on every open): a picture already on disk is served FIRST. The SSRF guard resolves the host name
+        // (a blocking DNS lookup, seconds on a slow resolver) and used to run before this check on every single request, cached or not. A cache
+        // file only exists because the guard passed when it was fetched.
+        if (File.Exists(file) && await ReadShared(file, ct) is { } hit) return hit;
+        if (RemoteMissed(hash)) return null;
+        if (!await Task.Run(() => RemoteAllowed(start), ct)) return null;   // DNS off the request thread
+        await _rgate.WaitAsync(ct);
         try
         {
-            if (File.Exists(file)) return await File.ReadAllBytesAsync(file, ct);
+            if (File.Exists(file) && await ReadShared(file, ct) is { } hit2) return hit2;
             using var handler = new HttpClientHandler { AllowAutoRedirect = false };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("WavWiz/" + WavWiz.Core.WavWizInfo.Version);
             byte[]? raw;
             try { raw = await FetchRemoteBytes(http, start, ct); }
-            catch { _none["r:" + hash] = true; return null; }
-            if (raw == null || raw.Length < 32 || raw.Length > RemoteMaxBytes) { _none["r:" + hash] = true; return null; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { _noneR[hash] = Environment.TickCount64; return null; }
+            if (raw == null || raw.Length < 32 || raw.Length > RemoteMaxBytes) { _noneR[hash] = Environment.TickCount64; return null; }
             var jpg = await ResizeAsync(raw, size, ct);
-            if (jpg == null) { _none["r:" + hash] = true; return null; }
-            var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, jpg, ct); File.Move(tmp, file, true);
+            if (jpg == null) { _noneR[hash] = Environment.TickCount64; return null; }
+            var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, jpg, ct); MoveIntoCache(tmp, file);
             return jpg;
         }
-        finally { _gate.Release(); }
+        finally { _rgate.Release(); }
     }
 
     async Task<byte[]?> FetchRemoteBytes(HttpClient http, Uri start, CancellationToken ct)
@@ -321,7 +387,7 @@ public sealed class ArtService
         string.IsNullOrEmpty(srcKey) || raw.Length == 0 ? Task.FromResult<byte[]?>(null) : Cached(srcKey, () => raw, size, ct);
     private async Task<byte[]?> ResizeAsync(byte[] raw, int size, CancellationToken ct)
     {
-        if (Sniff(raw) == null) return null;
+        if (Sniff(raw) == null && !IsIco(raw)) return null;
         // strict decode (no error concealment), 8-bit RGB first (CMYK/YCCK, 16-bit, palette, alpha), even sizes, then a baseline 4:2:0 JPEG
         // 0.3.2 F10/F11: the shipped LGPL ffmpeg (no x86 asm) produces magenta/green garbage on swscale's fast paths - the real cause of the
         // 0.3.0 scrambled covers. Every scale / pixel-format step therefore uses the bit-exact C path (Sws), incl. the auto-inserted converters.

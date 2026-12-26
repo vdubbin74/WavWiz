@@ -19,14 +19,14 @@ public sealed class Conductor : IDisposable
     private readonly object _l = new();
     private readonly List<QueueItem> _queue = new();
     private QueueSource? _source; private RadioDecoder? _radio;
-    private PlayState _state = PlayState.Stopped; private int _index; private long _pausedMs; private RepeatMode _repeat = RepeatMode.Off; private bool _shuffle;
+    private PlayState _state = PlayState.Stopped; private int _index; private long _pausedMs; private RepeatMode _repeat = RepeatMode.All; private bool _shuffle;   // Premium 0.1.4: a new queue repeats all by default
     private long _idSeq = 1, _version; private string? _liveTitle, _notice;
     private readonly Timer _timer; private int _lastIndexReported = -2; private PlayState _lastStateReported = PlayState.Stopped;
     public int LeadMs { get; set; } = 600;
     public Func<QueueItem, long, IPcmDecoder>? OpenOverride { get; set; }          // tests
 
     // ---------------- 0.1.1: live receivers (AirPlay, Spotify Connect) ----------------
-    private readonly Dictionary<string, LiveFeed> _feeds = new(); private (List<QueueItem> Queue, int Index)? _beforeLive; private bool _lastLiveActive;
+    private readonly Dictionary<string, LiveFeed> _feeds = new(); private (List<QueueItem> Queue, int Index, PlayState State, long PosMs)? _beforeLive; private bool _lastLiveActive;
     /// <summary>Live items fed by a <see cref="LiveFeed"/>: AirPlay, Spotify Connect, and (0.7.2) audio inputs - they replace the queue while they play and
     /// EndLive puts it back. Kind "input" items carry the feed key "input:&lt;id&gt;" in Location.</summary>
     public static bool IsReceiver(string? kind) => kind is "airplay" or "spotify" or "input";
@@ -50,7 +50,11 @@ public sealed class Conductor : IDisposable
             var cur = _index >= 0 && _index < _queue.Count ? _queue[_index] : null;
             var loc = key ?? kind;
             if (cur?.Kind == kind && cur.Location == loc && _state == PlayState.Playing) return;
-            if (cur == null || !IsReceiver(cur.Kind)) _beforeLive = (new List<QueueItem>(_queue), _index);
+            if (cur == null || !IsReceiver(cur.Kind))
+            {   // HWMP-162: remember whether it was playing (and where) so AirPlay can hand it back playing
+                var np = NowNoLock();
+                _beforeLive = (new List<QueueItem>(_queue), np.Item != null ? np.Index : _index, _state, np.Item != null ? np.PositionMs : _pausedMs);
+            }
             var item = cur?.Kind == kind && cur.Location == loc ? cur : new QueueItem(0, kind, loc, title, artist, album, 0, null, null, null, artUrl);
             _queue.Clear(); _queue.Add(item.Id == 0 ? WithId(item) : item);
             StartAt(0, 0); Pub("queue");
@@ -68,8 +72,10 @@ public sealed class Conductor : IDisposable
         }
     }
 
-    /// <summary>The sender disconnected: stop and put the previous queue back (stopped).</summary>
-    public void EndLive(string kind, string? key = null)
+    /// <summary>The sender disconnected: stop and put the previous queue back (stopped).
+    /// HWMP-162: <paramref name="resumeIfWasPlaying"/> (AirPlay) starts the previous queue again from where it was when it was playing as the
+    /// sender began; if it was paused it comes back paused at its position; if it was stopped it stays stopped.</summary>
+    public void EndLive(string kind, string? key = null, bool resumeIfWasPlaying = false)
     {
         lock (_l)
         {
@@ -77,7 +83,15 @@ public sealed class Conductor : IDisposable
             if (_state != PlayState.Stopped) { Engine.Stop(30_000); DisposeSourceLater(); }
             _state = PlayState.Stopped; _queue.Clear(); _pausedMs = 0; _index = 0;
             if (_beforeLive is { } b) { _queue.AddRange(b.Queue); _index = Math.Clamp(b.Index, 0, Math.Max(0, _queue.Count - 1)); }
-            _beforeLive = null; Bump(); Pub("queue"); Pub("now");
+            var prev = _beforeLive; _beforeLive = null;
+            if (resumeIfWasPlaying && prev is { } pb && _queue.Count > 0 && _index < _queue.Count)
+            {
+                var it = _queue[_index];
+                long pos = it.Kind == "radio" || IsReceiver(it.Kind) ? 0 : Math.Max(0, pb.PosMs);
+                if (pb.State == PlayState.Playing) StartAt(_index, pos);
+                else if (pb.State == PlayState.Paused) { _state = PlayState.Paused; _pausedMs = pos; }
+            }
+            Bump(); Pub("queue"); Pub("now");
         }
     }
 

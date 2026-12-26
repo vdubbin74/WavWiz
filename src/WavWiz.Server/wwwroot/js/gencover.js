@@ -42,8 +42,9 @@ const mix = p => `color-mix(in oklch, var(--accent) ${p}%, var(--accent2))`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** SVG markup for an album cover (colors are theme CSS variables, so it re-colors with the theme). */
+let svgUid = 0;   // Dec 14 2026: every generated cover gets its own gradient ids; the same album drawn twice (tile + player bar, or a parked page) made duplicate ids
 export function coverSvg(name, artist = '') {
-  const c = coverSpec(name, artist), id = 'g' + c.seed.toString(36);
+  const c = coverSpec(name, artist), id = 'g' + c.seed.toString(36) + 'x' + (++svgUid).toString(36);
   const rad = c.angle * Math.PI / 180, x2 = (50 + 50 * Math.cos(rad)).toFixed(1), y2 = (50 + 50 * Math.sin(rad)).toFixed(1), x1 = (100 - x2).toFixed(1), y1 = (100 - y2).toFixed(1);
   const waves = [];
   for (let i = 0; i < c.waveCount; i++) waves.push(`<path d="${wavePath(c.waveTop + i * (100 - c.waveTop) / c.waveCount, c.amp * (1 - i * 0.05), c.freq, c.phase + i * 0.45, c.tilt)}" />`);
@@ -58,7 +59,7 @@ export function coverSvg(name, artist = '') {
 }
 /** SVG markup for a round artist portrait placeholder. */
 export function portraitSvg(name) {
-  const c = coverSpec(name, '\u0001artist'), id = 'p' + c.seed.toString(36);
+  const c = coverSpec(name, '\u0001artist'), id = 'p' + c.seed.toString(36) + 'x' + (++svgUid).toString(36);
   const ini = initials(name) || '♪';
   return `<svg class="gencover portrait" viewBox="0 0 100 100" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">`
     + `<defs><radialGradient id="${id}" cx="${30 + c.mixB / 3}%" cy="25%" r="85%"><stop offset="0" style="stop-color:${mix(c.mixA)}"/><stop offset="1" style="stop-color:${mix(c.mixB)}"/></radialGradient></defs>`
@@ -71,4 +72,63 @@ export function genNode(kind, name, artist = '') {
   const t = document.createElement('template');
   t.innerHTML = kind === 'artist' ? portraitSvg(name) : coverSvg(name, artist);
   return t.content.firstChild;
+}
+
+// ---- Phase 3: generated covers for Library categories (Years, Genres, Folders) without art ----
+// Same original gencover style (theme gradient, wave pattern, note glyph), but the label is the FULL name: the whole 4-digit year ("1998",
+// never "1") or the whole genre / folder name ("Classic Rock", "Electronic"), wrapped between words and sized to fit. Never a WavWiz logo.
+/** Split a label into at most maxLines lines, breaking only between words (a single long word stays whole and is shrunk to fit). */
+export function wrapLabel(name, maxLines = 3) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  if (words.length === 1 || maxLines <= 1) return [words.join(' ')];
+  const lines = Math.min(maxLines, words.length);
+  let best = null;
+  const rec = (start, left, acc) => {
+    if (left === 1) {
+      const ls = [...acc, words.slice(start).join(' ')], lens = ls.map(x => [...x].length), m = Math.max(...lens), spread = m - Math.min(...lens);
+      if (!best || m < best.m || (m === best.m && spread < best.spread)) best = { m, spread, ls };
+      return;
+    }
+    for (let i = start + 1; i <= words.length - left + 1; i++) rec(i, left - 1, [...acc, words.slice(start, i).join(' ')]);
+  };
+  rec(0, lines, []);
+  return best.ls;
+}
+/** Font size (in a 100-unit tile) for wrapped lines: limited by the longest line and by the number of lines. */
+export function labelSize(lines, kind = 'genre') {
+  if (kind === 'year') return 30;
+  const longest = Math.max(1, ...lines.map(l => [...l].length));
+  const byWidth = 82 / (longest * 0.6);
+  const byHeight = lines.length === 1 ? 30 : lines.length === 2 ? 22 : 17;
+  return Math.max(7, Math.min(26, byWidth, byHeight));
+}
+const catMemo = new Map();
+/** SVG markup for a category fallback cover. kind: 'year' | 'genre' | 'folder'. */
+export function categorySvg(kind, name) {
+  const label = String(name ?? '').trim();
+  const mk = kind + '\u001f' + label;
+  let lay = catMemo.get(mk);
+  if (!lay) {
+    const c = coverSpec(label, '\u0002' + kind);
+    const lines = kind === 'year' ? [label] : wrapLabel(label, [...label].length > 18 ? 3 : 2);
+    lay = { c, lines, size: labelSize(lines, kind) };
+    if (catMemo.size > 3000) catMemo.clear();
+    catMemo.set(mk, lay);
+  }
+  const { c, lines, size } = lay;
+  const id = 'c' + c.seed.toString(36) + 'x' + (++svgUid).toString(36);
+  const rad = c.angle * Math.PI / 180, x2 = (50 + 50 * Math.cos(rad)).toFixed(1), y2 = (50 + 50 * Math.sin(rad)).toFixed(1), x1 = (100 - x2).toFixed(1), y1 = (100 - y2).toFixed(1);
+  const waves = [];
+  for (let i = 0; i < c.waveCount; i++) waves.push('<path d="' + wavePath(c.waveTop + i * (100 - c.waveTop) / c.waveCount, c.amp * (1 - i * 0.05), c.freq, c.phase + i * 0.45, c.tilt) + '" />');
+  const lh = size * 1.12, y0 = 55 - (lines.length - 1) * lh / 2 + size * 0.35;
+  const text = lines.map((l, i) => '<text x="50" y="' + (y0 + i * lh).toFixed(1) + '" text-anchor="middle" font-family="Ubuntu, \'Segoe UI\', system-ui, sans-serif" font-weight="700" font-size="' + size.toFixed(1) + '" fill="#fff" fill-opacity=".95">' + esc(l) + '</text>').join('');
+  return '<svg class="gencover gencat" data-gcat="' + esc(kind) + '" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">'
+    + '<defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"><stop offset="0" style="stop-color:' + mix(c.mixA) + '"/><stop offset="1" style="stop-color:' + mix(c.mixB) + '"/></linearGradient>'
+    + '<linearGradient id="' + id + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="' + (c.shade / 100).toFixed(2) + '"/></linearGradient></defs>'
+    + '<rect width="100" height="100" fill="url(#' + id + ')"/><rect width="100" height="100" fill="url(#' + id + 's)"/>'
+    + '<g fill="none" stroke="#fff" stroke-width=".7" opacity=".38">' + waves.join('') + '</g>'
+    + '<rect x="5" y="24" width="90" height="58" rx="6" fill="#000" fill-opacity=".16"/>'
+    + text
+    + '<text x="91" y="15" text-anchor="end" font-size="10" fill="#fff" fill-opacity=".8">♫</text></svg>';
 }

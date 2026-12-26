@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Dec 14 2026 (Trevor, phone browser: a white page flashed before the login on first launch): dark from the very first paint, before any stylesheet loads -->
+  <style id="pm-firstpaint">html,body{background:#0e1012;color:#e8edf0}</style>
+  <!-- HWMP-121: the Jukebox big screen / Screen preview (/?jukebox=tv) is the classic kiosk. Keep the classic app shell hidden from the very first paint
+       until the kiosk is up (js/jukebox-kiosk.js), so it never flashes; it is shown again only if the kiosk is not used (Jukebox off, signed out, left with the PIN). -->
+  <script src="/js/jbprehide.js"></script>
+  <style id="jb-prehide">html.jb-prehide #app,html.jb-prehide #toasts{visibility:hidden!important}</style>
+  <link rel="stylesheet" href="/premium/premium.css">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#FF3C00">
-  <title>WavWiz BETA</title>
+  <meta name="theme-color" content="#14171a">
+  <title>WavWiz</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <!-- 0.3.4 H1: home-screen icon + full-screen launch on iPhone/iPad and Android -->
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-180.png?v=pf070">
@@ -30,6 +37,6 @@
   <script src="/js/calredirect.js"></script>
   <script src="/js/bootguard.js"></script>
   <script src="/js/legacyboot.js"></script>   <!-- 0.8.2: older TV browsers get /legacy/ (see the file) -->
-  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/premium/boot.js"></script>   <!-- WavWiz Premium: premium UI or classic (TV, sign-in) -->
 </body>
 </html>

@@ -59,7 +59,7 @@ const STYLES = {
 };
 
 export class VuScene {
-  constructor(opts) { this.kind = '2d'; this.preview = !!opts.preview; this.n = [new Needle(), new Needle()]; this.pk = [0, 0]; this.led = [0, 0]; this.ledHold = [0, 0]; this.bar = 0; this.barPeak = 0; this.barHold = 0; this.ref = -18; this.t = 0; this.face = null; this.configure(opts); }
+  constructor(opts) { this.kind = '2d'; this.preview = !!opts.preview; this.transparent = !!opts.transparent; this.n = [new Needle(), new Needle()]; this.pk = [0, 0]; this.led = [0, 0]; this.ledHold = [0, 0]; this.bar = 0; this.barPeak = 0; this.barHold = 0; this.ref = -18; this.t = 0; this.face = null; this.configure(opts); }
   configure({ settings, theme }) { if (settings) this.settings = settings; if (theme) this.theme = theme; this.fx = this.settings?.fx || {}; this.pal = palette(this.settings || {}, this.theme || {}); this.face = null; }
   style() {
     const k = this.fx.style || 'classic';
@@ -78,7 +78,7 @@ export class VuScene {
     const S = this.style(); this.t += dt;
     const L = layout(w, h), key = `${w}x${h}:${this.fx.style}:${this.pal.p}:${this.pal.s}:${this.theme?.hot}:${this.theme?.preset}`;
     if (!this.face || this.faceKey !== key) { this.face = this.drawFace(w, h, L); this.faceKey = key; }
-    ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h); ctx.drawImage(this.face, 0, 0);
+    if (this.transparent) ctx.clearRect(0, 0, w, h); else { ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h); } ctx.drawImage(this.face, 0, 0);   // HWMP-117
     const m = meterStep(this, dt, f);
     L.meters.forEach(([mx, my, mw, mh], i) => {
       const b = mh * 0.09, fxx = mx + b, fy = my + b, fw = mw - 2 * b, fh = mh - 2 * b, px = fxx + fw / 2, py = fy + fh * PIV, R = fh * RAD, pos = m.pos[i];
@@ -142,7 +142,7 @@ export function meterStep(sc, dt, f) {
 
 /** 0.1.3 VU meters on the GPU (WebGL, the page's shared context). */
 export class VuGLScene {
-  constructor(g, opts) { this.g = g; this.kind = 'gl'; this.preview = !!opts.preview; this.q = opts.q || QUALITY.high; this.n = [new Needle(), new Needle()]; this.led = [0, 0]; this.ledHold = [0, 0]; this.bar = 0; this.barPeak = 0; this.barHold = 0; this.ref = -18; this.t = 0; this.tex = null; this.faceKey = ''; this.configure(opts); }
+  constructor(g, opts) { this.g = g; this.kind = 'gl'; this.preview = !!opts.preview; this.transparent = !!opts.transparent; this.q = opts.q || QUALITY.high; this.n = [new Needle(), new Needle()]; this.led = [0, 0]; this.ledHold = [0, 0]; this.bar = 0; this.barPeak = 0; this.barHold = 0; this.ref = -18; this.t = 0; this.tex = null; this.faceKey = ''; this.configure(opts); }
   configure({ settings, theme, q }) { if (settings) this.settings = settings; if (theme) this.theme = theme; if (q) this.q = q; this.fx = this.settings?.fx || {}; this.pal = palette(this.settings || {}, this.theme || {}); this.faceKey = ''; }
   style() { return VuScene.prototype.style.call(this); }
   depthMask() { return null; }

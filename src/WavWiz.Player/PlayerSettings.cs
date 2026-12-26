@@ -26,6 +26,8 @@ public sealed class PlayerSettings
     public int? MiniY { get; set; }
     public bool MiniPinned { get; set; }
     public bool MiniSlim { get; set; }
+    /// <summary>0.9.1: docked edge for the compact mini player ("left", "right", "top", or null = floating).</summary>
+    public string? MiniDock { get; set; }
     /// <summary>0.6.8-#16: the themed in-page title bar (wordmark, menus, window buttons) instead of the Windows caption. Off = the classic frame.</summary>
     public bool CustomTitleBar { get; set; } = true;
     /// <summary>0.3.3 G4b: mini player window opacity 0.3..1 (1 = opaque, the default).</summary>
@@ -34,9 +36,9 @@ public sealed class PlayerSettings
     public int UiScale { get; set; } = WavWiz.PlayerCore.UiScale.Auto;
 
     private static readonly JsonSerializerOptions J = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WavWiz");
+    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), WavWiz.Core.WavWizInfo.AppId);
     public static string FilePath => Path.Combine(Dir, "player.json");
-    public static string DefaultsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WavWiz", "player-defaults.json");   // written by the installer (server address)
+    public static string DefaultsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WavWiz.Core.WavWizInfo.AppId, "player-defaults.json");   // written by the installer (server address)
 
     public static PlayerSettings Load()
     {

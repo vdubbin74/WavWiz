@@ -9,7 +9,8 @@ namespace WavWiz.Server.Zones;
 public sealed record OutputDto(long EndpointDbId, string DeviceId, string EndpointId, string Name, string Kind, string? BtAddress, bool Connected, bool Active,
     double LatencyMs, string LatencySource, string Label, bool NotCalibrated, bool RecheckDue, string? Reason, double? WinLatencyMs, string? Codec, int? DspPresetId, bool DspBypass,
     string? MeasuredWith = null, string? MeasuredAt = null,
-    bool BitPerfect = false, string BitPerfectVolume = "dac", string? BitPerfectCannot = null, string? BitPerfectState = null);   // 0.8.0 per-output bit-perfect     // 0.2.5: how and when the current delay was set (card note "Measured with … · date")
+    bool BitPerfect = false, string BitPerfectVolume = "dac", string? BitPerfectCannot = null, string? BitPerfectState = null,   // 0.8.0 per-output bit-perfect
+    bool Direct = false);   // HWMP-134: this output's assigned sound preset has "Direct (no processing)" on (Speaker card tag)     // 0.2.5: how and when the current delay was set (card note "Measured with … · date")
 public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connected, bool Enabled, double Volume, bool Muted, string? ActiveDeviceId, string? ActiveEndpointId,
     string Badge, string BadgeText, double? SyncErrorMs, double? BufferMs, int? Underruns, int? HardResyncs, double? RatioPpm, string? Link, string? RemoteIp, string? Health, List<OutputDto> Outputs, RoomState? Room = null, bool IsWeb = false, List<long>? GroupIds = null,
     bool Mine = false, bool Reference = false, bool OutputUnavailable = false, string? ChosenDeviceId = null, long? OwnerTokenId = null, string? LastSeen = null, double? VolCap = null, bool VolLocked = false,
@@ -19,10 +20,26 @@ public sealed record ZoneDto(long Id, string Name, string PlayerId, bool Connect
     bool? EiscpWake = null,   // 0.8.0: wake toggle on/off (shown for every DLNA speaker; null = hidden)
     string? WakeKind = null,   // 0.8.0: "receiver" | "tv" | "speaker" — Speaker Settings label
     string Channel = "both");  // 0.8.1 item 12 Stereo pair: "both" | "left" | "right" (Speaker Settings > Channel)
+/// <summary>HWMP-107: a speaker's /zones row plus PlayerKind = player.app_version. For AirPlay speakers that is the session kind saved when it
+/// connected ("AirPlay 1", "AirPlay 1 (RSA)", "AirPlay 2 (buffered AAC)", "AirPlay 2 (realtime ALAC)"), so the UI can tell AirPlay 1 from AirPlay 2 even while offline.</summary>
+public sealed record SpeakerDto([property: System.Text.Json.Serialization.JsonIgnore] ZoneDto Z, string? PlayerKind)
+{
+    // flatten the ZoneDto fields so the JSON stays exactly the old /zones shape plus "playerKind"
+    public long Id => Z.Id; public string Name => Z.Name; public string PlayerId => Z.PlayerId; public bool Connected => Z.Connected; public bool Enabled => Z.Enabled;
+    public double Volume => Z.Volume; public bool Muted => Z.Muted; public string? ActiveDeviceId => Z.ActiveDeviceId; public string? ActiveEndpointId => Z.ActiveEndpointId;
+    public string Badge => Z.Badge; public string BadgeText => Z.BadgeText; public double? SyncErrorMs => Z.SyncErrorMs; public double? BufferMs => Z.BufferMs;
+    public int? Underruns => Z.Underruns; public int? HardResyncs => Z.HardResyncs; public double? RatioPpm => Z.RatioPpm; public string? Link => Z.Link; public string? RemoteIp => Z.RemoteIp;
+    public string? Health => Z.Health; public List<OutputDto> Outputs => Z.Outputs; public RoomState? Room => Z.Room; public bool IsWeb => Z.IsWeb; public List<long>? GroupIds => Z.GroupIds;
+    public bool Mine => Z.Mine; public bool Reference => Z.Reference; public bool OutputUnavailable => Z.OutputUnavailable; public string? ChosenDeviceId => Z.ChosenDeviceId;
+    public long? OwnerTokenId => Z.OwnerTokenId; public string? LastSeen => Z.LastSeen; public double? VolCap => Z.VolCap; public bool VolLocked => Z.VolLocked;
+    public long? TimedBy => Z.TimedBy; public double HouseOffsetMs => Z.HouseOffsetMs; public string? ExternalState => Z.ExternalState; public bool? EiscpWake => Z.EiscpWake;
+    public string? WakeKind => Z.WakeKind; public string Channel => Z.Channel;
+}
 public sealed record ZoneGroupDto(long Id, string Name, List<long> DeviceIds, int Members, int Online, int Enabled, bool Active, double Volume = 0, bool Muted = false,
     long? ReferenceId = null, string? RefNote = null,   // 0.6.8-#15: the zone's reference speaker + a quiet "Reference changed, re-check timing" note
     long? RecommendedId = null, string? RecommendedReason = null, bool RecommendedWarn = false, RefFlagDto? RefFlag = null,   // 0.7.1: recommendation + flag
-    double HouseOffsetMs = 0);   // 0.7.1: the zone's "vs house" fine-tune
+    double HouseOffsetMs = 0,   // 0.7.1: the zone's "vs house" fine-tune
+    double? VolCap = null, bool VolLocked = false);   // Premium 0.1.4: the ZONE's own max volume (the speakers keep theirs; the lower one wins)
 /// <summary>0.7.1: why a zone's reference needs a look. Kind: "left" (the reference left the zone; none is set until the user picks one),
 /// "changed" (pre-0.7.1 note), "offline" (the reference is not connected; Calibrate offers a session-only stand-in). Next = the recommended replacement.</summary>
 /// "output" (the reference's output or its type changed since it became the reference: switch back / use the next best / keep it and recalibrate).
@@ -41,17 +58,14 @@ public sealed record VolumeCap(double? Cap, bool Locked)
 
 public static class ZoneVolume
 {
-    public static double Level(IReadOnlyList<double> actual) => actual.Count == 0 ? 0 : Math.Round(actual.Average(), 2);
-    /// <summary>The virtual levels are still valid when every member's real level equals its clamped virtual level (nobody moved a speaker on its own).</summary>
-    public static bool Valid(IReadOnlyList<double>? virt, IReadOnlyList<double> actual) => virt != null && virt.Count == actual.Count && virt.Zip(actual).All(p => Math.Abs(Math.Clamp(p.First, 0, 100) - p.Second) < 0.02);
-    /// <summary>New virtual levels for slider value <paramref name="target"/>: the average of the virtual levels lands on target.</summary>
-    public static double[] Shift(IReadOnlyList<double> virt, double target)
-    {
-        if (virt.Count == 0) return Array.Empty<double>();
-        target = Math.Clamp(target, 0, 100); var d = target - virt.Average();
-        return virt.Select(v => Math.Round(v + d, 2)).ToArray();
-    }
-    public static double[] Real(IReadOnlyList<double> virt) => virt.Select(v => Math.Round(Math.Clamp(v, 0, 100), 2)).ToArray();
+    /// <summary>Dec 15 2026 (Trevor): the zone volume is ALWAYS a whole number 0-100. A speaker's Max volume is its own ceiling and SCALES its output:
+    /// zone 100 = every speaker at its own max, zone 50 = every speaker at 50 % of its max. So the zone level is the average of the speakers' RELATIVE levels
+    /// (own level / own max, 0-100), never of the raw levels, and lowering one speaker's max (which rescales that speaker) leaves it where it was.</summary>
+    public static double Level(IReadOnlyList<double> relative) => relative.Count == 0 ? 0 : Math.Clamp(Math.Round(relative.Average(), MidpointRounding.AwayFromZero), 0, 100);
+    /// <summary>The speaker's relative level: its own level as a percentage of its own max (max 100 = unscaled).</summary>
+    public static double Relative(double level, double max) => max <= 0 ? 0 : Math.Clamp(level * 100 / max, 0, 100);
+    /// <summary>The speaker's output for a zone level: zone x max / 100.</summary>
+    public static double Output(double zone, double max) => Math.Round(Math.Clamp(zone, 0, 100) * Math.Clamp(max, 0, 100) / 100, 2);
 }
 
 /// <summary>
@@ -69,6 +83,10 @@ public sealed class ZoneManager
     /// ExternalTestSound starts the speaker-settings Test sound chime on a connected external sink (DLNA / Cast / AirPlay) and returns whether it started.</summary>
     public Func<string, bool>? ExternalOnline; public Action<string>? ExternalPatched; public Action<string>? ExternalRemoved;
     public Func<string, bool>? ExternalTestSound;
+    /// <summary>HWMP-151: a speaker was forgotten and its zone row deleted (RemovePlayer / RemoveOwnedBy). QueueService drops it from every queue.</summary>
+    public Action? SpeakerForgotten;
+    /// <summary>Per-speaker DSP updates for in-process external sinks (AirPlay / Sonos): (deviceKey, previewPresetOrNull, previewBypassOrNull).</summary>
+    public Action<string, JsonElement?, bool?>? ExternalDsp;
     /// <summary>0.8.0: for a DLNA (or other external) speaker, "connected" | "standby" | "offline". Null for a regular player session.</summary>
     public Func<string, string?>? ExternalState;
     /// <summary>0.8.0: null = hide the eISCP wake toggle; true/false = show it (Onkyo / Pioneer / Integra only).</summary>
@@ -88,13 +106,14 @@ public sealed class ZoneManager
     {
         _db = db; _host = host; _reg = reg; _ev = ev; _dsp = dsp;
         host.OnConnected = OnConnected; host.OnDisconnected = OnDisconnected; host.OnOutputs = OnOutputs; host.OnStatus = OnStatus;
-        dsp.DeviceChanged += key => { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == key) PushDsp(s); _ev.Publish("zones"); };
+        dsp.DeviceChanged += key => { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == key) PushDsp(s); ExternalDsp?.Invoke(key, null, null); _ev.Publish("zones"); };
     }
 
     // ---------------- options ----------------
     public CalibrationOptions Options() => new()
     {
         BtDefaultLatencyMs = SettingD("bt.defaultLatencyMs", 200), WiredDefaultLatencyMs = SettingD("wired.defaultLatencyMs", 0),
+        AirPlayDefaultLatencyMs = SettingD("airplay.defaultLatencyMs", 0), DlnaDefaultLatencyMs = SettingD("dlna.defaultLatencyMs", 0),   // HWMP-108
         RecheckAfterDays = (int)SettingD("calibration.recheckDays", 30), WinLatencyChangeMs = SettingD("calibration.winLatencyChangeMs", 15),
     };
     private double SettingD(string k, double d) { var s = _db.Setting(k); return s != null && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : d; }
@@ -127,6 +146,7 @@ public sealed class ZoneManager
         {
             int sort = Convert.ToInt32(_db.Scalar("SELECT COALESCE(MAX(sort),0)+1 FROM zone"));
             _db.Insert("INSERT INTO zone(name,player_id,sort) VALUES($n,$p,$s)", ("$n", string.IsNullOrWhiteSpace(s.Hello.Name) ? s.Hello.MachineName : s.Hello.Name), ("$p", s.Id), ("$s", sort));   // 0.7.1 t2078u: starts in Unassigned
+            AutoFirstZone(s.Id, s.IsWeb);
         }
         if (s.OwnerTokenId != null) _db.Exec("UPDATE player SET owner_token_id=$o WHERE id=$i", ("$o", s.OwnerTokenId), ("$i", s.Id));
         Rooms.Connected(s.Id, string.IsNullOrWhiteSpace(s.Hello.Name) ? s.Hello.MachineName : s.Hello.Name, s.Hello.LinkType, s.Remote.ToString());
@@ -144,6 +164,8 @@ public sealed class ZoneManager
     // (id, name, volume, groups) and its calibration + outputs move over; nothing is deleted. In-memory addresses only (cheap; after a server
     // restart the first reconnect simply adds the device as before).
     private readonly Dictionary<string, string> _webIp = new();
+    /// <summary>The address a browser speaker last connected from since the server started (kept while it is offline), or null.</summary>
+    public string? LastWebIp(string playerId) { lock (_webIp) return _webIp.GetValueOrDefault(playerId); }
     private static readonly HashSet<string> PhoneNames = new(StringComparer.Ordinal) { "iPhone", "iPad", "Android phone", "Android tablet" };
     /// <summary>Pure: which offline web device a newly seen phone id replaces, or null.</summary>
     public static string? WebTwin(string newId, string name, string ip, IEnumerable<(string Id, string Name, string? Ip, bool Online)> known)
@@ -262,6 +284,13 @@ public sealed class ZoneManager
     }
 
     // ---------------- 0.8.0 per-output bit-perfect ----------------
+    /// <summary>HWMP-134: true when the output's assigned, enabled sound preset has Direct (no processing) on. Assignment changes publish "zones", so cards update live.</summary>
+    private bool DirectOn(Assignment? a)
+    {
+        if (a?.PresetId is not long pid || !a.Enabled) return false;
+        var row = _dsp.Get(pid);
+        return row != null && row.Json.ValueKind == System.Text.Json.JsonValueKind.Object && row.Json.TryGetProperty("direct", out var dv) && dv.ValueKind == System.Text.Json.JsonValueKind.True;
+    }
     public Dictionary<string, BitPerfect.Pref> BitPerfectPrefs() { try { return BitPerfect.Parse(_db.Setting(BitPerfect.Key)); } catch { return new(); } }
     /// <summary>The bit-perfect setting of the output this player plays on (null = off, or the player / output cannot do it).</summary>
     private BitPerfect.Pref? BitPerfectFor(PlayerSession s, string? epId)
@@ -381,6 +410,7 @@ public sealed class ZoneManager
     {
         var full = _dsp.ForPlayer(preset);   // 0.8.0: FIR taps inlined
         foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) s.SendJson(MsgType.DspConfig, new DspConfig(deviceKey, -1, bypass, WithChannel(full, SideOf(s)), Preview: true));
+        ExternalDsp?.Invoke(deviceKey, full, bypass);
     }
 
     // ---- 0.8.1 item 12 Stereo pair: each speaker plays Both (the full mix), Left or Right. The side belongs to the SPEAKER (a setting per zone row),
@@ -397,6 +427,7 @@ public sealed class ZoneManager
         var z = ZoneRow(zoneId); if (z == null) return "speaker not found";
         _db.SetSetting(ChannelKey + zoneId, JsonSerializer.Serialize(raw));
         if (_host.Get(z.PlayerId) is { } s) PushDsp(s);
+        else ExternalDsp?.Invoke(z.PlayerId, null, null);
         _ev.Publish("zones"); return null;
     }
     /// <summary>The preset JSON a player gets, with "channel" set to the speaker's side (a missing preset = Flat + the side; Both + no preset stays null).</summary>
@@ -408,7 +439,7 @@ public sealed class ZoneManager
         return JsonSerializer.SerializeToElement(o);
     }
 
-    public void Revert(string deviceKey) { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) PushDsp(s); }
+    public void Revert(string deviceKey) { foreach (var s in _host.Sessions) if (ActiveDeviceKey(s) == deviceKey) PushDsp(s); ExternalDsp?.Invoke(deviceKey, null, null); }
 
     public void RefreshLatency(string deviceKey)
     {
@@ -591,6 +622,13 @@ public sealed class ZoneManager
 
     public bool IsMine(long zoneId, AuthInfo? who, System.Net.IPAddress? remote) => Zones(who, remote).FirstOrDefault(z => z.Id == zoneId)?.Mine ?? false;
 
+    /// <summary>HWMP-107: /zones rows with PlayerKind (see SpeakerDto).</summary>
+    public List<SpeakerDto> Speakers(AuthInfo? who = null, System.Net.IPAddress? remote = null)
+    {
+        var kinds = _db.Query("SELECT id,app_version FROM player", r => (Id: r.GetString(0), V: r.IsDBNull(1) ? null : r.GetString(1))).ToDictionary(x => x.Id, x => x.V);
+        return Zones(who, remote).Select(z => new SpeakerDto(z, kinds.GetValueOrDefault(z.PlayerId))).ToList();
+    }
+
     public List<ZoneDto> Zones(AuthInfo? who = null, System.Net.IPAddress? remote = null)
     {
         var res = new List<ZoneDto>();
@@ -620,7 +658,8 @@ public sealed class ZoneManager
                 outs.Add(new OutputDto(e.Id, e.Dev, e.Ep, e.Name, e.Kind, e.Bt, ext || (s != null && (live?.Connected ?? false)), ext || e.Ep == activeEp, r.LatencyMs, SourceName(r.Source), r.Label, r.NotCalibrated, r.RecheckDue, r.Reason, live?.WinLatencyMs, live?.Codec, (int?)a?.PresetId, a?.Bypass ?? false,
                     how.M == null ? null : how.Src == null ? how.M : how.M + ":" + how.Src, how.At,
                     bpPrefs.TryGetValue(e.Dev, out var bpp), bpp?.Volume ?? "dac", BitPerfect.CannotReason(e.Kind, z.PlayerId, s?.SpeaksBitPerfect ?? true),
-                    e.Ep == activeEp && bpPrefs.ContainsKey(e.Dev) ? BitPerfect.Describe(st?.BitPerfect) : null));
+                    e.Ep == activeEp && bpPrefs.ContainsKey(e.Dev) ? BitPerfect.Describe(st?.BitPerfect) : null,
+                    DirectOn(a)));   // HWMP-134
             }
             var act = outs.FirstOrDefault(o => o.Active);
             string badge, text;
@@ -636,8 +675,9 @@ public sealed class ZoneManager
             owners.TryGetValue(z.PlayerId, out var owner);
             // chosen output known but not connected right now -> amber "Output unavailable" (only meaningful while the PC itself is online)
             bool unavailable = s != null && z.ActiveDevice != null && !outs.Any(o => o.DeviceId == z.ActiveDevice && o.Connected);
+            var extLink = z.PlayerId.StartsWith("airplay:", StringComparison.Ordinal) ? "AirPlay" : z.PlayerId.StartsWith("dlna:", StringComparison.Ordinal) ? "DLNA" : z.PlayerId.StartsWith("cast:", StringComparison.Ordinal) ? "Cast" : null;
             res.Add(new ZoneDto(z.Id, z.Name, z.PlayerId, s != null || ext, z.Enabled, z.Volume, z.Muted, act?.DeviceId ?? z.ActiveDevice, act?.EndpointId, badge, text,
-                (s?.IsWeb ?? false) ? null : st?.SyncErrorMs, st?.BufferMs, st?.Underruns, st?.HardResyncs, st?.RatioPpm, s?.LinkType, s?.Remote.ToString(), s == null ? null : Health(s), outs, Rooms.State(z.PlayerId, s != null, st, StreamPlayingFor(z.PlayerId), StreamAgeMsFor(z.PlayerId)), s?.IsWeb ?? z.PlayerId.StartsWith("web-"), memberships[z.Id].OrderBy(x => x).ToList(),
+                (s?.IsWeb ?? false) ? null : st?.SyncErrorMs, st?.BufferMs, st?.Underruns, st?.HardResyncs, st?.RatioPpm, s?.LinkType ?? extLink, s?.Remote.ToString(), s != null ? Health(s) : ext ? "green" : null, outs, Rooms.State(z.PlayerId, s != null || ext, st, StreamPlayingFor(z.PlayerId), StreamAgeMsFor(z.PlayerId)), s?.IsWeb ?? z.PlayerId.StartsWith("web-"), memberships[z.Id].OrderBy(x => x).ToList(),
                 IsMine(z.PlayerId, s?.OwnerTokenId ?? owner, s, who, remote), IsRef(z.Id), unavailable, z.ActiveDevice, null, seen.GetValueOrDefault(z.PlayerId), VolCapOf(z.Id).Cap, VolCapOf(z.Id).Locked,
                 TimedBy(z.Id), HouseOffsetOfSpeaker(z.Id), extState ?? (ext ? "connected" : null), ExternalWake?.Invoke(z.PlayerId), ExternalWakeKind?.Invoke(z.PlayerId), ChannelOf(z.Id)));
         }
@@ -649,20 +689,47 @@ public sealed class ZoneManager
     // ---------------- user actions ----------------
     /// <summary>0.3.2 F18: the room's max-volume cap (setting "volcap.{id}"), persisted across restarts.</summary>
     public VolumeCap VolCapOf(long id) { var j = _db.Setting("volcap." + id); if (j == null) return VolumeCap.None; try { return System.Text.Json.JsonSerializer.Deserialize<VolumeCap>(j) ?? VolumeCap.None; } catch { return VolumeCap.None; } }
+    /// <summary>Premium 0.1.4: the zone's (playback group's) own max volume, setting "gvolcap.{groupId}": the highest the ZONE slider may go (a speaker's own max never limits the zone slider, it scales that speaker).</summary>
+    public VolumeCap GroupCapOf(long groupId) { var j = _db.Setting("gvolcap." + groupId); if (j == null) return VolumeCap.None; try { return System.Text.Json.JsonSerializer.Deserialize<VolumeCap>(j) ?? VolumeCap.None; } catch { return VolumeCap.None; } }
+    /// <summary>Dec 15 2026: a speaker's own max volume (its 100 %): its locked cap, else 100. It SCALES the speaker's output (zone x max / 100); it never clips the zone slider.</summary>
+    public double MaxOf(long deviceId) { var own = VolCapOf(deviceId); if (own.Locked && own.Cap is double zc && zc <= 0) return 100; /* 0.1.9: a saved max of 0 % pinned the speaker (iPhone 13 / Credenza) at volume 0 forever; the slider minimum is 10 %, so 0 is never a real choice */ return own.Locked && own.Cap is double oc ? Math.Clamp(oc, 0, 100) : 100; }
+    public string? SetGroupCap(long groupId, double? cap, bool? locked)
+    {
+        var members = _db.Query("SELECT device_id FROM zone_group_member WHERE group_id=$g", r => r.GetInt64(0), ("$g", groupId)).ToList();
+        if (_db.Scalar("SELECT COUNT(*) FROM zone_group WHERE id=$g", ("$g", groupId)) is { } n && Convert.ToInt32(n) == 0) return "zone not found";
+        var cur = GroupCapOf(groupId); var c = cap ?? cur.Cap ?? 100; if (!double.IsFinite(c) || c < 0 || c > 100) return "cap must be 0-100";
+        _db.SetSetting("gvolcap." + groupId, System.Text.Json.JsonSerializer.Serialize(new VolumeCap(Math.Round(c, 1), locked ?? cur.Locked)));
+        ZonesBatch(() => { foreach (var id in members) { var z = ZoneRow(id); var eff = EffectiveCap(id); if (z != null && z.Volume > eff) Patch(id, null, eff, null, null); } return 0; });   // a lower zone cap brings the zone (and so each speaker, in proportion) down to it
+        _ev.Publish("zones"); return null;
+    }
+    /// <summary>The highest zone level the zone's own locked cap allows (100 when none).</summary>
+    public double ZoneCeiling(long groupId) { var gc = GroupCapOf(groupId); return gc.Locked && gc.Cap is double c && c > 0 ? Math.Clamp(Math.Floor(c), 0, 100) : 100; }
+    /// <summary>Dec 15 2026: the output ceiling for one speaker = its own max x the lowest locked zone cap it is in (both are scales: zone cap 50 and max 70 = 35).
+    /// 100 when none applies. Every volume write passes it (Patch).</summary>
+    public double EffectiveCap(long deviceId)
+    {
+        double zc = 100;
+        foreach (var gid in _db.Query("SELECT group_id FROM zone_group_member WHERE device_id=$d", r => r.GetInt64(0), ("$d", deviceId)).ToList()) zc = Math.Min(zc, ZoneCeiling(gid));
+        return Math.Round(MaxOf(deviceId) * zc / 100, 2);
+    }
     public string? SetVolCap(long id, double? cap, bool? locked)
     {
         var z = ZoneRow(id); if (z == null) return "zone not found";
         var cur = VolCapOf(id); var c = cap ?? cur.Cap ?? 100; if (!double.IsFinite(c) || c < 0 || c > 100) return "cap must be 0-100";
+        var oldMax = MaxOf(id);
         var n = new VolumeCap(Math.Round(c, 1), locked ?? cur.Locked);
         _db.SetSetting("volcap." + id, System.Text.Json.JsonSerializer.Serialize(n));
-        if (n.Locked && z.Volume > c) return Patch(id, null, c, null, null);   // locking above the cap brings the room down to it
+        // Dec 15 2026: the max SCALES the speaker. Its relative level (own level / own max) stays where it was, so the zone volume does not move:
+        // max 50 -> 25 at zone 60 takes the speaker from 30 to 15. (A max of 0 has no relative level to keep: the speaker stays at 0.)
+        var newMax = MaxOf(id);
+        if (Math.Abs(newMax - oldMax) > 0.001 && oldMax > 0) return Patch(id, null, Math.Round(z.Volume * newMax / oldMax, 2), null, null);
         _ev.Publish("zones"); return null;
     }
     public string? Patch(long id, string? name, double? volume, bool? muted, bool? enabled)
     {
         var z = ZoneRow(id); if (z == null) return "zone not found";
         if (name != null) { name = name.Trim(); if (name.Length is 0 or > 60) return "name must be 1-60 characters"; _db.Exec("UPDATE zone SET name=$n WHERE id=$i", ("$n", name), ("$i", id)); }
-        if (volume != null) { if (!double.IsFinite(volume.Value)) return "volume must be a number"; _db.Exec("UPDATE zone SET volume=$v WHERE id=$i", ("$v", VolumeCap.Apply(Math.Clamp(volume.Value, 0, 100), VolCapOf(id))), ("$i", id)); }   // 0.3.2 F18: every volume write (master, zone, scenes, schedules, alarms, mini player, API) passes the room cap
+        if (volume != null) { if (!double.IsFinite(volume.Value)) return "volume must be a number"; _db.Exec("UPDATE zone SET volume=$v WHERE id=$i", ("$v", Math.Min(Math.Clamp(volume.Value, 0, 100), EffectiveCap(id))), ("$i", id)); }   // 0.3.2 F18: every volume write (master, zone, scenes, schedules, alarms, mini player, API) passes the room cap
         if (muted != null) _db.Exec("UPDATE zone SET muted=$m WHERE id=$i", ("$m", muted.Value ? 1 : 0), ("$i", id));
         if (enabled != null) _db.Exec("UPDATE zone SET enabled=$e WHERE id=$i", ("$e", enabled.Value ? 1 : 0), ("$i", id));
         var s = _host.Get(z.PlayerId);
@@ -821,41 +888,39 @@ public sealed class ZoneManager
             int online = ids.Count(i => _host.Get(devs[i].Player) != null), on = ids.Count(i => devs[i].On);
             // ACTIVE = exactly this group's devices are switched on (every other device is off)
             bool active = ids.Count > 0 && on == ids.Count && devs.Values.Count(d => d.On) == ids.Count;
-            var vols = _db.Query("SELECT id,volume,muted FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1), M: r.GetInt32(2) != 0)).Where(x => ids.Contains(x.Id)).ToList();
+            var vols = _db.Query("SELECT id,volume,muted FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1), M: r.GetInt32(2) != 0)).Where(x => ids.Contains(x.Id)).ToList();   // V = the speaker's own level
             var levelVols = vols.Where(x => !IsFixedBitPerfect(devs[x.Id].Player)).ToList();   // 0.8.1 HWMP-36: the zone slider ignores a fixed 100 % bit-perfect speaker (all of them: 100)
             long? rid = zref.TryGetValue(g.Id, out var rf) ? rf : null; notes.TryGetValue(g.Id, out var note);
             var rec = ZoneRefs.Recommend(ids.Select(RefCand));   // 0.7.1: best-ranked online speaker (with an offline reference: the next best)
             var flag = FlagOf(g.Id, ids, rid, note, nameOf, rec, outs);
-            res.Add(new ZoneGroupDto(g.Id, g.Name, ids, ids.Count, online, on, active, (levelVols.Count == 0 && vols.Count > 0 ? 100 : ZoneVolume.Level(levelVols.Select(x => x.V).ToList())), vols.Count > 0 && vols.All(x => x.M),
+            res.Add(new ZoneGroupDto(g.Id, g.Name, ids, ids.Count, online, on, active, (levelVols.Count == 0 && vols.Count > 0 ? 100 : ZoneVolume.Level(levelVols.Select(x => ZoneVolume.Relative(x.V, MaxOf(x.Id))).ToList())), vols.Count > 0 && vols.All(x => x.M),
                 rid, note != null ? (flag?.Text ?? RefNoteText) : null, rec?.Id, rec == null ? null : ZoneRefs.Reason(rec), rec != null && ZoneRefs.Warn(rec), flag,
-                hoff.GetValueOrDefault(g.Id)));
+                hoff.GetValueOrDefault(g.Id), GroupCapOf(g.Id).Cap, GroupCapOf(g.Id).Locked));
         }
         return res;
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (long[] Ids, double[] Virt)> _zoneVirt = new();
-    /// <summary>0.3.2 F4: the zone slider. Moves every member keeping their offsets (see <see cref="ZoneVolume"/>). Returns the new zone level.</summary>
+    /// <summary>0.3.2 F4 / Dec 15 2026: the zone slider. The zone level is a whole number; every member plays at zone x its own max / 100 (zone 100 = each speaker at its max,
+    /// 50 = each at half of it). A speaker's max never limits or averages the zone level; only the ZONE's own cap does. Returns the new zone level.</summary>
     public (double? Level, string? Err) GroupVolume(long groupId, double target)
     {
         if (!double.IsFinite(target)) return (null, "volume must be a number");
         var g = Groups().FirstOrDefault(x => x.Id == groupId); if (g == null) return (null, "zone not found");
         return DevicesVolume(groupId, g.DeviceIds, target);
     }
-    /// <summary>0.4.0: the zone slider for any set of devices (a zone, or the Jukebox zone with key -1): moves them together keeping their offsets.</summary>
+    /// <summary>0.4.0: the zone slider for any set of devices (a zone, or the Jukebox zone with key -1): sets them together, each at zone x its own max / 100.</summary>
     public (double? Level, string? Err) DevicesVolume(long key, IEnumerable<long> deviceIds, double target)
     {
-        if (!double.IsFinite(target)) return (null, "volume must be a number"); long groupId = key;
+        if (!double.IsFinite(target)) return (null, "volume must be a number");
         var ids = deviceIds.ToArray(); if (ids.Length == 0) return (0, null);
         var vol = _db.Query("SELECT id,volume,player_id FROM zone", r => (Id: r.GetInt64(0), V: r.GetDouble(1), P: r.GetString(2))).ToList();
         var fixedBp = vol.Where(x => IsFixedBitPerfect(x.P)).Select(x => x.Id).ToHashSet();   // 0.8.1 HWMP-36: fixed 100 % bit-perfect speakers keep their saved level
         ids = ids.Where(i => !fixedBp.Contains(i)).ToArray(); if (ids.Length == 0) return (100, null);
         var volById = vol.ToDictionary(x => x.Id, x => x.V);
-        var actual = ids.Select(i => volById[i]).ToList();
-        var virt = _zoneVirt.TryGetValue(groupId, out var m) && m.Ids.SequenceEqual(ids) && ZoneVolume.Valid(m.Virt, actual) ? m.Virt : actual.ToArray();
-        var nv = ZoneVolume.Shift(virt, target); var real = ZoneVolume.Real(nv);
-        _zoneVirt[groupId] = (ids, nv);
-        ZonesBatch(() => { for (int i = 0; i < ids.Length; i++) if (Math.Abs(real[i] - actual[i]) > 0.001) Patch(ids[i], null, real[i], null, null); return 0; });   // 0.8.1 HWMP-31: one "zones" event per move, not one per speaker
-        return (ZoneVolume.Level(real), null);
+        var level = Math.Round(Math.Clamp(target, 0, key > 0 ? ZoneCeiling(key) : 100), MidpointRounding.AwayFromZero);   // whole number, never above the zone's own cap
+        var real = ids.Select(i => ZoneVolume.Output(level, MaxOf(i))).ToArray();
+        ZonesBatch(() => { for (int i = 0; i < ids.Length; i++) if (Math.Abs(real[i] - volById[ids[i]]) > 0.001) Patch(ids[i], null, real[i], null, null); return 0; });   // 0.8.1 HWMP-31: one "zones" event per move, not one per speaker
+        return (ZoneVolume.Level(ids.Select(i => ZoneVolume.Relative(Math.Min(real[Array.IndexOf(ids, i)], EffectiveCap(i)), MaxOf(i))).ToList()), null);
     }
     /// <summary>0.3.2 F4: zone mute = every member muted / un-muted. 0.6.9 t1894: works like the master mute (MuteAll), scoped to the zone:
     /// Mute mutes every member that is not muted yet and remembers which ones IT muted; Unmute un-mutes exactly those, so a speaker the user had
@@ -935,6 +1000,22 @@ public sealed class ZoneManager
         }
         try { _db.DeleteSetting("zone.claims"); } catch { }
         _db.SetSetting(ModelKey, "2"); return moved;
+    }
+
+    // ---------------- Premium r5: first sound on a fresh install ----------------
+    public const string FirstZoneKey = "premium.firstZone";
+    /// <summary>Premium r5 (Trevor: "Wasn't able to get any audio to play at all in first build"). On a fresh install the first WavWiz Player speaker
+    /// (the server PC's own player, normally) lands in a new "Everywhere" zone instead of the silent Unassigned tray, so Play works right away.
+    /// Runs once per database; never when zones already exist, never for a browser tab speaker, and never again after the user deletes that zone.</summary>
+    public string AutoFirstZone(string playerId, bool isWeb)
+    {
+        if (isWeb || _db.Setting(FirstZoneKey) != null) return "skipped";
+        if (Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM zone_group")) > 0) { _db.SetSetting(FirstZoneKey, "\"kept\""); return "kept"; }
+        var id = _db.Scalar("SELECT id FROM zone WHERE player_id=$p", ("$p", playerId)); if (id == null) return "skipped";
+        var (_, err) = CreateGroup(EverywhereName, new List<long> { Convert.ToInt64(id) });
+        if (err != null) { _log?.Invoke("first zone: " + err); return "failed"; }
+        _db.SetSetting(FirstZoneKey, "\"done\""); _log?.Invoke("zones: first speaker put in \"" + EverywhereName + "\" so it plays right away");
+        return "created";
     }
 
     // ---------------- 0.6.8 zone fix: a real "Everywhere" zone instead of the hidden house fallback (0.7.1: upgrades only) ----------------
@@ -1048,5 +1129,6 @@ public sealed class ZoneManager
         _db.Exec("UPDATE api_token SET revoked=1 WHERE player_id=$p", ("$p", playerId));
         _db.Exec("DELETE FROM output_endpoint WHERE player_id=$p", ("$p", playerId));
         _db.Exec("DELETE FROM player WHERE id=$p", ("$p", playerId)); Rooms.Forget(playerId); _lastHealth.Remove(playerId);
+        try { SpeakerForgotten?.Invoke(); } catch (Exception e) { _log?.Invoke("speaker forgotten " + playerId + ": " + e.Message); }
     }
 }

@@ -85,7 +85,7 @@ public static class DlnaApi
             string? err = null; long? gid = r.GroupId;
             if (zid is long id)
             {
-                if (!string.IsNullOrWhiteSpace(r.NewZone)) { var (ng, e2) = s.Zones.CreateGroup(r.NewZone, new[] { id }); err = e2; gid = e2 == null ? ng : null; }
+                if (!string.IsNullOrWhiteSpace(r.NewZone)) { var (ng, e2) = s.Zones.CreateGroup(r.NewZone, new[] { id }); err = e2; gid = e2 == null ? ng : null; if (gid != null) s.Links.SplitOff(gid.Value); }   // Dec 13 2026: a new zone starts unlinked
                 else if (r.GroupId is long g0)
                 {
                     var grp = s.Zones.Groups().FirstOrDefault(x => x.Id == g0);

@@ -50,7 +50,11 @@ test('version: badge, footer and title come from the server build version; build
   const v = props.match(/<WavWizVersion>([\d.]+)</)[1];
   assert.match(props, /<InformationalVersion>\$\(WavWizVersion\)</); assert.match(props, /<IncludeSourceRevisionInInformationalVersion>false</);   // 0.7.3: core files say 0.7.3, not 0.7.3-beta assert.match(props, /<AssemblyVersion>\$\(WavWizVersion\)\.0</);
   assert.equal(iss.match(/#define AppVersion "([\d.]+)"/)[1], v);
-  assert.match(src('about'), new RegExp(`WHATS_NEW_VERSION = '${v.replace(/\./g, '\\.')}'`));
+  // HWMP-173: Premium's What's new is pc5.js NEW (newest first); js/about.js is the classic list, frozen at 0.8.4.
+  const prem = readFileSync(new URL('../../src/WavWiz.Server/wwwroot/premium/pc5.js', import.meta.url), 'utf8');
+  assert.equal((prem.match(/const NEW = \[\['(\d+\.\d+\.\d+)'/) || [])[1], v, "Premium What's new (pc5.js NEW) = " + v);
+  const brand = readFileSync(new URL('../../src/WavWiz.Server/wwwroot/premium/brand.js', import.meta.url), 'utf8');
+  assert.match(brand, /display: v => 'WavWiz Premium ' \+ \(v \|\| '[\d.]+'\)/, 'Premium shows the server build version, never a pinned one');
   const m = src('main');   // badge + footer + title: S.auth.appVersion (= WavWizInfo.Version, from InformationalVersion), never a literal
   assert.match(m, /const VERSION_LABEL = \(\) => `BETA \$\{S\.auth\?\.appVersion \?\? ''\}`/); assert.match(m, /`WavWiz BETA \$\{S\.auth\?\.appVersion \?\? ''\}`/);
   assert.doesNotMatch(m, /BETA \d+\.\d+\.\d+/);

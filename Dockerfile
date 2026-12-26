@@ -28,13 +28,13 @@ WORKDIR /src
 COPY build/build-receivers.sh build/
 COPY build/linux/build-receivers-linux.sh build/linux/
 COPY build/receivers/ build/receivers/
-RUN mkdir -p /out/bin && if [ "$RECEIVERS" = 1 ]; then \
+RUN mkdir -p /out && if [ "$RECEIVERS" = 1 ]; then \
       case "$TARGETARCH" in amd64) RID=linux-x64;; arm64) RID=linux-arm64;; *) echo "unsupported arch $TARGETARCH"; exit 1;; esac \
    && CROSS=""; if [ "$(uname -m)" != "$( [ "$RID" = linux-arm64 ] && echo aarch64 || echo x86_64)" ]; then \
         CROSS="gcc-$( [ "$RID" = linux-arm64 ] && echo aarch64 || echo x86-64)-linux-gnu libc6-dev-$( [ "$RID" = linux-arm64 ] && echo arm64 || echo amd64)-cross"; fi \
    && apt-get update && apt-get install -y --no-install-recommends python3 cmake $CROSS && rm -rf /var/lib/apt/lists/* \
    && WAVWIZ_TOOLS_CACHE=/cache build/linux/build-receivers-linux.sh "$RID" \
-   && cp -a /cache/receivers/out-$RID/bin/. /out/bin/ && cp -a /cache/receivers/out-$RID/source /out/source && cp /cache/receivers/out-$RID/VERSIONS.txt /out/; fi
+   && cp -a /cache/receivers/out-$RID/bin/. /out/ && cp -a /cache/receivers/out-$RID/source /out/source && cp /cache/receivers/out-$RID/VERSIONS.txt /out/; fi
 
 # ---- runtime ----
 # 0.8.0: the dotnet host gets the one file capability cap_net_bind_service, so the non-root wavwiz user can open UDP 319/320 for AirPlay 2
@@ -65,14 +65,14 @@ ENV WAVWIZ_DATA=/data \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1
 VOLUME ["/data"]
-# HTTP 47800, HTTPS 47443, audio 47801, clock 47802/udp, discovery 47803/udp, AirPlay 47804, Spotify 47805, mDNS 5353/udp
-EXPOSE 47800/tcp 47443/tcp 47801/tcp 47802/udp 47803/udp 47804/tcp 47805/tcp 5353/udp
+# HTTP 47800, HTTPS 47443, audio 47801, clock 47802/udp, discovery 47803/udp, AirPlay 47804, Spotify 47805, DACP 47811, mDNS 5353/udp
+EXPOSE 47800/tcp 47443/tcp 47801/tcp 47802/udp 47803/udp 47804/tcp 47805/tcp 47811/tcp 5353/udp
 USER wavwiz
 WORKDIR /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${WAVWIZ_HTTP_PORT}/api/v1/discover" >/dev/null || exit 1
 LABEL org.opencontainers.image.title="WavWiz server" \
       org.opencontainers.image.source="https://github.com/vdubbin74/WavWiz" \
-      org.opencontainers.image.version="0.7.1" \
+      org.opencontainers.image.version="0.9.2" \
       org.opencontainers.image.licenses="MIT"
 ENTRYPOINT ["dotnet", "/opt/wavwiz-server/wavwiz-server.dll"]

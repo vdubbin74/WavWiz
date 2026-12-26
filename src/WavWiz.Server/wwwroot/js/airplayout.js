@@ -7,16 +7,16 @@ import { adminTag } from './settingsui.js';
  *  Two switches (AirPlay 2 speakers, buffered AAC), the connected outputs and the firewall rules. Admin only. */
 export function airplayOutCard(admin) {
   const box = h('div', { class: 'card', id: 'sec-airplay-out' });
-  if (!admin) { box.append(h('h3', null, 'AirPlay speakers (experimental) ', adminTag()), h('p', { class: 'dim small' }, 'Only an administrator can change AirPlay speaker output.')); return box; }
+  if (!admin) { box.append(h('h3', null, 'AirPlay speakers ', adminTag()), h('p', { class: 'dim small' }, 'Only an administrator can change AirPlay speaker output.')); return box; }
   const sw = (key, label, on, hint) => h('label', { class: 'row apo-sw' },
     h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': label, 'data-apo': key, onchange: ev => save({ [key]: ev.target.checked }) }), h('span', { 'aria-hidden': 'true' })),
     h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'dim small apo-hint' }, hint)));
   async function save(body) { try { await api('/airplay/settings', { method: 'POST', body }); toast('Saved'); paint(); window.dispatchEvent(new CustomEvent('wavwiz:airplay-settings')); } catch (e) { toast(e.message, true); } }
   async function paint() {
     let s, outs = [];
-    try { s = await api('/airplay/settings'); outs = await api('/dev/airplay/outputs'); } catch (e) { box.replaceChildren(h('h3', null, 'AirPlay speakers (experimental)'), h('span', { class: 'err' }, e.message)); return; }
-    box.replaceChildren(h('h3', null, 'AirPlay speakers (experimental)'),
-      h('p', { class: 'dim small' }, 'Play a WavWiz zone on AirPlay speakers on your Wi‑Fi. Sonos and WiiM use AirPlay 2 (experimental). AirPlay 1 speakers work without that switch. Add speakers in Devices.'),
+    try { s = await api('/airplay/settings'); outs = await api('/dev/airplay/outputs'); } catch (e) { box.replaceChildren(h('h3', null, 'AirPlay speakers'), h('span', { class: 'err' }, e.message)); return; }
+    box.replaceChildren(h('h3', null, 'AirPlay speakers'),
+      h('p', { class: 'dim small' }, 'Play a WavWiz zone on AirPlay speakers on your Wi‑Fi. Sonos and WiiM use AirPlay 2. AirPlay 1 speakers work without that switch. Add speakers in Devices.'),
       ...(isWindowsServer() ? [
         sw('airPlay2Experimental', 'AirPlay 2 speakers', s.airPlay2Experimental, 'Sonos, WiiM and some TVs need this on. Turns on Add in Devices. AirPlay 2 needs UDP 319/320 through the firewall (timing clock).'),
         sw('airPlay2Buffered', 'Buffered audio (AAC)', s.airPlay2Buffered, s.ffmpeg ? 'Faster pause and seek. Off: uncompressed realtime audio.' : 'Needs ffmpeg, which was not found - realtime audio is used.'),

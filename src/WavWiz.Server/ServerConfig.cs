@@ -27,10 +27,13 @@ public sealed class ServerConfig
     public bool OnlineArt { get; set; } = true;
     /// <summary>0.1.1: AirPlay speaker "WavWiz – Everywhere" (always on unless switched off here) and its RTSP port; Spotify Connect zeroconf port (the add-on itself is an admin setting, off by default).</summary>
     public bool AirPlay { get; set; } = true;
-    public int AirPlayPort { get; set; } = 47804;
-    public int SpotifyPort { get; set; } = 47805;
+    public int AirPlayPort { get; set; } = WavWizInfo.DefaultAirPlayPort;
+    public int SpotifyPort { get; set; } = WavWizInfo.DefaultSpotifyPort;
     /// <summary>0.5.0: AirPlay speakers as outputs. AirPlay 2 speakers are experimental (off by default); buffered AAC uses FfmpegPath, realtime ALAC otherwise.</summary>
-    public bool AirPlay2Experimental { get; set; }
+    /// Premium 0.1.0 (Trevor, Dec 13 2026): AirPlay 2 speakers are on by default; they are fully tested out of the box.
+    public bool AirPlay2Experimental { get; set; } = true;
+    /// <summary>Premium 0.1.0: set once the one-time "AirPlay 2 on" migration ran, so a later choice to switch it off stays off.</summary>
+    public bool PremiumAirPlay2DefaultApplied { get; set; }
     public bool AirPlay2Buffered { get; set; } = true;
     /// <summary>F261: optional remote HTTPS identity, served by exact SNI next to the local-CA leaf. "off" (default), "tailscale" (tailscale cert, needs the CT acknowledgement) or "pfx" (own certificate at RemoteCertPath; its password is DPAPI-protected in tls/remote-pfx.pwd, never here).</summary>
     public string RemoteCertMode { get; set; } = "off";
@@ -67,8 +70,8 @@ public sealed class ServerConfig
     [System.Text.Json.Serialization.JsonIgnore] public string? TestProcAsound { get; set; }
 
     public static string DefaultDataDir() =>
-        OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WavWiz")
-                                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WavWiz-server");
+        OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WavWizInfo.AppId)
+                                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), WavWizInfo.AppId + "-server");
 
     public string ConfigPath => Path.Combine(DataDir, "server.json");
     /// <summary>F261-A: the server.json this config was read from (an explicit path may differ from DataDir).</summary>
@@ -110,6 +113,22 @@ public sealed class ServerConfig
         if (Flag("WAVWIZ_AIRPLAY") is bool air) cfg.AirPlay = air;
         if (Flag("WAVWIZ_ALLOW_ALL_INTERFACES") is bool all) cfg.AllowAllInterfaces = all;
         Directory.CreateDirectory(cfg.DataDir);
+        // Premium 0.1.0 one-time migration: existing Premium settings (incl. ones imported from 0.8.4, where AirPlay 2 was off by default) get AirPlay 2 speakers switched on.
+        if (!cfg.PremiumAirPlay2DefaultApplied)
+        {
+            cfg.AirPlay2Experimental = true; cfg.PremiumAirPlay2DefaultApplied = true;
+            // write back only to a server.json that already exists (a fresh install writes its own later)
+            // r5: patch only these two keys (a full rewrite would drop unknown keys and could persist WAVWIZ_* env overrides)
+            try
+            {
+                if (cfg.LoadedFrom is string lf && File.Exists(lf) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(lf)) is System.Text.Json.Nodes.JsonObject o)
+                {
+                    o["airPlay2Experimental"] = true; o["premiumAirPlay2DefaultApplied"] = true;
+                    File.WriteAllText(lf, o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), new System.Text.UTF8Encoding(false));
+                }
+            }
+            catch { /* read-only data dir or unreadable file: still on for this run */ }
+        }
         return cfg;
     }
 

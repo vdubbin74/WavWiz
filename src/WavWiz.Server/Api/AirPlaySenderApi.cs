@@ -45,6 +45,8 @@ public static class AirPlaySenderApi
     public sealed record SetupReq(string Key, string? Endpoint, long? GroupId, string? NewZone);
     static void MapSetup(RouteGroupBuilder g, Services s)
     {
+        // Dec 24 2026 (Trevor: the first Add a speaker search missed the AirPlay speakers): start discovery and ask the network now, like POST /cast/setup/query.
+        g.MapPost("/airplay/setup/query", () => { Ensure(s); var b = s.AirPlayBrowse!; b.QueryNow(); return Results.Json(new { ok = true, running = b.Running, status = b.Status, problem = b.Problem }); }).Req(Role.Admin);
         // Find: speakers the browser heard, minus this server's own receivers (still detected via wwid / IsSelf so they can never be added). Other WavWiz servers stay listed.
         g.MapGet("/airplay/setup/devices", () =>
         {
@@ -67,6 +69,11 @@ public static class AirPlaySenderApi
             return Results.Json(new { running = b.Running, status = b.Status, problem = b.Problem, lastError = b.LastError, retryInSec = b.NextRetry is { } nr ? Math.Max(0, (int)Math.Ceiling((nr - DateTimeOffset.Now).TotalSeconds)) : (int?)null,
                 airPlay2Experimental = s.Cfg.AirPlay2Experimental, devices = list });
         }).Req(Role.Admin);
+        // Premium 0.1.0: real per-speaker session state (ok | connecting | error + why) for the zone cards and the Test sound result.
+        g.MapGet("/airplay/health", () => Results.Json((s.AirPlayOut?.Health() ?? new()).Select(h => new { playerId = AirPlay.AirPlayOutputs.PlayerId(h.Key), key = h.Key, name = h.Name, kind = h.Kind, state = h.State, detail = h.Detail }))).Req(Role.View);
+        // Premium 0.1.4: green online / amber reconnecting / gray offline per saved speaker (a speaker with no session at all is listed too), and a manual "Reconnect now".
+        g.MapGet("/airplay/status", () => Results.Json(AirPlay.AirPlaySpeakers.Statuses(s).Select(x => new { playerId = x.PlayerId, key = x.Key, name = x.Name, status = x.Status, detail = x.Detail, state = x.HealthState }))).Req(Role.View);
+        g.MapPost("/airplay/reconnect", async (KeyReq r) => Results.Json(new { ok = await AirPlay.AirPlaySpeakers.ReconnectNow(r.Key) })).Req(Role.Control);
         // Test: connect WITHOUT joining a group (nothing is saved), play the chime. The person then says whether they heard it.
         g.MapPost("/airplay/setup/test", async (SetupReq r) =>
         {
@@ -91,7 +98,7 @@ public static class AirPlaySenderApi
             string? err = null; long? gid = r.GroupId;
             if (zid is long id)
             {
-                if (!string.IsNullOrWhiteSpace(r.NewZone)) { var (ng, e2) = s.Zones.CreateGroup(r.NewZone, new[] { id }); err = e2; gid = e2 == null ? ng : null; }
+                if (!string.IsNullOrWhiteSpace(r.NewZone)) { var (ng, e2) = s.Zones.CreateGroup(r.NewZone, new[] { id }); err = e2; gid = e2 == null ? ng : null; if (gid != null) s.Links.SplitOff(gid.Value); }   // Dec 13 2026: a new zone starts unlinked
                 else if (r.GroupId is long g0)
                 {
                     var grp = s.Zones.Groups().FirstOrDefault(x => x.Id == g0);
@@ -136,7 +143,7 @@ public static class AirPlaySenderApi
         if (d.PasswordRequired) return "auth|Needs an AirPlay password - not supported yet. Turn the password off on the device to add it.";
         if (d.PinRequired) return "auth|Shows a code to type - not supported yet. Turn off \"Require code\" in the device's AirPlay settings to add it.";
         var route = d.Route;
-        if (route == "airplay2-ptp") { if (ap2On) return null; if (d.Raop && d.Encryption.Contains(0)) return null; return "transport|AirPlay 2 speaker: turn on AirPlay 2 speakers (experimental) in Settings > Network."; }
+        if (route == "airplay2-ptp") { if (ap2On) return null; if (d.Raop && d.Encryption.Contains(0)) return null; return "transport|AirPlay 2 speaker: turn on AirPlay 2 speakers in Settings > Network."; }
         if (route == "airplay2-ntp") return d.Raop && d.Encryption.Contains(0) ? null : "transport|This AirPlay 2 mode (NTP timing) isn't supported yet.";
         if (route is "raop" or "raop-rsa") return null;
         return route == "raop-mfi" ? "transport|Needs Apple MFi authentication - not supported." : "transport|Uses an AirPlay mode WavWiz can't send to (" + d.EncryptionNames + ").";

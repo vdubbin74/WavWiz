@@ -50,14 +50,14 @@ public class Release040Stage4Tests
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/v1/receivers/zones/{k}", new { airplay = true, spotify = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/v1/receivers/zones/{p}", new { airplay = true })).StatusCode);
         var rows = (await admin.GetJson("/api/v1/receivers/zones")).GetProperty("zones").EnumerateArray().ToDictionary(z => z.GetProperty("zoneId").GetInt64());
-        Assert.Equal("WavWiz – Kitchen", rows[k].GetProperty("name").GetString()); Assert.True(rows[k].GetProperty("airplay").GetProperty("enabled").GetBoolean()); Assert.True(rows[k].GetProperty("spotify").GetProperty("enabled").GetBoolean());
+        Assert.Equal("WavWiz Premium – Kitchen", rows[k].GetProperty("name").GetString()); Assert.True(rows[k].GetProperty("airplay").GetProperty("enabled").GetBoolean()); Assert.True(rows[k].GetProperty("spotify").GetProperty("enabled").GetBoolean());
         Assert.False(rows[p].GetProperty("spotify").GetProperty("enabled").GetBoolean());
         var ak = S.ZoneRecv!.AirPlayOf(k)!; var ap = S.ZoneRecv.AirPlayOf(p)!;
         Assert.NotEqual(ak.Port, ap.Port); Assert.NotEqual(S.AirPlay!.Port, ak.Port); Assert.NotEqual(ak.HwAddr, ap.HwAddr); Assert.NotEqual(S.Spotify!.Port, S.ZoneRecv.SpotifyOf(k)!.Port);
         var ports = ak.Port; Assert.Equal(ports, S.ZoneRecv.PortFor("airplay", k));      // a port is kept for good
         // rename: the same receiver, the new name
         await admin.PatchAsJsonAsync($"/api/v1/groups/{k}", new { name = "Galley", deviceIds = new[] { dk } });
-        Assert.Equal("WavWiz – Galley", S.ZoneRecv.AirPlayOf(k)!.DisplayName); Assert.Equal("WavWiz – Galley", S.ZoneRecv.SpotifyOf(k)!.DisplayName);
+        Assert.Equal("WavWiz Premium – Galley", S.ZoneRecv.AirPlayOf(k)!.DisplayName); Assert.Equal("WavWiz Premium – Galley", S.ZoneRecv.SpotifyOf(k)!.DisplayName);
         Assert.Same(ak, S.ZoneRecv.AirPlayOf(k));
         // an explicit off stops it; deleting a zone removes its receivers
         await admin.PutAsJsonAsync($"/api/v1/receivers/zones/{k}", new { spotify = false }); Assert.Null(S.ZoneRecv.SpotifyOf(k)); Assert.NotNull(S.ZoneRecv.AirPlayOf(k));
@@ -118,7 +118,9 @@ public class Release040Stage4Tests
         S.Cal.Report(sess!, phase: "running"); sess!.Pending["x"] = (dp, 0, 0, "dev", 1); S.Cal.Quiet(sess);
         Assert.Equal(PlayState.Paused, patio.State); Assert.Equal(PlayState.Playing, house.State);
         Assert.True(S.Cal.End(sess));
-        Assert.Equal(new[] { "zg:" + k, "zg:" + p }.OrderBy(x => x), sess.ResumeGroupIds.OrderBy(x => x));
+        Assert.Equal(new[] { "zg:" + k, "zg:" + p }.OrderBy(x => x), sess.ResumedGroupIds.OrderBy(x => x));
+        Assert.Equal(PlayState.Playing, kitchen.State);
+        Assert.Equal(PlayState.Playing, patio.State);
         Assert.Equal(PlayState.Playing, house.State);
     }
 }

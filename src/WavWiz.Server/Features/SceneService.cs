@@ -13,6 +13,73 @@ public sealed class SceneService
     public DeviceProfileService? Profiles;
     /// <summary>0.4.2: set by the host; used to save and re-apply which zones are linked.</summary>
     public Zones.ZoneLinks? Links;
+    /// <summary>Phase 2: Queue-first recipe execution.</summary>
+    public Zones.QueueService? Queues;
+
+    public sealed class SceneRecipe
+    {
+        public string? SourceKind { get; set; }     // "radio" | "playlist" | "album" | "keep" | "stop"
+        public long? SourceId { get; set; }
+        public string? SourceName { get; set; }
+        public List<long> ZoneIds { get; set; } = new();
+        public List<long> DeviceIds { get; set; } = new();
+        public Dictionary<string, double> Volumes { get; set; } = new();   // "z:<zoneId>" or "d:<deviceId>" -> 0..100
+        public bool VolumeLock { get; set; }
+        public bool ZoneLock { get; set; }
+        public int FadeInSec { get; set; }
+        public int SleepMin { get; set; }
+        public string QueueMode { get; set; } = "main";   // "main" | "dedicated"
+    }
+
+    public SceneRecipe? GetRecipe(long id)
+    {
+        try
+        {
+            var raw = _db.Setting("scene.recipe." + id);
+            return string.IsNullOrWhiteSpace(raw) ? null : JsonSerializer.Deserialize<SceneRecipe>(raw, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch { return null; }
+    }
+
+    public void SetRecipe(long id, SceneRecipe? recipe)
+    {
+        if (recipe == null) _db.DeleteSetting("scene.recipe." + id);
+        else _db.SetSetting("scene.recipe." + id, JsonSerializer.Serialize(recipe));
+    }
+
+    public string BuildSummary(long id, SceneRecipe? r = null)
+    {
+        r ??= GetRecipe(id);
+        var groupsById = _zones.Groups().ToDictionary(g => g.Id);
+        var devsById = _zones.Zones().ToDictionary(z => z.Id);
+        if (r != null)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(r.SourceName)) parts.Add(r.SourceName!);
+            else if (r.SourceKind == "stop") parts.Add("Stop all");
+            var targets = new List<string>();
+            foreach (var zid in r.ZoneIds)
+            {
+                if (!groupsById.TryGetValue(zid, out var g)) continue;
+                var vol = r.Volumes.TryGetValue("z:" + zid, out var zv) ? $" ({Math.Round(zv)}%)" : "";
+                targets.Add(g.Name + vol);
+            }
+            if (targets.Count == 0)
+            {
+                foreach (var did in r.DeviceIds)
+                {
+                    if (!devsById.TryGetValue(did, out var d)) continue;
+                    var vol = r.Volumes.TryGetValue("d:" + did, out var dv) ? $" ({Math.Round(dv)}%)" : "";
+                    targets.Add(d.Name + vol);
+                }
+            }
+            if (targets.Count > 0) parts.Add(string.Join(", ", targets));
+            if (parts.Count > 0) return string.Join(" · ", parts);
+        }
+        var ms = _db.Query("SELECT device_id,volume,enabled FROM scene_member WHERE scene_id=$s", m => (m.GetInt64(0), m.GetDouble(1), m.GetInt32(2) != 0), ("$s", id));
+        var on = ms.Where(m => m.Item3 && devsById.ContainsKey(m.Item1)).Select(m => $"{devsById[m.Item1].Name} ({Math.Round(m.Item2)}%)").ToList();
+        return on.Count > 0 ? string.Join(", ", on) : "No speakers selected";
+    }
 
     /// <summary>0.4.2: the zone layout of right now: each zone's speakers, and the sets of zones that play the same music.</summary>
     public string LayoutJson()
@@ -58,11 +125,20 @@ public sealed class SceneService
         return null;
     }
 
-    public object List() { var act = ActiveSceneId(); return ListRows(act); }
-    private object ListRows(long? act) => _db.Query("SELECT id,name,icon,created_at,updated_at,layout FROM scene ORDER BY name COLLATE NOCASE",
+    public object List() { EnsureBuiltins(); var act = ActiveSceneId(); return ListRows(act); }
+    private object ListRows(long? act)
+    {
+        var bi = BuiltinMap();
+        var rows = _db.Query("SELECT id,name,icon,created_at,updated_at,layout FROM scene ORDER BY name COLLATE NOCASE",
         r => new { active = r.GetInt64(0) == act, id = r.GetInt64(0), name = r.GetString(1), icon = r.IsDBNull(2) ? null : r.GetString(2), createdAt = r.GetString(3), updatedAt = r.GetString(4),
             hasLayout = !r.IsDBNull(5), layout = r.IsDBNull(5) ? null : (object?)JsonSerializer.Deserialize<JsonElement>(r.GetString(5)),
-            members = _db.Query("SELECT device_id,volume,enabled,profile_id FROM scene_member WHERE scene_id=$s", m => new { deviceId = m.GetInt64(0), volume = m.GetDouble(1), enabled = m.GetInt32(2) != 0, profileId = m.IsDBNull(3) ? (long?)null : m.GetInt64(3) }, ("$s", r.GetInt64(0))) });
+            recipe = GetRecipe(r.GetInt64(0)), summary = BuildSummary(r.GetInt64(0)),
+            members = _db.Query("SELECT device_id,volume,enabled,profile_id FROM scene_member WHERE scene_id=$s", m => new { deviceId = m.GetInt64(0), volume = m.GetDouble(1), enabled = m.GetInt32(2) != 0, profileId = m.IsDBNull(3) ? (long?)null : m.GetInt64(3) }, ("$s", r.GetInt64(0))),
+            builtin = bi.TryGetValue(r.GetInt64(0), out var bk) ? bk : null }).ToList();
+        // HWMP-167: built-in scenes (Everywhere, then All off) come first; the others keep their name order.
+        int Rank(long id) { var b = bi.TryGetValue(id, out var v) ? v : null; return b == "everywhere" ? 0 : b == "alloff" ? 1 : 2; }
+        return rows.Select((r, n) => (r, n)).OrderBy(x => Rank(x.r.id)).ThenBy(x => x.n).Select(x => x.r).ToList();
+    }
 
     public (long Id, string? Err) Create(string? name, string? icon, IEnumerable<(long DeviceId, double Volume, bool Enabled, long? ProfileId)>? members)
     {
@@ -90,12 +166,42 @@ public sealed class SceneService
         _ev.Publish("scenes"); return null;
     }
 
-    public string? Delete(long id) { _db.Exec("DELETE FROM scene_member WHERE scene_id=$i", ("$i", id)); _db.Exec("DELETE FROM scene WHERE id=$i", ("$i", id)); _ev.Publish("scenes"); return null; }
+    public string? Delete(long id) { _db.DeleteSetting("scene.recipe." + id); _db.Exec("DELETE FROM scene_member WHERE scene_id=$i", ("$i", id)); _db.Exec("DELETE FROM scene WHERE id=$i", ("$i", id)); _ev.Publish("scenes"); return null; }
 
     public string? Apply(long id)
     {
         var members = _db.Query("SELECT device_id,volume,enabled,profile_id FROM scene_member WHERE scene_id=$s", r => (r.GetInt64(0), r.GetDouble(1), r.GetInt32(2) != 0, r.IsDBNull(3) ? (long?)null : r.GetInt64(3)), ("$s", id));
         if (members.Count == 0 && Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM scene WHERE id=$i", ("$i", id))) == 0) return "scene not found";
+        var recipe = GetRecipe(id);
+        if (recipe != null && Queues != null)
+        {
+            if (string.Equals(recipe.SourceKind, "stop", StringComparison.OrdinalIgnoreCase)) { Queues.PauseAll(); _ev.Publish("scenes"); return null; }
+            var qid = Playback.Conductor.DefaultGroupId;
+            if (string.Equals(recipe.QueueMode, "dedicated", StringComparison.OrdinalIgnoreCase))
+            {
+                var name = _db.Scalar("SELECT name FROM scene WHERE id=$i", ("$i", id)) as string ?? "Scene";
+                var (created, err, _) = Queues.CreateQueue(name, recipe.ZoneIds, recipe.DeviceIds, locked: recipe.ZoneLock);
+                if (err != null) return err;
+                if (created != null) qid = created.Id;
+            }
+            else
+            {
+                foreach (var zid in recipe.ZoneIds) { var (_, err, _) = Queues.AssignZone(qid, zid, true); if (err != null) return err; }
+                foreach (var did in recipe.DeviceIds) { var (_, err, _) = Queues.AssignSpeaker(qid, did, true); if (err != null) return err; }
+            }
+            foreach (var kv in recipe.Volumes)
+            {
+                if (kv.Key.StartsWith("z:") && long.TryParse(kv.Key.AsSpan(2), out var zid)) Queues.SetZoneVolume(zid, kv.Value);
+                else if (kv.Key.StartsWith("d:") && long.TryParse(kv.Key.AsSpan(2), out var did)) _zones.Patch(did, null, kv.Value, null, true);
+            }
+            foreach (var zid in recipe.ZoneIds)
+            {
+                if (recipe.VolumeLock) Queues.SetZoneVolumeLock(zid, true);
+                if (recipe.ZoneLock) Queues.SetZoneLock(zid, true);
+            }
+            if (recipe.VolumeLock) Queues.SetQueueVolumeLock(qid, true);
+            _ev.Publish("zones"); _ev.Publish("scenes"); return null;
+        }
         var lay = Layout(id); if (lay != null) ApplyLayout(lay);      // 0.4.2: regroup first, then volumes and on/off
         foreach (var (dev, vol, en, prof) in members)
         {
@@ -114,5 +220,106 @@ public sealed class SceneService
         var members = zones.Select(z => (z.Id, z.Volume, z.Enabled, keep.TryGetValue(z.Id, out var kp) ? (long?)kp : null));
         if (existingId is long eid) { var err = Update(eid, name, null, members); if (err == null) _db.Exec("UPDATE scene SET layout=$l WHERE id=$i", ("$l", LayoutJson()), ("$i", eid)); return (eid, err); }
         var made = Create(name ?? "Scene", null, members); if (made.Err == null) _db.Exec("UPDATE scene SET layout=$l WHERE id=$i", ("$l", LayoutJson()), ("$i", made.Id)); return made;
+    }
+
+    // ---------------- HWMP-167: built-in scenes "Everywhere" and "All off" ----------------
+    // Seeded ONCE per database (setting scenes.builtin.seeded). A built-in scene the user deletes stays deleted: the seed never runs again.
+    // If no speakers are known yet at the seed, the scenes are created empty and filled ONCE, the first time speakers exist
+    // (setting scenes.builtin.filled). After that, speakers are never added automatically, so later edits are never fought.
+    public const double BuiltinVolume = 30;
+    private const string SeedKey = "scenes.builtin.seeded", FillKey = "scenes.builtin.filled";
+    private static bool Truthy(string? v) => v != null && v.Trim('"').Equals("true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Scene id -> "everywhere" | "alloff" for the built-in scenes that still exist.</summary>
+    public Dictionary<long, string> BuiltinMap()
+    {
+        var map = new Dictionary<long, string>();
+        foreach (var key in new[] { "everywhere", "alloff" })
+            if (long.TryParse((_db.Setting("scenes.builtin." + key) ?? "").Trim('"'), out var id) && Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM scene WHERE id=$i", ("$i", id))) > 0) map[id] = key;
+        return map;
+    }
+
+    private readonly object _bl = new();
+    public void EnsureBuiltins()
+    {
+        lock (_bl)
+        {
+            try
+            {
+                var devs = _zones.Zones().Select(z => z.Id).ToList();
+                if (!Truthy(_db.Setting(SeedKey)))
+                {
+                    foreach (var (key, name, icon, on) in new[] { ("everywhere", "Everywhere", "🏠", true), ("alloff", "All off", "🌙", false) })
+                    {
+                        // a scene the user already named "Everywhere" / "All off" becomes the built-in one (left as they made it)
+                        var existing = _db.Scalar("SELECT id FROM scene WHERE name=$n COLLATE NOCASE ORDER BY id LIMIT 1", ("$n", name));
+                        long id;
+                        if (existing != null) id = Convert.ToInt64(existing);
+                        else
+                        {
+                            var now = DateTimeOffset.UtcNow.ToString("O");
+                            id = _db.Insert("INSERT INTO scene(name,icon,created_at,updated_at,layout) VALUES($n,$i,$t,$t,NULL)", ("$n", name), ("$i", icon), ("$t", now));
+                            foreach (var d in devs) _db.Exec("INSERT INTO scene_member(scene_id,device_id,volume,enabled) VALUES($s,$d,$v,$e)", ("$s", id), ("$d", d), ("$v", BuiltinVolume), ("$e", on ? 1 : 0));
+                        }
+                        _db.SetSetting("scenes.builtin." + key, id.ToString());
+                    }
+                    _db.SetSetting(SeedKey, "true");
+                    if (devs.Count > 0) _db.SetSetting(FillKey, "true");
+                    _ev.Publish("scenes");
+                    return;
+                }
+                if (Truthy(_db.Setting(FillKey)) || devs.Count == 0) return;
+                foreach (var (id, key) in BuiltinMap())
+                {
+                    if (Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM scene_member WHERE scene_id=$s", ("$s", id))) > 0) continue;
+                    foreach (var d in devs) _db.Exec("INSERT OR IGNORE INTO scene_member(scene_id,device_id,volume,enabled) VALUES($s,$d,$v,$e)", ("$s", id), ("$d", d), ("$v", BuiltinVolume), ("$e", key == "everywhere" ? 1 : 0));
+                }
+                _db.SetSetting(FillKey, "true");
+                _ev.Publish("scenes");
+            }
+            catch { /* built-ins are a convenience: never break the scenes list */ }
+        }
+    }
+
+    /// <summary>HWMP-167: the speakers a scene is about (its members; recipe scenes: the recipe's speakers and the speakers of its zones).</summary>
+    public List<long> SceneSpeakerIds(long id)
+    {
+        var ids = new List<long>();
+        var r = GetRecipe(id);
+        if (r != null && (r.ZoneIds.Count > 0 || r.DeviceIds.Count > 0))
+        {
+            var groups = _zones.Groups().ToDictionary(g => g.Id);
+            foreach (var d in r.DeviceIds) if (!ids.Contains(d)) ids.Add(d);
+            foreach (var z in r.ZoneIds) if (groups.TryGetValue(z, out var g)) foreach (var d in g.DeviceIds) if (!ids.Contains(d)) ids.Add(d);
+            return ids;
+        }
+        return _db.Query("SELECT device_id FROM scene_member WHERE scene_id=$s", m => m.GetInt64(0), ("$s", id));
+    }
+
+    /// <summary>HWMP-167: apply a scene from a schedule or a scene alarm: only the scene's own speakers change (on/off, volume, profile).
+    /// Speakers that are not in the scene keep what they have, and the zone layout is left alone, so a later scene overrides only its members.</summary>
+    public string? ApplyMembers(long id)
+    {
+        var members = _db.Query("SELECT device_id,volume,enabled,profile_id FROM scene_member WHERE scene_id=$s", r => (r.GetInt64(0), r.GetDouble(1), r.GetInt32(2) != 0, r.IsDBNull(3) ? (long?)null : r.GetInt64(3)), ("$s", id));
+        if (members.Count == 0 && Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM scene WHERE id=$i", ("$i", id))) == 0) return "scene not found";
+        var recipe = GetRecipe(id);
+        if (recipe != null && (recipe.ZoneIds.Count > 0 || recipe.DeviceIds.Count > 0))
+        {
+            var known = _zones.Zones().Select(z => z.Id).ToHashSet();
+            foreach (var d in SceneSpeakerIds(id))
+            {
+                if (!known.Contains(d)) continue;
+                double? v = recipe.Volumes.TryGetValue("d:" + d, out var dv) ? dv : null;
+                if (v == null) foreach (var z in recipe.ZoneIds) if (recipe.Volumes.TryGetValue("z:" + z, out var zv) && _zones.Groups().Any(g => g.Id == z && g.DeviceIds.Contains(d))) { v = zv; break; }
+                _zones.Patch(d, null, v, null, true);
+            }
+            _ev.Publish("zones"); _ev.Publish("scenes"); return null;
+        }
+        foreach (var (dev, vol, en, prof) in members)
+        {
+            if (en && prof is long pr && Profiles != null) { try { Profiles.Apply(pr, dev, withVolume: false, withCap: false); } catch { } }
+            _zones.Patch(dev, null, vol, null, en);
+        }
+        _ev.Publish("zones"); _ev.Publish("scenes"); return null;
     }
 }

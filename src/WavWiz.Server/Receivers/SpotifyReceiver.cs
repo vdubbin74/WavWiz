@@ -16,7 +16,7 @@ namespace WavWiz.Server.Receivers;
 /// </summary>
 public sealed class SpotifyReceiver : IDisposable
 {
-    public const string Name = "WavWiz – Everywhere";
+    public const string Name = WavWiz.Core.WavWizInfo.ProductName + " – Everywhere";
     /// <summary>0.4.0: the name this instance shows in the Spotify app (a zone's own receiver is "WavWiz – Kitchen").</summary>
     public string DisplayName { get; private set; } = Name;
     private readonly ZoneReceiverTarget? _zt; private Conductor? _regCond; private bool _rebinding;

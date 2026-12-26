@@ -39,12 +39,11 @@ public class Release035Tests
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/v1/jukebox/guest/add", new { guest = "guest-aaaa-1", name = "Sam", trackId = ids[0] })).StatusCode);
         var q = c.Queue(); Assert.Equal(ids[0], q[1].RefId); Assert.Equal(queuedFillerRef, q[2].RefId);
         var board = await anon.GetJson("/api/v1/jukebox/guest/board?g=guest-aaaa-1"); Assert.True(board.GetProperty("filler").GetBoolean());
-        // stop: the playing song keeps playing, the host playlist comes back in its order and carries on from the song that was playing (Song 3)
+        // 0.1.8 (Trevor): stop puts back what the zone had before Start - here it was stopped - so the host playlist comes back in its order, stopped
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/v1/jukebox/stop", new { })).StatusCode);
         q = c.Queue(); var now = c.Now();
-        Assert.Equal(filler, now.Item!.Id); Assert.Equal("Playing", c.State.ToString());
-        Assert.Equal(before, q.Where(x => x.Id != filler).Select(x => x.RefId).ToList());
-        Assert.Equal(before[2], q[now.Index + 1].RefId);
+        Assert.Equal(before[2], now.Item!.RefId); Assert.Equal("Playing", c.State.ToString());   // 0.1.8: back to the song that played before Start
+        Assert.Equal(before, q.Select(x => x.RefId).ToList()); Assert.Equal(2, now.Index);          // same queue, same place; Jukebox songs are gone
         Assert.Equal(0, jb.SavedCount);
     }
 

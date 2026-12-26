@@ -8,13 +8,15 @@ public static class ZoneApi
     public static void Map(RouteGroupBuilder g, Services s)
     {
         // 0.2.0: each device says whether it is the caller's own ("mine": this browser's speaker, or the Player on the same PC) and which is the house reference
-        g.MapGet("/zones", (HttpContext c, int? all) => { var rm = JukeboxApi.RemoteZones(s); var zs = s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress); return Results.Json(all == 1 || rm.Count == 0 ? zs : zs.Where(z => !rm.Contains(z.Id)).ToList()); }).Req(Role.View);   // 0.3.0 §2: a remote-only device is no speaker card
+        g.MapGet("/zones", (HttpContext c, int? all) => { var rm = JukeboxApi.RemoteZones(s); var zs = s.Zones.Speakers(c.Who(), c.Connection.RemoteIpAddress);   return Results.Json(all == 1 || rm.Count == 0 ? zs : zs.Where(z => !rm.Contains(z.Id)).ToList()); }).Req(Role.View);   // 0.3.0 §2: a remote-only device is no speaker card
 
         g.MapPatch("/zones/{id:long}", async (long id, HttpContext c) =>
         {
             var b = await c.Request.Body();
             if (b.Str("name") != null && !IsAdmin(c)) return Ext.Bad(AdminOnly("rename a device"), 403);      // item 28: rename = admin; volume/mute/on-off = everyone with Control
-            var err = s.Zones.Patch(id, b.Str("name"), b.Num("volume"), b.Bool("muted"), b.Bool("enabled"));
+            var reqVol = b.Num("volume");
+            if (reqVol is double rv && s.Queues.VolumeCeilingOf(id) is double ceil && rv > ceil) reqVol = ceil;
+            var err = s.Zones.Patch(id, b.Str("name"), reqVol, b.Bool("muted"), b.Bool("enabled"));
             if (err == null && b.Bool("eiscpWake") is bool wake)
             {
                 var z0 = s.Zones.Zone(id);
@@ -42,6 +44,7 @@ public static class ZoneApi
 
         // 0.2.0 item 10: skips speakers that are off, never changes mute, keeps the balance (see ZoneManager.Master). Body: {delta} | {scale} | {set}.
         g.MapPut("/zones/{id:long}/volcap", async (long id, HttpContext c) => { var b = await c.Request.Body(); var err = s.Zones.SetVolCap(id, b.Num("cap"), b.Bool("locked")); return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(new { ok = true, cap = s.Zones.VolCapOf(id) }); }).Req(Role.Admin);   // 0.3.2 F18: admin-only
+        g.MapPut("/groups/{id:long}/volcap", async (long id, HttpContext c) => { var b = await c.Request.Body(); var err = s.Zones.SetGroupCap(id, b.Num("cap"), b.Bool("locked")); return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(new { ok = true, cap = s.Zones.GroupCapOf(id) }); }).Req(Role.Admin);   // Premium 0.1.4: the zone's own max volume (the lower of zone and speaker cap wins, server-side)
         g.MapPost("/zones/master", async (HttpContext c) => { var b = await c.Request.Body(); s.Zones.Master(b.Num("delta"), b.Num("scale"), b.Num("set")); return Results.Json(s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress)); }).Req(Role.Control);
         // 0.2.1 F17: Mute all / Unmute all from the master strip. Body: {muted: true|false}. Unmute all restores only what Mute all muted.
         g.MapPost("/zones/mute-all", async (HttpContext c) => { var b = await c.Request.Body(); var on = b.Bool("muted") ?? true; var n = s.Zones.MuteAll(on); return Results.Json(new { ok = true, changed = n, zones = s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress) }); }).Req(Role.Control);
@@ -78,6 +81,26 @@ public static class ZoneApi
             WavWiz.Server.Zones.ZoneOrder.Save(s.Db, list); s.Events.Publish("zones");
             return Results.Json(new { ok = true, order = list });
         }).Req(Role.Admin);
+        // Dec 14 2026 (Trevor): zone order can be changed (Home pencil edit mode, Move up / Move down). The order is zone_group.sort,
+        // which every list of zones already sorts by (ORDER BY sort,id), so Home, Settings > Zones, the queue zone picker and classic all match.
+        // Body { ids: [zone ids in the new order] }. Zones left out keep their relative order after the listed ones. Admin, like creating zones.
+        g.MapPost("/groups/order", async (HttpContext c) =>
+        {
+            var b = await c.Request.Body(); var ids = b.LongList("ids");
+            if (ids == null) return Ext.Bad("expected { ids: [zone ids] }");
+            var all = new List<long>();
+            using (var cn = s.Db.Open())
+            {
+                using (var cmd = cn.CreateCommand()) { cmd.CommandText = "SELECT id FROM zone_group ORDER BY sort,id"; using var rd = cmd.ExecuteReader(); while (rd.Read()) all.Add(rd.GetInt64(0)); }
+                var order = ids.Where(all.Contains).Distinct().ToList();
+                order.AddRange(all.Where(x => !order.Contains(x)));
+                using var tx = cn.BeginTransaction();
+                for (int i = 0; i < order.Count; i++) Db.Exec(cn, "UPDATE zone_group SET sort=$s WHERE id=$i", tx, ("$s", i + 1), ("$i", order[i]));
+                tx.Commit();
+            }
+            s.Events.Publish("zones");
+            return Results.Json(s.Links.Decorate(s.Zones.Groups()));
+        }).Req(Role.Admin);
         // 0.4.0 Stage 2: link zones (they play the same music) / split a zone off (its own music) / link all. Control, like switching zones; the jukebox picker is admin-only.
         g.MapPost("/groups/{id:long}/link", async (long id, HttpContext c) => { var b = await c.Request.Body(); var w = b.Long("with"); if (w == null) return Ext.Bad("with (the zone to link with) is required"); var err = s.Links.Link(id, w.Value); return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(s.Links.Decorate(s.Zones.Groups())); }).Req(Role.Control);
         g.MapPost("/groups/{id:long}/split", (long id) => { var note = s.Links.SplitNote(id); if (note != null) return Ext.Bad(note, 409); var err = s.Links.SplitOff(id); return err != null ? Ext.Bad(err, 404) : Results.Json(s.Links.Decorate(s.Zones.Groups())); }).Req(Role.Control);
@@ -89,6 +112,9 @@ public static class ZoneApi
         g.MapPost("/groups", async (HttpContext c) =>
         {
             var b = await c.Request.Body(); var (id, err) = s.Zones.CreateGroup(b.Str("name"), b.LongList("deviceIds"));
+            // Dec 13 2026 (Trevor): a zone made in Premium starts on its own, never following another zone (classic createZone splits right after);
+            // opt-in with "own": true so the API's existing behaviour (new zones start linked) stays the same for classic and older clients.
+            if (err == null && b.Bool("own") == true) s.Links.SplitOff(id);
             return err != null ? Ext.Bad(err) : Results.Json(s.Zones.Groups().First(x => x.Id == id));
         }).Req(Role.Admin);      // 0.2.0 item 28: creating/editing zones is admin-only (switching zones stays Control)
         g.MapPatch("/groups/{id:long}", async (long id, HttpContext c) =>
@@ -113,10 +139,11 @@ public static class ZoneApi
             if (!IsAdmin(c) && !MineByPlayer(s, c, pid)) return Ext.Bad(AdminOnly("change the delay of another device"), 403);      // item 28: own device only
             var method = b.Str("method") == "ear" ? "ear" : "manual";
             // 0.0.8: the delay slider adjusts live; "live" edits fold into the current by-hand entry instead of filling the history
-            if (b.Bool("live") == true && s.Cal.UpdateLive(deviceId, pid, ms.Value, method)) { if (pid.StartsWith("airplay:")) await AirPlay.AirPlaySpeakers.Push(s, pid); if (pid.StartsWith("cast:")) await Cast.CastSpeakers.Push(s, pid); return Results.Json(new { ok = true, live = true }); }
+            if (b.Bool("live") == true && s.Cal.UpdateLive(deviceId, pid, ms.Value, method)) { if (pid.StartsWith("airplay:")) await AirPlay.AirPlaySpeakers.Push(s, pid); if (pid.StartsWith("cast:")) await Cast.CastSpeakers.Push(s, pid); if (pid.StartsWith("dlna:")) await Dlna.DlnaSpeakers.Push(s, pid); return Results.Json(new { ok = true, live = true }); }
             s.Cal.Save(deviceId, pid, ms.Value, method, method == "ear" ? 0.5 : 1.0, notes: b.Str("note"));
             if (pid.StartsWith("airplay:")) await AirPlay.AirPlaySpeakers.Push(s, pid);   // F170: card delay -> AirPlay sink
             if (pid.StartsWith("cast:")) await Cast.CastSpeakers.Push(s, pid);   // 0.7.0 F169: card delay -> Cast sink
+            if (pid.StartsWith("dlna:")) await Dlna.DlnaSpeakers.Push(s, pid);   // HWMP-138: card delay -> DLNA sink
             return Results.Json(new { ok = true });
         }).Req(Role.Control);
 
@@ -206,7 +233,7 @@ public static class ZoneApi
                 var mine = s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress).FirstOrDefault(z => z.Mine);
                 if (mine == null) return Ext.Bad("This browser is not playing as a speaker yet, so there is no device of yours to calibrate. Only an administrator can calibrate other devices (File > Sign in as admin).", 409);
                 long house = s.Zones.ReferenceFor(mine.Id);   // 0.6.8-#15: a speaker is measured against its own zone's reference
-                if (house != 0 && refId != 0 && refId != house) return Ext.Bad(AdminOnly("change the reference speaker"), 403);
+                if (house != 0 && refId != 0 && refId != house) return Ext.Bad(AdminOnly("change the reference"), 403);
                 if (house != 0) refId = house;
                 only = mine.Id;
             }
@@ -220,8 +247,10 @@ public static class ZoneApi
                 mic = micPc.Mics.FirstOrDefault(m => m.Id == b.Str("micId")) ?? (micPc.Mics.Length == 0 ? null : WavWiz.Core.Calibration.MicKinds.Choose(micPc.Mics, b.Str("micId")));
                 if (mic == null) return Ext.Bad("No microphone found on this PC. Plug in a USB or headset mic (or use your phone instead).", 409);
             }
-            var (sess, err) = s.Cal.Start(mode, refId, mode == "pc-mic" ? "pc" : b.Str("micSource"), mode == "pc-mic" ? "raw" : b.Str("micProcessing"), only);
+            var requestedTargets = b.LongList("zoneIds");
+            var (sess, err) = s.Cal.Start(mode, refId, mode == "pc-mic" ? "pc" : b.Str("micSource"), mode == "pc-mic" ? "raw" : b.Str("micProcessing"), only, requestedTargets);
             if (sess == null) return Ext.Bad(err!, err!.Contains("offline") ? 409 : 400);
+            if (b.Num("testVolume") is double initTv) sess.TestVolume = Math.Clamp(initTv, 0, 100);
             if (link != null && CalPhoneApi.LinkOf(c) != null) { sess.LinkToken = link.Token; sess.MicDevice = link.Device; link.SessionId = sess.Id; s.Events.Publish("calmics"); if (link.State == "left") { s.Cal.End(sess, "left"); return Ext.Bad("The calibration page was closed.", 409); } }   // F260-A: a create that lands after the page left is ended at once
             if (micPc != null && mic != null)
             {
@@ -230,7 +259,7 @@ public static class ZoneApi
                 var all = s.Zones.Zones(c.Who(), c.Connection.RemoteIpAddress).Where(z => z.Connected && z.Outputs.Any(o => o.Active)).ToList();
                 var want = b.LongList("zoneIds");
                 var picked = all.Where(z => z.Id != sess.ReferenceZoneId && (only == null ? (want == null || want.Contains(z.Id)) : z.Id == only)).Select(z => (z.Id, z.Name)).ToList();
-                if (picked.Count == 0) { s.Cal.End(sess, "nothing to measure"); return Ext.Bad("Choose at least one speaker to calibrate (the reference speaker is the one the others are measured against).", 400); }
+                if (picked.Count == 0) { s.Cal.End(sess, "nothing to measure"); return Ext.Bad("Choose at least one speaker to calibrate (the reference is the one the others are measured against).", 400); }
                 var refName = s.Zones.Zone(sess.ReferenceZoneId)?.Name ?? "Reference";
                 var qual = b.Str("quality"); bool quick = qual == "quick" || (qual == null && b.Long("runs") == null); sess.Quick = quick;       // 0.4.1: Quick = one test per speaker (default); Thorough = 3 tests per speaker + drift check
                 var plan = Calibration.CalPlan.Build(sess.ReferenceZoneId, refName, picked, quick ? 1 : (int)Math.Clamp(b.Long("runs") ?? 3, 1, 3), driftCheck: !quick);
@@ -343,15 +372,15 @@ public static class ZoneApi
             var b = await c.Request.Body(); var ids = b.Prop("zoneIds") is JsonElement a && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(x => x.GetInt64()).ToList() : props.Where(p => p.Commit).Select(p => p.ZoneId).ToList();
             int skipped = 0;
             if (sess.OnlyZoneId != null) { skipped = ids.Count(x => x != sess.OnlyZoneId); ids = ids.Where(x => x == sess.OnlyZoneId).ToList(); }    // regular user: own device only
-            s.Cal.Commit(sess, ids, props); var canResume = s.Cal.End(sess, "saved"); s.Events.Publish("zones"); return Results.Json(new { ok = true, saved = ids.Count, skipped, canResume, resumeGroups = sess.ResumeGroupIds });
+            s.Cal.Commit(sess, ids, props); var resumed = s.Cal.End(sess, "saved"); s.Events.Publish("zones"); return Results.Json(new { ok = true, saved = ids.Count, skipped, resumed, canResume = false, resumedGroups = sess.ResumedGroupIds, resumeGroups = sess.ResumeGroupIds });
         }).Req(Role.Control);
 
-        // 0.2.0 item 29: end (finish, cancel or failure) - resumes the music if calibration paused it
+        // 0.2.0 item 29 + Phase 3: end (finish, cancel or failure) - restores speaker volumes and auto-resumes any music calibration paused
         g.MapPost("/calibration/sessions/{id}/end", (string id, HttpContext c) =>
         {
-            var sess = s.Cal.Get(id); if (sess == null) return Results.Json(new { ok = true, resumed = false, canResume = false });
+            var sess = s.Cal.Get(id); if (sess == null) return Results.Json(new { ok = true, resumed = false, canResume = false, resumedGroups = Array.Empty<string>() });
             if (CalPhoneApi.LinkOf(c) is { } ml && sess.LinkToken != ml.Token) return Ext.Bad("not this phone's calibration", 403);
-            var cr = s.Cal.End(sess, "ended"); return Results.Json(new { ok = true, resumed = false, canResume = cr, resumeGroups = sess.ResumeGroupIds });   // 0.3.7 L21: offer Resume, never auto-resume
+            var resumed = s.Cal.End(sess, "ended"); return Results.Json(new { ok = true, resumed, canResume = false, resumedGroups = sess.ResumedGroupIds, resumeGroups = sess.ResumeGroupIds });
         }).Req(Role.Control);
 
         // 0.2.0 item 30: the house reference speaker (setting calibration.referenceZoneId). Everyone can read it; only an admin can change it.
@@ -425,7 +454,9 @@ public static class ZoneApi
     public static System.Text.Json.Nodes.JsonObject JbView(Services s)
     {
         var n = System.Text.Json.JsonSerializer.SerializeToNode(s.Links.JukeboxView(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.AsObject(); var c = s.Jukebox.Cfg();
-        n["running"] = s.Jukebox.Running; n["showInDevices"] = c.ShowInDevices; n["zoneOn"] = c.ZoneOn; n["perGuest"] = c.PerGuest; n["voteSkip"] = c.VoteSkip;   /* 0.6.9 #19: the Jukebox zone panel's saved settings */ n["defaultSpeakers"] = c.DefaultSpeakers == null ? null : new System.Text.Json.Nodes.JsonArray(c.DefaultSpeakers.Select(x => (System.Text.Json.Nodes.JsonNode?)x).ToArray());
+        n["running"] = s.Jukebox.Running; n["showInDevices"] = c.ShowInDevices; n["zoneOn"] = c.ZoneOn; n["perGuest"] = c.PerGuest; n["voteSkip"] = c.VoteSkip;   /* 0.6.9 #19: the Jukebox zone panel's saved settings */ var jk = s.Jukebox.ZoneKey; if (s.Jukebox.QueueRouted) jk = "jukebox";   // HWMP-132: a Jukebox started on picked speakers plays in its own conductor
+        n["playZone"] = jk; n["playZoneName"] = jk == null ? null : jk == "jukebox" ? "Jukebox" : s.Links.KeyName(jk);   // Premium: the normal zone the running Jukebox plays in (big screen follows it)
+        n["defaultSpeakers"] = c.DefaultSpeakers == null ? null : new System.Text.Json.Nodes.JsonArray(c.DefaultSpeakers.Select(x => (System.Text.Json.Nodes.JsonNode?)x).ToArray());
         return n;
     }
 }

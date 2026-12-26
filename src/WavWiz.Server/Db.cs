@@ -160,6 +160,26 @@ public sealed class Db
         """
         ALTER TABLE playlist_item ADD COLUMN remote_json TEXT;
         """,
+        // v16 (Premium 0.1.0 r5): user accounts (Admin / User). Additive only: regular WavWiz (v15) opening this file ignores the new table and column.
+        // secret_hash = PBKDF2 of a password or a 4-8 digit PIN (secret_kind). zones_json = zone ids a User may control ([] = every zone).
+        // owner = the first admin, created from admin.password, kept in step with it. api_token.user_id = the account a session or token belongs to.
+        """
+        CREATE TABLE IF NOT EXISTS app_user(id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, secret_hash TEXT, secret_kind TEXT,
+            zones_json TEXT, owner INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0, created_at TEXT);
+        ALTER TABLE api_token ADD COLUMN user_id INTEGER;
+        """,
+        // v17 (Premium, HWMP-164): the last IP address each paired device / token was used from, shown to admins in
+        // Settings > This server > Users > Paired devices & tokens. NULL until the device next connects after the update.
+        """
+        ALTER TABLE api_token ADD COLUMN last_ip TEXT;
+        """,
+        // v18 (Premium, HWMP-180): radio play stats for saved stations only, for the Home "Recent radio stations" row. play_count = how many times the
+        // station started playing; last_played_at = when it last started (UTC). Existing stations start at 0 / NULL (never played since the update).
+        // Columns on radio_station itself: removing a station removes its stats, and a station saved again later starts fresh.
+        """
+        ALTER TABLE radio_station ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE radio_station ADD COLUMN last_played_at TEXT;
+        """,
     };
 
     public SqliteConnection Open()

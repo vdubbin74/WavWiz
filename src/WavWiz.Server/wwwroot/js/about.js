@@ -128,7 +128,7 @@ export const WHATS_NEW = [
   ['Phone remote + Now Playing', 'Use as remote keeps the phone silent and in control. Phone Now Playing gets bigger hero art, cover bloom, cleaner Up next, and no dead overlay controls.'],
   ['Premium Tape & Jacket art', 'Cassette is a matte Tape shell with moving tape; Sleeve is a paper Jacket with grooved vinyl that slides out with the song.'],
   ['Premium Library, EQ & rails', 'Softer Library tiles and pill tabs, studio-style EQ with a live response curve, and Library/Devices rails that match the soft Devices tab chrome.'],
-  ['AirPlay speakers as outputs', 'Join AirPlay speakers to a zone like any player (play, pause, seek, volume, delay). AirPlay 2 is experimental and off by default under Settings > Network.'],
+  ['AirPlay speakers as outputs', 'Join AirPlay speakers to a zone like any player (play, pause, seek, volume, delay). AirPlay 2 is on by default under Settings > Network.'],
   ['Settings cleaned up', 'Nine sections (Access folded into Network; admin password under General). File → Settings still opens Settings, with a flyout of every section.'],
   // 0.4.9 (only what shipped)
   ['Streaming quality', 'Settings > Playback > Streaming quality: Studio (24-bit / 48 kHz) or Studio Max (24-bit / 96 kHz). Players that can\'t play 96 kHz still get 48 kHz.'],

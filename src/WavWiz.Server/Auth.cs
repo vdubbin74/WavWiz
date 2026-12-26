@@ -8,7 +8,9 @@ namespace WavWiz.Server;
 public enum Role { None = 0, View = 1, Control = 2, Admin = 3, Player = 10 }
 
 /// <param name="Elevated">0.2.0: a paired (view/control) session that signed in as admin in place ("Sign in as admin"). Role is then Admin and BaseRole the paired role.</param>
-public sealed record AuthInfo(Role Role, string Name, long TokenId, string? PlayerId, bool Elevated = false, Role BaseRole = Role.None)
+/// <param name="UserId">Premium r5: the account this token belongs to (null = a classic pairing/token with no account).</param>
+/// <param name="Zones">Premium r5: zones a User account may control; null or empty = every zone.</param>
+public sealed record AuthInfo(Role Role, string Name, long TokenId, string? PlayerId, bool Elevated = false, Role BaseRole = Role.None, long? UserId = null, string? UserName = null, long[]? Zones = null)
 {
     public bool IsAdmin => Role == Role.Admin;
 }
@@ -17,7 +19,7 @@ public sealed record AuthInfo(Role Role, string Name, long TokenId, string? Play
 /// Tokens, admin password, pairing codes and rate limits (spec 13). Tokens are 32 random bytes, stored only as SHA-256 hashes.
 /// The admin password is PBKDF2-SHA256. First-run setup is accepted only from this PC itself, so a neighbor on the LAN can never claim a fresh server.
 /// </summary>
-public sealed class AuthService
+public sealed partial class AuthService
 {
     private const int Pbkdf2Iterations = 210_000;
     private readonly Db _db;
@@ -48,7 +50,11 @@ public sealed class AuthService
     public string? SetPassword(string password)
     {
         if (password.Length < 8) return "The password must be at least 8 characters.";
-        _db.SetSetting("admin.password", System.Text.Json.JsonSerializer.Serialize(HashPassword(password)));
+        var hash = HashPassword(password);
+        _db.SetSetting("admin.password", System.Text.Json.JsonSerializer.Serialize(hash));
+        // Premium r5: the owner account follows the admin password (created on first use)
+        if (Convert.ToInt32(_db.Scalar("SELECT COUNT(*) FROM app_user WHERE owner=1")) > 0) _db.Exec("UPDATE app_user SET secret_hash=$h, secret_kind='password', removed=0 WHERE owner=1", ("$h", hash));
+        else EnsureOwner();
         return null;
     }
 
@@ -58,7 +64,10 @@ public sealed class AuthService
     public bool CheckPassword(string password)
     {
         var json = _db.Setting("admin.password");
-        return json != null && VerifyPassword(password, System.Text.Json.JsonSerializer.Deserialize<string>(json)!);
+        if (json != null && VerifyPassword(password, System.Text.Json.JsonSerializer.Deserialize<string>(json)!)) return true;
+        // Premium r5: any Admin account's PASSWORD (never a PIN) also opens admin mode
+        if (string.IsNullOrEmpty(password) || password.Length < 8) return false;
+        return _db.Query("SELECT secret_hash FROM app_user WHERE removed=0 AND role='admin' AND secret_kind='password' AND secret_hash IS NOT NULL", r => r.GetString(0)).Any(h => VerifyPassword(password, h));
     }
 
     // ---- tokens ----
@@ -72,17 +81,39 @@ public sealed class AuthService
         return token;
     }
 
-    public AuthInfo? Validate(string? token)
+    /// <summary>HWMP-164: the address as shown to admins: IPv4-mapped IPv6 (::ffff:192.168.1.5) becomes plain IPv4, IPv6 loopback (::1) becomes 127.0.0.1, a zone suffix (%eth0) is dropped.</summary>
+    public static string? ClientIp(IPAddress? a)
+    {
+        if (a == null) return null;
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        if (IPAddress.IsLoopback(a)) return "127.0.0.1";
+        var s = a.ToString(); var pct = s.IndexOf('%');
+        return pct > 0 ? s[..pct] : s;
+    }
+
+    public AuthInfo? Validate(string? token, IPAddress? remote = null)
     {
         if (string.IsNullOrEmpty(token) || token.Length > 128) return null;
-        var rows = _db.Query("SELECT id,name,role,revoked,player_id,elevated FROM api_token WHERE token_hash=$h",
-            r => (Id: r.GetInt64(0), Name: r.GetString(1), Role: r.GetString(2), Revoked: r.GetInt32(3) != 0, Player: r.IsDBNull(4) ? null : r.GetString(4), Elevated: r.GetInt32(5) != 0), ("$h", Hash(token)));
+        var rows = _db.Query("SELECT t.id,t.name,t.role,t.revoked,t.player_id,t.elevated,t.user_id,u.role,u.removed,u.zones_json,u.name FROM api_token t LEFT JOIN app_user u ON u.id=t.user_id WHERE t.token_hash=$h",
+            r => (Id: r.GetInt64(0), Name: r.GetString(1), Role: r.GetString(2), Revoked: r.GetInt32(3) != 0, Player: r.IsDBNull(4) ? null : r.GetString(4), Elevated: r.GetInt32(5) != 0,
+                  UserId: r.IsDBNull(6) ? (long?)null : r.GetInt64(6), URole: r.IsDBNull(7) ? null : r.GetString(7), URemoved: !r.IsDBNull(8) && r.GetInt32(8) != 0, UZones: r.IsDBNull(9) ? null : r.GetString(9), UName: r.IsDBNull(10) ? null : r.GetString(10)), ("$h", Hash(token)));
         if (rows.Count != 1 || rows[0].Revoked) return null;
         if (!Enum.TryParse<Role>(rows[0].Role, true, out var role)) return null;
+        // Premium r5: a token that belongs to an account takes the account's CURRENT role (Admin or User = Control); a removed account signs it out
+        long[]? zones = null;
+        if (rows[0].UserId != null)
+        {
+            if (rows[0].URole == null || rows[0].URemoved) return null;
+            if (role != Role.Player) role = rows[0].URole == "admin" ? Role.Admin : Role.Control;
+            zones = ParseZones(rows[0].UZones); if (zones.Length == 0) zones = null;
+        }
         _db.Exec("UPDATE api_token SET last_used_at=$t WHERE id=$i", ("$t", _now().ToString("O")), ("$i", rows[0].Id));
+        // HWMP-164: remember the last IP this token was used from. Only written when it changed, so repeat requests from the same address add no write.
+        if (remote != null && ClientIp(remote) is { } ip)
+            _db.Exec("UPDATE api_token SET last_ip=$ip WHERE id=$i AND (last_ip IS NULL OR last_ip<>$ip)", ("$ip", ip), ("$i", rows[0].Id));
         // 0.2.0: an elevated paired session acts as Admin until "Leave admin mode"; a Player token can never be elevated
         bool elevated = rows[0].Elevated && role is Role.View or Role.Control;
-        return new AuthInfo(elevated ? Role.Admin : role, rows[0].Name, rows[0].Id, rows[0].Player, elevated, role);
+        return new AuthInfo(elevated ? Role.Admin : role, rows[0].Name, rows[0].Id, rows[0].Player, elevated, role, rows[0].UserId, rows[0].UName, elevated ? null : zones);
     }
 
     /// <summary>0.2.0 "Sign in as admin…": raises THIS token to admin (same token, same cookie, so the browser's speaker and pairing are kept).</summary>

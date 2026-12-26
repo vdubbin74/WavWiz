@@ -43,7 +43,7 @@ test('J2 kiosk Modern: frame built once, Up next rebuilt only on change, covers 
 });
 test('J5 kiosk visualizer: follows the Jukebox zone while open, crisp under Display size, released on close', () => {
   const k = src('jukebox-kiosk.js'), v = src('viz.js');
-  assert.match(k, /setVizZone\(jbOwn \? 'jukebox' : 'default'\)/); assert.match(k, /setVizZone\(undefined\)/); assert.match(k, /new Viz\(bg, \{ preview: false, crisp: true \}\)/);
+  assert.match(k, /setVizZone\(jbPlay \|\| \(jbOwn \? 'jukebox' : 'default'\)\)/); assert.match(k, /setVizZone\(undefined\)/); assert.match(k, /new Viz\(bg, \{ preview: false, crisp: true \}\)/);
   assert.match(v, /export function setVizZone\(key\)/); assert.match(v, /if \(zoneOverride !== undefined\) return zoneOverride;/);
   assert.match(v, /this\.crisp \? \(Number\(this\.host\.currentCSSZoom\)/);
 });
@@ -80,7 +80,8 @@ test('0.6.9 #17 (t1843): no Search & add on the big screen (Modern, Retro CD, Se
     assert.doesNotMatch(t, /jb-big|jbpm-big|jbr-select|jbr-sel-l|openSearch|jb-search-pane|Search &(amp;)? add/, f);
   }
   assert.doesNotMatch(k, /kiosk-screen/, 'the big screen no longer adds songs as a guest');
-  assert.match(k, /h\('b', null, 'Scan to add a song'\)/); assert.match(k, /class="jbr-qr"/); assert.match(k, /'Hold logo to exit'/); assert.match(k, /askExit\(\); \}, HOLD_MS\)/);
+  assert.match(k, /h\('b', null, 'Add music'\)/);   // HWMP-158 layout 3: Modern big screen text is "Add music" under the song QR; the jukebox.html address is no longer shown
+  assert.doesNotMatch(k, /h\('div', \{ class: 'jb-jtxt' \}, h\('b', null, 'Add music'\), jUrl\)/, 'the Modern address line is gone'); assert.match(k, /class="jbr-qr"/); assert.match(k, /'Hold logo to exit'/); assert.match(k, /askExit\(\); \}, HOLD_MS\)/);
   assert.doesNotMatch(css, /\.jb-big|\.jbr-select|\.jbr-sel-l|\.jb-search-pane|\.jbpm-big/, 'dead big-screen search CSS removed');
   assert.match(css, /\.jb-stage \.jb-disc\{position:relative;width:520px/); assert.match(css, /\.jb-stage \.jb-join img\{width:272px/);
   assert.match(g, /tabBtn\('search', 'Search & add'\)/, 'phone guest page keeps Search & add');
@@ -105,10 +106,10 @@ test('0.6.9 #18 (t1845): the big screen in another PC\'s browser (?jukebox=tv): 
   const displayUrl = new Function('return ' + k.match(/export const displayUrl = (joinUrl => \{[^\n]+\});/)[1])();
   assert.equal(displayUrl('http://192.168.1.169:47800/jukebox.html?j=abc123'), 'http://192.168.1.169:47800/?jukebox=tv');
   assert.equal(displayUrl(''), '');
-  assert.match(k, /if \(DISPLAY && !kiosk && !displayLeft\) openKiosk\(S\)/, 'opens by itself while the Jukebox runs');
+  assert.match(k, /if \(\(DISPLAY && st\?\.running \|\| PREVIEW\) && !kiosk && !displayLeft\) openKiosk\(S\)/, 'opens by itself while the Jukebox runs');
   assert.match(k, /if \(how === 'app'\) displayLeft = true;/, 'Switch to app (after the PIN) is not undone by the next state push');
   // fullscreen: the button shows whenever the page is not fullscreen (first visit: no gesture yet; after Esc), never in the Player window
-  assert.match(k, /fsBtn\.hidden = full \|\| player \|\| !document\.fullscreenEnabled/); assert.match(k, /document\.addEventListener\('fullscreenchange', paintFs\)/);
+  assert.match(k, /fsBtn\.hidden = full \|\| player \|\| PREVIEW || !document\.fullscreenEnabled/); assert.match(k, /document\.addEventListener\('fullscreenchange', paintFs\)/);
   assert.match(k, /document\.removeEventListener\('fullscreenchange', paintFs\)/, 'cleaned up on close');
   assert.match(k, /wasFull \? 'Fullscreen' : 'Go fullscreen'/); assert.match(css, /\.jb-fs\.again\{/);
   // no host controls without host auth: leaving still goes through /jukebox/unlock (PIN, Control session)

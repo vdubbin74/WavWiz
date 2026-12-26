@@ -13,11 +13,22 @@ public static class JukeboxApi
         g.MapGet("/jukebox", () => Results.Json(jb.State())).Req(Role.View);
         g.MapPost("/jukebox/start", async (HttpContext c) => { var b = await c.Request.Body();
             // 0.4.9 F76 fix: borrow the speakers picked in Start Jukebox (deviceIds), else the saved default speakers, for this session only
-            var ids = b.ValueKind == JsonValueKind.Object ? b.LongList("deviceIds") : null; ids ??= jb.Cfg().DefaultSpeakers is { } dflt ? s.Links.KnownDevices(dflt) : null;   // t2038u: removed defaults are skipped
-            if (ids != null) { var e0 = s.Links.CheckDevices(ids); if (e0 != null) return Ext.Bad(e0); }
-            var code = jb.Start(b.ValueKind == JsonValueKind.Object && b.TryGetProperty("theme", out var th) ? th : null, ids);
+            // Premium (Dec 16 2026): zoneId "g:<zone id>" = play guests' songs in that normal zone until Stop; no speakers are borrowed.
+            // Without zoneId (classic / TV start) nothing changes: the picked or default speakers are borrowed into the Jukebox zone.
+            var zk = b.ValueKind == JsonValueKind.Object ? b.Str("zoneId") : null; zk = string.IsNullOrWhiteSpace(zk) ? null : zk.Trim();
+            if (zk != null && !(zk.StartsWith("g:") && long.TryParse(zk.AsSpan(2), out var zid) && s.Zones.Groups().Any(z => z.Id == zid))) return Ext.Bad("Pick a zone for the Jukebox.", 404);
+            var ids = zk != null ? null : b.ValueKind == JsonValueKind.Object ? (b.LongList("speakers") ?? b.LongList("deviceIds")) : null; ids ??= zk != null ? null : jb.Cfg().DefaultSpeakers is { } dflt ? s.Links.KnownDevices(dflt) : null;   // t2038u: removed defaults are skipped
+            // HWMP-132: "speakers" (or a zoneId, resolved to that zone's speakers) routes those speakers onto the Jukebox's own conductor while it runs.
+            // An older caller that sends only zoneId keeps working: the zone's speakers are the ones that play the Jukebox.
+            var picked = b.ValueKind == JsonValueKind.Object ? b.LongList("speakers") : null;
+            bool routed = false;
+            if (picked != null) { ids = s.Links.KnownDevices(picked); routed = true; if (ids.Count == 0) return Ext.Bad("Pick at least one speaker for the Jukebox."); }
+            else if (zk != null) { ids = s.Links.KnownDevices(s.Links.DevicesOf(zk) ?? new List<long>()); routed = true; }
+            // deviceIds alone (classic / TV start, saved defaults) keeps the classic Jukebox zone borrow, including its OFF / ON switch.
+            if (ids != null && !routed) { var e0 = s.Links.CheckDevices(ids); if (e0 != null) return Ext.Bad(e0); }
+            var code = jb.Start(b.ValueKind == JsonValueKind.Object && b.TryGetProperty("theme", out var th) ? th : null, ids, zk, routed);
             jb.HostTokenId = (c.Items["auth"] as AuthInfo)?.TokenId ?? 0;   // 0.8.0 (review): this session is the big screen (Wi-Fi QR access)
-            return Results.Json(new { ok = true, code }); }).Req(Role.Admin);
+            return Results.Json(new { ok = true, code, zoneKey = jb.ZoneKey, speakers = jb.Speakers }); }).Req(Role.Admin);
         // leaving the kiosk: admin, or the host PIN typed on the locked screen
         g.MapPost("/jukebox/stop", async (HttpContext c) =>
         {

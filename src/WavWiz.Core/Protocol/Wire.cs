@@ -229,7 +229,7 @@ public static class Wire
 public sealed record Hello(string PlayerId, string? DeviceToken, string AppVersion, string[] Codecs, int MaxRate, string LinkType /* ethernet|wifi|unknown */, string Name = "", string MachineName = "",
     string[]? Caps = null /* 0.7.2: optional features this player speaks, e.g. "inputs" (null from older players) */);
 public sealed record Welcome(string StreamId, string Codec, int SampleRate, int Channels, int BitDepth, int FrameSamples, long ServerTimeUs, int BufferMs,
-    string ServerVersion, string Channel, uint ClockSessionId = 0, string ClockKey = "", int ClockPort = 47802,
+    string ServerVersion, string Channel, uint ClockSessionId = 0, string ClockKey = "", int ClockPort = WavWizInfo.DefaultClockPort,
     string[]? Caps = null /* 0.7.2: optional features this server speaks, e.g. "inputs" (null from older servers) */);
 public sealed record ZoneUpdate(double Volume, bool Muted, bool Enabled, string? ActiveOutputId, double LatencyMs, string LatencySource /* measured|estimated|manual|default-guess|none */,
     long? DspRevision, bool NotCalibrated = false, bool RecheckDue = false,

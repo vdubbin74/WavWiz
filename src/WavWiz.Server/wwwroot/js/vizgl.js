@@ -39,7 +39,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 v_p; uniform sampler2D u_scene; uniform sampler2D u_h1; uniform sampler2D u_q1; uniform sampler2D u_e1; uniform sampler2D u_st;
-uniform vec4 u_k; uniform vec4 u_dp; uniform vec3 u_tint; uniform float u_levels; uniform float u_thr; uniform float u_seed;
+uniform vec4 u_k; uniform vec4 u_dp; uniform vec3 u_tint; uniform float u_levels; uniform float u_thr; uniform float u_seed; uniform float u_clear;
 vec3 br(vec3 c){ float l = max(c.r, max(c.g, c.b)); return c * max(0.0, l - u_thr) / max(l, 0.0001); }
 void main(){
   vec2 uv = v_p; vec3 col;
@@ -59,7 +59,16 @@ void main(){
   col = mix(col, hi, step(vec3(0.8), col));
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + u_seed, vec2(0.06711056, 0.00583715))));   // interleaved-gradient dither
   float n2 = fract(52.9829189 * fract(dot(gl_FragCoord.yx + u_seed * 1.37 + 17.0, vec2(0.06711056, 0.00583715))));
-  gl_FragColor = vec4(col + (n + n2 - 1.0) / 255.0, 1.0);
+  col = col + (n + n2 - 1.0) / 255.0;
+  if (u_clear > 0.5) {
+    // HWMP-117: transparent view - the picture was drawn over the dark background (~0.02-0.04); turn that background into
+    // transparency, so glows / trails fade out into the page behind instead of into black. Straight (not premultiplied) alpha.
+    float l = max(col.r, max(col.g, col.b));
+    float a = smoothstep(0.03, 0.15, l);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), a);   // colors stay as drawn (light over black), only the background turns see-through
+    return;
+  }
+  gl_FragColor = vec4(col, 1.0);
 }`;
 const IMG_VS = `attribute vec2 a_p; uniform vec4 u_rect; uniform vec2 u_res; varying vec2 v_t;
 void main(){ v_t = a_p * 0.5 + 0.5; vec2 px = u_rect.xy + vec2(v_t.x, 1.0 - v_t.y) * u_rect.zw; vec2 n = px / u_res * 2.0 - 1.0; gl_Position = vec4(n.x, -n.y, 0.0, 1.0); }`;
@@ -113,7 +122,7 @@ export function forceWebGL1() { try { return localStorage.getItem('wavwiz.viz.we
 /** Batched soft quads (lines, sprites, fills) + full-screen effects + instanced particles, drawing into the current render target (a view's framebuffer). */
 export class GL {
   constructor(canvas, { forceV1 = false } = {}) {
-    const opts = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
+    const opts = { alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
     let gl = null, v2 = false;
     if (!forceV1) { try { gl = canvas.getContext('webgl2', opts); v2 = !!gl; } catch { gl = null; } }
     if (!gl) gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
@@ -188,7 +197,7 @@ export class GL {
    * Composites a view's framebuffer to the bottom-left of the shared canvas (the caller copies that area onto the view's 2D canvas):
    * bloom / streaks / fringe / depth blur as asked (post = null: tone curve + dither only), then the soft highlight roll-off and dithering.
    */
-  present(t, post = null) {
+  present(t, post = null) { const transparent = !!this.transparentView;   // HWMP-117: set by the view before each present
     const gl = this.gl, c = this.c; this.frame++;
     if (c.width < t.w || c.height < t.h) { c.width = Math.max(c.width, t.w); c.height = Math.max(c.height, t.h); }
     gl.disable(gl.BLEND);
@@ -210,7 +219,7 @@ export class GL {
     [[t, 'u_scene'], [h1, 'u_h1'], [q1, 'u_q1'], [e1, 'u_e1'], [st, 'u_st']].forEach(([x, name], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.tex); if (C.u[name]) gl.uniform1i(C.u[name], i); });
     const dm = P.mask || null;
     setU(gl, C, { u_k: [used ? P.bloom || 0 : 0, st !== t ? P.streaks || 0 : 0, P.fringe || 0, used && dm ? P.depth || 0 : 0], u_dp: dm ? [dm.mode, dm.a, dm.b, t.w / t.h] : [0, 0, 1, 1],
-      u_tint: P.tint || [1, 1, 1], u_levels: used, u_thr: t.hdr ? 0.8 : 0.6, u_seed: (this.frame % 64) * 7.31 });
+      u_tint: P.tint || [1, 1, 1], u_levels: used, u_thr: t.hdr ? 0.8 : 0.6, u_seed: (this.frame % 64) * 7.31, u_clear: transparent ? 1 : 0 });
     this.quadDraw(C); gl.activeTexture(gl.TEXTURE0);
   }
   get w() { return this.target ? this.target.w : this.c.width; } get h() { return this.target ? this.target.h : this.c.height; }

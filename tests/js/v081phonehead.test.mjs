@@ -6,7 +6,10 @@ import { readFileSync } from 'node:fs';
 const W = new URL('../../src/WavWiz.Server/wwwroot/', import.meta.url);
 const rd = f => readFileSync(new URL(f, W), 'utf8');
 const css = rd('app.css'), dev = rd('js/devices.js'), tree = rd('js/tree42.js'), main = rd('js/main.js');
-const blk = css.slice(css.indexOf('/* t2720u: on a real phone'), css.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE'));
+// HWMP-173: later releases (0.8.3 on) added rules that are not phone-only after the t2720u block, before the 0.8.1 marker,
+// so the block now ends at the next comment that opens a later block.
+const t0 = css.indexOf('/* t2720u: on a real phone'), t1 = css.indexOf('/* 0.8.1 ONE SHARED BUTTON STYLE'), t2 = css.indexOf('\n/* 0.8.', t0 + 10);
+const blk = css.slice(t0, t2 > 0 ? Math.min(t1, t2) : t1);
 
 test('t2720u: phone headers match the PC .pane-h title (11px / 800 / 1.6px, accent caps, 34px row + divider), handset-gated', () => {
   assert.match(dev, /h\('h2', \{ class: 'pagetitle' \}, h\('span', \{ class: 'pt-long' \}, 'Devices & zones'\), h\('span', \{ class: 'pt-pc' \}, 'Devices'\)\)/);

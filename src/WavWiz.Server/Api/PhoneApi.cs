@@ -83,7 +83,8 @@ public static class PhoneApi
                 while (await tick.WaitForNextTickAsync(c.RequestAborted) && ws.State == WebSocketState.Open && !recv.IsCompleted)
                 {
                     // the zone's group is looked up every tick: linking / splitting a zone moves its music to another group
-                    var gid = zid == null ? null : (s.Links?.ResolveZone(zid, false) ?? Playback.Conductor.DefaultGroupId);
+                    // 0.1.8: zoneId=none = no zone at all (the Jukebox page while the Jukebox is off): always silent, never another zone's music
+            var gid = zid == null ? null : zid == "none" ? "\0none" : (s.Links?.ResolveZone(zid, false) ?? Playback.Conductor.DefaultGroupId);
                     var w = s.Vizs.At(gid, s.Conductor.Clock.NowUs - delayMs * 1000L);
                     if (w == null) { if (!idleSent) { idleSent = true; await ws.SendAsync(new byte[] { 0 }, WebSocketMessageType.Binary, true, c.RequestAborted); } continue; }
                     idleSent = false; msg[0] = 1; Buffer.BlockCopy(w, 0, msg, 1, Math.Min(w.Length, msg.Length - 1));

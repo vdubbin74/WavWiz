@@ -24,6 +24,8 @@ $global:WavWizThrowOnStop = $true
 function Write-Done([int]$code) { if ($DoneFile) { try { [IO.File]::WriteAllText($DoneFile, [string]$code, (New-Object Text.UTF8Encoding($false))) } catch { } } }
 $ServerLimitSec = 240; $PlayerLimitSec = 90
 try {
+    # In-place upgrade from 0.8.4: copy C:\ProgramData\WavWiz aside BEFORE Start-InstallLog or anything else writes into it.
+    $preUpgradeBackup = Backup-PreUpgradeData (Get-WavWizDataRoot)
     Start-InstallLog
     try { Write-Utf8NoBom (Join-Path (Get-WavWizDataRoot) 'setup.pid') ([string]$PID) } catch { }   # lets the wizard stop this process if it ever hangs
     foreach ($f in 'setup-notices.txt', 'first-run-url.txt', 'last-setup-error.txt') { try { Remove-Item -LiteralPath (Join-Path (Get-WavWizDataRoot) $f) -Force -ErrorAction SilentlyContinue } catch { } }
@@ -36,7 +38,14 @@ try {
     if ($pf.Problems.Count -gt 0) { throw ("Pre-flight check failed - no service, rule or setting was touched:`r`n" + (($pf.Problems | ForEach-Object { " - $_" }) -join "`r`n")) }
     $notices = New-Object System.Collections.Generic.List[string]; $bind = ''; $port = $HttpPort
 
-    # F173: only the stable WavWiz AppId may remain in Apps & features
+    if ($preUpgradeBackup) {
+        Say ("Backed up existing WavWiz data to: " + $preUpgradeBackup + " (before making any changes; safety copy is kept).")
+        $notices.Add("Your previous WavWiz data was backed up to $preUpgradeBackup before upgrading. That safety copy is kept if you ever need to go back.")
+    }
+    Set-Step 'setup: cleaning up any leftover test service or shortcuts'
+    try { Remove-LegacyPremiumLeftovers } catch { Say ("Legacy cleanup skipped: " + $_.Exception.Message) }
+
+    # F173: keep our own Apps & features entry and remove classic 0.8.4 / older stray AppIds so Windows shows one WavWiz
     Set-Step 'setup: removing stray WavWiz Apps & features entries'
     try { [void](Remove-StrayWavWizArp) } catch { Say ("ARP scrub skipped: " + $_.Exception.Message) }
 

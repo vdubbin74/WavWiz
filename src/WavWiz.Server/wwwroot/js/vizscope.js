@@ -54,7 +54,7 @@ export const gratRows = (w, h) => Math.max(4, Math.min(8, 2 * Math.round(10 * h 
 
 export class ScopeScene {
   constructor(opts = {}) {
-    this.kind = '2d'; this.preview = !!opts.preview; this.t = 0;
+    this.kind = '2d'; this.preview = !!opts.preview; this.transparent = !!opts.transparent; this.t = 0;
     this.yL = new Float32Array(SCOPE_POINTS); this.yR = new Float32Array(SCOPE_POINTS);
     this.tmpL = new Float32Array(SCOPE_POINTS); this.tmpR = new Float32Array(SCOPE_POINTS);
     this.y = this.yL; this.env = 0; this.trig = false; this.trigLamp = 0; this.pulse = 0; this.stereo = false;
@@ -97,9 +97,13 @@ export class ScopeScene {
     const sx0 = pad, sx1 = w - pad, sy0 = pad, sy1 = h - pad, SW = sx1 - sx0, SH = sy1 - sy0, cx = (sx0 + sx1) / 2, cy = (sy0 + sy1) / 2, rad = Math.min(u * 0.04, 22);
     ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     const glass = mixc(C.p, [3, 5, 7], 0.955), fade = 1 - Math.exp(-dt / tau);
-    ctx.fillStyle = rgba(mixc(glass, [4, 5, 7], 0.5), 1); ctx.fillRect(0, 0, pad, h); ctx.fillRect(w - pad, 0, pad, h); ctx.fillRect(0, 0, w, pad); ctx.fillRect(0, h - pad, w, pad);
+    if (this.transparent) ctx.clearRect(0, 0, w, h);   // HWMP-117: no dark bezel frame in full-screen Now Playing
+    else { ctx.fillStyle = rgba(mixc(glass, [4, 5, 7], 0.5), 1); ctx.fillRect(0, 0, pad, h); ctx.fillRect(w - pad, 0, pad, h); ctx.fillRect(0, 0, w, pad); ctx.fillRect(0, h - pad, w, pad); }
     ctx.save(); rrect(ctx, sx0, sy0, SW, SH, rad); ctx.clip();
-    ctx.fillStyle = rgba(glass, tau <= 16 ? 1 : Math.max(0.08, fade)); ctx.fillRect(sx0, sy0, SW, SH);
+    if (this.transparent) {   // HWMP-117: trails fade back to full transparency (destination-out) instead of toward the dark glass
+      if (tau <= 16) ctx.clearRect(sx0, sy0, SW, SH);
+      else { ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.08, fade) + ')'; ctx.fillRect(sx0, sy0, SW, SH); ctx.globalCompositeOperation = 'source-over'; }
+    } else { ctx.fillStyle = rgba(glass, tau <= 16 ? 1 : Math.max(0.08, fade)); ctx.fillRect(sx0, sy0, SW, SH); }
     if (gridK > 0.02) {
       const rows = gratRows(SW, SH), gl = gridK * (0.8 + 0.5 * this.pulse + 0.2 * (f.flash || 0)), gc = mixc(C.s, WHITE, 0.15);
       ctx.lineWidth = 1; ctx.beginPath();
@@ -136,7 +140,7 @@ export class ScopeScene {
     };
     beam(this.yL, C.p, -off);
     beam(this.yR, C.s, off);
-    const vg = ctx.createRadialGradient(cx, cy, Math.min(SW, SH) * 0.3, cx, cy, Math.max(SW, SH) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); ctx.fillStyle = vg; ctx.fillRect(sx0, sy0, SW, SH);
+    const vg = ctx.createRadialGradient(cx, cy, Math.min(SW, SH) * 0.3, cx, cy, Math.max(SW, SH) * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)'); if (!this.transparent) { ctx.fillStyle = vg; ctx.fillRect(sx0, sy0, SW, SH); }   // HWMP-117: no dark vignette plate
     const rf = ctx.createLinearGradient(0, sy0, 0, sy0 + SH * 0.4); rf.addColorStop(0, 'rgba(255,255,255,0.045)'); rf.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = rf; ctx.fillRect(sx0, sy0, SW, SH * 0.4);
     ctx.restore();
     rrect(ctx, sx0 + 0.5, sy0 + 0.5, SW - 1, SH - 1, rad); ctx.lineWidth = Math.max(1, u * 0.004); ctx.strokeStyle = rgba(mixc(C.p, WHITE, 0.4), 0.22); ctx.stroke();

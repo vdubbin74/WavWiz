@@ -1,3 +1,6 @@
+import './stoptimers.mjs';   // HWMP-173: must be first, so every timer an app module starts is tracked
+import { after as hwmp173After } from 'node:test';
+import { stopTrackedTimers } from './stoptimers.mjs';
 // 0.7.1 Calibrate: Whole house / one zone picker, the zone's own reference by default, RECOMMENDED + one-tap Use, no "(house reference)".
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,3 +99,7 @@ test('wiring: no "(house reference)" label, Start waits for a reference, regular
   assert.match(c, /: refFor\(S, presetZoneId \?\? \(!admin \? mine\?\.id : null\)\);/);
   assert.match(src('zoneref.js'), /if \(me\?\.timedBy != null && byId\(me\.timedBy\)\) return byId\(me\.timedBy\);/);
 });
+
+// HWMP-173: every check above passed, but app timers (slider-fill sweep, setup poll, calibration poll, viz feed) kept the
+// process alive until the 120 s timeout. Clear them once the file's tests are done so the file exits.
+hwmp173After(() => { stopTrackedTimers(); });

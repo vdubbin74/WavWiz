@@ -117,4 +117,34 @@ public class AirPlayFakeSpeakerTests
         Assert.Contains("image/png", sets);
         Assert.DoesNotContain("image/none", sets);
     }
+
+    /// <summary>Premium 0.1.2 (Trevor: "how do I remove an AirPlay speaker?"): Forget speaker = DELETE /players/{airplay:key} (the 0.8.4 call).
+    /// It sends TEARDOWN, closes the session, forgets the saved speaker and its device row; connecting the same speaker again pairs a fresh session.</summary>
+    [Fact]
+    public async Task Forget_airplay_speaker_tears_down_and_it_can_be_added_again()
+    {
+        await using var f = await ServerFixture.StartAsync(); var S = f.Server.S;
+        var admin = f.As(f.Token(Role.Admin, "admin"));
+        using var fake = new FakeRaop();
+        WavWiz.Server.Api.AirPlaySenderApi.Ensure(S);
+        var outs = WavWiz.Server.Api.AirPlaySenderApi.Outs(S);
+        var o = await outs.ConnectAsync("fakeF", "127.0.0.1:" + fake.Port, 0, 50);
+        AirPlaySpeakers.Register(S, o, "127.0.0.1:" + fake.Port);
+        Assert.Contains(S.Zones.Zones(), z => z.PlayerId == "airplay:fakeF");
+        (await admin.DeleteAsync("/api/v1/players/airplay%3AfakeF")).EnsureSuccessStatusCode();
+        for (int i = 0; i < 50 && outs.IsConnected("fakeF"); i++) await Task.Delay(50);
+        Assert.False(outs.IsConnected("fakeF"));
+        for (int i = 0; i < 50 && !fake.Got.Any(g => g.Method == "TEARDOWN"); i++) await Task.Delay(50);
+        Assert.Contains(fake.Got, g => g.Method == "TEARDOWN");
+        Assert.DoesNotContain(S.Zones.Zones(), z => z.PlayerId == "airplay:fakeF");
+        Assert.DoesNotContain("fakeF", S.Db.Setting("airplay.speakers") ?? "");
+        // Add speaker again: a brand-new session (new ANNOUNCE/SETUP/RECORD), not the old one
+        int setups = fake.Got.Count(g => g.Method == "SETUP");
+        var o2 = await outs.ConnectAsync("fakeF", "127.0.0.1:" + fake.Port, 0, 50);
+        Assert.NotSame(o, o2);
+        Assert.Equal(setups + 1, fake.Got.Count(g => g.Method == "SETUP"));
+        AirPlaySpeakers.Register(S, o2, "127.0.0.1:" + fake.Port);
+        Assert.Contains(S.Zones.Zones(), z => z.PlayerId == "airplay:fakeF");
+        Assert.True(await outs.DisconnectAsync("fakeF"));
+    }
 }

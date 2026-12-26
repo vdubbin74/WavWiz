@@ -190,7 +190,7 @@ test('sheet: admin-only, tabs with new counts, default WavWiz, AirPlay scan, Sho
   assert.ok(hp && hp.className.includes('blocked'));
   assert.match(hp.textContent, /HomePod \/ Apple TV/);
   assert.equal(hp.querySelector('[data-act="airplay-add"]'), null, 'blocked row has no Add');
-  assert.match(sheet().textContent, /AirPlay 2 support is experimental/);
+  assert.match(sheet().textContent, /Speakers that need a PIN aren’t supported yet/);
 
   sheet().querySelector('[data-addspk-tab="cast"]').click();
   await tick(80);

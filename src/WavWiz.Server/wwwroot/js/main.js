@@ -53,7 +53,7 @@ import { netBanner, showBanner, fetchNet, shouldAutoOpenPublic, markAutoOpened, 
 import { canControl, thisDevice, isAdmin } from './ui.js';
 import { isPlayerUa, isHandset } from './phonejoin.js';
 import { openScenesSchedules, showAlarm, sleepChip } from './scenesched.js';
-import { startJukebox, jukeboxChip, openKiosk, askStopJukebox, jukeboxRunning, DISPLAY as JB_DISPLAY } from './jukebox-kiosk.js';
+import { startJukebox, jukeboxChip, openKiosk, askStopJukebox, jukeboxRunning, DISPLAY as JB_DISPLAY, PREVIEW as JB_PREVIEW } from './jukebox-kiosk.js';
 import { radioFinderView } from './radiofinder.js';
 import { radioTab } from './radiotab.js';
 import { inputsView } from './inputs.js';   // 0.7.2 Library > Inputs
@@ -103,16 +103,16 @@ const PAIR_PREFILL = (() => { try { const q = new URLSearchParams(location.searc
 const CAL = (() => { try { const q = new URLSearchParams(location.search), cal = q.get('cal') || '', pair = q.get('pair') || ''; return { cal: /^[A-Za-z0-9]{6}$/.test(cal) ? cal : null, pair: /^[0-9]{6}$/.test(pair) ? pair : null }; } catch { return { cal: null, pair: null }; } })();
 async function boot() {
   if (CAL.cal || window.__wwCalRedirect) { location.replace('/calmic.html?cal=' + (CAL.cal || '')); return; }   // 0.2.5: calibration links go to the mic-only page; never join here
-  try { S.auth = await api('/auth/state'); rememberServerOs(S.auth); } catch (e) { return fatal(e.message); }
+  try { S.auth = await api('/auth/state'); rememberServerOs(S.auth); } catch (e) { document.documentElement.classList.remove('jb-prehide'); return fatal(e.message); }
   setRipAllowed(S.auth);   // 0.4.8 F57: the CD ripper is a PC-only tool (never on the phone / remote clients)
   setArtCv(S.auth.artCv);   // 0.3.2 F10
   document.title = `WavWiz BETA ${S.auth.appVersion}`;
   const lost = lostSignInMessage(location, S.auth.authenticated);
   if (signInMarked(location)) { try { history.replaceState(history.state, '', withoutMark(location)); } catch { /* old browser: the marker just stays */ } }
-  if (S.auth.setupRequired) return renderSetup();
-  if (!S.auth.authenticated) return renderLogin(undefined, lost);
+  if (S.auth.setupRequired) { document.documentElement.classList.remove('jb-prehide'); return renderSetup(); }   // HWMP-121
+  if (!S.auth.authenticated) { document.documentElement.classList.remove('jb-prehide'); return renderLogin(undefined, lost); }   // HWMP-121: sign-in must be visible on a ?jukebox=tv display
   try { await startMain(); }
-  catch (e) {     // 0.0.8: a failure while drawing the main page must never leave a blank window; offer the sign-in chooser again
+  catch (e) { document.documentElement.classList.remove("jb-prehide");     // 0.0.8: a failure while drawing the main page must never leave a blank window; offer the sign-in chooser again
     console.error(e);
     app.replaceChildren(topbar(), h('div', { class: 'card auth' }, h('h2', null, 'WavWiz could not open this page'), h('p', { class: 'err' }, e?.message || String(e)),
       h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Reload'), ' ',
@@ -848,6 +848,7 @@ async function openSetup() {
   setupDlg = dialog('Getting started', body, [{ text: 'Close' }], { cls: 'gsdlg', onClose: () => { setupDlg = null; refreshStatus(); } });
 }
 async function maybeAutoSetup(tries = 0) {
+  if (JB_PREVIEW) return;   // HWMP-98: never over the Jukebox Screen preview
   if (S.page || document.querySelector('dialog[open]')) { if (tries < 60) setTimeout(() => maybeAutoSetup(tries + 1), 2000); return; }   // never on top of What's new or another dialog: wait for it
   const { shouldAutoOpenSetup } = await import('./diag.js');
   let c = null; try { c = await api('/checklist'); } catch { return; }

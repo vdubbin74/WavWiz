@@ -19,7 +19,8 @@ public static class InputsApi
         g.MapPost("/inputs/{id}/play", async (string id, HttpContext c) =>
         {
             var b = await c.Request.Body(); if (s.Inputs == null) return Ext.Bad("audio inputs are not available", 409);
-            var err = s.Inputs.Play(id, b.ValueKind == JsonValueKind.Object ? b.Str("zoneId") : null);
+            var target = b.ValueKind == JsonValueKind.Object ? (b.Str("queueId") ?? b.Str("zoneId")) : null;
+            var err = s.Inputs.Play(id, target);
             return err == null ? Results.Json(s.Inputs.View()) : Ext.Bad(err, err == "input not found" || err == "no such zone" ? 404 : 409);
         }).Req(Role.Control);
         g.MapPost("/inputs/{id}/stop", async (string id, HttpContext c) =>

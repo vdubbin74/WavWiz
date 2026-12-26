@@ -36,7 +36,7 @@
       "wavwiz.dsp": {
         "type": "Project",
         "dependencies": {
-          "WavWiz.Core": "[0.4.5, )"
+          "WavWiz.Core": "[0.0.3, )"
         }
       },
       "wavwiz.measure": {
@@ -45,9 +45,9 @@
       "wavwiz.playercore": {
         "type": "Project",
         "dependencies": {
-          "WavWiz.Core": "[0.4.5, )",
-          "WavWiz.Dsp": "[0.4.5, )",
-          "WavWiz.Measure": "[0.4.5, )"
+          "WavWiz.Core": "[0.0.3, )",
+          "WavWiz.Dsp": "[0.0.3, )",
+          "WavWiz.Measure": "[0.0.3, )"
         }
       }
     },

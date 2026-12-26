@@ -17,7 +17,7 @@ export function apRow(d) {
   if (d.added) return { pick: false, kind: 'added', note: 'Already added - it is in Devices' };
   if (d.block) return { pick: false, kind: d.blockCode || 'blocked', note: d.block };
   if (d.remembered && !d.online) return { pick: false, kind: 'offline', note: 'Remembered · Offline' };
-  const brand = d.manufacturer || d.model || '', proto = d.airplay2 && /^airplay2/.test(d.route || '') ? 'AirPlay 2 (experimental)' : 'AirPlay 1';
+  const brand = d.manufacturer || d.model || '', proto = d.airplay2 && /^airplay2/.test(d.route || '') ? 'AirPlay 2' : 'AirPlay 1';
   return { pick: true, kind: 'ok', note: [brand, proto, d.tv ? 'TV' : null].filter(Boolean).join(' · ') };
 }
 /** Protocol badge for a card: accent outline for AirPlay 1, amber for AirPlay 2, dim for blocked. Pure. */
@@ -26,7 +26,7 @@ export function apBadge(d) {
     const t = /HomePod|Apple TV/i.test(d.block || '') ? 'HomePod / Apple TV' : /PIN|password|code/i.test(d.block || '') ? 'Needs PIN' : 'Not supported';
     return { text: t, kind: 'blocked' };
   }
-  if (d.airplay2 && /^airplay2/.test(d.route || '')) return { text: 'AirPlay 2 · Experimental', kind: 'ap2' };
+  if (d.airplay2 && /^airplay2/.test(d.route || '')) return { text: 'AirPlay 2', kind: 'ap2' };
   return { text: 'AirPlay 1 · Supported', kind: 'ap1' };
 }
 /** Right-side status text for a card given per-device UI state. Pure. */
@@ -395,9 +395,9 @@ function buildCard(S, ctl) {
     rows.length ? rows : empty);
 
   const footNote = h('p', { class: 'small dim apsetup-note' },
-    'AirPlay 2 support is experimental. Speakers that need a PIN aren’t supported yet.');
+    'Speakers that need a PIN aren’t supported yet.');
   // Wording choice: Wiz mock said "will ask here"; WavWiz cannot type PINs yet, so this is the honest line.
-  const ap2line = !ap2 ? h('p', { class: 'small dim apsetup-ap2' }, 'AirPlay 2 speakers (Sonos, WiiM…) are experimental and off. ',
+  const ap2line = !ap2 ? h('p', { class: 'small dim apsetup-ap2' }, 'AirPlay 2 speakers (Sonos, WiiM…) are turned off. ',
     h('button', { type: 'button', class: 'linkbtn', 'data-act': 'apsetup-settings', onclick: openSet }, 'Turn them on in Settings')) : null;
 
   const foot = h('div', { class: 'apsetup-foot' },

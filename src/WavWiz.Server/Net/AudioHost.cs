@@ -129,7 +129,7 @@ public sealed class AudioHost : IAsyncDisposable
             if (hello == null || string.IsNullOrWhiteSpace(hello.PlayerId) || hello.PlayerId.Length > 64) return;
             bool ok;
             if (webUser != null) ok = webUser.Role is Role.Control or Role.Admin && hello.PlayerId.StartsWith("web-", StringComparison.Ordinal) && hello.PlayerId.Skip(4).All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_');
-            else { var info = _auth.Validate(hello.DeviceToken); ok = info != null && info.Role == Role.Player && string.Equals(info.PlayerId, hello.PlayerId, StringComparison.Ordinal) && !hello.PlayerId.StartsWith("web-", StringComparison.Ordinal); }
+            else { var info = _auth.Validate(hello.DeviceToken, remote); ok = info != null && info.Role == Role.Player && string.Equals(info.PlayerId, hello.PlayerId, StringComparison.Ordinal) && !hello.PlayerId.StartsWith("web-", StringComparison.Ordinal); }
             if (!ok)
             {
                 await FrameIO.WriteAsync(net, Wire.EncodeJson(MsgType.Bye, 0, new Bye("unauthorized: pair this player again")), CancellationToken.None);

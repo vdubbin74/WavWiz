@@ -35,8 +35,12 @@ public sealed class Ap2Sink : IStreamSubscriber, IAsyncDisposable
     public int SendAheadMs { get; set; } = 1500;
     /// <summary>Buffered mode uses <see cref="Ap2Session.BufferedAac44100Ssrc"/>; realtime ALAC keeps a random SSRC.</summary>
     public uint Ssrc { get; }
-    public long Packets, Announces, Flushes, FramesIn, Segments;
+    public long Packets, Announces, Flushes, FramesIn, Segments, Dups, Jumps;
+    long _lastPlayAt = long.MinValue;
     public Action<string>? Log;
+    /// <summary>Optional per-speaker 48 kHz stereo float PCM transform (e.g. DspChain: Trim, Loudness, EQ, Balance, Room EQ, FIR).</summary>
+    public Action<Span<float>, int>? PcmTransform;
+    float[] _dspPcm = Array.Empty<float>();
     int Chunk => _buffered ? AacLiveEncoder.FramesPerPacket : Ap2Session.Spf;
 
     public Ap2Sink(string id, Ap2Session s, PtpMaster ptp, IMonotonicClock clock, bool buffered, string? ffmpeg)
@@ -59,6 +63,28 @@ public sealed class Ap2Sink : IStreamSubscriber, IAsyncDisposable
         _paused = true;
         await Task.CompletedTask;
         _pump = Task.Run(() => Pump(_cts.Token));
+        _ = Task.Run(() => StatsLoop(_cts.Token));
+    }
+
+    // Dec 13 2026 (Trevor: Sonos silent in a mixed zone): one stats line every 10 s while audio is arriving, for buffered AAC and realtime ALAC alike,
+    // plus a warning when frames keep arriving but no packets leave (feed / encoder / socket stall). Before this, stats were logged only once, 5 s after the first anchor.
+    long _stFrames, _stPackets; int _stStall;
+    async Task StatsLoop(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(10_000, ct);
+                long f = Interlocked.Read(ref FramesIn), p = Interlocked.Read(ref Packets);
+                long df = f - _stFrames, dp = p - _stPackets; _stFrames = f; _stPackets = p;
+                if (df == 0 && dp == 0) { _stStall = 0; continue; }   // nothing playing: stay quiet
+                Log?.Invoke($"stats10 {(_buffered ? "buffered-aac" : "realtime-alac")} framesIn={f} (+{df}) packets={p} (+{dp}) flushes={Flushes} segments={Segments} dups={Dups} jumps={Jumps} announces={Announces} ptpSyncs={_ptp.SyncsSent} ptpDelayReqs={_ptp.DelayReqs}");
+                if (df > 0 && dp == 0) { if (++_stStall >= 1) Log?.Invoke($"FEED STALL: {df} audio frames arrived in the last 10 s but no {(_buffered ? "AAC" : "ALAC")} packets were sent to the speaker"); }
+                else _stStall = 0;
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     public void Send(byte[] m)
@@ -70,20 +96,39 @@ public sealed class Ap2Sink : IStreamSubscriber, IAsyncDisposable
             switch (h.Type)
             {
                 case MsgType.Epoch:
-                    if (Wire.TryDecodeEpoch(p, out var ep, out _)) { if (ep != _epoch && _epoch != 0) FlushLocked(); _epoch = ep; _stopAt = long.MaxValue; _stopFired = false; }
+                    if (Wire.TryDecodeEpoch(p, out var ep, out _)) { if (ep != _epoch && _epoch != 0) FlushLocked(); if (ep != _epoch) _lastPlayAt = long.MinValue; _epoch = ep; _stopAt = long.MaxValue; _stopFired = false; }
                     break;
                 case MsgType.StopAt:
                     if (Wire.TryDecodeStopAt(p, out var se, out var at) && se == _epoch) _stopAt = at;
                     break;
                 case MsgType.Audio:
                     if (!Wire.TryDecodeAudio(p, out var f, out _) || f == null || f.Epoch != _epoch || f.PlayAtUs >= _stopAt) return;
+                    // Premium 0.1.2: a frame we already have (the feed was rewound, e.g. re-subscribed) is a duplicate: drop it, do not restart the timeline
+                    if (_lastPlayAt != long.MinValue && f.PlayAtUs <= _lastPlayAt) { Dups++; return; }
+                    _lastPlayAt = f.PlayAtUs;
                     FramesIn++;
                     uint rtp = RtpAt(f.PlayAtUs);
+                    if (_expectNextRtp >= 0 && Math.Abs((int)(rtp - (uint)_expectNextRtp)) > 2)
+                    {
+                        // Premium 0.1.2: the RTP timeline jumped mid-epoch (delay change, source gap). Buffered speakers were fed the new timeline on the
+                        // OLD anchor (a new encoder, no SETRATEANCHORTIME) and dropped everything: flush and re-anchor like a seek instead.
+                        Jumps++; Log?.Invoke($"timeline jump {(int)(rtp - (uint)_expectNextRtp)} samples (delayMs={DelayMs}): flush + re-anchor");
+                        FlushLocked();
+                    }
                     if (_expectNextRtp < 0 || Math.Abs((int)(rtp - (uint)_expectNextRtp)) > 2) { _accN = 0; _rs.Reset(); _accRtp = rtp; NewSegmentLocked(); }
                     else rtp = (uint)_expectNextRtp;
                     if (_accN == 0) _accRtp = rtp;
                     var outPcm = new short[882 * 2];
-                    _rs.Process(f.Samples.AsSpan(0, f.SampleCount * 2), outPcm);
+                    ReadOnlySpan<float> inPcm = f.Samples.AsSpan(0, f.SampleCount * 2);
+                    if (PcmTransform is { } xform && f.SampleCount > 0)
+                    {
+                        if (_dspPcm.Length < inPcm.Length) _dspPcm = new float[inPcm.Length];
+                        var work = _dspPcm.AsSpan(0, inPcm.Length);
+                        inPcm.CopyTo(work);
+                        xform(work, f.SampleCount);
+                        inPcm = work;
+                    }
+                    _rs.Process(inPcm, outPcm);
                     outPcm.CopyTo(_acc, _accN * 2); _accN += 882; _expectNextRtp = rtp + 882;
                     while (_accN >= Chunk)
                     {

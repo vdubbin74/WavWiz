@@ -61,7 +61,7 @@ public class WireTests
     {
         Assert.Matches(@"^0\.[0-9]\.\d+$", WavWizInfo.Version);          // BETA 0.0.x, then 0.1.x (0.1.1)
         Assert.Equal("BETA", WavWizInfo.Channel);
-        Assert.Equal($"WavWiz {WavWizInfo.Version} BETA", WavWizInfo.DisplayName);
+        Assert.Equal($"{WavWizInfo.ProductName} {WavWizInfo.Version} BETA", WavWizInfo.DisplayName);   // Premium: the name is one constant
     }
 }
 

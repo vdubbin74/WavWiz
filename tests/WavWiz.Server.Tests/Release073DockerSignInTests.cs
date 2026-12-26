@@ -16,7 +16,7 @@ public class Release073DockerSignInTests
         using var phone = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(f.Base) };
         phone.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1");
         var r = await phone.PostAsJsonAsync("/api/v1/auth/pair", new { code, name = "iPhone" }); Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-        var sc = r.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith("wavwiz_session="));
+        var sc = r.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith("wavwizpremium_session="));
         Assert.Contains("samesite=lax", sc, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("samesite=strict", sc, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", sc, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain(sc.Split(';').Skip(1), a => a.Trim().Equals("secure", StringComparison.OrdinalIgnoreCase));   // plain http: no Secure flag
         var q = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/state"); q.Headers.Add("Cookie", sc.Split(';')[0]);

@@ -374,8 +374,8 @@ function foundPanel(kind, S, ctl, snap) {
     shown.length ? shown.map(d => foundRow(kind, d, snap)) : empty);
   const foot = [];
   if (kind === 'airplay') {
-    foot.push(h('p', { class: 'small dim apsetup-note' }, 'AirPlay 2 support is experimental. Speakers that need a PIN aren’t supported yet.'));
-    if (!snap.ap2) foot.push(h('p', { class: 'small dim apsetup-ap2' }, 'AirPlay 2 speakers (Sonos, WiiM…) are experimental and off. ',
+    foot.push(h('p', { class: 'small dim apsetup-note' }, 'Speakers that need a PIN aren’t supported yet.'));
+    if (!snap.ap2) foot.push(h('p', { class: 'small dim apsetup-ap2' }, 'AirPlay 2 speakers (Sonos, WiiM…) are turned off. ',
       h('button', { type: 'button', class: 'linkbtn', 'data-act': 'apsetup-settings',
         onclick: () => import('./settings.js').then(({ openSettings }) => openSettings(S, ctl?.refreshAll, ctl?.go, 'airplay')).catch(e => toast(e.message, true)) },
         'Turn them on in Settings')));

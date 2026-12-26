@@ -13,11 +13,14 @@ public sealed class Services
     public DateTime Started = DateTime.UtcNow; public string FfmpegPath = ""; public Host.HeadlessClaim? Claim;     // F166
     public volatile bool Scanning; public Library.ScanResult? LastScan; public CancellationTokenSource Stop = new();
     public required Library.ArtService Art;
+    public Library.LibraryCache LibCache { get; } = new();   // Phase 3: cached Library category lists
+    public Library.CategoryArt? CatArt;                          // Phase 3: category tile pictures / collages
     public Playback.VizHubs Vizs = new();      // 0.4.3 #10: one feed per playback group
     public Playback.VizHub Viz => Vizs.Default;
     public string ServerId = ""; public Net.DiscoveryHost? Discovery;
     public PairRequests PairReqs = new();      // 0.6.9 #15: speakers / Player windows waiting for an administrator's approval
-    public Zones.ZoneLinks Links = null!;      // 0.4.0 Stage 2: zones <-> playback groups, Jukebox zone
+    public Zones.ZoneLinks Links = null!;
+    public Zones.QueueService Queues = null!;      // 0.4.0 Stage 2: zones <-> playback groups, Jukebox zone
     public Features.SceneService Scenes = null!;
     public Features.ScheduleService Schedules = null!;
     public Features.SleepService Sleep = null!;
@@ -70,6 +73,26 @@ public static class Ext
     public static IResult Bad(string msg, int code = 400) => Results.Json(new { error = msg }, statusCode: code);
     public static AuthInfo? Who(this HttpContext c) => c.Items["auth"] as AuthInfo;
     public static string Client(this HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    /// <summary>Premium r5: a friendly name for a signed-in device from its user agent and hostname ("Chrome on PCBOXV3D", "iPhone (Safari)") instead of "Browser 192.168.1.20".</summary>
+    public static string DeviceName(this HttpContext c)
+    {
+        var ua = c.Request.Headers.UserAgent.ToString();
+        string br = ua.Contains("WavWizPlayer/") ? "WavWiz Player" : ua.Contains("Edg/") || ua.Contains("EdgiOS") ? "Edge" : ua.Contains("OPR/") ? "Opera" : ua.Contains("Firefox/") || ua.Contains("FxiOS") ? "Firefox"
+            : ua.Contains("CriOS") || ua.Contains("Chrome/") ? "Chrome" : ua.Contains("Safari/") ? "Safari" : "Browser";
+        string? dev = ua.Contains("iPhone") ? "iPhone" : ua.Contains("iPad") ? "iPad" : ua.Contains("Android") ? "Android phone" : null;
+        if (dev != null) return $"{dev} ({br})";
+        string? host = null; var ip = c.Connection.RemoteIpAddress;
+        if (AuthService.IsThisMachine(ip)) host = Environment.MachineName;
+        else if (ip != null)
+        {
+            try { var t = System.Net.Dns.GetHostEntryAsync(ip); if (t.Wait(400)) { var h = t.Result.HostName; if (!string.IsNullOrEmpty(h) && h != ip.ToString()) host = h.Split('.')[0].ToUpperInvariant(); } }
+            catch { /* no reverse DNS: fall back to the OS */ }
+        }
+        host ??= ua.Contains("Windows") ? "Windows" : ua.Contains("Mac OS X") ? "Mac" : ua.Contains("Linux") ? "Linux" : null;
+        return host != null ? $"{br} on {host}" : br;
+    }
+    /// <summary>Premium r5: old raw device names ("Browser 127.0.0.1", "Browser on server PC", "Phone") get the friendly name the next time that device opens the app.</summary>
+    public static bool IsRawDeviceName(string? n) => n != null && System.Text.RegularExpressions.Regex.IsMatch(n, @"^(Browser( on server PC| [0-9a-fA-F.:]+)?|Phone)$");
     public static string? Str(this JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     public static double? Num(this JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
     public static long? Long(this JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var l) ? l : null;
@@ -90,5 +113,5 @@ public static class Ext
     /// QR link directly). Cross-site protection does not rest on SameSite: every cookie-authenticated write and WebSocket must carry a same-host
     /// Origin (WavWizServer pipeline), and Lax still never sends the cookie on cross-site POST / fetch / iframe requests.</summary>
     public static void SetSession(this HttpContext c, string token, int days = 30)
-        => c.Response.Cookies.Append("wavwiz_session", token, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/", Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(days) });
+        => c.Response.Cookies.Append(WavWiz.Core.WavWizInfo.SessionCookie, token, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/", Secure = c.Request.IsHttps, MaxAge = TimeSpan.FromDays(days) });
 }

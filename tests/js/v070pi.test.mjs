@@ -15,7 +15,7 @@ test('0.7.0 Pi: Dockerfile cross-builds amd64 + arm64 from the build CPU; runtim
 });
 
 test('0.7.0 Pi: the tarball carries install.sh + the systemd unit; install.sh refuses 32-bit Pi OS and never touches /var/lib/wavwiz data', () => {
-  const p = R('build/publish-linux.sh'), i = R('build/linux/install.sh'), u = R('build/linux/wavwiz-server.service');
+  const p = R('build/publish-linux.sh'), i = R('build/linux/install.sh'), u = R('build/linux/wavwiz-premium-server.service')   /* HWMP-173: Premium unit name */;
   assert.match(p, /install -m 0755 build\/linux\/install\.sh "\$dest\/install\.sh"/);
   assert.match(p, /sha256sum/);
   assert.ok(statSync(new URL('../../build/linux/install.sh', import.meta.url)).mode & 0o100, 'install.sh is executable');
@@ -23,7 +23,7 @@ test('0.7.0 Pi: the tarball carries install.sh + the systemd unit; install.sh re
   assert.match(i, /b700\) want=aarch64;; 3e00\) want=x86_64;;/);
   assert.match(i, /libicu\[0-9\]\+/); assert.match(i, /libssl3t64/); assert.match(i, /tzdata/);   // self-contained .NET needs ICU + OpenSSL (Debian 13 has no ICU by default)
   assert.match(i, /--uninstall/); assert.doesNotMatch(i, /rm -rf "?\$DATA/);
-  assert.match(u, /Environment=WAVWIZ_HEADLESS=1/); assert.match(u, /ReadWritePaths=\/var\/lib\/wavwiz/);
+  assert.match(u, /Environment=WAVWIZ_HEADLESS=1/); assert.match(u, /ReadWritePaths=\/var\/lib\/wavwiz-premium/);
   assert.match(u, /^AmbientCapabilities=CAP_NET_BIND_SERVICE$/m);   // 0.8.0: on by default (AirPlay 2 PTP ports 319/320)
 });
 

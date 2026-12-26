@@ -34,10 +34,11 @@ public static class FeaturesApi
             var b = await c.Request.Body();
             var members = ParseMembers(b);
             var (id, err) = s.Scenes.Create(b.Str("name"), b.Str("icon"), members);
+            if (err == null && ParseRecipe(b) is { } rec) s.Scenes.SetRecipe(id, rec);
             return err != null ? Ext.Bad(err) : Results.Json(new { id });
         }).Req(Role.Admin);
         g.MapPost("/scenes/capture", async (HttpContext c) => { var b = await c.Request.Body(); var (id, err) = s.Scenes.Capture(b.Str("name"), b.Long("id")); return err != null ? Ext.Bad(err) : Results.Json(new { id }); }).Req(Role.Admin);
-        g.MapPut("/scenes/{id:long}", async (long id, HttpContext c) => { var b = await c.Request.Body(); var err = s.Scenes.Update(id, b.Str("name"), b.Str("icon"), ParseMembers(b)); return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(new { ok = true }); }).Req(Role.Admin);
+        g.MapPut("/scenes/{id:long}", async (long id, HttpContext c) => { var b = await c.Request.Body(); var err = s.Scenes.Update(id, b.Str("name"), b.Str("icon"), ParseMembers(b)); if (err == null && b.Prop("recipe") != null) s.Scenes.SetRecipe(id, ParseRecipe(b)); return err != null ? Ext.Bad(err, err.Contains("not found") ? 404 : 400) : Results.Json(new { ok = true }); }).Req(Role.Admin);
         g.MapDelete("/scenes/{id:long}", (long id, bool? force) =>
         {   // 0.3.0: a scene used by schedules is not deleted silently (409 + their names) unless forced
             var users = s.Schedules.UsingScene(id);
@@ -45,7 +46,7 @@ public static class FeaturesApi
             s.Scenes.Delete(id); return Results.Json(new { ok = true });
         }).Req(Role.Admin);
         g.MapGet("/scenes/active", () => Results.Json(new { activeSceneId = s.Scenes.ActiveSceneId() })).Req(Role.View);
-        g.MapPost("/scenes/{id:long}/apply", (long id) => { var err = s.Scenes.Apply(id); return err != null ? Ext.Bad(err, 404) : Results.Json(new { ok = true }); }).Req(Role.Control);
+        g.MapPost("/scenes/{id:long}/apply", (long id) => { var err = s.Scenes.Apply(id); return err != null ? Ext.Bad(err, err.Contains("locked", StringComparison.OrdinalIgnoreCase) ? 409 : 404) : Results.Json(new { ok = true }); }).Req(Role.Control);
 
         // ---- B4 schedules ----
         g.MapGet("/schedules", () => Results.Json(s.Schedules.List())).Req(Role.View);
@@ -55,13 +56,13 @@ public static class FeaturesApi
         // ---- 0.3.0 §7.1 backup and restore (admin only) ----
         g.MapGet("/backup", () => Results.File(s.Backup.Export(WavWiz.Core.WavWizInfo.Version), "application/octet-stream", $"WavWiz-{DateTime.Now:yyyy-MM-dd}.wavwizbackup")).Req(Role.Admin);
         g.MapPost("/backup/preview", async (HttpContext c) => { var p = Features.BackupService.Read(await ReadAll(c)); return p.Error != null ? Ext.Bad(p.Error) : Results.Json(s.Backup.Preview(p.Root)); }).Req(Role.Admin);
-        g.MapPost("/backup/import", async (HttpContext c) => { var p = Features.BackupService.Read(await ReadAll(c)); if (p.Error != null) return Ext.Bad(p.Error); var undo = s.Backup.SaveSnapshot(WavWiz.Core.WavWizInfo.Version, true); var (n, miss) = s.Backup.Import(p.Root); try { s.Links?.Apply(); } catch { } return Results.Json(new { ok = true, rows = n, songsNotInLibrary = miss, undo = undo.Name }); }).Req(Role.Admin);
+        g.MapPost("/backup/import", async (HttpContext c) => { var p = Features.BackupService.Read(await ReadAll(c)); if (p.Error != null) return Ext.Bad(p.Error); var undo = s.Backup.SaveSnapshot(WavWiz.Core.WavWizInfo.Version, true); var (n, miss) = s.Backup.Import(p.Root); var classic = Features.ClassicQueueImport.IsClassicBackup(p.Root); /* HWMP-175 */ if (classic) { try { Features.ClassicQueueImport.Convert(s.Db); } catch { } } try { s.Queues.ReloadAfterImport(); } catch { } try { s.Links?.Apply(); } catch { } return Results.Json(new { ok = true, rows = n, songsNotInLibrary = miss, undo = undo.Name }); }).Req(Role.Admin);
         // ---- 0.3.6 K20: Back up now (a snapshot on the server), the saved list, restore from one (with an automatic "before restore" snapshot for Undo) ----
         g.MapPost("/backup/now", () => { try { return Results.Json(s.Backup.SaveSnapshot(WavWiz.Core.WavWizInfo.Version)); } catch (Exception e) { return Ext.Bad("Could not save a backup. " + e.Message, 500); } }).Req(Role.Admin);
         g.MapGet("/backup/list", () => Results.Json(s.Backup.ListSnapshots())).Req(Role.Admin);
         g.MapPost("/backup/preview-saved", async (HttpContext c) => { var b = await c.Request.Body(); var raw = s.Backup.ReadSnapshot(b.Str("name") ?? ""); if (raw == null) return Ext.Bad("That backup is not on this server any more.", 404); var p = Features.BackupService.Read(raw); return p.Error != null ? Ext.Bad(p.Error) : Results.Json(s.Backup.Preview(p.Root)); }).Req(Role.Admin);
         g.MapPost("/backup/restore-saved", async (HttpContext c) => { var b = await c.Request.Body(); var raw = s.Backup.ReadSnapshot(b.Str("name") ?? ""); if (raw == null) return Ext.Bad("That backup is not on this server any more.", 404); var p = Features.BackupService.Read(raw); if (p.Error != null) return Ext.Bad(p.Error);
-            var undo = s.Backup.SaveSnapshot(WavWiz.Core.WavWizInfo.Version, true); var (n, miss) = s.Backup.Import(p.Root); try { s.Links?.Apply(); } catch { } return Results.Json(new { ok = true, rows = n, songsNotInLibrary = miss, undo = undo.Name }); }).Req(Role.Admin);
+            var undo = s.Backup.SaveSnapshot(WavWiz.Core.WavWizInfo.Version, true); var (n, miss) = s.Backup.Import(p.Root); var classic = Features.ClassicQueueImport.IsClassicBackup(p.Root); /* HWMP-175 */ if (classic) { try { Features.ClassicQueueImport.Convert(s.Db); } catch { } } try { s.Queues.ReloadAfterImport(); } catch { } try { s.Links?.Apply(); } catch { } return Results.Json(new { ok = true, rows = n, songsNotInLibrary = miss, undo = undo.Name }); }).Req(Role.Admin);
         // ---- 0.3.0 alarms + sleep timer ----
         g.MapGet("/schedules/clock", () => Results.Json(s.Schedules.ClockDto())).Req(Role.View);
         g.MapPost("/schedules/{id:long}/run", (long id, double? testFadeSec) => { var err = s.Schedules.RunNow(id, testFadeSec); return err != null ? Ext.Bad(err, 404) : Results.Json(new { ok = true }); }).Req(Role.Control);
@@ -70,7 +71,7 @@ public static class FeaturesApi
         g.MapPost("/alarm/snooze", () => { var err = s.Schedules.Snooze(); return err != null ? Ext.Bad(err, 409) : Results.Json(s.Schedules.AlarmState()); }).Req(Role.Control);
         g.MapPost("/alarm/stop", () => { var err = s.Schedules.StopAlarm(); return err != null ? Ext.Bad(err, 409) : Results.Json(new { ok = true }); }).Req(Role.Control);
         g.MapGet("/sleep", () => Results.Json(s.Sleep.State())).Req(Role.View);
-        g.MapPost("/sleep", async (HttpContext c) => { var b = await c.Request.Body(); var err = s.Sleep.Set(b.Str("mode"), b.Num("minutes"), b.LongList("zoneIds"), b.Str("zoneKey")); return err != null ? Ext.Bad(err) : Results.Json(s.Sleep.State()); }).Req(Role.Control);
+        g.MapPost("/sleep", async (HttpContext c) => { var b = await c.Request.Body(); var err = s.Sleep.Set(b.Str("mode"), b.Num("minutes"), b.LongList("zoneIds"), b.Str("zoneKey"), SleepKeys(b)); return err != null ? Ext.Bad(err) : Results.Json(s.Sleep.State()); }).Req(Role.Control);
 
         // ---- B6 radio finder ----
         g.MapGet("/radio/finder/search", async (string? name, string? tag, string? country, int? limit) =>
@@ -170,6 +171,13 @@ public static class FeaturesApi
         g.MapGet("/tags/edit/last", () => Results.Json(new { jobId = s.TagFix.LastEditJob() })).Req(Role.Control);
     }
 
+    private static SceneService.SceneRecipe? ParseRecipe(JsonElement b)
+    {
+        if (b.Prop("recipe") is not JsonElement r || r.ValueKind != JsonValueKind.Object) return null;
+        try { return JsonSerializer.Deserialize<SceneService.SceneRecipe>(r.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+        catch { return null; }
+    }
+
     private static List<(long, double, bool, long?)>? ParseMembers(JsonElement b)
     {
         if (b.Prop("members") is not JsonElement arr || arr.ValueKind != JsonValueKind.Array) return null;
@@ -181,5 +189,8 @@ public static class FeaturesApi
         }
         return list;
     }
+    /// <summary>HWMP-130: "zoneKeys" (array of zone keys) on POST /sleep; null when absent so single-zone / everywhere requests behave as before.</summary>
+    private static List<string>? SleepKeys(JsonElement b) => b.ValueKind == JsonValueKind.Object && b.TryGetProperty("zoneKeys", out var v) && v.ValueKind == JsonValueKind.Array
+        ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : null;
     private static async Task<byte[]> ReadAll(HttpContext c) { using var ms = new MemoryStream(); await c.Request.Body.CopyToAsync(ms); if (ms.Length > 50_000_000) throw new BadHttpRequestException("too big"); return ms.ToArray(); }
 }

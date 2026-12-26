@@ -20,7 +20,7 @@ public sealed record ZoneReceiverTarget(long Id, string Key, string Name, int Po
 public sealed class ZoneReceivers : IDisposable
 {
     public const string CfgKey = "receivers.zones", PortsKey = "receivers.ports", HwKey = "receivers.hw";
-    public const string Prefix = "WavWiz – ";
+    public const string Prefix = WavWiz.Core.WavWizInfo.ProductName + " – ";
     private readonly Services _s; private readonly Action<string>? _log; private readonly object _l = new();
     private readonly Dictionary<long, AirPlayReceiver> _ap = new(); private readonly Dictionary<long, SpotifyReceiver> _sp = new();
     private bool _disposed; private string? _gateSig;
@@ -37,6 +37,11 @@ public sealed class ZoneReceivers : IDisposable
     /// active speaker that is IN a zone counts. 0.7.1 t2078u: was any active speaker, so "WavWiz – Everywhere" showed on phones and played nowhere when
     /// every speaker was Unassigned (no zones yet, or the "Everywhere" zone deleted).</summary>
     public static bool AnyActiveSpeaker(IEnumerable<Zones.ZoneDto> devices) => devices.Any(d => IsActive(d) && d.GroupIds is { Count: > 0 });
+    /// <summary>Queue-first: the house "WavWiz – Everywhere" receiver plays the speakers checked onto a queue (QueueService.SpeakersOnQueues),
+    /// not the speakers of an old saved zone. A connected speaker that is on a queue counts, even when it is in no old zone. A speaker that is
+    /// only in an old zone, or on no queue, is silent, so it does not count. Offline speakers and a chosen output that is unavailable do not count.</summary>
+    public static bool AnyActiveSpeakerOnQueue(IEnumerable<Zones.ZoneDto> devices, IReadOnlySet<long> onQueue)
+        => devices.Any(d => IsActive(d) && onQueue.Contains(d.Id));
     /// <summary>Should a zone's receiver run: toggle on AND (no gate wired, or the zone has an active speaker).</summary>
     public static bool ZoneGate(bool toggle, long zoneId, HashSet<long>? active) => toggle && (active == null || active.Contains(zoneId));
     public ZoneReceivers(Services s, Action<string>? log) { _s = s; _log = log; }
@@ -161,11 +166,12 @@ public sealed class ZoneReceivers : IDisposable
         var h = _s.AirPlay;
         if (h != null && _s.Cfg.AirPlay)
         {
-            if (any && !h.Running) { h.Start(); _ = Task.Run(async () => { for (int i = 0; i < 20 && !h.Ready; i++) await Task.Delay(500); if (h.Ready) _s.Discovery?.AnnounceSoon(); }); changed = true; }
-            else if (!any && h.Running) { h.Stop(); _log?.Invoke("airplay: no live speaker in a zone - \"" + AirPlayReceiver.Name + "\" hidden until one is online"); changed = true; }
+            if (!h.HouseEnabled) { if (h.Running) { h.Stop(); _log?.Invoke("airplay: switched off in Settings - \"" + AirPlayReceiver.Name + "\" stopped"); changed = true; } }   // HWMP-156
+            else if (any && !h.Running) { h.Start(); _ = Task.Run(async () => { for (int i = 0; i < 20 && !h.Ready; i++) await Task.Delay(500); if (h.Ready) _s.Discovery?.AnnounceSoon(); }); changed = true; }
+            else if (!any && h.Running) { h.Stop(); _log?.Invoke("airplay: no connected speaker on a queue - \"" + AirPlayReceiver.Name + "\" hidden until one is online"); changed = true; }
         }
         var sp = _s.Spotify;
-        if (sp != null && sp.Enabled && sp.Installed && sp.Running != any) { sp.Apply(); changed = true; if (!any) _log?.Invoke("spotify: no live speaker in a zone - \"" + SpotifyReceiver.Name + "\" hidden until one is online"); }
+        if (sp != null && sp.Enabled && sp.Installed && sp.Running != any) { sp.Apply(); changed = true; if (!any) _log?.Invoke("spotify: no connected speaker on a queue - \"" + SpotifyReceiver.Name + "\" hidden until one is online"); }
         return changed;
     }
     /// <summary>Called every couple of seconds: re-Sync only when the set of zones with a live speaker (or "any speaker") changed.</summary>

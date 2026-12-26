@@ -61,7 +61,7 @@ public class WireCompatibilityTests
         var b = new ServerBeacon("id", "n", "10.0.0.2", 8180, 8443, 8181, "0.0.3");
         var json = System.Text.Encoding.UTF8.GetString(b.ToUdp());
         Assert.Contains("\"app\":\"wavwiz\"", json); Assert.NotNull(ServerBeacon.FromUdp(System.Text.Encoding.UTF8.GetBytes("{\"app\":\"wavwiz\",\"v\":1,\"id\":\"a\",\"name\":\"b\",\"host\":\"1.2.3.4\",\"httpPort\":8180,\"audioPort\":8181}"), IPAddress.Parse("1.2.3.4")));
-        Assert.Equal("_wavwiz._tcp", WavWizInfo.MdnsService);
+        Assert.Equal("_wavwizprem._tcp", WavWizInfo.MdnsService);
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using WavWiz.Server.Playback;
 using WavWiz.Server.Receivers;
 namespace WavWiz.Server.Tests;
 
-/// <summary>0.4.9 fix: AirPlay to "WavWiz – Everywhere" played to nobody once Whole-Home had its own group (the house group had no speakers left).
+/// <summary>0.4.9 fix: AirPlay to "WavWiz Premium – Everywhere" played to nobody once Whole-Home had its own group (the house group had no speakers left).
 /// Simulated RAOP session (the receiver's INIT line + PCM into its feed) with both the house and the zone's own receiver set up.</summary>
 public class Release049AirPlayEverywhereTests
 {
@@ -19,8 +19,8 @@ public class Release049AirPlayEverywhereTests
         S.Db.SetSetting(WavWiz.Server.Zones.ZoneLinks.MapKey, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [id.ToString()] = WavWiz.Server.Zones.ZoneLinks.OwnId(id) })); S.Links.Apply();
         var reg = S.Registry; var home = reg.GroupOf("pc-a")!; Assert.NotEqual(Conductor.DefaultGroupId, home); Assert.Equal(home, reg.GroupOf("pc-b"));
 
-        // the zone's own receiver ("WavWiz – Whole-Home") and the house receiver, both set up at once
-        var zr = new AirPlayReceiver(S, null, new ZoneReceiverTarget(id, "airplay:" + id, "WavWiz – Whole-Home", 47990, "02:00:00:00:00:09", () => S.Links.CondFor("g:" + id), () => true));
+        // the zone's own receiver ("WavWiz Premium – Whole-Home") and the house receiver, both set up at once
+        var zr = new AirPlayReceiver(S, null, new ZoneReceiverTarget(id, "airplay:" + id, "WavWiz Premium – Whole-Home", 47990, "02:00:00:00:00:09", () => S.Links.CondFor("g:" + id), () => true));
         var logs = new List<string>(); var hr = new AirPlayReceiver(S, l => { lock (logs) logs.Add(l); }) { NoAudioAfterMs = 300 }; S.AirPlay = hr;
 
         hr.OnLine("INIT 0 2 44100"); hr.Feed.WriteS16(new byte[17640], 44100);

@@ -36,7 +36,7 @@ public sealed class ConnectForm : Form
         _s = s; _serverIsHere = serverIsHere; _k = UiScale.ExtraFactor(s.UiScale);
         AutoScaleDimensions = new SizeF(96F, 96F); AutoScaleMode = AutoScaleMode.Dpi;
         if (_k > 1.0) Font = new Font(Font.FontFamily, (float)(Font.Size * _k));
-        _list.Size = new Size(U(420), U(70)); _host.Width = U(260); _code.Width = U(140); _code.Font = new Font(Font.FontFamily, 16f * (float)_k); _status.MaximumSize = _msg.MaximumSize = new Size(U(420), 0);
+        _list.Size = new Size(U(420), U(70)); _host.Width = U(260); _code.Font = new Font(Font.FontFamily, 16f * (float)_k); SizeCodeBox(); _status.MaximumSize = _msg.MaximumSize = new Size(U(420), 0);
         Text = $"Connect to WavWiz - {WavWizInfo.DisplayName}"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; Padding = new Padding(U(14));
         try { using var st = typeof(ConnectForm).Assembly.GetManifestResourceStream("wavwiz.ico"); if (st != null) Icon = new Icon(st); } catch { }
@@ -56,8 +56,19 @@ public sealed class ConnectForm : Form
         _again.Click += async (_, _) => await SearchAsync();
         ok.Click += (_, _) => TryAccept();
         if (!string.IsNullOrWhiteSpace(s.ServerHost)) _host.Text = s.ServerHost;
-        Shown += async (_, _) => { await SearchAsync(); _code.Focus(); };
+        Load += (_, _) => SizeCodeBox();
+        DpiChanged += (_, _) => SizeCodeBox();
+        Shown += async (_, _) => { SizeCodeBox(); await SearchAsync(); _code.Focus(); };
         FormClosed += (_, _) => { try { _cts?.Cancel(); } catch { } };
+    }
+
+    /// <summary>0.9.1: size the 6-digit pairing code box from its rendered font + DPI so all 6 digits stay visible even at 300% Windows scaling.</summary>
+    private void SizeCodeBox()
+    {
+        double dpi = DeviceDpi > 0 ? DeviceDpi / 96.0 : 1.0;
+        int measured = TextRenderer.MeasureText("88888888", _code.Font).Width + (int)Math.Ceiling(24 * dpi);
+        int scaled = (int)Math.Ceiling(U(220) * dpi);
+        _code.Width = Math.Max(measured, scaled);
     }
 
     private async Task SearchAsync()
@@ -201,7 +212,7 @@ public sealed class WebUiForm : Form
     {
         string? fr = null; bool here = false;
         try { here = !string.IsNullOrWhiteSpace(s.ServerHost) && PairingClient.IsThisMachine(s.ServerHost); } catch { }
-        try { var p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WavWiz", "first-run-url.txt"); if (File.Exists(p)) fr = File.ReadAllText(p); } catch { }
+        try { var p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), WavWiz.Core.WavWizInfo.AppId, "first-run-url.txt"); if (File.Exists(p)) fr = File.ReadAllText(p); } catch { }
         var u = UiUrl.Resolve(s.ServerHost, s.HttpPort, here, fr);
         return u.Length == 0 ? u : UiUrl.WithRemote(u, false);   // 0.3.2 F3: Remote mode is gone; ?remote=0 also clears a remembered 0.3.x choice in the page
     }
@@ -296,11 +307,16 @@ public sealed class WebUiForm : Form
             cw.Settings.UserAgent = cw.Settings.UserAgent + " WavWizPlayer/" + WavWizInfo.Version + (_chrome ? " " + TitleBar.UaToken : "");      // the server never redirects this app to https (0.0.1 bug)
             cw.Settings.IsNonClientRegionSupportEnabled = _chrome;   // 0.6.8-#16: app-region: drag on the page's title bar = a real caption (WebView2 1.0.2420+)
             cw.Settings.IsStatusBarEnabled = false;
+            // Premium 0.1.0: no Windows / browser right-click menu; only the app's own right-click menus. Clipboard keys still work in text fields.
+            cw.Settings.AreDefaultContextMenusEnabled = false;
+#if !DEBUG
+            cw.Settings.AreDevToolsEnabled = false;   // no Inspect / DevTools in release builds
+#endif
             // 0.8.0: Windows / PerMonitorV2 already sizes the page in CSS px (a 4K TV at 200 % is 1920 CSS px).
             // Ctrl+wheel or a persisted WebView2 ZoomFactor would shrink innerWidth (1920÷2 = 960) and would
             // flip a maximized TV into the half-snap phonelook and disable Roomy. Display size is html --z, not this zoom.
             cw.Settings.IsZoomControlEnabled = false; cw.Settings.IsPinchZoomEnabled = false;
-            cw.NewWindowRequested += (_, e) => { e.Handled = true; if (!UiUrl.IsInternal(_url, e.Uri)) OpenInBrowser(e.Uri); };
+            cw.NewWindowRequested += (_, e) => { e.Handled = true; if (!UiUrl.IsInternal(_url, e.Uri) || UiUrl.IsBigScreen(e.Uri)) OpenInBrowser(e.Uri); };   // 0.1.8: Jukebox > Open big screen (/jukebox.html?...&tv=1) opens in its own window (the default browser)
             cw.NavigationStarting += (_, e) =>
             {
                 if (e.Uri.StartsWith("wavwiz-browser:", StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; OpenInBrowser(_url); return; }
@@ -355,11 +371,11 @@ public sealed class WebUiForm : Form
             // 0.7.1 t2072: an already-paired Player on the server PC without one asks for it now (fresh install: it paired before setup; or paired before 0.7.1)
             var ui = await WindowSessionKeeper.EnsureAsync(new DpapiSecretStore(), _set.ServerHost, _set.HttpPort); if (string.IsNullOrEmpty(ui)) return;
             var u = new Uri(_url);
-            var have = (await cw.CookieManager.GetCookiesAsync(u.GetLeftPart(UriPartial.Authority) + "/")).FirstOrDefault(c => c.Name == "wavwiz_session")?.Value;
+            var have = (await cw.CookieManager.GetCookiesAsync(u.GetLeftPart(UriPartial.Authority) + "/")).FirstOrDefault(c => c.Name == WavWiz.Core.WavWizInfo.SessionCookie)?.Value;
             var step = PairingClient.WindowCookieStep(ui, have, first);
             if (step == WindowCookieAction.None) return;   // replace: an admin sign-in left from setup becomes the Control session
             if (step == WindowCookieAction.Replace && have != null) { var h0 = u.Host; var p0 = u.Port; _ = Task.Run(() => PairingClient.SignOutSessionAsync(h0, p0, have)); }
-            var c = cw.CookieManager.CreateCookie("wavwiz_session", ui, u.Host, "/");
+            var c = cw.CookieManager.CreateCookie(WavWiz.Core.WavWizInfo.SessionCookie, ui, u.Host, "/");
             c.IsHttpOnly = true; c.SameSite = CoreWebView2CookieSameSiteKind.Strict; c.IsSecure = u.Scheme == Uri.UriSchemeHttps; c.Expires = DateTime.Now.AddDays(365);
             cw.CookieManager.AddOrUpdateCookie(c);
         }
@@ -489,45 +505,274 @@ public sealed class WebUiForm : Form
 }
 
 /// <summary>About WavWiz Player: version, credits, privacy in one line, and the license files. A plain visible dialog (no hidden windows).</summary>
-/// <summary>0.3.2 F3: the mini player - a small borderless window (420x72, slim 300x48) with /mini.html. Movable by the art / empty space,
-/// parks at the top of the desktop, pin = always on top, remembers where it was. It plays nothing itself (the Player's one speaker stream
-/// keeps playing; opening or closing it never adds or removes a stream - F2).</summary>
+/// <summary>0.3.2 F3 / 0.9.1 compact redesign: the mini player - a compact 540x60 glass bar with /mini.html.
+/// Movable by dragging the bar, docks to left/right/top edge as a 48x50 cover tab that slides out horizontally, right-click opens the themed options menu.
+/// It plays nothing itself (the Player's one speaker stream keeps playing; opening or closing it never adds or removes a stream - F2).</summary>
 public sealed class MiniPlayerForm : Form
 {
-    private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(11, 13, 18) };
+    private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(24, 22, 34) };
     private readonly PlayerSettings _set; private readonly Action _openFull;
+    private readonly System.Windows.Forms.Timer _collapseTimer = new() { Interval = 420 };
+    private double _cssW = MiniPlayer.Width, _cssH = MiniPlayer.Height, _dpr;
+    private MiniDock _dock;
+    private bool _dockHidden;
+    private int _anchorX, _anchorY;
+    private bool _menuOpen;
+    private int _barScreenX, _barScreenY;
+
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
     public MiniPlayerForm(PlayerSettings s, Action openFull)
     {
         _set = s; _openFull = openFull; Text = "WavWiz mini player"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = true; StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.Dpi; TopMost = s.MiniPinned; Opacity = MiniPlayer.ClampOpacity(s.MiniOpacity); BackColor = Color.FromArgb(11, 13, 18);
+        AutoScaleMode = AutoScaleMode.Dpi; TopMost = s.MiniPinned; Opacity = MiniPlayer.ClampOpacity(s.MiniOpacity); BackColor = Color.FromArgb(24, 22, 34);
         try { using var st = typeof(MiniPlayerForm).Assembly.GetManifestResourceStream("wavwiz.ico"); if (st != null) Icon = new Icon(st); } catch { }
         Controls.Add(_web);
-        double k = DeviceDpi / 96.0; int w = (int)Math.Round((s.MiniSlim ? MiniPlayer.SlimWidth : MiniPlayer.Width) * k), h = (int)Math.Round((s.MiniSlim ? MiniPlayer.SlimHeight : MiniPlayer.Height) * k);
+
+        _dock = MiniPlayer.ParseDock(s.MiniDock);
+        double k = DeviceDpi / 96.0;
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        var (x, y) = MiniPlayer.Place((wa.X, wa.Y, wa.Width, wa.Height), w, h, s.MiniX, s.MiniY, Screen.AllScreens.Select(sc => (sc.WorkingArea.X, sc.WorkingArea.Y, sc.WorkingArea.Width, sc.WorkingArea.Height)));
-        Bounds = new Rectangle(x, y, w, h);
+        var work = (wa.X, wa.Y, wa.Width, wa.Height);
+
+        if (_dock != MiniDock.None)
+        {
+            _dockHidden = true;
+            int tw = (int)Math.Round(MiniPlayer.TabWidth * k), th = (int)Math.Round(MiniPlayer.TabHeight * k);
+            _anchorX = s.MiniX ?? (wa.X + (wa.Width - tw) / 2);
+            _anchorY = s.MiniY ?? (wa.Y + (wa.Height - th) / 2);
+            var r = MiniPlayer.DockedTabRect(work, _dock, _anchorX, _anchorY, tw, th);
+            Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+            ApplyTabRegion(r.W, r.H, k);
+        }
+        else
+        {
+            int w = (int)Math.Round(MiniPlayer.Width * k), h = (int)Math.Round(MiniPlayer.Height * k);
+            var (x, y) = MiniPlayer.Place(work, w, h, s.MiniX, s.MiniY, Screen.AllScreens.Select(sc => (sc.WorkingArea.X, sc.WorkingArea.Y, sc.WorkingArea.Width, sc.WorkingArea.Height)));
+            Bounds = new Rectangle(x, y, w, h);
+            ApplyBarRegion(w, h, k);
+        }
+
+        _collapseTimer.Tick += (_, _) =>
+        {
+            _collapseTimer.Stop();
+            if (!IsDisposed && _dock != MiniDock.None && !_dockHidden && !_menuOpen && !Bounds.Contains(Cursor.Position))
+                CollapseToTab();
+        };
+
         Load += async (_, _) => await InitAsync();
         Activated += (_, _) => { try { _web.Focus(); } catch { } };
-        DpiChanged += (_, _) => { _dpr = 0; ApplyContentSize(); };   // 0.4.2: moved to a screen with another scale: the same CSS size needs another pixel size
-        ResizeEnd += (_, _) => Remember(); Move += (_, _) => WebUiForm.NotifyParentMoved(_web);
-        FormClosing += (_, _) => Remember();
+        Deactivate += (_, _) => { if (_menuOpen) { CloseMenuLayout(notifyPage: true); } };
+        DpiChanged += (_, _) => { _dpr = 0; ApplyContentSize(); };
+        Move += (_, _) => WebUiForm.NotifyParentMoved(_web);
+        FormClosing += (_, _) => { _collapseTimer.Stop(); _collapseTimer.Dispose(); SavePosition(); };
     }
-    private double _cssW, _cssH, _dpr;   // 0.5.0: _dpr = the page's devicePixelRatio (the scale WebView2 really renders at)
-    /// <summary>0.4.2: size the window to exactly the page's content (CSS px x the window's current scale): no padding, no empty strip, nothing clipped. Borderless, so client size = window size.</summary>
+
+    private double ScaleNow => MiniPlayer.ScaleFor(_dpr, DeviceDpi);
+    private (int X, int Y, int W, int H) WorkArea() { var wa = Screen.FromControl(this).WorkingArea; return (wa.X, wa.Y, wa.Width, wa.Height); }
+    private (int W, int H) BarPixels() => MiniPlayer.SizeFor(_cssW, _cssH, ScaleNow) ?? ((int)Math.Round(MiniPlayer.Width * ScaleNow), (int)Math.Round(MiniPlayer.Height * ScaleNow));
+    private (int W, int H) TabPixels() => ((int)Math.Ceiling(MiniPlayer.TabWidth * ScaleNow), (int)Math.Ceiling(MiniPlayer.TabHeight * ScaleNow));
+
+    private void SetRegion(Region next)
+    {
+        var old = Region;
+        Region = next;
+        old?.Dispose();
+    }
+
+    private static System.Drawing.Drawing2D.GraphicsPath RoundedRectPath(int x, int y, int w, int h, int rTL, int rTR, int rBR, int rBL)
+    {
+        var p = new System.Drawing.Drawing2D.GraphicsPath();
+        int maxR = Math.Max(0, Math.Min(w, h) / 2);
+        rTL = Math.Clamp(rTL, 0, maxR); rTR = Math.Clamp(rTR, 0, maxR); rBR = Math.Clamp(rBR, 0, maxR); rBL = Math.Clamp(rBL, 0, maxR);
+        if (rTL > 0) p.AddArc(x, y, rTL * 2, rTL * 2, 180, 90); else p.AddLine(x, y, x, y);
+        if (rTR > 0) p.AddArc(x + w - rTR * 2, y, rTR * 2, rTR * 2, 270, 90); else p.AddLine(x + w, y, x + w, y);
+        if (rBR > 0) p.AddArc(x + w - rBR * 2, y + h - rBR * 2, rBR * 2, rBR * 2, 0, 90); else p.AddLine(x + w, y + h, x + w, y + h);
+        if (rBL > 0) p.AddArc(x, y + h - rBL * 2, rBL * 2, rBL * 2, 90, 90); else p.AddLine(x, y + h, x, y + h);
+        p.CloseFigure();
+        return p;
+    }
+
+    private void ApplyBarRegion(int w, int h, double scale)
+    {
+        int r = (int)Math.Round(20 * scale);
+        using var p = RoundedRectPath(0, 0, w, h, r, r, r, r);
+        SetRegion(new Region(p));
+    }
+
+    private void ApplyTabRegion(int w, int h, double scale)
+    {
+        int r = (int)Math.Round(13 * scale);
+        using var p = _dock switch
+        {
+            MiniDock.Left => RoundedRectPath(0, 0, w, h, 0, r, r, 0),
+            MiniDock.Right => RoundedRectPath(0, 0, w, h, r, 0, 0, r),
+            MiniDock.Top => RoundedRectPath(0, 0, w, h, 0, 0, r, r),
+            _ => RoundedRectPath(0, 0, w, h, r, r, r, r),
+        };
+        SetRegion(new Region(p));
+    }
+
+    private void ApplyMenuRegion(int barX, int barY, int barW, int barH, int menuX, int menuY, int menuW, int menuH, double scale)
+    {
+        int r = (int)Math.Round(20 * scale);
+        using var pBar = RoundedRectPath(barX, barY, barW, barH, r, r, r, r);
+        using var pMenu = RoundedRectPath(menuX, menuY, menuW, menuH, r, r, r, r);
+        var reg = new Region(pBar);
+        reg.Union(pMenu);
+        SetRegion(reg);
+    }
+
     private void ApplyContentSize()
     {
-        if (_cssW < 1 || _cssH < 1 || IsDisposed) return;
-        var sz = MiniPlayer.SizeFor(_cssW, _cssH, MiniPlayer.ScaleFor(_dpr, DeviceDpi)); if (sz is not { } s2) return;   // 0.5.0: the page's own scale, not DeviceDpi alone (a stale / other-monitor DPI clipped the bottom row at 200 %)
+        if (IsDisposed || _menuOpen) return;
+        double scale = ScaleNow;
+        if (_dock != MiniDock.None && _dockHidden)
+        {
+            var (tw, th) = TabPixels();
+            var r = MiniPlayer.DockedTabRect(WorkArea(), _dock, _anchorX, _anchorY, tw, th);
+            MinimumSize = Size.Empty; MaximumSize = Size.Empty;
+            Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+            ApplyTabRegion(r.W, r.H, scale);
+            WebUiForm.NotifyParentMoved(_web);
+            return;
+        }
+        if (_cssW < 1 || _cssH < 1) return;
+        var sz = MiniPlayer.SizeFor(_cssW, _cssH, scale); if (sz is not { } s2) return;
         MinimumSize = Size.Empty; MaximumSize = Size.Empty;
-        if (ClientSize.Width != s2.W || ClientSize.Height != s2.H) { var wa = Screen.FromControl(this).WorkingArea; ClientSize = new Size(s2.W, s2.H); if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width); if (Bottom > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height); WebUiForm.NotifyParentMoved(_web); }
+        if (_dock != MiniDock.None)
+        {
+            int gap = (int)Math.Round(MiniPlayer.DockGap * scale);
+            var r = MiniPlayer.DockedBarRect(WorkArea(), _dock, _anchorX, _anchorY, s2.W, s2.H, gap);
+            Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+            ApplyBarRegion(r.W, r.H, scale);
+            WebUiForm.NotifyParentMoved(_web);
+            return;
+        }
+        if (ClientSize.Width != s2.W || ClientSize.Height != s2.H)
+        {
+            var wa = Screen.FromControl(this).WorkingArea;
+            ClientSize = new Size(s2.W, s2.H);
+            if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+            if (Bottom > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+            ApplyBarRegion(ClientSize.Width, ClientSize.Height, scale);
+            WebUiForm.NotifyParentMoved(_web);
+        }
     }
-    private void Remember()
+
+    private void ExpandFromTab()
     {
-        var wa = Screen.FromControl(this).WorkingArea; var y = MiniPlayer.SnapTop((wa.X, wa.Y, wa.Width, wa.Height), Top); if (y != Top) Top = y;
-        _set.MiniX = Left; _set.MiniY = Top; _set.Save();
+        if (IsDisposed || _dock == MiniDock.None || !_dockHidden) return;
+        _collapseTimer.Stop();
+        _dockHidden = false;
+        double scale = ScaleNow;
+        var (bw, bh) = BarPixels();
+        int gap = (int)Math.Round(MiniPlayer.DockGap * scale);
+        var r = MiniPlayer.DockedBarRect(WorkArea(), _dock, _anchorX, _anchorY, bw, bh, gap);
+        Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+        ApplyBarRegion(r.W, r.H, scale);
+        WebUiForm.NotifyParentMoved(_web);
+        Post(new { cmd = "dock", edge = MiniPlayer.DockName(_dock), hidden = false });
     }
+
+    private void CollapseToTab()
+    {
+        if (IsDisposed || _dock == MiniDock.None || _dockHidden || _menuOpen) return;
+        _collapseTimer.Stop();
+        _dockHidden = true;
+        double scale = ScaleNow;
+        var (tw, th) = TabPixels();
+        var r = MiniPlayer.DockedTabRect(WorkArea(), _dock, _anchorX, _anchorY, tw, th);
+        Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+        ApplyTabRegion(r.W, r.H, scale);
+        WebUiForm.NotifyParentMoved(_web);
+        Post(new { cmd = "dock", edge = MiniPlayer.DockName(_dock), hidden = true });
+    }
+
+    private void FinishDrag()
+    {
+        if (IsDisposed) return;
+        double scale = ScaleNow;
+        var work = WorkArea();
+        int thresh = (int)Math.Round(MiniPlayer.DockThreshold * scale);
+        var edge = MiniPlayer.DetectDock(work, Left, Top, Width, Height, thresh);
+        if (edge != MiniDock.None)
+        {
+            _dock = edge;
+            _dockHidden = false;
+            var (bw, bh) = BarPixels();
+            _anchorX = edge == MiniDock.Top ? Left + Width / 2 : Left;
+            _anchorY = Top;
+            int gap = (int)Math.Round(MiniPlayer.DockGap * scale);
+            var r = MiniPlayer.DockedBarRect(work, edge, _anchorX, _anchorY, bw, bh, gap);
+            Bounds = new Rectangle(r.X, r.Y, r.W, r.H);
+            ApplyBarRegion(r.W, r.H, scale);
+            WebUiForm.NotifyParentMoved(_web);
+            Post(new { cmd = "dock", edge = MiniPlayer.DockName(_dock), hidden = false });
+        }
+        else
+        {
+            _dock = MiniDock.None;
+            _dockHidden = false;
+            Post(new { cmd = "dock", edge = "", hidden = false });
+        }
+        SavePosition();
+    }
+
+    private void OpenMenuLayout(double menuCssW, double menuCssH, double clickCssX, double dpr)
+    {
+        if (IsDisposed) return;
+        _collapseTimer.Stop();
+        if (double.IsFinite(dpr) && dpr >= 0.5 && dpr <= 4.0) _dpr = dpr;
+        if (_dock != MiniDock.None && _dockHidden) ExpandFromTab();
+        double scale = ScaleNow;
+        var (bw, bh) = BarPixels();
+        if (!_menuOpen) { _barScreenX = Left; _barScreenY = Top; }
+        int mw = (int)Math.Ceiling(Math.Clamp(menuCssW, 240, 440) * scale);
+        int mh = (int)Math.Ceiling(Math.Clamp(menuCssH, 160, 680) * scale);
+        int gap = (int)Math.Round(MiniPlayer.MenuGap * scale);
+        int clickPx = double.IsFinite(clickCssX) && clickCssX >= 0 ? (int)Math.Round(clickCssX * scale) : -1;
+        var lay = MiniPlayer.MenuBounds(WorkArea(), _barScreenX, _barScreenY, bw, bh, mw, mh, gap, clickPx);
+        int actualMenuH = lay.WinH - bh - gap;
+        _menuOpen = true;
+        MinimumSize = Size.Empty; MaximumSize = Size.Empty;
+        Bounds = new Rectangle(lay.WinX, lay.WinY, lay.WinW, lay.WinH);
+        ApplyMenuRegion(lay.BarLocalX, lay.BarLocalY, bw, bh, lay.MenuLocalX, lay.MenuLocalY, mw, actualMenuH, scale);
+        WebUiForm.NotifyParentMoved(_web);
+        Post(new
+        {
+            cmd = "menu-layout",
+            barX = lay.BarLocalX / scale,
+            barY = lay.BarLocalY / scale,
+            menuX = lay.MenuLocalX / scale,
+            menuY = lay.MenuLocalY / scale,
+            maxMenuH = actualMenuH / scale,
+            above = lay.Above,
+        });
+    }
+
+    private void CloseMenuLayout(bool notifyPage)
+    {
+        if (IsDisposed || !_menuOpen) return;
+        _menuOpen = false;
+        double scale = ScaleNow;
+        var (bw, bh) = BarPixels();
+        Bounds = new Rectangle(_barScreenX, _barScreenY, bw, bh);
+        ApplyBarRegion(bw, bh, scale);
+        WebUiForm.NotifyParentMoved(_web);
+        if (notifyPage) Post(new { cmd = "menu-close" });
+        if (_dock != MiniDock.None && !Bounds.Contains(Cursor.Position)) _collapseTimer.Start();
+    }
+
+    private void SavePosition()
+    {
+        _set.MiniDock = _dock == MiniDock.None ? null : MiniPlayer.DockName(_dock);
+        if (_dock != MiniDock.None) { _set.MiniX = _anchorX; _set.MiniY = _anchorY; }
+        else if (!_menuOpen) { _set.MiniX = Left; _set.MiniY = Top; }
+        else { _set.MiniX = _barScreenX; _set.MiniY = _barScreenY; }
+        _set.Save();
+    }
+
     private async Task InitAsync()
     {
         try
@@ -538,35 +783,17 @@ public sealed class MiniPlayerForm : Form
             WebUiForm.AllowMic(cw, WebUiForm.UiAddress(_set));
             cw.Settings.UserAgent = cw.Settings.UserAgent + " WavWizPlayer/" + WavWizInfo.Version + " WavWizMini";
             cw.Settings.AreDefaultContextMenusEnabled = false; cw.Settings.IsStatusBarEnabled = false;
+#if !DEBUG
+            cw.Settings.AreDevToolsEnabled = false;
+#endif
             cw.WebMessageReceived += (_, e) => OnMessage(e.WebMessageAsJson);
-            cw.Settings.IsZoomControlEnabled = false; cw.Settings.IsPinchZoomEnabled = false; cw.Settings.IsSwipeNavigationEnabled = false;   // 0.4.2: the window is sized from the page's CSS size, so no zoom may change it
-            cw.NavigationCompleted += (_, _) => { try { _web.Focus(); } catch { } };   // 0.4.2: keys (Space, arrows, M, Esc...) go to the page, not to the empty form
-            cw.Navigate(MiniPlayer.Url(WebUiForm.UiAddress(_set), _set.MiniSlim));
+            cw.Settings.IsZoomControlEnabled = false; cw.Settings.IsPinchZoomEnabled = false; cw.Settings.IsSwipeNavigationEnabled = false;
+            cw.NavigationCompleted += (_, _) => { try { _web.Focus(); } catch { } };
+            cw.Navigate(MiniPlayer.Url(WebUiForm.UiAddress(_set), false));
         }
         catch { Close(); }
     }
-    /// <summary>0.3.5 J17: the mini player's right-click menu. Transparency presets apply at once (real window transparency: Form.Opacity on the
-    /// whole layered window) and are saved; the page is told so its own slider and Settings stay in step.</summary>
-    private void ShowMenu()
-    {
-        var m = new ContextMenuStrip();
-        var tr = new ToolStripMenuItem("Transparency");
-        foreach (var pct in new[] { 100, 90, 80, 70, 60, 50, 40, 30 })
-        {
-            var it = new ToolStripMenuItem(pct == 100 ? "100 % (solid)" : $"{pct} %") { Checked = Math.Abs(_set.MiniOpacity - pct / 100.0) < 0.026 };
-            it.Click += (_, _) => { var v = MiniPlayer.ClampOpacity(pct / 100.0); Opacity = v; _set.MiniOpacity = v; _set.Save(); Post(new { cmd = "opacity", value = v }); };
-            tr.DropDownItems.Add(it);
-        }
-        m.Items.Add(tr);
-        var top = new ToolStripMenuItem("Keep on top") { Checked = TopMost };
-        top.Click += (_, _) => { TopMost = !TopMost; _set.MiniPinned = TopMost; _set.Save(); Post(new { cmd = "pin", on = TopMost }); };
-        m.Items.Add(top);
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(new ToolStripMenuItem("Open the full app", null, (_, _) => _openFull()) { ShortcutKeyDisplayString = "Alt+H" });
-        m.Items.Add(new ToolStripMenuItem("Close", null, (_, _) => Close()) { ShortcutKeyDisplayString = "Alt+M" });
-        m.Closed += (_, _) => BeginInvoke(new Action(() => m.Dispose()));
-        m.Show(Cursor.Position);
-    }
+
     public void PostMedia(string key) => Post(new { cmd = "media", key });
     private void Post(object o) { try { _web.CoreWebView2?.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(o)); } catch { } }
     private void OnMessage(string json)
@@ -576,16 +803,47 @@ public sealed class MiniPlayerForm : Form
             using var d = System.Text.Json.JsonDocument.Parse(json); var r = d.RootElement; var cmd = r.TryGetProperty("cmd", out var c) ? c.GetString() : null;
             switch (cmd)
             {
-                case "drag": ReleaseCapture(); SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, (IntPtr)2 /* HTCAPTION */, IntPtr.Zero); Remember(); break;
+                case "drag":
+                    if (_menuOpen) CloseMenuLayout(notifyPage: true);
+                    if (_dock != MiniDock.None && _dockHidden) ExpandFromTab();
+                    _collapseTimer.Stop();
+                    ReleaseCapture(); SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, (IntPtr)2 /* HTCAPTION */, IntPtr.Zero);
+                    FinishDrag();
+                    break;
+                case "dock-expand": ExpandFromTab(); break;
+                case "dock-hover":
+                    if (r.TryGetProperty("inside", out var ins) && ins.GetBoolean()) _collapseTimer.Stop();
+                    else if (_dock != MiniDock.None && !_dockHidden && !_menuOpen) _collapseTimer.Start();
+                    break;
+                case "menu-open":
+                    {
+                        double mw = r.TryGetProperty("w", out var w0) && w0.TryGetDouble(out var wv) ? wv : 352;
+                        double mh = r.TryGetProperty("h", out var h0) && h0.TryGetDouble(out var hv) ? hv : 410;
+                        double cx = r.TryGetProperty("clickX", out var x0) && x0.TryGetDouble(out var xv) ? xv : -1;
+                        double dp = r.TryGetProperty("dpr", out var d0) && d0.TryGetDouble(out var dv) ? dv : 0;
+                        OpenMenuLayout(mw, mh, cx, dp);
+                        break;
+                    }
+                case "menu-close": CloseMenuLayout(notifyPage: false); break;
                 case "pin": TopMost = r.TryGetProperty("on", out var on) && on.GetBoolean(); _set.MiniPinned = TopMost; _set.Save(); break;
-                case "ready": if (r.TryGetProperty("pinned", out var p)) { TopMost = p.GetBoolean() || _set.MiniPinned; } if (r.TryGetProperty("opacity", out var o0) && o0.TryGetDouble(out var ov0)) { _set.MiniOpacity = MiniPlayer.ClampOpacity(ov0); _set.Save(); } break;
-                case "opacity":   // 0.3.3 G4b; 0.3.5 J17: "save" carries the chosen value (100 % too), "value" what to show now (solid while hovered)
+                case "ready":
+                    if (r.TryGetProperty("dpr", out var rdp) && rdp.TryGetDouble(out var rdpv)) _dpr = rdpv;
+                    Post(new { cmd = "init", pinned = TopMost, opacity = _set.MiniOpacity, dock = MiniPlayer.DockName(_dock), hidden = _dockHidden });
+                    ApplyContentSize();
+                    break;
+                case "opacity":
                     if (r.TryGetProperty("value", out var o) && o.TryGetDouble(out var ov)) { Opacity = MiniPlayer.ClampOpacity(ov); }
                     if (r.TryGetProperty("save", out var sv) && sv.TryGetDouble(out var svv)) { var keep = MiniPlayer.ClampOpacity(svv); if (Math.Abs(keep - _set.MiniOpacity) > 0.001) { _set.MiniOpacity = keep; _set.Save(); } }
                     else if (r.TryGetProperty("value", out var o1) && o1.TryGetDouble(out var ov1) && ov1 < 1) { _set.MiniOpacity = MiniPlayer.ClampOpacity(ov1); _set.Save(); }
                     break;
-                case "size": if (r.TryGetProperty("w", out var cw0) && r.TryGetProperty("h", out var ch0) && cw0.TryGetDouble(out var cwv) && ch0.TryGetDouble(out var chv)) { var sl = r.TryGetProperty("slim", out var sl0) && sl0.ValueKind == System.Text.Json.JsonValueKind.True; (_cssW, _cssH) = MiniPlayer.ContentSize(cwv, chv, sl); _dpr = r.TryGetProperty("dpr", out var dp0) && dp0.TryGetDouble(out var dpv) ? dpv : 0; ApplyContentSize(); } break;   // 0.4.9 F75: never below the design width; 0.4.2
-                case "menu": ShowMenu(); break;   // 0.3.5 J17: right-click menu with a labeled Transparency submenu
+                case "size":
+                    if (r.TryGetProperty("w", out var cw0) && r.TryGetProperty("h", out var ch0) && cw0.TryGetDouble(out var cwv) && ch0.TryGetDouble(out var chv))
+                    {
+                        (_cssW, _cssH) = MiniPlayer.ContentSize(cwv, chv, false);
+                        _dpr = r.TryGetProperty("dpr", out var dp0) && dp0.TryGetDouble(out var dpv) ? dpv : 0;
+                        ApplyContentSize();
+                    }
+                    break;
                 case "osd": WebUiForm.ShowOsd(json); break;
                 case "full": _openFull(); break;
                 case "close": Close(); break;

@@ -88,7 +88,7 @@ public static class NetworkHelper
 
     private static bool Virtual(string s) => new[] { "Hyper-V", "vEthernet", "VirtualBox", "VMware", "WSL", "Docker", "TAP-", "Tailscale", "ZeroTier", "WireGuard", "Loopback" }.Any(v => s.Contains(v, StringComparison.OrdinalIgnoreCase));
 
-    public sealed record Report(string Bind, bool Loopback, bool AllInterfaces, bool BindPresent, string? Suggested, List<Adapter> Adapters, List<string> Problems, List<string> Fixes, string Status, bool CanRebind, ListenInfo? Listen = null, NetState? Net = null);
+    public sealed record Report(string Bind, bool Loopback, bool AllInterfaces, bool BindPresent, string? Suggested, List<Adapter> Adapters, List<string> Problems, List<string> Fixes, string Status, bool CanRebind, ListenInfo? Listen = null, NetState? Net = null, List<AlsoAddr>? Also = null, List<SharePort>? Ports = null);
     /// <summary>F273: the network that decides whether phones can reach WavWiz (the bound adapter; for a wildcard / loopback bind the best LAN
     /// adapter - gateway first, never Tailscale/VPN or Hyper-V/WSL/Docker). State: private | public | domain | unknown. Uri: the Windows Settings
     /// page for that adapter (one of <see cref="SettingsUris"/>).</summary>
@@ -236,6 +236,46 @@ public static class NetworkHelper
         return info;
     }
 
+
+    // Dec 25 2026 (Trevor approved the Sharing & access preview with the addresses and ports): "Also on this computer" lists this
+    // computer's local network and Tailscale addresses even when WavWiz is bound to 127.0.0.1, and says whether WavWiz listens on each.
+    public sealed record AlsoAddr(string Address, string Kind, bool Listening);   // Kind: local | tailscale
+    public sealed record SharePort(string Id, int Port, string Proto, string State);   // State: listening | off | speakers
+    /// <summary>Local network addresses (home-network adapters, virtual / Tailscale / VPN / Docker skipped) and Tailscale addresses
+    /// (100.64-100.127.x, tunnel interfaces included, which Adapters() skips on Windows). Listening = the bind covers that address.</summary>
+    public static List<AlsoAddr> AlsoOnThisComputer(ServerConfig cfg, List<Adapter> adapters)
+    {
+        var bind = cfg.BindAddress.Trim('[', ']');
+        bool loop = IPAddress.TryParse(bind, out var bip) && IPAddress.IsLoopback(bip), all = bind is "0.0.0.0" or "::" or "*";
+        bool Listens(string a) => !loop && (all || a == bind);
+        var local = new List<string>(); var ts = new List<string>();
+        foreach (var a in adapters)
+            if (a.Kind != "Virtual" && IPAddress.TryParse(a.Address, out var ip) && !IsTailscaleIp(ip) && !IPAddress.IsLoopback(ip) && !local.Contains(a.Address)) local.Add(a.Address);
+        foreach (var a in adapters)
+            if (IPAddress.TryParse(a.Address, out var ip) && IsTailscaleIp(ip) && !ts.Contains(a.Address)) ts.Add(a.Address);
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                try
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var u in ni.GetIPProperties().UnicastAddresses)
+                        if (IsTailscaleIp(u.Address) && !ts.Contains(u.Address.ToString())) ts.Add(u.Address.ToString());
+                }
+                catch { }
+            }
+        }
+        catch { }
+        if (!loop && !all && bip != null && !IPAddress.IsLoopback(bip))
+        {
+            if (IsTailscaleIp(bip) && !ts.Contains(bind)) ts.Add(bind);
+            else if (!IsTailscaleIp(bip) && IsHomeAddress(bip) && !local.Contains(bind)) local.Add(bind);
+        }
+        var list = local.Select(a => new AlsoAddr(a, "local", Listens(a))).ToList();
+        list.AddRange(ts.Select(a => new AlsoAddr(a, "tailscale", Listens(a))));
+        return list;
+    }
 
     public static Report Check(ServerConfig cfg, bool fresh = false)
     {

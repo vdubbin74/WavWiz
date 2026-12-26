@@ -14,7 +14,7 @@ public static class UiUrl
         if (serverIsHere && TryHttpBase(firstRunUrlText, out var fromFile) && (IsLoopbackName(host) || host.Length == 0 || SameHostPort(fromFile, host, httpPort))) return fromFile;
         if (host.Length == 0) return TryHttpBase(firstRunUrlText, out var f2) ? f2 : "";
         if (host.Contains(':') && !host.StartsWith('[')) host = "[" + host + "]";          // bare IPv6
-        return $"http://{host}:{(httpPort > 0 ? httpPort : 47800)}/";
+        return $"http://{host}:{(httpPort > 0 ? httpPort : WavWiz.Core.WavWizInfo.DefaultHttpPort)}/";
     }
 
     /// <summary>The sign-in chooser lives at the root of the server; "/" always shows it when nobody is signed in.</summary>
@@ -40,6 +40,15 @@ public static class UiUrl
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var b) || !Uri.TryCreate(target, UriKind.Absolute, out var t)) return false;
         if (t.Scheme is not ("http" or "https") || !t.Host.Equals(b.Host, StringComparison.OrdinalIgnoreCase)) return false;
         return t.Port == b.Port || httpsPort > 0 && t.Scheme == "https" && t.Port == httpsPort;
+    }
+    /// <summary>0.1.8: the Jukebox big screen (/jukebox.html with tv=1, or /?jukebox=tv since HWMP-98), which the desktop app opens in its own window (the default browser).</summary>
+    public static bool IsBigScreen(string? target)
+    {
+        if (string.IsNullOrEmpty(target) || !Uri.TryCreate(target, UriKind.Absolute, out var t)) return false;
+        // HWMP-98: the real big screen is the classic kiosk at /?jukebox=tv (Open big screen in Premium).
+        if (t.AbsolutePath == "/" && System.Text.RegularExpressions.Regex.IsMatch(t.Query, @"[?&]jukebox=tv(&|$)")) return true;
+        if (!t.AbsolutePath.Equals("/jukebox.html", StringComparison.OrdinalIgnoreCase)) return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(t.Query, @"[?&]tv=1(&|$)");
     }
     /// <summary>0.7.2 t2167u: scheme://host:port of the app address (no path), or "" when it is not an http(s) address.</summary>
     public static string Origin(string? baseUrl) =>

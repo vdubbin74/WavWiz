@@ -34,8 +34,12 @@ public sealed class PtpMaster : IDisposable
     /// <summary>Current PTP time in nanoseconds.</summary>
     public ulong NowNs => (ulong)(_epochNs + (long)(_sw.ElapsedTicks * (1e9 / Stopwatch.Frequency)));
 
-    public void AddPeer(IPAddress ip) { lock (_lk) if (!_peers.Contains(ip)) _peers.Add(ip); }
-    public void RemovePeer(IPAddress ip) { lock (_lk) _peers.Remove(ip); }
+    // Premium 0.1.2 (Trevor: remove and re-add a Sonos): peers are reference-counted per session. Before, a removed speaker's teardown
+    // finishing AFTER its re-added session had started took the address out of the PTP peer list, so the new session lost its clock and stayed silent.
+    readonly Dictionary<IPAddress, int> _refs = new();
+    public void AddPeer(IPAddress ip) { lock (_lk) { _refs[ip] = _refs.GetValueOrDefault(ip) + 1; if (!_peers.Contains(ip)) _peers.Add(ip); } }
+    public void RemovePeer(IPAddress ip) { lock (_lk) { int n = _refs.GetValueOrDefault(ip) - 1; if (n > 0) { _refs[ip] = n; return; } _refs.Remove(ip); _peers.Remove(ip); } }
+    public int PeerRefs(IPAddress ip) { lock (_lk) return _refs.GetValueOrDefault(ip); }
     IPAddress[] Peers() { lock (_lk) return _peers.ToArray(); }
 
     public void Start() { if (_ev == null) throw new InvalidOperationException("builder-only PtpMaster"); _tx = Task.Run(() => TxLoop(_cts.Token)); _rx = Task.Run(() => RxLoop(_cts.Token)); }
@@ -68,7 +72,9 @@ public sealed class PtpMaster : IDisposable
         while (!ct.IsCancellationRequested)
         {
             UdpReceiveResult r;
-            try { r = await _ev!.ReceiveAsync(ct); } catch { return; }
+            try { r = await _ev!.ReceiveAsync(ct); }
+            catch (SocketException) { continue; }
+            catch { return; }
             ulong t = NowNs;
             var b = r.Buffer;
             if (b.Length >= 44 && (b[0] & 0xF) == 1) // Delay_Req

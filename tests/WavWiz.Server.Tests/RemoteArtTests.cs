@@ -125,6 +125,59 @@ public class RemoteArtTests
         Assert.Equal(HttpStatusCode.NoContent, r.StatusCode);
     }
 
+    /// <summary>Dec 15 2026 (Trevor: station logos slow on every open): a logo already cached on disk is served first - the SSRF guard (a blocking DNS
+    /// lookup) is not even asked, and the station is not fetched again.</summary>
+    [Fact]
+    public async Task A_logo_already_on_disk_is_served_without_resolving_the_host_or_fetching_again()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ww-remote-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var db = new Db(Path.Combine(dir, "t.db")); db.Migrate();
+            var art = new ArtService(new LibraryService(db), dir, TestMedia.Ffmpeg);
+            using var img = new TinyImg(Pic());
+            int guard = 0;
+            art.AllowRemoteHost = u => { Interlocked.Increment(ref guard); return u.Host == "127.0.0.1" && u.Port == img.Port; };
+            var url = $"http://127.0.0.1:{img.Port}/logo.png";
+            var first = await art.GetRemoteAsync(url, 192, CancellationToken.None);
+            Assert.True(ArtService.LooksLikeJpeg(first));
+            var hits = img.Hits; var asked = guard;
+            Assert.True(hits >= 1);
+            art.AllowRemoteHost = u => { Interlocked.Increment(ref guard); return false; };   // would refuse - and must not even be asked
+            var second = await art.GetRemoteAsync(url, 192, CancellationToken.None);
+            Assert.Equal(first, second);
+            Assert.Equal(asked, guard);
+            Assert.Equal(hits, img.Hits);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    /// <summary>The station-logo picture URL the Premium page now asks for (size + cv = the art version) may be kept by the browser for a week and
+    /// is revalidated with an ETag; the remote logo is fetched once.</summary>
+    [Fact]
+    public async Task Saved_station_logo_with_the_art_version_is_cacheable_for_a_week_and_fetched_once()
+    {
+        await using var f = await ServerFixture.StartAsync();
+        using var img = new TinyImg(Pic());
+        f.Server.S.Art.AllowRemoteHost = u => u.Host == "127.0.0.1" && u.Port == img.Port;
+        var id = f.Server.S.Db.Insert("INSERT INTO radio_station(name,url,genre,favorite,logo_url) VALUES($n,$u,$g,0,$l)",
+            ("$n", "Logo FM"), ("$u", "http://example.invalid/stream"), ("$g", "chill"), ("$l", $"http://127.0.0.1:{img.Port}/logo.png"));
+        var view = f.As(f.Token(Role.View));
+        var url = $"/api/v1/art/radio/{id}?size=192&cv={Uri.EscapeDataString(ArtService.UrlVersion)}&l=abc";
+        var r1 = await view.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, r1.StatusCode);
+        Assert.Equal("image/jpeg", r1.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(TimeSpan.FromDays(7), r1.Headers.CacheControl?.MaxAge);
+        var etag = r1.Headers.ETag; Assert.NotNull(etag);
+        var hits = img.Hits; Assert.True(hits >= 1);
+        var r2 = await view.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, r2.StatusCode);
+        var req = new HttpRequestMessage(HttpMethod.Get, url); req.Headers.IfNoneMatch.Add(etag!);
+        Assert.Equal(HttpStatusCode.NotModified, (await view.SendAsync(req)).StatusCode);
+        Assert.Equal(hits, img.Hits);
+    }
+
     /// <summary>Loopback HTTP server that can serve a picture or a 302.</summary>
     sealed class TinyImg : IDisposable
     {

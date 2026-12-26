@@ -8,7 +8,7 @@
            Exit 0 = closed (or nothing was running); 3 = something could not be closed (the reason is in close-error.txt and install.log). Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
-param([string]$Root = '', [string]$StateFile = '', [string]$DoneFile = '', [int]$ServiceWaitSec = 30, [int]$PlayerWaitSec = 8, [int]$LockRetrySec = 20)
+param([string]$Root = '', [string]$ClassicRoot = '', [string]$StateFile = '', [string]$DoneFile = '', [int]$ServiceWaitSec = 30, [int]$PlayerWaitSec = 8, [int]$LockRetrySec = 20)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib.ps1')
 Set-NonInteractive $true
@@ -84,6 +84,19 @@ try {
             } else { Say 'Service stopped.' }
         }
     } else { Say 'No WavWiz service on this PC.' }
+
+    # 1b) any leftover WavWizPremiumServer service from earlier test builds
+    if (Test-ServiceExists $script:LegacyPremiumServiceName) {
+        $pst = Get-ServiceState $script:LegacyPremiumServiceName
+        if ($pst -ne 'STOPPED') {
+            [void](Invoke-Sc 'stop legacy premium' @('stop', $script:LegacyPremiumServiceName) -AllowFail)
+            [void](Wait-ServiceState $script:LegacyPremiumServiceName 'STOPPED' 15)
+        }
+    }
+    if ($ClassicRoot -and (Test-Path -LiteralPath $ClassicRoot)) {
+        foreach ($p in @(Get-Players $ClassicRoot)) { Stop-ById $p.Id 'closing classic Player for upgrade' }
+        foreach ($p in @(Get-WavWizProcs $ClassicRoot)) { Stop-ById $p.Id ('closing classic process: ' + $p.Name) }
+    }
 
     # 2) the Player(s): ask, wait, then end
     $players = @(Get-Players $Root)

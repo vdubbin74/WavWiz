@@ -98,8 +98,12 @@ Set-Step 'server: firewall rules for the AirPlay and Spotify Connect receivers (
 Set-ReceiverFirewall $exe $plan.Config
 Set-Step 'server: firewall rule for AirPlay 2 timing (PTP UDP 319-320, private networks, local subnet)'
 Set-AirPlayPtpFirewall $exe
-Set-Step ('server: firewall rule for AirPlay speaker audio UDP (opt-in: ' + $(if ($AirPlayOut) { 'on' } else { 'off - removed if present' }) + ')')
-Set-AirPlayOutFirewall $exe ([bool]$AirPlayOut)
+Set-Step 'server: firewall rule for the speakers own buttons (AirPlay remote control, TCP 47811, local subnet, this program only)'
+Set-AirPlayDacpFirewall $exe
+# Premium 0.1.0: AirPlay 2 is on by default, so the speaker audio/control UDP rule (realtime control + AirPlay 1 timing replies) is always added too.
+# -AirPlayOut is still accepted (older command lines) but no longer needed.
+Set-Step 'server: firewall rule for AirPlay speaker audio UDP (control / AirPlay 1 timing, local subnet, this program only)'
+Set-AirPlayOutFirewall $exe $true
 
 if ($NoStart) { Say 'Not starting the service (-NoStart).' }
 else {

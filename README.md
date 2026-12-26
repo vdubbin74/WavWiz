@@ -20,27 +20,29 @@ WavWiz is a free, MIT-licensed multi-zone music system. Run the server on an alw
 
 ## Screenshots
 
-![WavWiz 0.5.0 main window: the library, the live LED EQ, the playlist, the compact Now Playing bar and six zones of speakers, each zone playing its own music](docs/img/wavwiz-main.png)
+Screenshots of the WavWiz 0.9.2 desktop and iPhone layout, made with a demo library.
 
-| Zones and speakers | Master volume | Jukebox zone |
+![WavWiz 0.9.2 Home on a desktop: the left menu, Jump back in, On repeat and Recently added rows, and the floating Now Playing bar](docs/img/wavwiz-main.png)
+
+| Devices and zones | Queue | Jukebox |
 | --- | --- | --- |
-| ![Expanded Devices: scenes and schedules on the left, zone settings in the middle and every zone with its speakers on the right](docs/img/wavwiz-devices-zones.png) | ![Master volume mixer: the Everywhere slider on top, then each zone and its speakers](docs/img/wavwiz-master-volume.png) | ![Jukebox zone settings: its own queue and volume, and the speakers it plays on](docs/img/wavwiz-jukebox.png) |
+| ![Devices: each zone with its speakers, volume sliders and the queue that zone plays](docs/img/wavwiz-devices-zones.png) | ![Main Queue: the song list, Queue volume, and the speakers on that queue](docs/img/wavwiz-master-volume.png) | ![Jukebox: the big-screen preview, look, guest rules and speaker choices](docs/img/wavwiz-jukebox.png) |
 
-| Speaker settings | Sound (EQ) with Lock EQ | Settings > Appearance > Theme |
+| Speaker sound | Sound (EQ) with Lock | Settings > Appearance |
 | --- | --- | --- |
-| ![Settings for one speaker in a zone: move to zone, profile, volume, max volume, delay, balance, bass, treble, its own LED EQ and output](docs/img/wavwiz-device-settings.png) | ![The full-screen 10-band LED EQ with Lock EQ on](docs/img/wavwiz-eq-lock.png) | ![Settings > Appearance with the theme cards](docs/img/wavwiz-appearance-theme.png) |
+| ![Speaker sound page: 10-band EQ, tone, level, loudness, parametric EQ and room correction](docs/img/wavwiz-device-settings.png) | ![Speaker sound page with Lock on, so the EQ and sound settings cannot be changed](docs/img/wavwiz-eq-lock.png) | ![Settings > Appearance with the theme cards, display size and glass effects](docs/img/wavwiz-appearance-theme.png) |
 
-**Hover menus: the Sleep timer times appear when you hover over it**
+**Sleep timer: choose which zones it applies to, and when it stops**
 
-![Playback menu with the Sleep timer submenu open: 15, 30, 45 and 60 minutes, End of song and Off](docs/img/wavwiz-menu-hover.png)
+![Sleep timer popover with Applies to choices for Everywhere, Kitchen, Living room and Bathroom, and 15, 30, 45 and 60 minutes, After this song and Off](docs/img/wavwiz-menu-hover.png)
 
-**Compact Now Playing bar: everything on one line**
+**Compact mini player**
 
-![Compact Now Playing bar with cover, title, progress and every control on one line](docs/img/wavwiz-minimized-bar.png)
+![Compact mini player with cover, title, artist, speaker count, play, next and volume](docs/img/wavwiz-minimized-bar.png)
 
-| Phone (browser) | Music folders |
+| iPhone | Music folders |
 | --- | --- |
-| ![Now Playing on a phone, controlling the Kitchen zone](docs/img/wavwiz-phone.png) | ![Settings > Library: library view options and the music folders on the server PC](docs/img/wavwiz-settings-library.png) |
+| ![Now Playing on an iPhone, with the floating tab bar](docs/img/wavwiz-phone.png) | ![Settings > Music: music folders, network share logins, remote libraries and Library view](docs/img/wavwiz-settings-library.png) |
 
 **Visualizers**
 
@@ -57,7 +59,6 @@ WavWiz is a free, MIT-licensed multi-zone music system. Run the server on an alw
 **Installer**
 
 ![WavWiz Setup, welcome page](docs/img/wavwiz-installer.png)
-
 ---
 
 ## Who it's for

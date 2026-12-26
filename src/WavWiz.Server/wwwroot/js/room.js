@@ -17,7 +17,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const idKey = 'wavwiz.webRoom.id', nameKey = 'wavwiz.webRoom.name', wantKey = 'wavwiz.webRoom.autojoin';
 export function roomId() { let id = localStorage.getItem(idKey); if (!id) { id = 'web-' + [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(idKey, id); } return id; }
 /** 0.7.1 t2044u: after a call / another app, start the silent element again so the phone keeps playing as media (rejoin). */
-export function resumeSilent() { try { if (silentEl?.paused) { const p = silentEl.play(); p && p.catch(() => {}); } } catch { /* optional */ } }
+let silentHeld = false;   // HWMP-171: held = the controlled zone is paused / stopped (Premium phones), so the silent element stays paused
+/** 0.7.1 t2044u: after a call / another app, start the silent element again so the phone keeps playing as media (rejoin). Not while the zone is paused (HWMP-171). */
+export function resumeSilent() { try { if (!silentHeld && silentEl?.paused) { const p = silentEl.play(); p && p.catch(() => {}); } } catch { /* optional */ } }
+/** HWMP-171 (Trevor, Dec 24 2026, iPhone lock screen showed Pause while the app was paused): on a phone that plays audio, this silent element is the page's
+ * Now Playing media, and it kept looping after the zone was paused, so iOS kept showing Pause (and a 60 s timeline). Premium's media5.js reports the zone state (wavwiz:lockstate) from its
+ * sync(): held = true while the controlled zone is not playing pauses the element (iOS then shows Play); held = false when it plays again restarts it.
+ * Its pause event reaches phonepause.js like any other; Premium's lock-screen handlers are not filtered by phonepause.js. Classic never calls this, so it is unchanged. */
+export function holdSilent(held) {
+  held = !!held;
+  const changed = held !== silentHeld;
+  silentHeld = held;
+  if (!silentEl) return;
+  try {
+    if (held) { if (!silentEl.paused) pauseSilentSelf(); }
+    else if (changed && silentEl.paused) { const p = silentEl.play(); p && p.catch(() => {}); }
+  } catch { /* optional */ }
+}
+// HWMP-171: Premium (premium/media5.js sync) reports whether the controlled zone plays; only Premium sends this, so classic is unchanged.
+try { if (typeof window !== 'undefined') window.addEventListener?.('wavwiz:lockstate', e => holdSilent(!e?.detail?.playing)); } catch { /* optional */ }
+function pauseSilentSelf() { if (!silentEl || silentEl.paused) return; try { silentEl.pause(); } catch { /* optional */ } }
 /** 0.2.0 item 1: every browser names itself from its user agent ("LG TV browser", "iPhone", "Chrome on Windows"); an admin can rename it in Devices. */
 export function defaultRoomName() { let n = null; try { n = localStorage.getItem(nameKey); } catch { /* ignore */ } return n || deviceName(); }
 
@@ -317,7 +336,8 @@ export function unlockAudio() {
       const relock = () => { try { window.dispatchEvent(new CustomEvent('wavwiz:silentloop')); } catch { /* old browser */ } };
       silentEl.addEventListener?.('seeked', relock); silentEl.addEventListener?.('playing', relock);
     }
-    const p = silentEl.play(); p && p.catch(() => {});
+    const p = silentEl.play();   // started inside the gesture, so iOS unlocks the element even while the zone is paused
+    if (silentHeld) { if (p && p.then) p.then(() => { if (silentHeld) pauseSilentSelf(); }, () => {}); else pauseSilentSelf(); } else p && p.catch(() => {});   // HWMP-171
   } catch { /* optional */ }
   return true;
 }

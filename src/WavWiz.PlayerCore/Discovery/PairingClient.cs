@@ -67,7 +67,7 @@ public static class PairingClient
             var origin = $"http://{host}:{httpPort}";
             using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(3) }) { Timeout = TimeSpan.FromSeconds(5), BaseAddress = new Uri(origin) };
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout") { Content = JsonContent.Create(new { }) };
-            req.Headers.Add("Cookie", "wavwiz_session=" + sessionToken); req.Headers.Add("Origin", origin);
+            req.Headers.Add("Cookie", WavWiz.Core.WavWizInfo.SessionCookie + "=" + sessionToken); req.Headers.Add("Origin", origin);
             using var r = await http.SendAsync(req, ct);
             return r.IsSuccessStatusCode;
         }

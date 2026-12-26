@@ -61,7 +61,7 @@ public sealed class KeepPlayingService
 
     /// <summary>True when the group's queue is about to run dry: playing, nothing up next (repeat / shuffle accounted for), and the song ends within 15 s.</summary>
     public static bool Dry(NowPlaying now, int count)
-        => count > 0 && now.State == "playing" && now.NextIndex < 0 && now.Item != null && now.Item.Kind is "track" or "remote" && now.DurationMs > 0 && now.DurationMs - now.PositionMs < 15_000;
+        => count > 0 && now.State == "playing" && AtEnd(now, count) && now.Item != null && now.Item.Kind is "track" or "remote" && now.DurationMs > 0 && now.DurationMs - now.PositionMs < 15_000;
 
     public bool TickOne(Conductor cd)
     {
@@ -77,12 +77,15 @@ public sealed class KeepPlayingService
 
     /// <summary>0.6.8-#3: Skip (Next) with Keep playing on and nothing queued after the current song: add the next auto-pick now so
     /// Next advances to it instead of stopping. Not for the Jukebox's own zone, receivers or an empty queue. True when an item was added.</summary>
+    /// <summary>Premium 0.1.4: a new queue repeats all by default, so on the last song the queue wraps and NextIndex is no longer -1. Keep playing still counts that
+    /// as "nothing new is up next" (without shuffle) so it adds its auto-pick before the queue wraps.</summary>
+    static bool AtEnd(NowPlaying now, int count) => now.NextIndex < 0 || (string.Equals(now.Repeat, "all", StringComparison.OrdinalIgnoreCase) && !now.Shuffle && now.Index >= count - 1);
     public bool FillForSkip(Conductor cd)
     {
         if (ReferenceEquals(cd, JukeboxOwns?.Invoke())) return false;
         var c = Get(cd.GroupId); if (c.Mode == "off") return false;
         var now = cd.Now(); var q = cd.Queue();
-        if (q.Count == 0 || now.NextIndex >= 0 || now.Item == null || now.Item.Kind is not ("track" or "remote" or "radio")) return false;
+        if (q.Count == 0 || !AtEnd(now, q.Count) || now.Item == null || now.Item.Kind is not ("track" or "remote" or "radio")) return false;
         if (c.Mode == "radio" && now.Item.Kind == "radio" && now.Item.RefId == c.Id) return false;   // already on the Keep playing station
         var item = Pick(cd.GroupId, c, now.Item, q); if (item == null) return false;
         lock (_l) _lastFill[cd.GroupId] = Clock();   // the 1 s tick must not add a second one right after

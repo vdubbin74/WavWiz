@@ -1,3 +1,6 @@
+import './stoptimers.mjs';   // HWMP-173: must be first, so every timer an app module starts is tracked
+import { after as hwmp173After } from 'node:test';
+import { stopTrackedTimers } from './stoptimers.mjs';
 // 0.8.1 HWMP-35 rest (t2792u): the remaining volume controls use the shared store (volstore.js).
 // Now Playing (this-device + selected-zone sliders), the Jukebox zone bar, and Speaker settings Volume
 // all move every other bar at once; Revert on Speaker settings restores the opening level; a drag in
@@ -236,3 +239,7 @@ test('Now Playing zone slider: a zone move updates every speaker bar, a speaker 
   assert.equal(S.zones[1].volume, 20, 'unlocked member scales 40->20');
   p.el.remove();
 });
+
+// HWMP-173: every check above passed, but app timers (slider-fill sweep, setup poll, calibration poll, viz feed) kept the
+// process alive until the 120 s timeout. Clear them once the file's tests are done so the file exits.
+hwmp173After(() => { stopTrackedTimers(); });

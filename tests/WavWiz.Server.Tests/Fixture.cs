@@ -21,6 +21,7 @@ public sealed class ServerFixture : IAsyncDisposable
         f.Cfg.Discovery = false;      // tests that need discovery switch it on with a free port
         tweak?.Invoke(f.Cfg);
         f.Server = await WavWizServer.StartAsync(f.Cfg);
+        f.Server.S.Db.SetSetting(Zones.ZoneManager.FirstZoneKey, "\"test\"");   // Premium r5: the classic zone tests expect a fresh setup with no automatic zone
         f.Base = f.Server.HttpUrl; f.Http = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(f.Base), Timeout = TimeSpan.FromSeconds(30) };
         return f;
     }

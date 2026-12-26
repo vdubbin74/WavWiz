@@ -79,6 +79,9 @@ public sealed class AirPlaySink : IStreamSubscriber, IAsyncDisposable
     public uint Ssrc { get; } = (uint)Random.Shared.Next();
     public long Packets, Syncs, Flushes, Resends, FramesIn;
     public Action<string>? Log;
+    /// <summary>Optional per-speaker 48 kHz stereo float PCM transform (e.g. DspChain: Trim, Loudness, EQ, Balance, Room EQ, FIR).</summary>
+    public Action<Span<float>, int>? PcmTransform;
+    float[] _dspPcm = Array.Empty<float>();
 
     public AirPlaySink(string id, RaopSession s, IMonotonicClock clock, ushort startSeq, uint startRtp)
     {
@@ -121,7 +124,16 @@ public sealed class AirPlaySink : IStreamSubscriber, IAsyncDisposable
                     else rtp = (uint)_expectNextRtp;
                     if (_accN == 0) _accRtp = rtp;
                     var outPcm = new short[882 * 2];
-                    _rs.Process(f.Samples.AsSpan(0, f.SampleCount * 2), outPcm);
+                    ReadOnlySpan<float> inPcm = f.Samples.AsSpan(0, f.SampleCount * 2);
+                    if (PcmTransform is { } xform && f.SampleCount > 0)
+                    {
+                        if (_dspPcm.Length < inPcm.Length) _dspPcm = new float[inPcm.Length];
+                        var work = _dspPcm.AsSpan(0, inPcm.Length);
+                        inPcm.CopyTo(work);
+                        xform(work, f.SampleCount);
+                        inPcm = work;
+                    }
+                    _rs.Process(inPcm, outPcm);
                     outPcm.CopyTo(_acc, _accN * 2); _accN += 882;
                     _expectNextRtp = rtp + 882;
                     while (_accN >= 352)
