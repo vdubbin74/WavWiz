@@ -73,6 +73,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${WAVWIZ_HTTP_PORT}/api/v1/discover" >/dev/null || exit 1
 LABEL org.opencontainers.image.title="WavWiz server" \
       org.opencontainers.image.source="https://github.com/vdubbin74/WavWiz" \
-      org.opencontainers.image.version="0.9.2" \
+      org.opencontainers.image.version="0.9.3" \
       org.opencontainers.image.licenses="MIT"
 ENTRYPOINT ["dotnet", "/opt/wavwiz-server/wavwiz-server.dll"]

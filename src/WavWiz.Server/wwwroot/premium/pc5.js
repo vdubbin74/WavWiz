@@ -5,6 +5,14 @@ export function installPc5(ctx) {
   const { S, api, esc, I, toast, render, PRODUCT, isAdmin, panel, askConfirm, refresh } = ctx;
   const D = { st: null, rc: null, at: 0 };
   // About › What’s new: one general 0.9.2 entry covering everything since the last public release, 0.8.4 (the old per-build list and the extra feature notes are gone).
+  // 0.9.3 (Dec 26 2026): a short entry for the fixes since 0.9.2, shown above the kept 0.9.2 notes.
+  const NEW_093 = [
+    'Phone Now Playing: the ring no longer shows behind the visualizers.',
+    'Queue volume: the slider works again instead of saying “queue not found”.',
+    'Sleep timer: the menu shows which choice is selected, and End of song and End of album follow the queue you are viewing. Everywhere still stops every queue.',
+    'Queue: a song you drag to a new spot stays there, and every browser shows the same order.',
+    'CD ripper: new desktop layout with a Genre field beside Year. Genre is saved in the ripped files, and the page scrolls when a long disc makes it longer.',
+  ];
   const NEW_092 = [
     'Complete redesign of the app, with a new desktop and iPhone layout and queues kept separate from zones.',
     'Setup upgrades an existing 0.8.4 install in place, keeps a safety copy of the old data, and brings over the library, settings, speakers, and queues. Each old zone that had speakers becomes its own queue.',
@@ -41,7 +49,7 @@ export function installPc5(ctx) {
   function about() {
     const v = S.auth?.appVersion;
     return '<div class="card s5c s5wide"><h3>' + esc(PRODUCT.display(v)) + '</h3><div class="row" style="gap:14px;margin-top:12px"><img src="/premium/art/emblem.svg" alt="" style="width:40px;height:40px"><div><b>' + esc(PRODUCT.display(v)) + ' (BETA)</b><div class="d" style="margin:2px 0 0">' + esc(['Build ' + (D.st?.appVersion || v || ''), D.st?.channel, '© 2026 vdubbin74 · MIT license'].filter(Boolean).join(' · ')) + '</div></div></div></div>' +
-      '<div class="card s5c"><h3>What’s new</h3><div class="d">Changes since 0.8.4.</div>' + '<div class="lr" style="align-items:flex-start"><span class="ic">' + I('sparkle', 15) + '</span><div class="grow"><b>0.9.2</b><ul style="margin:6px 0 0;padding-left:18px">' + NEW_092.map(t => '<li style="margin-top:4px"><small style="white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45">' + esc(t) + '</small></li>').join('') + '</ul></div></div></div>' +
+      '<div class="card s5c"><h3>What’s new</h3><div class="d">Changes since 0.8.4.</div>' + '<div class="lr" style="align-items:flex-start"><span class="ic">' + I('sparkle', 15) + '</span><div class="grow"><b>0.9.3</b><ul style="margin:6px 0 0;padding-left:18px">' + NEW_093.map(t => '<li style="margin-top:4px"><small style="white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45">' + esc(t) + '</small></li>').join('') + '</ul></div></div>' +  '<div class="lr" style="align-items:flex-start;margin-top:12px"><span class="ic">' + I('sparkle', 15) + '</span><div class="grow"><b>0.9.2</b><ul style="margin:6px 0 0;padding-left:18px">' + NEW_092.map(t => '<li style="margin-top:4px"><small style="white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45">' + esc(t) + '</small></li>').join('') + '</ul></div></div></div>' +
       '<div class="card s5c"><h3>Privacy</h3><div class="d">' + esc(PRODUCT.name) + ' runs on your own PC. Nothing is sent anywhere except optional online art lookups (artist and album names only), Last.fm if you connect it, and Tailscale if you turn it on.</div></div>' +
       '<div class="card s5c"><h3>Credits</h3><div class="d">FFmpeg · .NET · SQLite · QRCoder · Microsoft Edge WebView2 · AirPlay receiver · Spotify Connect add-on (unofficial) · Inno Setup · Subsonic API · Home Assistant</div></div>' +
       '<div class="card s5c"><h3>Licenses and source</h3><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">' + FILES.map(([u, t]) => '<span class="btn sm" role="button" tabindex="0" data-pc5="doc" data-u="' + u + '" data-t="' + esc(t) + '">' + t + '</span>').join('') + '</div></div>';

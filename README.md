@@ -20,9 +20,9 @@ WavWiz is a free, MIT-licensed multi-zone music system. Run the server on an alw
 
 ## Screenshots
 
-Screenshots of the WavWiz 0.9.2 desktop and iPhone layout, made with a demo library.
+Screenshots of the WavWiz 0.9.3 desktop and iPhone layout, made with a demo library.
 
-![WavWiz 0.9.2 Home on a desktop: the left menu, Jump back in, On repeat and Recently added rows, and the floating Now Playing bar](docs/img/wavwiz-main.png)
+![WavWiz 0.9.3 Home on a desktop: the left menu, Jump back in, On repeat and Recently added rows, and the floating Now Playing bar](docs/img/wavwiz-main.png)
 
 | Devices and zones | Queue | Jukebox |
 | --- | --- | --- |

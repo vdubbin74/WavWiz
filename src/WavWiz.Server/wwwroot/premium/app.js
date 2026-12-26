@@ -68,7 +68,14 @@ const repBtn = (n, sz, cls = '') => { const m = repMode(n); return tgb('repeat',
 // BEFORE the current song, so it was never moved into Up next (and on the last song in list order Up next said nothing follows). The pick is now listed first
 // wherever it sits, as long as it is a real queue index other than the current song (Repeat One reports the current song itself). Shuffle off is unchanged.
 const shuffleNextIndex = (cur, n) => { if (!S.now?.shuffle) return -1; const nx = S.now.nextIndex; return Number.isInteger(nx) && nx >= 0 && nx < n && nx !== cur ? nx : -1; };
-const upOrder = (from, to) => { const o = []; for (let i = from; i < to; i++) o.push(i); const nx = shuffleNextIndex(from - 1, to), k = o.indexOf(nx); if (k > 0) { o.splice(k, 1); o.unshift(nx); } else if (nx >= 0 && k < 0) o.unshift(nx); return o; };
+// Dec 26 2026 (Trevor, phone, shuffle on: "When moving an item in the queue it's not staying in place" / "Goes back to where it was"):
+// when the shuffle pick sits later in the queue it is listed first, so Up next is not in stored order. A drag then saved the visual slot as a
+// stored index (sometimes the song's own index, so nothing was sent), and even a saved move was redrawn with the pick back on top.
+// After a drag in that state, the stored upcoming order is rewritten to the order shown at the drop, and the pick stays where it is in that
+// order until the current song, the pick or shuffle changes. Otherwise the pick is still listed first, as on Dec 25.
+// The hold is stored on the server (NowPlaying.manualOrder), so every browser and the desktop show the same dropped order.
+const shufflePinHeld = () => !!S.now?.shuffle && !!S.now?.manualOrder;
+const upOrder = (from, to) => { const o = []; for (let i = from; i < to; i++) o.push(i); if (shufflePinHeld()) return o; const nx = shuffleNextIndex(from - 1, to), k = o.indexOf(nx); if (k > 0) { o.splice(k, 1); o.unshift(nx); } else if (nx >= 0 && k < 0) o.unshift(nx); return o; };
 // The shuffle pick when it sits before the current song (it is then shown in Up next, so it is left out of the songs before the current one). -1 = none.
 const shuffleNextBefore = (cur, n) => { const nx = shuffleNextIndex(cur, n); return nx >= 0 && nx < cur ? nx : -1; };
 const qLocked = () => { try { return !!plLoad(true).locked; } catch { return false; } };
@@ -1249,6 +1256,7 @@ async function sleepPickZone(k) {
   const keys = sleepToggleKeys(sleepSelKeys(), k); saveSleepPick(keys);
   if (!sleepOn()) { render(); sleepPopRefresh(); return; }
   const sl = S.sleep, sa = sl.mode === 'song' || sl.mode === 'album', b = sleepBody(sa ? sl.mode : 'minutes', keys);
+  if (sa && S.qstate?.queues?.length) b.queueId = activeQueueId(S);
   if (!sa) b.minutes = Math.max(1 / 60, (sl.remainingSec || 1) / 60);   // keep the remaining time
   let pick = null; try { pick = JSON.parse(sessionStorage.getItem('pm.sleepPick') || 'null'); } catch { }
   try { await api('/sleep', { method: 'POST', body: b }); } catch (e) { toast(e.message || 'That did not work.', true); return; }
@@ -1260,7 +1268,10 @@ async function sleepPickZone(k) {
 async function sleepStart(v) {
   const keys = sleepSelKeys();
   if (v !== 'off') saveSleepPick(keys);
-  try { await api('/sleep', { method: 'POST', body: sleepBody(v, keys) }); } catch (e) { toast(e.message || 'That did not work.', true); return false; }
+  const b = sleepBody(v, keys);
+  // The viewed queue tells End of song which song to time. Everywhere still stops every queue.
+  if ((b.mode === 'song' || b.mode === 'album') && S.qstate?.queues?.length) b.queueId = activeQueueId(S);
+  try { await api('/sleep', { method: 'POST', body: b }); } catch (e) { toast(e.message || 'That did not work.', true); return false; }
   S.sleep = await safe('/sleep') || S.sleep;
   try { if (v === 'off') sessionStorage.removeItem('pm.sleepPick'); else sessionStorage.setItem('pm.sleepPick', JSON.stringify({ v: String(v), endsAt: S.sleep?.endsAt || null })); } catch { }
   render(); sleepPopRefresh(); return true;
@@ -1599,7 +1610,7 @@ function phoneZonePanel(g) {
 }
 function phoneNp() {
   const n = S.now, aq = activeQueueObj(S), qv = Math.round(aq?.volume || 0), pct = n?.durationMs ? livePos() / n.durationMs * 100 : 0;
-  return '<div class="amb"><div class="b" data-gk="none" style="--cover:' + artOf(n) + '"></div><div class="s"></div></div><div class="npw"><div class="nph"><span class="ibtn" data-act="closenp">' + I('down', 20) + '</span>' + npPill() + '<span class="ibtn" data-act="npmore">' + I('dots', 20) + '</span></div>' +
+  return '<div class="amb"><div class="b" data-gk="none" style="--cover:' + artOf(n) + '"></div><div class="s"></div></div><div class="npw"><div class="nph"><span class="ibtn" data-act="closenp">' + I('down', 20) + '</span>' + npPill() + '<span class="ibtn' + (sleepOn() ? ' slp-glow' : '') + '" data-act="npmore"' + (sleepOn() ? ' title="Sleep timer on"' : '') + '>' + I('dots', 20) + '</span></div>' +
     npStage(n, true) + '<div class="info"><h1>' + ttl(nowTitle(n)) + '</h1>' + npSubLine(n, true, true) + '</div>' +
     skHtml(n, pct) +
     '<div class="btns">' + tgb('shuffle', n?.shuffle, I('shuffle', 22), '', 'Shuffle') + '<span data-act="prev">' + I('prev', 28) + '</span><div class="big" data-act="pp">' + I(isPlaying(n) ? 'pause' : 'play', 28) + '</div><span data-act="next">' + I('next', 28) + '</span>' + repBtn(n, 22) + '</div>' +
@@ -2738,7 +2749,7 @@ async function onClick(ev) {
         { label: row.enabled ? 'Turn off' : 'Turn on', icon: 'clock', run: () => api('/schedules/' + id, { method: 'PUT', body: { enabled: !row.enabled } }).then(loadAll).catch(e => toast(e.message, true)) },
         { label: 'Delete ' + what + '\u2026', icon: 'x', run: async () => { if (!(await askConfirm('Delete ' + what, 'Delete \u201c' + (row.name || what) + '\u201d?', { ok: 'Delete', warn: true }))) return; try { await api('/schedules/' + id, { method: 'DELETE' }); toast((kind === 'alarm' ? 'Alarm' : 'Schedule') + ' deleted'); } catch (e) { toast(e.message, true); } loadAll(); } }]); }
     case 'sleep': return openSleepPop(a);   // HWMP-130: popover with multi-zone Applies to pills
-    case 'npmore': { const r = a.getBoundingClientRect(); return pop(r.left - 200, r.bottom + 6, [{ h: 'Sleep timer' }, ...[15, 30, 45, 60].map(m => ({ label: m + ' min', icon: 'moon', run: () => act('/sleep', { mode: 'minutes', minutes: m }) })), { label: 'End of song', run: () => act('/sleep', { mode: 'song' }) }, { label: 'Off', run: () => act('/sleep', { mode: 'off' }) }, '-', ...npQueueItems(), { label: 'Pick speakers…', icon: 'rooms', sub: plural5(activeQueueObj(S).deviceIds?.length || 0, 'device') + ' on ' + activeQueueObj(S).name, run: () => { S.spkOpen = true; render(); } }]); }
+    case 'npmore': { const r = a.getBoundingClientRect(); const slpSel = sleepSelKey(); return pop(r.left - 200, r.bottom + 6, [{ h: 'Sleep timer' }, ...[15, 30, 45, 60].map(m => ({ label: m + ' min', icon: 'moon', on: slpSel === String(m), run: () => sleepStart(String(m)) })), { label: 'End of song', on: slpSel === 'song', run: () => sleepStart('song') }, { label: 'Off', on: slpSel === 'off', run: () => sleepStart('off') }, '-', ...npQueueItems(), { label: 'Pick speakers…', icon: 'rooms', sub: plural5(activeQueueObj(S).deviceIds?.length || 0, 'device') + ' on ' + activeQueueObj(S).name, run: () => { S.spkOpen = true; render(); } }]); }
     case 'playalbum': { const al = a.closest('[data-album]'); return act(zp('/stream/play'), { kind: 'node', node: 'album:' + al.dataset.artist + '\u001f' + al.dataset.album }); }
     case 'queuealbum': { const al = a.closest('[data-album]'); return act(zp('/queue/add'), { kind: 'node', node: 'album:' + al.dataset.artist + '\u001f' + al.dataset.album }, 'Added to the queue'); }
     case 'fav': { const al = a.closest('[data-album]'); return act('/favorites', { kind: 'album', artist: al.dataset.artist, album: al.dataset.album, on: true }, 'Added to Favorites'); }
@@ -3123,7 +3134,7 @@ function vslPct(el, x) {
 }
 function vslApply(key, v) {   // keep the local state in step so any redraw shows the dragged value
   if (key === 'master') return;
-  const [kind, id] = key.split(':');
+  const i = key.indexOf(':'); const kind = key.slice(0, i); const id = key.slice(i + 1);
   if (kind === 'qvol') { const q = (S.qstate?.queues || []).find(x => String(x.id) === String(id)); if (q) q.volume = v; return; }
   if (kind === 'svol') { const d = S.devices.find(x => String(x.id) === String(id)); if (d) d.volume = v; return; }
   if (kind === 'dcap') { const d = S.devices.find(x => String(x.id) === String(id)); if (d) { d.volCap = v; d.volLocked = v < 100; } return; }
@@ -3146,7 +3157,7 @@ function vslPaint(key, v) {
 function vslSend(d, final) {
   const v = d.value; d.sent = v; d.sentAt = performance.now();
   if (d.key === 'master') return api('/zones/master', { method: 'POST', body: { set: v } }).catch(e => final && toast(e.message, true));
-  const [kind, id] = d.key.split(':');
+  const i = d.key.indexOf(':'); const kind = d.key.slice(0, i); const id = d.key.slice(i + 1);
   if (kind === 'qvol') return api('/queues/' + encodeURIComponent(id) + '/volume', { method: 'POST', body: { level: v } }).catch(e => final && toast(e.message, true));
   if (kind === 'svol') return api('/zones/' + id, { method: 'PATCH', body: { volume: v } }).catch(e => final && toast(e.message, true));
   if (kind === 'gvol') return api('/groups/' + id + '/volume', { method: 'POST', body: { set: v } }).catch(e => final && toast(e.message, true));
@@ -3157,7 +3168,7 @@ function vslHeld(key) { const h = VSL.hold.get(key); if (!h) return null; if (!h
 /** Called by refresh(): server values for a slider being dragged (or just released) are replaced by the dragged value. */
 function vslKeepHeld(groups, devices) {
   if (!VSL.hold.size) return;
-  for (const [key] of VSL.hold) { const h = vslHeld(key); if (!h || key === 'master') continue; const [kind, id] = key.split(':');
+  for (const [key] of VSL.hold) { const h = vslHeld(key); if (!h || key === 'master') continue; const i = key.indexOf(':'); const kind = key.slice(0, i); const id = key.slice(i + 1);
     if (kind === 'svol') { const d = (devices || S.devices).find(x => String(x.id) === String(id)); if (d) d.volume = h.value; }
     else if (kind === 'gvol') { const g = (groups || S.groups).find(x => String(x.id) === String(id)); if (g) g.volume = h.value; }
     else if (kind === 'dcap') { const d = (devices || S.devices).find(x => String(x.id) === String(id)); if (d) { d.volCap = h.value; d.volLocked = h.value < 100; } }
@@ -3182,7 +3193,7 @@ function installVolumeSliders() {
   document.addEventListener('pointermove', e => {
     const d = VSL.cur; if (!d || e.pointerId !== d.id) return;
     if (Math.abs(e.clientX - d.x0) > 2) d.moved = true;
-    const v = vslPct(d.el.isConnected ? d.el : (document.querySelector(VSL.sel.split(',').map(s => s + (d.key === 'master' ? '' : '[data-id="' + d.key.split(':')[1] + '"]')).join(',')) || d.el), e.clientX);
+    const v = vslPct(d.el.isConnected ? d.el : (document.querySelector(VSL.sel.split(',').map(s => s + (d.key === 'master' ? '' : '[data-id="' + d.key.slice(d.key.indexOf(':') + 1) + '"]')).join(',')) || d.el), e.clientX);
     if (v === d.value) return;
     d.value = v; VSL.hold.set(d.key, { value: v, dragging: true, until: Infinity }); vslApply(d.key, v); vslPaint(d.key, v);
     const wait = 100 - (performance.now() - d.sentAt);
@@ -3677,6 +3688,20 @@ function dasStep() {
 // keep their places in the layout while dragging; the other Up next rows slide aside (transform) to open a gap where the lifted row would
 // land, gliding on from wherever they are when the gap moves (same 220 ms slide as the zone cards). On release the lifted row settles into
 // the gap, the DOM takes the new order and it is saved as before. Reduce motion: the rows still make room, without the glide.
+// Rewrite the stored upcoming songs (from start to the end) into the order of original indices in desired, with as few /queue/move calls as needed.
+async function saveUpOrder(start, desired) {
+  const cur = []; for (let i = 0; i < desired.length; i++) cur.push(start + i);
+  try {
+    await api(zp('/queue/manual-order'), { method: 'POST', body: {} });
+    for (let i = 0; i < desired.length; i++) {
+      if (cur[i] === desired[i]) continue;
+      const j = cur.indexOf(desired[i]); if (j < 0) break;
+      await api(zp('/queue/move'), { method: 'POST', body: { from: start + j, to: start + i } });
+      const [it] = cur.splice(j, 1); cur.splice(i, 0, it);
+    }
+  } catch (e) { toast(e.message || 'That did not work.', true); }
+  setTimeout(refresh, 150);
+}
 function installQueueReorder() {
   let st = null;
   const upRows = () => [...root.querySelectorAll('.qr[data-qi]')].filter(r => +r.dataset.qi > (S.qIndex || 0));
@@ -3760,13 +3785,23 @@ function installQueueReorder() {
     // final order: the other rows in their original order, with the dragged row put into the gap
     const seq = s.order0.filter(r => r !== row); seq.splice(s.k, 0, row);
     const to = (S.qIndex || 0) + 1 + seq.indexOf(row);
-    const changed = moved && to !== from && to >= 0;
+    // Shuffle listed a later pick first: the visual slot is not the stored index. Save the order that was on screen instead.
+    const curQi = S.qIndex || 0, pinNx = shuffleNextIndex(curQi, S.queue.length);
+    const pinnedLater = !!S.now?.shuffle && pinNx > curQi;   // any shuffle pick after the current song can be pulled back to the top on redraw
+    const visualChanged = moved && seq.some((r, i) => r !== s.order0[i]);
+    const changed = pinnedLater ? visualChanged : (moved && to !== from && to >= 0);
     const finish = () => {
       cleanup(s);
       // put the rows into the new order before the transforms are gone, so nothing jumps
       if (changed) { const anchor = seq[seq.length - 1].nextElementSibling; for (const r of seq) row.parentElement.insertBefore(r, anchor); }
       st = null;
-      if (changed) {
+      if (changed && pinnedLater) {
+        const start = curQi + 1, before = S.queue.slice(), desired = seq.map(r => +r.dataset.qi);
+        const q = before.slice(); q.splice(start, desired.length, ...desired.map(i => before[i])); S.queue = q;   // optimistic: stored order becomes the dropped order
+        if (S.now) S.now = { ...S.now, manualOrder: true };   // optimistic; the server hold is saved before the moves
+        render();
+        saveUpOrder(start, desired);
+      } else if (changed) {
         const q = S.queue.slice(), [it] = q.splice(from, 1); q.splice(to, 0, it); S.queue = q;   // optimistic; the server's "queue" event confirms
         render(); act(zp('/queue/move'), { from, to });
       } else render();

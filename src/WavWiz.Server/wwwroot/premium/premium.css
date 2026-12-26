@@ -5311,3 +5311,87 @@ html.pm .spg-sec:not(.spg-ungrouped) > .spg-hd > .spg-acts > [data-act="zonemenu
 html.pm .spg-sec:not(.spg-ungrouped) > .spg-hd > .spg-acts > .zd-talk5 {
   flex-shrink: 0;
 }
+
+/* Dec 26 2026 (Trevor: "There is a glitch were the ring is behind the visualizers"): on the phone, Visualizer mode
+   puts the visualizer inside .ringw.vz and does not mount the live ring, so .live is never added and the still theme
+   ring (.ringw::before) stayed visible behind the transparent visualizer. Hide that still ring only while the phone
+   is on Visualizer. Cover mode keeps the live ring. Desktop Visualizer is a separate wide stage and does not use .ringw. */
+html.handset .ringw.vz::before{content:none}
+
+/* Dec 26 2026 (Trevor: "Selecting the sleep timer doesn't seem to do anything there should be a visual identification showing the sleep timer.
+   Or it should have a glow around it when selected"): on the phone Now Playing, the ••• button gets a theme-accent outline and glow while a
+   sleep timer is running, the same accent outline / soft glow the active Shuffle and Repeat buttons use. No bright filled background. */
+html.handset .nph > .ibtn.slp-glow{color:var(--accent-fg,var(--accent));border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 0 8px color-mix(in srgb,var(--accent) 18%,transparent)}
+
+/* Dec 26 2026 (Trevor: "I think the cd ripper needs a makeover" ... "Looks good"): approved CD ripper makeover, desktop Premium page.
+   Two cards side by side (disc + details | tracks), rounded cards, quiet dark pill buttons with a thin outline, rounded track checkboxes.
+   Genre sits beside Year; Format has its own row under them. */
+html.pm .rip-page .rip-page > .rip-head{display:none}
+html.pm .rip-page .rip-note{margin:2px 2px 14px;font-size:14px!important}
+html.pm .rip-layout{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(360px,1.25fr);gap:16px;align-items:stretch}
+html.pm .rip-layout > .card{margin:0;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:18px}
+html.pm .rip-disc-main{display:flex;flex-direction:column;gap:16px}
+html.pm .rip-cover{width:190px;height:190px;border-radius:14px;overflow:hidden;align-self:center;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+html.pm .rip-cover img{width:100%;height:100%;object-fit:cover;display:block}
+html.pm .rip-cover.empty .rip-cover-ph{font-size:54px;color:var(--dim)}
+html.pm .rip-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px 12px}
+html.pm .rip-meta > .rip-wide,html.pm .rip-meta > .field:has([aria-label="Matching album"]){grid-column:1/-1}
+html.pm .rip-meta .field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+html.pm .rip-meta .rip-meta-row{grid-column:1/-1;display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px}
+html.pm .rip-meta label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+html.pm .rip-meta .field input,html.pm .rip-meta .field .wwdd.wwsel{width:100%;box-sizing:border-box;margin:0;min-height:40px;border-radius:12px;font-size:14px}
+html.pm .rip-trackcard{display:flex;flex-direction:column}
+html.pm .rip-track-h{font-size:16px;font-weight:700;margin:0 0 10px;display:flex;align-items:baseline;gap:8px}
+html.pm .rip-track-h .rip-track-n{font-weight:500}
+html.pm .rip-tracks{list-style:none;margin:0;padding:0;flex:1 1 auto}
+html.pm .rip-tr{display:grid;grid-template-columns:26px 34px minmax(0,1fr) 60px;gap:10px;align-items:center;padding:5px 8px;border-radius:10px;border-bottom:1px solid rgba(255,255,255,.06)}
+html.pm .rip-tr:last-child{border-bottom:0}
+html.pm .rip-tr.off{opacity:.5}
+html.pm .rip-check input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:6px;border:1.5px solid rgba(255,255,255,.28);background:rgba(255,255,255,.04);display:block;cursor:pointer}
+html.pm .rip-check input:checked{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent) 18%,transparent) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/16px no-repeat}
+html.pm .rip-check input:disabled{opacity:.7}
+html.pm .rip-num{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
+html.pm .rip-page .rip-tracks .rip-tr .rip-tt{font-size:14.5px;padding:6px 8px;border-radius:8px;min-height:32px}
+html.pm .rip-dur{font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
+html.pm .rip-empty{font-size:14px!important;padding:18px 4px}
+html.pm .rip-actions{display:flex;gap:10px;align-items:center;margin-top:auto;padding-top:16px}
+html.pm .rip-page .btn,html.pm .rip-page button.btn{display:inline-flex;align-items:center;justify-content:center;height:40px;min-height:40px;padding:0 18px;margin:0;border-radius:999px!important;font-size:14px;font-weight:650;background:var(--glass2,rgba(255,255,255,.075))!important;background-image:none!important;border:1px solid rgba(255,255,255,.14)!important;color:var(--ink,#e8edf0)!important;box-shadow:none!important}
+html.pm .t5body .rip-page .btn.primary,html.pm .rip-page button.btn.primary{border-color:color-mix(in srgb,var(--accent) 60%,transparent)!important;color:#fff!important;padding:0 22px}
+html.pm .rip-page .btn:disabled{opacity:.45}
+html.pm .rip-page .btn.sm{height:32px;min-height:32px;padding:0 14px;font-size:13px}
+html.pm .rip-jobs{margin-top:16px}
+html.pm .rip-job{margin:0;border-radius:18px;padding:14px 18px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08)}
+html.pm .rip-job.ripping,html.pm .rip-job.queued{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+html.pm .rip-job-h{display:flex;align-items:center;gap:12px;min-width:0}
+html.pm .rip-job-h > b{font-size:15px;flex:none}
+html.pm .rip-job-line{flex:1 1 auto;min-width:0;font-size:13.5px!important}
+html.pm .rip-job-h-r{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
+html.pm .rip-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 8px}
+html.pm .rip-prog > span{display:block;height:100%;border-radius:99px;background:var(--accent)}
+html.pm .rip-job.done .rip-prog > span{background:color-mix(in srgb,var(--accent) 55%,#ffffff)}
+html.pm .rip-job-dest{display:block;font-size:12.5px!important}
+html.pm .rip-recent{margin-top:14px}
+html.pm .rip-recent-h{font-size:15px;font-weight:700;margin:0 0 8px}
+html.pm .rip-jlist{list-style:none;margin:0;padding:0;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.025)}
+html.pm .rip-jrow{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.06)}
+html.pm .rip-jrow:last-child{border-bottom:0}
+html.pm .rip-jst{display:inline-flex;align-items:center;gap:8px}
+html.pm .rip-jdot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block}
+html.pm .rip-jrow.done .rip-jdot{background:#5fd38a}
+html.pm .rip-jdest,html.pm .rip-jmeta{font-size:13px!important}
+html.pm .rip-jmeta{white-space:nowrap}
+
+/* Genre added to the proposal (Dec 26 2026): Year | Genre side by side, Format on its own row */
+html.pm .rip-meta .rip-meta-row{grid-template-columns:110px minmax(0,1fr)}
+html.pm .rip-meta .rip-format-field{grid-column:1/-1}
+
+/* Dec 26 2026 (Trevor: "make sure the page is scrollable after disked are added and page gets longer"): the Premium CD ripper lives in
+   main.main, which scrolls. Keep every ripper box at its natural height with no inner scroller and no clipping, so a long track list,
+   the progress card and Recent jobs all lengthen the page and main scrolls down to the last item. */
+html.pm .t5body > .rip-page,html.pm .t5body .rip-page .rip-page{flex:none;height:auto;min-height:0;max-height:none;overflow:visible}
+html.pm .t5body .rip-layout{min-height:0;overflow:visible}
+html.pm .t5body .rip-trackcard{height:auto;min-height:0;overflow:visible}
+html.pm .t5body .rip-tracks{flex:none;min-height:0;max-height:none;overflow:visible}
+html.pm .t5body .rip-jlist{max-height:none;overflow:visible}
+html.pm .t5body .rip-jobs,html.pm .t5body .rip-recent{overflow:visible;max-height:none}
+html.pm main.main:has(.rip-page){overflow-y:auto}

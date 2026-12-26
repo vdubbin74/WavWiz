@@ -258,6 +258,7 @@ public static class PlaybackApi
         }).Req(Role.Control);
 
         g.MapDelete("/queue/{index:int}", (int index, HttpContext c) => Zone(s, c, default, out var cd) ?? (cd.Remove(index) ? Results.Json(new { ok = true }) : Ext.Bad("no such queue position", 404))).Req(Role.Control);
+        g.MapPost("/queue/manual-order", (HttpContext c) => Zone(s, c, default, out var cd) ?? (cd.HoldManualOrder() ? Results.Json(new { ok = true }) : Results.Json(new { ok = false }))).Req(Role.Control);
         g.MapPost("/queue/move", async (HttpContext c) => { var b = await c.Request.Body(); return Zone(s, c, b, out var cd) ?? (cd.Move((int)(b.Long("from") ?? -1), (int)(b.Long("to") ?? -1)) ? Results.Json(new { ok = true }) : Ext.Bad("bad positions")); }).Req(Role.Control);
         g.MapPost("/queue/clear", async (HttpContext c) => { var b = await c.Request.Body(); if (Zone(s, c, b, out var cd) is { } bad) return bad; var undo = s.QHistory.Snapshot(cd, "Before Clear"); cd.Clear(); return Results.Json(new { ok = true, queueUndo = undo }); }).Req(Role.Control);
         // 0.8.3 playlist save upgrade: "Save changes" writes the queue back over the playlist it came from (Keep playing's own songs left out); edits clear

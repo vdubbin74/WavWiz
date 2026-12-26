@@ -402,6 +402,8 @@ public sealed class CdRipService
         var album = (b.Str("album") ?? "Unknown Album").Trim();
         var artist = (b.Str("artist") ?? "Unknown Artist").Trim();
         var year = (b.Str("year") ?? "").Trim();
+        var genre = (b.Str("genre") ?? "").Trim();   // Dec 26 2026 (Trevor): Genre field on the CD ripper, written into each ripped file
+        if (genre.Length > 60) genre = genre[..60];
         var dest = Path.Combine(root, Sanitize(artist), Sanitize(album));
         Directory.CreateDirectory(dest);
         var tracks = ParseTrackPicks(b);
@@ -414,7 +416,7 @@ public sealed class CdRipService
         lock (_l) { _busy = true; _jobId = id; _jobCts = cts; }
         RipLog($"start job {id} drive={drive} format={format}" + (quality != null ? $" quality={quality}" : "") + $" album=\"{album}\" artist=\"{artist}\" tracks={(tracks.Count > 0 ? tracks.Count : -1)}");
         _ev.Publish("rip", new { job = true, id, status = "queued" });
-        _ = Task.Run(() => RunJob(id, drive, format, quality, dest, album, artist, year, tracks, coverMbid, cts.Token));
+        _ = Task.Run(() => RunJob(id, drive, format, quality, dest, album, artist, year, tracks, coverMbid, cts.Token, genre));
         return (id, null);
     }
 
@@ -463,7 +465,7 @@ public sealed class CdRipService
         return list;
     }
 
-    async Task RunJob(long id, string drive, string format, string? quality, string dest, string album, string artist, string year, List<(int N, string Title, string? Artist)> picks, string coverMbid, CancellationToken ct)
+    async Task RunJob(long id, string drive, string format, string? quality, string dest, string album, string artist, string year, List<(int N, string Title, string? Artist)> picks, string coverMbid, CancellationToken ct, string genre = "")
     {
         var helper = FindCddaHelper() ?? throw new InvalidOperationException(Receivers.HelperHints.MissingDetail("wavwiz-cdda", Receivers.HelperHints.CddaDefaultPath(AppContext.BaseDirectory, OperatingSystem.IsWindows())) + " " + Receivers.HelperHints.CddaFix(OperatingSystem.IsWindows()));
         try
@@ -519,13 +521,13 @@ public sealed class CdRipService
                     var outName = $"{c.N:00} - {Sanitize(c.Title)}.{ext}";
                     var outFile = Path.Combine(dest, outName);
                     UpdateJob(id, "ripping", (done - 1 + 0.88) / chosen.Count, $"Encoding track {done} of {chosen.Count} to {format.ToUpperInvariant()}", done, chosen.Count, null);
-                    if (format == "wav" && string.IsNullOrEmpty(year) && cover == null)
+                    if (format == "wav" && string.IsNullOrEmpty(year) && string.IsNullOrEmpty(genre) && cover == null)   // a plain copy carries no tags, so a Genre means the WAV goes through FFmpeg
                     {
                         File.Copy(wav, outFile, true);
                     }
                     else
                     {
-                        var args = FfmpegEncodeArgs(wav, outFile, codecArgs, album, c.Artist ?? artist, artist, c.Title, year, c.N, trackCount, cover);
+                        var args = FfmpegEncodeArgs(wav, outFile, codecArgs, album, c.Artist ?? artist, artist, c.Title, year, c.N, trackCount, cover, genre);
                         if (!await RunFfmpegAsync(args, TimeSpan.FromMinutes(10), ct).ConfigureAwait(false))
                             throw new InvalidOperationException($"FFmpeg could not encode track {c.N} to {format}.");
                     }
@@ -601,10 +603,11 @@ public sealed class CdRipService
         return Math.Clamp(packed / 0.85, 0, 0.98);
     }
 
-    public static string FfmpegEncodeArgs(string wav, string outFile, string codecArgs, string album, string artist, string albumArtist, string title, string year, int track, int total, string? cover)
+    public static string FfmpegEncodeArgs(string wav, string outFile, string codecArgs, string album, string artist, string albumArtist, string title, string year, int track, int total, string? cover, string? genre = null)
     {
         var meta = $"-metadata title=\"{Escape(title)}\" -metadata artist=\"{Escape(artist)}\" -metadata album_artist=\"{Escape(albumArtist)}\" -metadata album=\"{Escape(album)}\" -metadata track=\"{track}/{total}\"";
         if (!string.IsNullOrWhiteSpace(year)) meta += $" -metadata date=\"{Escape(year)}\"";
+        if (!string.IsNullOrWhiteSpace(genre)) meta += $" -metadata genre=\"{Escape(genre)}\"";
         if (string.IsNullOrEmpty(cover))
             return $"-hide_banner -nostats -y -i \"{wav}\" {codecArgs} {meta} \"{outFile}\"";
         return $"-hide_banner -nostats -y -i \"{wav}\" -i \"{cover}\" -map 0:a -map 1:v -c:v mjpeg -disposition:v attached_pic {codecArgs} {meta} \"{outFile}\"";

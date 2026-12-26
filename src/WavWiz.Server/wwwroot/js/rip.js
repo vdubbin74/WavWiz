@@ -83,9 +83,11 @@ export function ripPage(model, act = {}) {
   const artist = h('input', { type: 'text', class: 'rip-artist', placeholder: 'Artist', maxlength: 120, value: m.artist || '', disabled: ripping, title: ripping ? lockTitle : '', oninput: ev => act.onArtist && act.onArtist(ev.target.value) });
   const album = h('input', { type: 'text', class: 'rip-album', placeholder: 'Album', maxlength: 120, value: m.album || '', disabled: ripping, title: ripping ? lockTitle : '', oninput: ev => act.onAlbum && act.onAlbum(ev.target.value) });
   const year = h('input', { type: 'text', class: 'rip-year', placeholder: 'Year', maxlength: 4, inputmode: 'numeric', value: m.year || '', disabled: ripping, title: ripping ? lockTitle : '', oninput: ev => act.onYear && act.onYear(ev.target.value) });
+  // Dec 26 2026 (Trevor: "Yes genre needs added"): Genre sits beside Year and is written into every ripped file.
+  const genre = h('input', { type: 'text', class: 'rip-genre', placeholder: 'Genre', maxlength: 60, value: m.genre || '', disabled: ripping, title: ripping ? lockTitle : '', oninput: ev => act.onGenre && act.onGenre(ev.target.value) });
 
   const coverEl = h('div', { class: 'rip-cover' + (cover ? '' : ' empty'), 'aria-hidden': cover ? null : 'true' },
-    cover ? h('img', { src: cover, alt: '' }) : h('span', { class: 'rip-cover-ph' }, '♪'));
+    cover ? h('img', { src: cover, alt: '' }) : (() => { const ph = h('span', { class: 'rip-cover-ph' }); ph.innerHTML = '<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/></svg>'; return ph; })());
 
   const matchPick = matches.length > 1 ? wsel({ 'aria-label': 'Matching album', disabled: ripping, title: ripping ? lockTitle : '', onchange: ev => act.onMatch && act.onMatch(ev.target.value) },
     matches.map(x => h('option', { value: x.id, selected: x.id === m.matchId }, [x.artist, x.album, x.year].filter(Boolean).join(' — ')))) : null;
@@ -107,7 +109,7 @@ export function ripPage(model, act = {}) {
   const startBtn = h('button', { type: 'button', class: 'btn primary', disabled: ripping || !ready || !tracks.some(tr => tr.selected !== false), title: startWhy,
     onclick: () => act.onStart && act.onStart({
       drive: drive.value, ...formatPayload(format.value, quality.value),
-      artist: artist.value, album: album.value, year: year.value, coverMbid: m.coverMbid || null,
+      artist: artist.value, album: album.value, year: year.value, genre: genre.value, coverMbid: m.coverMbid || null,
       tracks: tracks.filter(tr => tr.selected !== false).map(tr => ({ n: tr.n, title: tr.title, artist: tr.artist }))
     }) }, 'Start rip');
 
@@ -148,14 +150,15 @@ export function ripPage(model, act = {}) {
           h('div', { class: 'rip-meta' },
             h('div', { class: 'field' }, h('label', null, 'Drive'), drive),
             matchPick ? h('div', { class: 'field' }, h('label', null, 'Matching album'), matchPick) : null,
-            h('div', { class: 'field' }, h('label', null, 'Artist'), artist),
-            h('div', { class: 'field' }, h('label', null, 'Album'), album),
+            h('div', { class: 'field rip-wide' }, h('label', null, 'Artist'), artist),
+            h('div', { class: 'field rip-wide' }, h('label', null, 'Album'), album),
             h('div', { class: 'rip-meta-row' },
               h('div', { class: 'field' }, h('label', null, 'Year'), year),
-              h('div', { class: 'field' }, h('label', null, 'Format'), format),
-              fmt === 'mp3' ? h('div', { class: 'field rip-qual' }, h('label', null, 'MP3 quality'), quality) : null)))),
+              h('div', { class: 'field' }, h('label', null, 'Genre'), genre)),
+            h('div', { class: 'field rip-format-field' }, h('label', null, 'Format'), format),
+            fmt === 'mp3' ? h('div', { class: 'field rip-qual rip-format-field' }, h('label', null, 'MP3 quality'), quality) : null))),
       h('div', { class: 'card rip-trackcard' },
-        h('h3', { class: 'rip-track-h' }, 'Tracks'),
+        h('h3', { class: 'rip-track-h' }, 'Tracks', tracks.length ? h('span', { class: 'dim small rip-track-n' }, `${tracks.length} song${tracks.length === 1 ? '' : 's'}`) : null),
         trackRows,
         h('div', { class: 'rip-actions' }, startBtn, retryBtn, cancelBtn))),
     h('div', { class: 'rip-jobs' },
@@ -204,7 +207,7 @@ export function ripView(S) {
   const state = {
     admin: S.auth.role === 'admin',
     drives: [], formats: [], qualities: [], format: 'flac', quality: 'v0',
-    drive: '', artist: '', album: '', year: '', cover: null, coverMbid: null,
+    drive: '', artist: '', album: '', year: '', genre: '', cover: null, coverMbid: null,
     tracks: [], matches: [], matchId: null, disc: null, job: null, jobs: [], note: '', looking: false,
     followJobId: null, dismissedJobIds: new Set()
   };
@@ -228,6 +231,7 @@ export function ripView(S) {
     onArtist: v => { state.artist = v; dirty = true; },
     onAlbum: v => { state.album = v; dirty = true; },
     onYear: v => { state.year = v; dirty = true; },
+    onGenre: v => { state.genre = v; dirty = true; },
     onMatch: id => { const m = state.matches.find(x => x.id === id); if (m) { applyMatch(m); paint(); } },
     onTrackTitle: (i, v) => { if (state.tracks[i]) { state.tracks[i].title = v; dirty = true; } },
     onTrackSel: (i, on) => { if (state.tracks[i]) state.tracks[i].selected = on; paint(); },
@@ -303,12 +307,12 @@ export function ripView(S) {
           state.cover = d.cover || null;
         } else {
           state.tracks = []; state.matches = []; state.cover = null; state.coverMbid = null;
-          if (!dirty) { state.artist = ''; state.album = ''; state.year = ''; }
+          if (!dirty) { state.artist = ''; state.album = ''; state.year = ''; state.genre = ''; }
         }
       } else if (!d.ready) {
         /* disc ejected mid-edit: clear only if not ripping */
         if (!state.jobs.some(j => isLiveJob(j))) {
-          dirty = false; state.tracks = []; state.matches = []; state.cover = null; state.artist = ''; state.album = ''; state.year = '';
+          dirty = false; state.tracks = []; state.matches = []; state.cover = null; state.artist = ''; state.album = ''; state.year = ''; state.genre = '';
         }
       }
     } catch (e) { state.note = e.message; }
@@ -345,7 +349,7 @@ export function ripView(S) {
     }
     else if (d.disc === 'ejected') {
       const live = (state.jobs || []).some(j => isLiveJob(j));
-      if (!live) { dirty = false; state.disc = { ready: false }; state.tracks = []; state.matches = []; state.cover = null; state.artist = ''; state.album = ''; state.year = ''; state.note = ''; paint(); }
+      if (!live) { dirty = false; state.disc = { ready: false }; state.tracks = []; state.matches = []; state.cover = null; state.artist = ''; state.album = ''; state.year = ''; state.genre = ''; state.note = ''; paint(); }
     }
     if (d.job) loadJobs();
   };

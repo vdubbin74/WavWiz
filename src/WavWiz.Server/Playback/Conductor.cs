@@ -7,7 +7,7 @@ namespace WavWiz.Server.Playback;
 public enum PlayState { Stopped, Playing, Paused }
 
 public sealed record NowPlaying(string State, int Index, long PositionMs, long DurationMs, QueueItem? Item, string? LiveTitle, string? Notice, bool Shuffle, string Repeat, long Version, int NextIndex = -1, QueueItem? NextTrack = null,
-    string? LiveArtist = null, string? LiveSong = null, bool LiveArt = false, int? LiveKbps = null, string? LiveCodec = null);   // 0.8.3: LiveKbps/LiveCodec = the stream's own rate and codec; 0.6.8-#8: radio song artist/title; LiveArt = a song picture is at /art/radio/{id}/live
+    string? LiveArtist = null, string? LiveSong = null, bool LiveArt = false, int? LiveKbps = null, string? LiveCodec = null, bool ManualOrder = false);   // Dec 26 2026: ManualOrder = Up next was reordered by hand, so clients show the stored order instead of listing the shuffle pick first   // 0.8.3: LiveKbps/LiveCodec = the stream's own rate and codec; 0.6.8-#8: radio song artist/title; LiveArt = a song picture is at /art/radio/{id}/live
 
 /// <summary>
 /// Owns the queue and the house stream (spec 5.1, 10). One lock serializes the StreamEngine (single-threaded by contract); a 10 ms timer pumps it.
@@ -469,14 +469,18 @@ public sealed class Conductor : IDisposable
             if (_queue.Count > 0) CurrentIndexNoLock();
             lock (_shl) { _picked = null; if (on) { _played.Clear(); if (_index >= 0 && _index < _queue.Count) _played.Add(_queue[_index].Id); } }
             if (_source != null) _source.Picker = on ? PickNext : null;
+            _manualOrder = false; _manualCurId = -1; _manualPickId = -1;   // shuffle changed: a manual Up next order no longer holds
             Bump(); Pub("queue"); Pub("now");
         }
     }
 
     // ---- 0.4.2 shuffle state (per zone queue): the ids played in this cycle, the history stack of what actually played, the pre-picked next song ----
     private readonly object _shl = new(); private readonly HashSet<long> _played = new(); private readonly List<long> _history = new(); private long _curNoted = -1; private (long Cur, long Pick)? _picked;
+    // Dec 26 2026 (Trevor: "If it was reordered it should reorder it on the server side"): after a manual reorder with shuffle on, every client shows the stored upcoming order.
+    // The hold is the current song id and the shuffle pick id at that moment; it ends when either changes, or shuffle is turned off.
+    private bool _manualOrder; private long _manualCurId = -1, _manualPickId = -1;
     public const int HistoryMax = 500;
-    private void ResetShuffleState() { lock (_shl) { _played.Clear(); _history.Clear(); _curNoted = -1; _picked = null; } }
+    private void ResetShuffleState() { lock (_shl) { _played.Clear(); _history.Clear(); _curNoted = -1; _picked = null; } _manualOrder = false; _manualCurId = -1; _manualPickId = -1; }
     /// <summary>The song now playing is recorded once (history stack + played set), whatever started it: auto-advance, Next, a click in the list.</summary>
     private void NoteCurrent()
     {
@@ -611,8 +615,31 @@ public sealed class Conductor : IDisposable
         var live = item?.Kind == "radio" ? RadioLive.Parse(_liveTitle ?? _radio?.NowPlaying) : null;   // 0.6.8-#8
         return new NowPlaying(state, idx, pos, item?.DurationMs ?? 0, item, live?.Display, _notice, _shuffle, _repeat.ToString().ToLowerInvariant(), Interlocked.Read(ref _version),
             nx, nx >= 0 && nx < _queue.Count ? _queue[nx] : null, live?.Artist, live?.Title, live?.ArtUrl != null,
-            item?.Kind == "radio" && _radio?.StreamKbps is > 0 and var kb ? kb : null, item?.Kind == "radio" ? _radio?.StreamCodec : null);
+            item?.Kind == "radio" && _radio?.StreamKbps is > 0 and var kb ? kb : null, item?.Kind == "radio" ? _radio?.StreamCodec : null,
+            ManualOrderHeldNoLock(idx, nx));
     }
+    /// <summary>Dec 26 2026: true while a manual reorder of Up next should be shown in stored order. Ends when the current song, the shuffle pick, or shuffle changes.</summary>
+    private bool ManualOrderHeldNoLock(int idx, int nx)
+    {
+        if (!_manualOrder || !_shuffle || idx < 0 || idx >= _queue.Count || nx < 0 || nx >= _queue.Count) return false;
+        return _queue[idx].Id == _manualCurId && _queue[nx].Id == _manualPickId;
+    }
+    /// <summary>Remember that Up next was reordered by hand, for the current song and the current shuffle pick.</summary>
+    public bool HoldManualOrder()
+    {
+        lock (_l)
+        {
+            if (!_shuffle || _queue.Count == 0) return false;
+            int idx = _state == PlayState.Playing ? CurrentIndexNoLock() : _index;
+            if (idx < 0 || idx >= _queue.Count) return false;
+            int nx = UpcomingNoLock(idx);
+            if (nx < 0 || nx >= _queue.Count) return false;
+            _manualOrder = true; _manualCurId = _queue[idx].Id; _manualPickId = _queue[nx].Id;
+            Bump(); Pub("queue"); Pub("now");
+            return true;
+        }
+    }
+
     /// <summary>0.4.9 F73: the song that will really play when this one ends - the server is the source of truth for "Up next". Shuffle: the remembered
     /// pick (made now if there is none yet; the same pick the gapless pre-open, the auto-advance and Next use). Off: the list neighbour (Repeat All wraps).
     /// Repeat One repeats the current song. -1 = nothing follows.</summary>
@@ -641,7 +668,7 @@ public sealed class Conductor : IDisposable
             int[] played, hist; lock (_shl) { played = real.Select((q, i) => (q, i)).Where(x => _played.Contains(x.q.Id)).Select(x => x.i).ToArray(); hist = _history.Select(h => real.FindIndex(q => q.Id == h)).Where(i => i >= 0).ToArray(); }
             int pick = -1; lock (_shl) if (_shuffle && _picked is { } pk && np.Item != null && pk.Cur == np.Item.Id) pick = real.FindIndex(q => q.Id == pk.Pick);   // 0.4.9 F73: the advertised next song survives a restart
             var pl = _plLink is { } lk ? new { id = lk.Id, name = lk.Name, kind = lk.Kind, edited = lk.Edited } : null;   // 0.8.3: the source playlist survives a restart / undo
-            return System.Text.Json.JsonSerializer.Serialize(new { v = 2, index = idx, posMs = np.State == "stopped" ? 0 : np.PositionMs, shuffle = _shuffle, played, hist, pick, items, pl });
+            return System.Text.Json.JsonSerializer.Serialize(new { v = 2, index = idx, posMs = np.State == "stopped" ? 0 : np.PositionMs, shuffle = _shuffle, played, hist, pick, items, pl, manual = np.ManualOrder });
         }
     }
     /// <summary>0.4.1: a removed zone's saved queue goes with it, so a new zone that reuses the id starts empty.</summary>
@@ -699,6 +726,7 @@ public sealed class Conductor : IDisposable
                         if (root.TryGetProperty("hist", out var hs) && hs.ValueKind == System.Text.Json.JsonValueKind.Array) foreach (var e in hs.EnumerateArray()) if (posToList.TryGetValue(e.GetInt32(), out var li)) _history.Add(_queue[li].Id);
                         if (_shuffle) _played.Add(_queue[_index].Id);
                         if (_shuffle && root.TryGetProperty("pick", out var pk) && pk.ValueKind == System.Text.Json.JsonValueKind.Number && posToList.TryGetValue(pk.GetInt32(), out var pli) && pli != _index) { _picked = (_queue[_index].Id, _queue[pli].Id); _curNoted = _queue[_index].Id; }
+                        if (_shuffle && root.TryGetProperty("manual", out var man) && man.ValueKind == System.Text.Json.JsonValueKind.True && _picked is { } mp) { _manualOrder = true; _manualCurId = mp.Cur; _manualPickId = mp.Pick; }
                     }
                 }
                 catch { _shuffle = false; }

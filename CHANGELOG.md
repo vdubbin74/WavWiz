@@ -8,6 +8,21 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.9.3] - 2026-12-26 (beta)
+
+Fixes since 0.9.2.
+
+### Changed
+
+- **CD ripper.** The page layout was redone, with a Genre field that is saved into the ripped files. The page stays scrollable as the track list grows.
+
+### Fixed
+
+- **Phone Now Playing.** The ring no longer shows behind the visualizers.
+- **Queue volume** on the phone no longer says "queue not found".
+- **Sleep timer** shows which choice is selected. Sleep Off and End of song work on the queue being viewed, including when there is no Main Queue.
+- **Queue reorder.** A manual queue reorder is kept on the server, including with shuffle on.
+
 ## [0.9.2] - 2026-12-26 (beta)
 
 The first public release of the new WavWiz desktop and iPhone layout. It follows 0.8.4.

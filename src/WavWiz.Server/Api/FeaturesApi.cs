@@ -71,7 +71,7 @@ public static class FeaturesApi
         g.MapPost("/alarm/snooze", () => { var err = s.Schedules.Snooze(); return err != null ? Ext.Bad(err, 409) : Results.Json(s.Schedules.AlarmState()); }).Req(Role.Control);
         g.MapPost("/alarm/stop", () => { var err = s.Schedules.StopAlarm(); return err != null ? Ext.Bad(err, 409) : Results.Json(new { ok = true }); }).Req(Role.Control);
         g.MapGet("/sleep", () => Results.Json(s.Sleep.State())).Req(Role.View);
-        g.MapPost("/sleep", async (HttpContext c) => { var b = await c.Request.Body(); var err = s.Sleep.Set(b.Str("mode"), b.Num("minutes"), b.LongList("zoneIds"), b.Str("zoneKey"), SleepKeys(b)); return err != null ? Ext.Bad(err) : Results.Json(s.Sleep.State()); }).Req(Role.Control);
+        g.MapPost("/sleep", async (HttpContext c) => { var b = await c.Request.Body(); var err = s.Sleep.Set(b.Str("mode"), b.Num("minutes"), b.LongList("zoneIds"), b.Str("zoneKey"), SleepKeys(b), b.Str("queueId")); return err != null ? Ext.Bad(err) : Results.Json(s.Sleep.State()); }).Req(Role.Control);
 
         // ---- B6 radio finder ----
         g.MapGet("/radio/finder/search", async (string? name, string? tag, string? country, int? limit) =>

@@ -1,7 +1,7 @@
 // THE one place the Premium UI reads its product name. Rename here (and WavWizInfo.ProductName on the server) to ship as plain "WavWiz" 1.0.0.
 export const PRODUCT = {
   name: 'WavWiz',
-  display: v => 'WavWiz ' + (v || '0.9.2'),
+  display: v => 'WavWiz ' + (v || '0.9.3'),
 };
 
 // HWMP-115 (Dec 20 2026, Trevor: "the left main menu should follow the theme too including the WavWiz logo like it used to on the old app"):
