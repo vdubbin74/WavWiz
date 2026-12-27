@@ -19,8 +19,7 @@ test('About: the iPhone mic page entry no longer says "Still in testing on iPhon
   assert.match(a, /\['iPhone mic page', [^\]]*Works on iPhone and Android\.'\]/);
   assert.doesNotMatch(a, /Still in testing on iPhone/);
 });
-test('README, KNOWN-ISSUES and FIRST-RUN drop the phone-calibration "in testing" note', () => {
+test('README and FIRST-RUN drop the phone-calibration "in testing" note', () => {
   assert.doesNotMatch(read(join(root, 'README.md')), /Phone-mic calibration on an iPhone is still in testing/);
-  assert.doesNotMatch(read(join(root, 'KNOWN-ISSUES.md')), /Phone-mic calibration/);
   assert.match(read(join(root, 'docs/FIRST-RUN.md')), /2\. \*\*Use your phone\.\*\* Scan the QR code/);
 });

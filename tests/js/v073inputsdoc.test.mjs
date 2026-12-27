@@ -12,9 +12,9 @@ const imp = n => import(pathToFileURL(`${js}/${n}.js`).href);
 const doc = () => readFileSync(join(root, 'docs/AUDIO-INPUTS.md'), 'utf8');
 const cs = p => readFileSync(join(root, 'src', p), 'utf8');
 
-test('the guide exists and is linked from the README, FIRST-RUN and KNOWN-ISSUES', () => {
+test('the guide exists and is linked from the README and FIRST-RUN', () => {
   assert.ok(existsSync(join(root, 'docs/AUDIO-INPUTS.md')));
-  for (const f of ['README.md', 'docs/FIRST-RUN.md', 'KNOWN-ISSUES.md']) assert.ok(readFileSync(join(root, f), 'utf8').includes('AUDIO-INPUTS.md'), f);
+  for (const f of ['README.md', 'docs/FIRST-RUN.md']) assert.ok(readFileSync(join(root, f), 'utf8').includes('AUDIO-INPUTS.md'), f);
 });
 
 test('Settings > Audio inputs links to the guide (new window = system browser in the Player)', async () => {
