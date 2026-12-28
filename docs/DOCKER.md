@@ -116,7 +116,7 @@ Restarting the container reopens the 15-minute window. The file is deleted once 
 ## Data volume `/data`
 
 Settings, library DB (`wavwiz.db`), backups, HTTPS CA, logs, `claim.txt`, and `secret.key`.
-`secret.key` (0600) encrypts saved passwords (remote Subsonic/Navidrome logins) with AES-256-GCM. This is weaker than Windows DPAPI: anyone who can read `/data` can decrypt them. Protect the volume.
+`secret.key` (0600) encrypts saved passwords (remote Subsonic/Navidrome logins) and Jellyfin sign-in tokens with AES-256-GCM. This is weaker than Windows DPAPI: anyone who can read `/data` can decrypt them. Protect the volume.
 
 ## Local speakers (0.7.0)
 
