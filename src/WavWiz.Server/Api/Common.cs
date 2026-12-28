@@ -50,7 +50,8 @@ public sealed class Services
     public Dlna.DlnaOutputs? DlnaOut;   // 0.8.0 DLNA / UPnP speakers
     public readonly System.Collections.Concurrent.ConcurrentDictionary<string, WavWiz.Core.Dlna.DlnaDevice> DlnaFound = new();
     public Library.NasLogon? Nas;      // 0.1.3
-    public Library.SubsonicService? Remote;      // F164 remote libraries (Subsonic / OpenSubsonic client)
+    public Library.RemoteLibraryHub? Remote;     // F164 / Jellyfin remote libraries (Subsonic + Jellyfin hub)
+    public Features.JellyfinPlayReporter? JfPlay;
     public WavWiz.Core.Discovery.ServerBeacon Beacon()
     {
         var raw = Cfg.BindAddress.Trim('[', ']');

@@ -24,6 +24,7 @@ import { installShare5 } from './share5.js';
 import { installBk5 } from './bk5.js';
 import { installLib5 } from './lib5.js';
 import { createLibCache } from './libcache.js';
+import { visibleRemoteHome, renderRemoteHome, remoteHomeShelfInfo } from './homeremote.js';
 import { arrowState, scrollStep, favoriteAlbums, genreCards, yearCards, playlistCards, recentStations, HOME_MAX } from './homerows.js';
 import { installRadd5 } from './radd5.js';
 import { installRate5 } from './rate5.js';
@@ -101,7 +102,7 @@ const H = document.documentElement;
 export const isPhone = () => H.classList.contains('handset');
 
 // ------------------------------------------------------------------ state
-const S = { auth: null, groups: [], devices: [], now: null, qstate: null, activeQueue: localStorage.getItem('pm.queue') || 'default', spkOpen: false, spkExp: {}, spkDetail: null, zSub: 'zones', zCol: {}, openSpk: null, qView: null, queue: [], scenes: [], schedules: [], sleep: null, history: [], albums: [], playlists: [], radio: [], inputs: [], status: null,
+const S = { auth: null, groups: [], devices: [], now: null, qstate: null, activeQueue: localStorage.getItem('pm.queue') || 'default', spkOpen: false, spkExp: {}, spkDetail: null, zSub: 'zones', zCol: {}, openSpk: null, openPl: null, qView: null, queue: [], scenes: [], schedules: [], sleep: null, history: [], albums: [], playlists: [], radio: [], inputs: [], status: null,
   zone: localStorage.getItem('pm.zone') || null, route: 'home', sub: {}, libTab: 'music', libPill: 'albums', setGroup: 'zones', adv: false, open: null, pos: 0, posAt: 0 };
 S.tipFirst = !localStorage.getItem('pm.tipSeen');   // the talk tip shows by itself once, then only on hover
 if (S.tipFirst) { localStorage.setItem('pm.tipSeen', '1'); setTimeout(() => { S.tipFirst = false; document.querySelectorAll('.tip').forEach(t => t.classList.add('hidden')); }, 8000); }
@@ -441,6 +442,56 @@ const HRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if
 let homeArrowRaf = 0;
 document.addEventListener('scroll', ev => { const t = ev.target; if (t && t.nodeType === 1 && t.classList.contains('hrow') && !homeArrowRaf) homeArrowRaf = requestAnimationFrame(() => { homeArrowRaf = 0; syncHomeArrows(); }); }, true);
 addEventListener('resize', () => { if (!homeArrowRaf) homeArrowRaf = requestAnimationFrame(() => { homeArrowRaf = 0; syncHomeArrows(); }); });
+// Dec 27 2026 (Trevor: "if I keep hitting the button to scroll it seems to freeze and only scroll a little bit"):
+// a Home redraw (for example when newly shown covers load) puts every scrolled row back to its saved sideways position, and writing
+// scrollLeft stops a smooth slide even when the value is the same. Also, a new smooth scrollBy counts from wherever the row is right now,
+// so a press during the previous slide aimed less than a full page past the last stop. Now each arrow press aims one page past the place
+// the previous press was heading (while that slide is unfinished), and if a redraw stops a slide short of its target, the slide is
+// started again toward that same target. One press on a resting row still slides one page, as before. Dragging, swiping, wheeling or
+// key-scrolling the row drops the target.
+const hArrowGoal = new Map();   // shelf id -> scrollLeft the arrow slide is heading for
+const hArrowBehavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+const hArrowMax = row => Math.max(0, row.scrollWidth - row.clientWidth);
+const hShelfKey = row => row.closest('.hshelf')?.dataset.shelf || '';
+function hArrowPress(row, dir) {
+  const sid = hShelfKey(row), max = hArrowMax(row), goal = sid ? hArrowGoal.get(sid) : undefined;
+  const pending = goal != null && Math.abs(row.scrollLeft - goal) > 2;
+  const base = pending ? Math.max(0, Math.min(max, goal)) : row.scrollLeft;
+  const target = Math.max(0, Math.min(max, base + dir * scrollStep(row.clientWidth)));
+  if (sid) { if (Math.abs(target - row.scrollLeft) <= 2 && !pending) hArrowGoal.delete(sid); else hArrowGoal.set(sid, target); }
+  row.scrollTo({ left: target, behavior: hArrowBehavior() });
+}
+if (!window.__pmHArrowCancel) {
+  window.__pmHArrowCancel = true;
+  const cancelFrom = e => { const row = e.target.closest?.('.hrow'); const sid = row && hShelfKey(row); if (sid) hArrowGoal.delete(sid); };
+  document.addEventListener('wheel', cancelFrom, { capture: true, passive: true });
+  document.addEventListener('pointerdown', cancelFrom, true);
+  document.addEventListener('touchstart', cancelFrom, { capture: true, passive: true });
+  document.addEventListener('keydown', e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) cancelFrom(e); }, true);
+  // once the slide has arrived, forget the target, so a later move of the row (for example Home putting a shelf back where it was) is not pulled back
+  document.addEventListener('scroll', e => { const row = e.target; if (!hArrowGoal.size || !row || row.nodeType !== 1 || !row.classList.contains('hrow')) return;
+    const sid = hShelfKey(row), goal = sid ? hArrowGoal.get(sid) : undefined; if (goal != null && Math.abs(row.scrollLeft - goal) <= 2) hArrowGoal.delete(sid); }, true);
+}
+function resumeHomeArrowSlides() {
+  if (!hArrowGoal.size || isPhone()) return;
+  const seen = [];
+  document.querySelectorAll('.hshelf[data-shelf] .hrow').forEach(row => {
+    const sid = hShelfKey(row); if (!sid || !hArrowGoal.has(sid)) return;
+    const target = Math.max(0, Math.min(hArrowMax(row), hArrowGoal.get(sid))); hArrowGoal.set(sid, target);
+    if (Math.abs(row.scrollLeft - target) <= 2) { hArrowGoal.delete(sid); return; }
+    seen.push([sid, row.scrollLeft]);
+  });
+  if (!seen.length) return;
+  // a moment later: if the row has not moved, the redraw stopped its slide, so slide on to the target
+  setTimeout(() => { for (const [sid, was] of seen) {
+    if (!hArrowGoal.has(sid)) continue;
+    const row = [...document.querySelectorAll('.hshelf[data-shelf] .hrow')].find(r => hShelfKey(r) === sid); if (!row) continue;
+    const target = hArrowGoal.get(sid);
+    if (Math.abs(row.scrollLeft - target) <= 2) { hArrowGoal.delete(sid); continue; }
+    if (Math.abs(row.scrollLeft - was) > 2) continue;
+    row.scrollTo({ left: target, behavior: hArrowBehavior() });
+  } }, 60);
+}
 function homeArtWatch(r) { r.querySelectorAll('.hc .art[data-hk]').forEach(el => { if (HOME.art.has(el.dataset.hk)) return; if (HIO) HIO.observe(el); else { HOME.art.add(el.dataset.hk); el.style.setProperty('--cover', jsCss(HOME.cov.get(el.dataset.hk)) || ART_FB); } }); }
 function hCard(al, t3, badge) {
   const k = (al.artist || '') + '\u001f' + (al.album || ''); HOME.cov.set(k, albumArt(al));
@@ -495,6 +546,7 @@ function hNewRows() {
     (rst.length ? hShelf('recentradio', 'Recent radio stations', 'Your saved stations, recently played first', rst.map(hRadioCard), true) : '') +
     (gen.length ? hShelf('genres', 'Genres', 'Browse your library by genre', gen.map(x => hCatCard('genre', x)), true) : '') +
     (yrs.length ? hShelf('years', 'Years', 'Browse your library by release year', yrs.map(x => hCatCard('year', x)), true) : '') +
+    remoteHomeHtml() +
     (pls.length ? hShelf('playlists', 'Your playlists', 'Playlists you made or imported', pls.map(hPlCard), true) : '');
 }
 function hShelf(id, title, sub, cards, all, empty) {
@@ -519,7 +571,51 @@ function homeShelves() {
     hShelf('smart', 'Your smart playlists', 'Fill themselves from rules', (HOME.smart || []).map(hSmart), true) + hNewRows() + '</div>';
 }
 const HLISTS = { jump: ['Jump back in', d => d.jump], onRepeat: ['On repeat', d => d.onRepeat], topRated: ['Top rated', d => d.topRated], rediscover: ['Rediscover', d => d.rediscover], stale: ['Haven’t heard in a while', d => d.stale] };
+// Dedicated remote Home sections. Loading is independent of the local shelves and never shows a placeholder.
+const HREMOTE = { sections: [], at: 0, busy: false, again: false, started: false };
+async function loadHomeRemote(force = false) {
+  if (HREMOTE.busy) { if (force) HREMOTE.again = true; return; }
+  if (!force && HREMOTE.started && Date.now() - HREMOTE.at < 20000) return;
+  HREMOTE.busy = true; HREMOTE.started = true;
+  let next = [];
+  try { const r = await fetchJson('/remote/home', { timeout: 15000 }); next = visibleRemoteHome(r?.sections); } catch { next = []; }
+  const changed = JSON.stringify(next) !== JSON.stringify(HREMOTE.sections);
+  HREMOTE.sections = next; HREMOTE.at = Date.now(); HREMOTE.busy = false;
+  if (changed && (S.route === 'home' || (S.route === 'library' && S.libList?.remote))) render();
+  if (HREMOTE.again) {
+    HREMOTE.again = false;
+    if (S.route === 'home' || (S.route === 'library' && S.libList?.remote)) loadHomeRemote(true);
+    else HREMOTE.started = false;
+  }
+}
+function remoteHomeHtml() {
+  if (!HREMOTE.started) queueMicrotask(() => { if (!HREMOTE.started) loadHomeRemote(); });
+  return renderRemoteHome(HREMOTE.sections, { esc, I, cssUrl, fallback: ART_FB, hShelf, covers: HOME.cov, loaded: HOME.art, playedLabel, playsLabel, fmt });
+}
+function refreshHomeRemote() {
+  if (S.route === 'home' || (S.route === 'library' && S.libList?.remote)) loadHomeRemote(true);
+  else HREMOTE.started = false;
+}
+setInterval(() => { if (!document.hidden && (S.route === 'home' || (S.route === 'library' && S.libList?.remote))) loadHomeRemote(true); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHomeRemote(); });
+addEventListener('offline', () => {
+  if (!HREMOTE.sections.length) return;
+  HREMOTE.sections = [];
+  if (S.route === 'home' || (S.route === 'library' && S.libList?.remote)) render();
+});
+addEventListener('online', () => refreshHomeRemote());
+
 function homeSeeAll(id) {
+  if (String(id).startsWith('remote-')) {
+    for (const s of visibleRemoteHome(HREMOTE.sections)) for (const sh of s.shelves) {
+      if (id === 'remote-' + encodeURIComponent(s.id) + '-' + sh.key) {
+        S.libTab = 'music'; S.libTool = null; S.libSearch = null; go('library');
+        S.libList = { title: remoteHomeShelfInfo(s, sh.key)[0] + ' · ' + s.label, albums: [], remote: { sid: s.id, key: sh.key } };
+        render(); return;
+      }
+    }
+    return;
+  }
   if (id === 'recent') { S.libTab = 'music'; S.libPill = 'recent'; lib5?.clearFilter?.(); go('library'); return; }
   if (id === 'recentradio') { S.libTab = 'radio'; go('library'); return; }   // HWMP-180: See all opens the Radio library
   if (id === 'smart' || id === 'playlists') { S.libTab = 'playlists'; go('library'); return; }
@@ -531,6 +627,15 @@ function homeSeeAll(id) {
 // "See all" list: the shelf's albums as a normal Library album grid (play / queue / ••• work like any album tile).
 function libListBody() {
   const L = S.libList;
+  if (L.remote) {
+    if (RM.open) return rmOpenBody();
+    const s = visibleRemoteHome(HREMOTE.sections).find(x => x.id === L.remote.sid);
+    const sh = s?.shelves.find(x => x.key === L.remote.key);
+    const albums = sh ? sh.albums.map(a => ({ ...a, _sid: s.id, _label: s.label })) : [];
+    return '<div class="lb5crumb"><span class="chip" role="button" tabindex="0" data-go="home">‹ Home</span><b>' + esc(L.title) + '</b>' +
+      (albums.length ? '<span class="dim">' + albums.length + ' album' + (albums.length === 1 ? '' : 's') + '</span>' : '') + '</div>' +
+      (albums.length ? rmAlbumGrid(albums, true) : '');
+  }
   return '<div class="lb5crumb"><span class="chip" role="button" tabindex="0" data-go="home">‹ Home</span><b>' + esc(L.title) + '</b><span class="dim">' + L.albums.length + ' album' + (L.albums.length === 1 ? '' : 's') + '</span></div>' +
     (L.albums.length ? '<div class="agrid">' + L.albums.map(albumTile).join('') + '</div>' : '<div class="lb5empty">Nothing here yet.</div>');
 }
@@ -694,7 +799,6 @@ function pageZones() {
   const online = (S.devices || []).filter(d => d.connected).length;
   return '<div class="hd"><div><div class="eyebrow">Devices</div><h1>Devices</h1><div class="dim spg-sub">' + online + ' online · ' + total + ' total</div></div><div class="row zq-hd-acts" style="gap:10px;flex-wrap:wrap">' +
     (player5?.isPlayerApp?.() ? '' : '<div class="glass dev zq-dev"><span class="dot"></span><span>This device:</span><div class="seg"><span class="' + (remote ? '' : 'on') + '" data-act="remote" data-v="0">Plays audio</span><span class="' + (remote ? 'on' : '') + '" data-act="remote" data-v="1">Control only</span></div></div>') +
-    pausePlayAllBtn(false) +
     '<button type="button" class="btn pri" data-act="addspk">' + I('plus', 14) + 'Add a device</button>' +
     '<button type="button" class="btn ghost" data-act="newzone">' + I('plus', 14) + 'New zone</button>' +
     '</div></div>' +
@@ -808,7 +912,7 @@ function libHeadInner(extra, src) {
   const songs = S.albums.reduce((a, x) => a + (x.tracks || 0), 0);
   const tabs = [['music', 'music', 'Music'], ['playlists', 'list', 'Playlists'], ['radio', 'radio', 'Radio'], ['inputs', 'sound', 'Inputs']];
   return '<div class="ph"><div><div class="eyebrow">Your music · ' + songs.toLocaleString('en-US') + ' songs</div><h1>Library</h1></div><div class="row libhrow" style="gap:10px">' + (src ? srcDropDesktop() : '') + srchPill('Songs, albums, artists') + '</div></div>' +
-    '<div class="top2"><div class="tabs2">' + tabs.map(([k, i, l]) => '<span class="' + (S.libTab === k ? 'on' : '') + '" data-lib="' + k + '">' + I(i) + l + '</span>').join('') + '</div><span class="ibtn libtools5" data-act="libtools" role="button" tabindex="0" aria-label="Library tools" title="Library tools">' + I('dots') + '</span>' + extra + '</div>';
+    '<div class="top2"><div class="tabs2">' + tabs.map(([k, i, l]) => '<span class="' + (S.libTab === k ? 'on' : '') + '" data-lib="' + k + '">' + I(i) + l + '</span>').join('') + '</div><span class="ibtn libtools5" data-act="libtools" role="button" tabindex="0" aria-label="Library tools" title="Library tools">' + I('sliders') + '</span>' + extra + '</div>';
 }
 const PILLS = [['artists', 'Artists'], ['albums', 'Albums'], ['genres', 'Genres'], ['years', 'Years'], ['recent', 'Recently added'], ['folders', 'Folders'], ['fav', I('heart', 13) + ' Favorites']];
 // Album tile (desktop and phone Library grids, lib5.js)
@@ -932,8 +1036,8 @@ function remoteBody() {
 // Dec 15 2026 (Trevor: albums would not open): the open remote artist / album page. It is the same page in every Source mode (Local, Remote, Local + Remote);
 // before, only Remote-only drew it, so a click in Local + Remote opened it behind the scenes and the grid just stayed.
 function rmOpenBody() {
-  const o = RM.open, back = t => '<span class="chip" role="button" tabindex="0" data-act="rmback">‹ ' + t + '</span>';
-  const parentLab = o.parent ? o.parent.title : o.kind === 'artist' ? 'Artists' : 'Back';
+  const o = RM.open, back = t => '<span class="back-lnk qd5-back" role="button" tabindex="0" data-act="rmback">‹ ' + t + '</span>';
+  const parentLab = o.parent ? o.parent.title : o.fromHome ? 'Home' : o.kind === 'artist' ? 'Artists' : 'Back';
   if (!o.data) return '<div class="lb5crumb">' + back(esc(parentLab)) + '<b>' + esc(o.title) + '</b></div><div class="empty">Loading…</div>';
   if (o.kind === 'artist') {
     const lst = (RM.data['artists:' + RM.sid] || []).concat(...Object.values(RM.data)), me = lst.find(x => x && x.id === o.id && x.name), photo = me?.artUrl ? [rmArt(me.artUrl), o.title] : null;
@@ -956,7 +1060,8 @@ function pmHero(o) {
   const cs = (o.covers || []).filter(Boolean), one = o.cover || (o.photo ? [o.photo[0], o.photo[1], ''] : cs.length === 1 ? cs[0] : null);
   const mosaic = !one && cs.length > 1, bg = one ? pmCell(one) : mosaic ? pmCycle(cs, 12).map(c => pmCell(c)).join('') : pmCell([ART_FB, o.title, '']);
   const cov = o.photo ? pmCell([o.photo[0], o.photo[1], ''], 'artist') : o.cover ? pmCell(o.cover) : cs.length > 3 ? pmCycle(cs, 4).map(c => pmCell(c)).join('') : pmCell(cs[0] || [ART_FB, o.title, '']);
-  return '<div class="pmh ' + o.kind + '"' + (o.attrs || '') + '><div class="pmh-bg' + (mosaic ? ' mos' : '') + '" aria-hidden="true">' + bg + '</div><div class="pmh-top">' + o.back + '</div>' +
+  // Dec 27 2026 (Trevor): the album / artist / playlist back link sits on its own line above the banner, plain text like the Queues back, not a pill inside the banner.
+  return (o.back ? '<div class="pmh-backline">' + o.back + '</div>' : '') + '<div class="pmh ' + o.kind + '"' + (o.attrs || '') + '><div class="pmh-bg' + (mosaic ? ' mos' : '') + '" aria-hidden="true">' + bg + '</div>' +
     '<div class="pmh-body"><div class="pmh-cov' + (o.photo ? ' rd' : !o.cover && !o.photo && cs.length > 3 ? ' mos4' : '') + '" aria-hidden="true">' + cov + '</div>' +
     '<div class="pmh-info"><div class="k">' + o.eyebrow + '</div><h1 title="' + esc(o.title) + '">' + esc(o.title) + '</h1><div class="s">' + o.meta + '</div>' + (o.acts ? '<div class="acts">' + o.acts + '</div>' : '') + '</div></div></div>';
 }
@@ -968,6 +1073,8 @@ function artistPhoto(name) {
   return undefined;
 }
 const artistPhotoCss = name => cssUrl('/api/v1/art/artist?name=' + encodeURIComponent(name) + '&size=640') + ',' + ART_FB;
+// Dec 27 2026 (Trevor): artist tiles (Library search results, Local + Remote Artists) put the saved artist photo on top of their album covers; 204 falls through.
+const artistTileCss = (name, covers) => artistPhotoCss(name) + ',' + covers;
 function albHead(o) {
   return pmHero({ kind: 'album', back: o.back, eyebrow: 'ALBUM' + (o.remote ? ' · REMOTE' : ''), title: o.title, cover: [o.cover, o.title, o.artist], acts: o.acts,
     attrs: ' data-artist="' + esc(o.artist) + '" data-album="' + esc(o.title) + '"',
@@ -976,8 +1083,8 @@ function albHead(o) {
 /** The song list of an album page: a table on the desktop, two-line rows on the phone. Every row opens the same menus as any song (••• button, right-click, long-press). */
 function albSongRows(rows) {
   const dots = '<span class="ibtn sm" role="button" tabindex="0" aria-label="More" title="More" data-act="songmenu">' + I('dots', 14) + '</span>';
-  if (isPhone()) return '<div class="srqlist albsongs">' + rows.map(r => '<div class="srqrow lb5r" role="button" tabindex="0" ' + r.attrs + '><span class="num">' + r.n + '</span><div class="grow"><b>' + esc(r.title) + '</b><small>' + esc(r.sub) + '</small></div><span class="dur">' + r.dur + '</span>' + dots + '</div>').join('') + '</div>';
-  return '<table class="lb5tbl albtbl"><tr><th>#</th><th>Title</th><th>Artist</th><th>Time</th><th></th></tr>' + rows.map(r => '<tr class="lb5r" role="button" tabindex="0" ' + r.attrs + '><td>' + r.n + '</td><td><b>' + esc(r.title) + '</b></td><td>' + esc(r.sub) + '</td><td>' + r.dur + '</td><td class="lb5a">' + dots + '</td></tr>').join('') + '</table>';
+  if (isPhone()) return '<div class="srqlist albsongs">' + rows.map(r => '<div class="srqrow lb5r' + (r.cls ? ' ' + r.cls : '') + '" role="button" tabindex="0" ' + r.attrs + '><span class="num">' + r.n + '</span><div class="grow"><b>' + esc(r.title) + '</b><small>' + esc(r.sub) + (r.badgeHtml || '') + '</small></div><span class="dur">' + r.dur + '</span>' + dots + '</div>').join('') + '</div>';
+  return '<table class="lb5tbl albtbl"><tr><th>#</th><th>Title</th><th>Artist</th><th>Time</th><th></th></tr>' + rows.map(r => '<tr class="lb5r' + (r.cls ? ' ' + r.cls : '') + '" role="button" tabindex="0" ' + r.attrs + '><td>' + r.n + '</td><td><b>' + esc(r.title) + '</b>' + (r.badgeHtml || '') + '</td><td>' + esc(r.sub) + '</td><td>' + r.dur + '</td><td class="lb5a">' + dots + '</td></tr>').join('') + '</table>';
 }
 // the local album page: tapping / clicking an album tile or row opens it (title, buttons, every song)
 const LAC = new Map();   // "artist\u001falbum" -> songs
@@ -992,7 +1099,7 @@ async function laOpen(artist, album) {
 function laBody() {
   const o = S.la, key = laKey(o), songs = LAC.get(key);
   const al = S.albums.find(x => x.album === o.album && x.artist === o.artist) || S.albums.find(x => x.album === o.album) || {};
-  const crumb = '<div class="lb5crumb"><span class="chip" role="button" tabindex="0" data-act="alback">‹ Back</span><b>' + esc(o.album) + '</b></div>', back = '<span class="chip" role="button" tabindex="0" data-act="alback">‹ Back</span>';
+  const crumb = '<div class="lb5crumb"><span class="back-lnk qd5-back" role="button" tabindex="0" data-act="alback">‹ Back</span><b>' + esc(o.album) + '</b></div>', back = '<span class="back-lnk qd5-back" role="button" tabindex="0" data-act="alback">‹ Back</span>';
   if (!songs) { laLoadSoon(o); return crumb + '<div class="empty">Loading…</div>'; }
   S.l5.alb = { key, ids: songs.map(t => t.id) };   // lib5 plays "from this song on" with these
   const mins = Math.max(1, Math.round(songs.reduce((x, t) => x + (t.durationMs || 0), 0) / 60000));
@@ -1028,9 +1135,51 @@ function pageLibrary() {
     (S.l5?.filter ? '' : '<div class="abc' + (abcSortedAlpha() ? '' : ' abcoff') + '">' + ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c => '<span data-abc="' + c + '">' + c + '</span>').join('') + '</div>');   // Dec 15 2026: the rail is for the long lists only; on a banner page it sat over the buttons
 }
 const tabHit = (...f) => { const q = lc((S.tabQ && S.tabQ[S.libTab]) || ''); return !q || f.some(x => lc(x || '').includes(q)); };
+async function openPlaylist(id) {
+  const pl = S.playlists.find(x => String(x.id) === String(id)) || { id, name: 'Playlist' };
+  S.openPl = { id: pl.id, name: pl.name, items: null };
+  render();
+  try {
+    const d = await api('/playlists/' + pl.id);
+    if (S.openPl && String(S.openPl.id) === String(pl.id)) { S.openPl = d; render(); }
+  } catch (e) { toast(e.message, true); S.openPl = null; render(); }
+}
+function playlistDetailBody() {
+  const pl = S.openPl;
+  const back = '<span class="back-lnk qd5-back" role="button" tabindex="0" data-act="plback">‹ Playlists</span>';
+  if (!pl.items) return '<div class="lb5crumb">' + back + '<b>' + esc(pl.name) + '</b></div><div class="empty">Loading…</div>';
+  const items = pl.items || [];
+  const totalMs = items.reduce((sum, x) => sum + (x.durationMs || 0), 0);
+  const mins = Math.max(1, Math.round(totalMs / 60000));
+  const remItems = items.filter(x => x.kind === 'remote');
+  let remNote = '';
+  if (remItems.length) {
+    const labs = [...new Set(remItems.map(x => x.sourceLabel || 'Remote'))];
+    remNote = labs.length === 1
+      ? ' · ' + remItems.length + ' ' + (remItems.length === 1 ? 'song' : 'songs') + ' only on ' + esc(labs[0])
+      : ' · ' + remItems.length + ' songs on remote libraries';
+  }
+  const meta = songsLabel(items.length) + (items.length ? ', ' + mins + ' min' : '') + remNote;
+  let acts = isPhone()
+    ? '<span class="btn sm" role="button" tabindex="0" data-act="plplay" data-pl="' + pl.id + '">' + I('play', 14) + 'Play</span><span class="btn sm" role="button" tabindex="0" data-act="plshuf" data-pl="' + pl.id + '">' + I('shuffle', 14) + 'Shuffle</span><span class="btn sm" role="button" tabindex="0" data-act="plqueue" data-pl="' + pl.id + '">' + I('plus', 14) + 'Add queue</span>'
+    : '<span class="btn pri" role="button" tabindex="0" data-act="plplay" data-pl="' + pl.id + '">' + I('play', 14) + 'Play playlist</span><span class="btn" role="button" tabindex="0" data-act="plshuf" data-pl="' + pl.id + '">' + I('shuffle', 14) + 'Shuffle</span><span class="btn" role="button" tabindex="0" data-act="plqueue" data-pl="' + pl.id + '">' + I('plus', 14) + 'Add to queue</span>';
+  acts += '<span class="ibtn" role="button" tabindex="0" aria-label="More" title="More" data-act="plmenu" data-pl="' + esc(pl.id) + '">' + I('dots', 18) + '</span>';
+  const covers = items.filter(x => x.kind === 'track' && x.refId).slice(0, 4).map(x => [artTrack(x.refId), x.album || pl.name, x.artist || '']);
+  const hero = pmHero({ kind: 'playlist', back, eyebrow: 'PLAYLIST', title: pl.name, meta, acts, covers: covers.length ? covers : null, cover: covers.length ? null : [ART_FB, pl.name, ''] });
+  const rows = items.map((x, i) => {
+    const isRem = x.kind === 'remote';
+    const dim = isRem && (x.serverOffline || x.serverRemoved);
+    const pillText = isRem ? (x.serverRemoved ? 'Removed' : x.serverOffline ? (x.sourceLabel || 'Remote') + ' · Offline' : (x.sourceLabel || 'Remote')) : '';
+    const badgeHtml = isRem ? '<span class="pl-srcpill' + (dim ? ' off' : '') + '">' + esc(pillText) + '</span>' : '';
+    const attrs = 'data-act="plsong" data-pl="' + pl.id + '" data-i="' + i + '"' + (dim ? ' data-off="' + esc(x.serverRemoved ? 'That remote library was removed.' : (x.sourceLabel || 'Remote library') + ' is offline.') + '"' : '');
+    return { n: i + 1, title: x.title || '', sub: x.artist || '', dur: fmt(x.durationMs || 0), badgeHtml, cls: dim ? 'pl-row-dim' : '', attrs };
+  });
+  return hero + (rows.length ? albSongRows(rows) : '<div class="empty">This playlist has no songs yet.</div>');
+}
 function pagePlaylists() {
+  if (S.openPl) return libHead('') + playlistDetailBody();
   return libHead('<div class="row" style="gap:8px"><span class="btn sm ghost" data-act="classic" data-what="smart">' + I('sparkle', 14) + 'New smart playlist</span><span class="btn sm" data-act="newpl">' + I('plus', 14) + 'New playlist</span>' + (plio5 ? plio5.desktopBtn() : '') + '</div>') +
-    '<div class="agrid">' + S.playlists.filter(p => tabHit(p.name)).map(p => '<div class="al" data-pl="' + p.id + '"><div class="art' + (p.artTrackId ? '' : ' noart') + '" data-gk="album" data-gn="' + esc(p.name) + '" style="--cover:' + artTrack(p.artTrackId) + '"><div class="ov"><div class="tinyp" role="button" tabindex="0" aria-label="Play" data-act="playpl">' + I('play') + '</div></div></div><b>' + esc(p.name) + '</b><span>' + (p.count ?? p.tracks ?? '') + ' songs' + (p.smart ? ' · smart' : '') + '</span></div>').join('') + '</div>' +
+    '<div class="agrid">' + S.playlists.filter(p => tabHit(p.name)).map(p => '<div class="al" data-pl="' + p.id + '" data-act="openpl"><div class="art' + (p.artTrackId ? '' : ' noart') + '" data-gk="album" data-gn="' + esc(p.name) + '" style="--cover:' + artTrack(p.artTrackId) + '"><div class="ov"><div class="tinyp" role="button" tabindex="0" aria-label="Play" data-act="playpl">' + I('play') + '</div></div></div><b>' + esc(p.name) + '</b><span>' + (p.count ?? p.tracks ?? '') + ' songs' + (p.smart ? ' · smart' : '') + '</span></div>').join('') + '</div>' +
     (S.playlists.length ? '' : '<div class="empty">No playlists yet. Pick albums, a genre or a year and choose Add to playlist…</div>');
 }
 const grad = i => ['linear-gradient(135deg,#ff7a45,#7a2cff)', 'linear-gradient(135deg,#12d6c2,#2b6bff)', 'linear-gradient(135deg,#ffcb3d,#ff6a2b)', 'linear-gradient(135deg,#c25bff,#ff3c8a)', 'linear-gradient(135deg,#7be0c3,#3a5bff)', 'linear-gradient(135deg,#a6e22e,#12d6c2)'][i % 6];
@@ -1049,7 +1198,7 @@ document.addEventListener('error', e => { const t = e.target; if (t && t.tagName
 function pageRadio() {
   const playingId = isRadio(S.now?.item) ? (S.now.item.radioId ?? S.now.item.refId ?? null) : null;
   return libHead('<div class="quiet"><span data-act="classic" data-what="radioadd">' + I('plus', 15) + 'Add station</span><span data-act="classic" data-what="podcastadd">' + I('plus', 15) + 'Add podcast</span><div class="seg" style="margin-left:8px"><span class="on">' + I('grid', 15) + '</span><span>' + I('list', 15) + '</span></div></div>') +
-    '<div class="st">' + S.radio.map((r, i) => '<div class="glass s" data-act="playradio" data-id="' + r.id + '" title="' + stTip(r) + '"><div class="lg" style="background:' + grad(i) + '"><span>' + esc(initials(r.name)) + '</span>' + stLogo(r) + '</div>' + (playingId === r.id ? '<span class="pl">' + I('pause') + '</span>' : '') + '<b>' + esc(r.name) + '</b><small>' + (playingId === r.id ? '<span class="live"><span class="dot" style="width:6px;height:6px;background:var(--accent);box-shadow:0 0 8px var(--accent)"></span>PLAYING</span> · ' : '') + esc(r.genre || r.tags || '') + '</small></div>').join('') + '</div>' +
+    '<div class="st">' + S.radio.map((r, i) => '<div class="glass s" data-act="playradio" data-id="' + r.id + '" title="' + stTip(r) + '"><div class="lg" style="background:' + grad(i) + '"><span>' + esc(initials(r.name)) + '</span>' + stLogo(r) + '<span class="tinyp rplay" role="button" tabindex="0" aria-label="Play ' + esc(r.name) + '" data-act="playradio" data-id="' + r.id + '">' + I('play') + '</span>' + '</div>' + (playingId === r.id ? '<span class="pl">' + I('pause') + '</span>' : '') + '<b>' + esc(r.name) + '</b><small>' + (playingId === r.id ? '<span class="live"><span class="dot" style="width:6px;height:6px;background:var(--accent);box-shadow:0 0 8px var(--accent)"></span>PLAYING</span> · ' : '') + esc(r.genre || r.tags || '') + '</small></div>').join('') + '</div>' +
     (S.radio.length ? '' : '<div class="empty">No saved stations yet.</div>') +
     '<div class="sh"><h3>Find a station</h3><span class="dim" style="font-size:13px">Powered by the community Radio Browser directory</span></div><div class="find"><div class="fld">' + I('search', 17) + '<input class="pmin" data-rfind placeholder="Search by name…"></div><div class="fld">Genre <span style="margin-left:auto;color:var(--ink)">Any</span>' + I('down', 15) + '</div><div class="fld">Country <span style="margin-left:auto;color:var(--ink)">Any</span>' + I('down', 15) + '</div></div><div class="res" id="pmres">' + radioResults() + '</div>';
 }
@@ -1426,7 +1575,7 @@ const SS_INDEX = [
   ['Announcements', 'sound', '', 'Sound', 'announce announcement chime talk loudness microphone', 'Announcements'],
   ['Music folders', 'music', 'folders', 'Music › Folders & view', 'music folders library scan shares nas network', 'Music folders'],
   ['Network share logins (NAS)', 'music', 'folders', 'Music › Folders & view', 'nas smb share login password network', 'Network share logins (NAS)'],
-  ['Remote libraries', 'music', 'folders', 'Music › Folders & view', 'remote library subsonic other server', 'Remote libraries'],
+  ['Remote libraries', 'music', 'folders', 'Music › Folders & view', 'remote library subsonic navidrome jellyfin other server', 'Remote libraries'],
   ['Library view', 'music', 'folders', 'Music › Folders & view', 'library view tiles list tile size sort', 'Library view'],
   ['Online art', 'music', 'art', 'Music › Artwork & history', 'artwork art covers online photos', 'Online art'],
   ['AcoustID / Chromaprint', 'music', 'art', 'Music › Artwork & history', 'acoustid chromaprint tags fingerprint lookup', 'AcoustID / Chromaprint (tag auto-fill)'],
@@ -1630,7 +1779,7 @@ function phoneLibrary() {
   // HWMP-105: the pinned header wrapper is part of the phone Library markup (pinLibrary used to add it only to the live DOM), so a morph sees the
   // same structure as the page on screen; otherwise every morph put the header rows back out and replaced the artist hero and its covers.
   return '<div class="pg"><div class="lib-stick"><div class="hdr libhdr91"><div class="eyebrow">' + eyebrow + '</div><div class="libhline"><h1>Library</h1>' + (music ? phLibTools() : '') + '</div></div>' + phSearchBox(music ? (S.libSearch ? S.libSearch.q : '') : tq) +
-    '<div class="t4row"><div class="tabs2 t4">' + [['music', 'music', 'Music'], ['playlists', 'list', 'Playlists'], ['radio', 'radio', 'Radio'], ['inputs', 'sound', 'Inputs']].map(([k, i, l]) => '<span class="' + (S.libTab === k ? 'on' : '') + '" data-lib="' + k + '">' + I(i) + l + '</span>').join('') + '</div><span class="ibtn libtools5" data-act="libtools" role="button" tabindex="0" aria-label="Library tools">' + I('dots', 20) + '</span></div>' +
+    '<div class="t4row"><div class="tabs2 t4">' + [['music', 'music', 'Music'], ['playlists', 'list', 'Playlists'], ['radio', 'radio', 'Radio'], ['inputs', 'sound', 'Inputs']].map(([k, i, l]) => '<span class="' + (S.libTab === k ? 'on' : '') + '" data-lib="' + k + '">' + I(i) + l + '</span>').join('') + '</div><span class="ibtn libtools5" data-act="libtools" role="button" tabindex="0" aria-label="Library tools">' + I('sliders', 20) + '</span></div>' +
     (music ? '<div class="pills sc3">' + PILLS.map(([k, l]) => '<span class="' + (S.libPill === k ? 'on' : '') + '" data-pill="' + k + '">' + l + '</span>').join('') + '</div>' : '') + '</div>' +
     (tab === 'playlists' ? phonePlaylists(tq)
       : tab === 'radio' ? phoneRadio(tq)
@@ -1642,9 +1791,10 @@ function phoneLibrary() {
 const plural5 = (n, w) => (n || 0).toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's');
 const phMatch = (q, ...xs) => { const l = lc(q); return !l || xs.some(x => lc(x).includes(l)); };
 function phonePlaylists(q) {
+  if (S.openPl) return playlistDetailBody();
   const rows = S.playlists.filter(p => phMatch(q, p.name)), top = plio5 ? plio5.phoneRow() : '';
   if (!rows.length) return top + '<div class="empty">' + (q ? 'No playlists match “' + esc(q) + '”.' : 'No playlists yet.') + '</div>';
-  return top + '<div class="agrid">' + rows.map(p => '<div class="al" data-pl="' + p.id + '" data-act="playpl"><div class="art' + (p.artTrackId ? '' : ' noart') + '" data-gk="album" data-gn="' + esc(p.name) + '" style="--cover:' + artTrack(p.artTrackId) + '"></div><b>' + esc(p.name) + '</b><span>' + (p.count ?? '') + ' songs</span></div>').join('') + '</div>';
+  return top + '<div class="agrid">' + rows.map(p => '<div class="al" data-pl="' + p.id + '" data-act="openpl"><div class="art' + (p.artTrackId ? '' : ' noart') + '" data-gk="album" data-gn="' + esc(p.name) + '" style="--cover:' + artTrack(p.artTrackId) + '"></div><b>' + esc(p.name) + '</b><span>' + (p.count ?? '') + ' songs</span></div>').join('') + '</div>';
 }
 function phoneInputs(q) {
   // HWMP-118: only inputs that are turned on (a turned-off input is never listed as playable here; admins turn inputs on with "Turn on another input"),
@@ -1662,7 +1812,7 @@ function phoneRadio(q) {
   const playingId = isRadio(S.now?.item) ? (S.now.item.radioId ?? S.now.item.refId ?? null) : null;
   const saved = S.radio.filter(r => phMatch(q, r.name, r.genre, r.tags));
   let h = '<div class="sh"><h3>' + (q ? 'Saved stations' : 'Your stations') + ' <span class="dim">' + saved.length + '</span></h3><span class="quiet"><span data-act="classic" data-what="radioadd">' + I('plus', 15) + 'Add station</span></span></div>';
-  h += saved.length ? '<div class="agrid">' + saved.map((r, i) => '<div class="al stn" data-act="playradio" data-id="' + r.id + '" title="' + stTip(r) + '"><div class="art" style="--stg:' + grad(i) + ';background:' + grad(i) + ';display:grid;place-items:center;font-size:30px;font-weight:700"><span>' + esc(initials(r.name)) + '</span>' + stLogo(r) + '</div><b>' + esc(r.name) + '</b><span>' + (playingId === r.id ? 'Playing · ' : '') + esc(r.genre || r.tags || '') + '</span></div>').join('') + '</div>'
+  h += saved.length ? '<div class="agrid">' + saved.map((r, i) => '<div class="al stn" data-act="playradio" data-id="' + r.id + '" title="' + stTip(r) + '"><div class="art" style="--stg:' + grad(i) + ';background:' + grad(i) + ';display:grid;place-items:center;font-size:30px;font-weight:700"><span>' + esc(initials(r.name)) + '</span>' + stLogo(r) + '<span class="tinyp rplay" role="button" tabindex="0" aria-label="Play ' + esc(r.name) + '" data-act="playradio" data-id="' + r.id + '">' + I('play') + '</span>' + '</div><b>' + esc(r.name) + '</b><span>' + (playingId === r.id ? 'Playing · ' : '') + esc(r.genre || r.tags || '') + '</span></div>').join('') + '</div>'
     : '<div class="empty">' + (q ? 'No saved stations match “' + esc(q) + '”.' : 'No saved stations yet. Search above to find stations online.') + '</div>';
   if (q && q.length >= 2) {
     h += '<div class="sh"><h3>Online directory</h3><span class="dim" style="font-size:13px">Radio Browser</span></div><div class="res phrres" id="pmres">' + (S.rfind && S.rfind.q === q ? radioResults() : '<div class="dim" style="padding:10px 2px">Searching…</div>') + '</div>';
@@ -1714,7 +1864,7 @@ function phoneZonesTab() {
     ? '<div class="ph-sc-wrap ph-sc-trim">' + pageScenes() + '</div>'
     : '<div class="ph-zlist">' +
       speakersGroupedHtml(S, I, { isPhone: true, canTalk: canTalk() }) + '</div>';
-  return '<div class="pg ph-zpg"><div class="hdr"><div class="grow"><h1>Devices</h1><div class="dim spg-sub">' + online + ' online · ' + total + ' total</div></div>' + pausePlayAllBtn(true) + '</div>' +
+  return '<div class="pg ph-zpg"><div class="hdr"><div class="grow"><h1>Devices</h1><div class="dim spg-sub">' + online + ' online · ' + total + ' total</div></div></div>' +
     phoneRoleCard() +
     '<div class="spg-toprow dpc-top"><div class="zsub-seg"><button type="button" class="' + (sub === 'zones' ? 'on' : '') + '" data-act="zsub" data-v="zones">Devices</button><button type="button" class="' + (sub === 'scenes' ? 'on' : '') + '" data-act="zsub" data-v="scenes">Scenes</button></div>' +
     (sub === 'scenes' ? '' : '<button type="button" class="btn sm ghost spg-topbtn" data-act="addspk">' + I('plus', 14) + 'Add a device</button><button type="button" class="btn sm ghost spg-topbtn" data-act="newzone">' + I('plus', 14) + 'New zone</button>') + '</div>' +
@@ -1827,7 +1977,26 @@ function morphAttrs(a, b) {
     else if (a.getAttribute(n) !== v) a.setAttribute(n, v);
   }
   for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !MORPH_DYN.test(at.name)) { if (at.name === 'style') { a.__pm_style = (a.__pm_style || 0) + 1; } a.removeAttribute(at.name); }
+  syncSpeakerRange(a, b);
   keepRangeFill(a, b);
+}
+// Dec 27 2026 (Trevor: the WavWiz Server volume knob sat at the right end while the number showed 75 %): once a range has been moved,
+// changing its value ATTRIBUTE (what the morph above does) no longer moves the live knob in Chrome. Set the value PROPERTY too, so the knob
+// follows the saved volume after a redraw. While the user is still holding this slider, leave the knob alone, but never let it sit past
+// the Volume Lock cap (the crossed-out part of the track).
+const rangeHeld = new WeakSet();
+document.addEventListener('pointerdown', ev => { const el = ev.target?.closest?.('input[type=range]'); if (el) rangeHeld.add(el); }, true);
+const releaseRange = () => { for (const el of document.querySelectorAll('input[type=range]')) rangeHeld.delete(el); };
+document.addEventListener('pointerup', releaseRange, true);
+document.addEventListener('pointercancel', releaseRange, true);
+function syncSpeakerRange(a, b) {
+  if (a.tagName !== 'INPUT' || a.type !== 'range' || a.dataset.act !== 'spkvol') return;
+  const cap = a.dataset.cap != null && a.dataset.cap !== '' ? +a.dataset.cap : null;
+  if (rangeHeld.has(a)) { if (cap != null && +a.value > cap) a.value = String(cap); return; }
+  let want = b.getAttribute('value');
+  if (want == null) return;
+  if (cap != null && +want > cap) want = String(cap);
+  if (a.value !== want) a.value = want;
 }
 // Dec 25 2026 (Trevor, phone Devices page: "When I adjust the volume on this page the all the volume sliders flash"): a native range shows its
 // colored fill from --wp (background-size: var(--wp, 0%)). sliders5.js sets --wp on the live element; when the new markup has no --wp, the style
@@ -1875,10 +2044,37 @@ function morphKids(parent, from, to, anchor = null) {   // anchor: where new nod
     let prev = before; for (const want of res) { const at = prev ? prev.nextSibling : parent.firstChild; if (want !== at) parent.insertBefore(want, at); prev = want; }
     return;
   }
-  const n = Math.min(from.length, to.length);
-  for (let i = 0; i < n; i++) { const r = morphNode(from[i], to[i]); if (r !== from[i]) parent.replaceChild(r, from[i]); }
-  for (let i = n; i < from.length; i++) from[i].remove();
+  // Dec 27 2026 (Trevor: "the volume sliders on hover are flashing and not keeping the hover look" / "Some of the other sliders are also
+  // doing the same thing"): sliders5.js wraps each slider in spans added by script (.ft-wrap with - / + buttons, .sl-ft with hover - / +).
+  // The fresh markup has no wrappers, so comparing children by position saw SPAN.ft-wrap where the markup has the slider, replaced the
+  // wrapper with a brand-new slider, and sliders5 wrapped it again. The new slider is not the one under the pointer, so :hover (and its
+  // glow) dropped until the next pointer move. Compare against the slider inside the wrappers and keep the wrappers and the slider.
+  const live = from.map(n => ({ n, c: unwrapSliderWrap(n) }));
+  const n = Math.min(live.length, to.length);
+  for (let i = 0; i < n; i++) {
+    const { n: holder, c } = live[i];
+    if (c !== holder && sameSliderSlot(c, to[i])) { const r = morphNode(c, to[i]); if (r !== c) c.replaceWith(r); continue; }
+    const r = morphNode(holder, to[i]); if (r !== holder) parent.replaceChild(r, holder);
+  }
+  for (let i = n; i < live.length; i++) live[i].n.remove();
   for (let i = n; i < to.length; i++) parent.insertBefore(to[i], anchor);
+}
+const SLIDER_WRAP = new Set(['ft-wrap', 'sl-ft']);
+const SLIDER_WRAP_BTN = new Set(['ft-step', 'sl-pm']);
+function unwrapSliderWrap(n) {
+  while (n.nodeType === 1 && [...SLIDER_WRAP].some(c => n.classList.contains(c))) {
+    const inner = [...n.children].find(c => ![...SLIDER_WRAP_BTN].some(b => c.classList.contains(b)));
+    if (!inner) break;
+    n = inner;
+  }
+  return n;
+}
+// same kind of control in the same place: same tag, and for a range / track the same data-act (or none)
+function sameSliderSlot(a, b) {
+  if (b.nodeType !== 1 || a.tagName !== b.tagName) return false;
+  const ka = a.getAttribute('data-act') ?? a.getAttribute('data-z5r') ?? a.getAttribute('data-s5r') ?? '';
+  const kb = b.getAttribute('data-act') ?? b.getAttribute('data-z5r') ?? b.getAttribute('data-s5r') ?? '';
+  return ka === kb || a.classList.contains('vcap-wrap');
 }
 // 0.1.9 (Trevor): scrolling the Library keeps the categories, sort options and count bar pinned; only the artwork scrolls.
 function pinLibrary() {
@@ -2025,10 +2221,13 @@ function render() {
   const rc5 = root.querySelector('.rc.r5, .z5p'); if (rc5) rc5.scrollTop = keepRc;
   if (pmHomeX.size) root.querySelectorAll('.hshelf[data-shelf] .hrow').forEach(r => { const v = pmHomeX.get(r.closest('.hshelf').dataset.shelf); if (v && Math.abs(r.scrollLeft - v) > 1) r.scrollLeft = v; });   // Dec 15 2026: a rebuilt Home put every row except the first back to the start (Phase 3: .hrow now sits in .hrowwrap)
   syncHomeArrows(root);
+  resumeHomeArrowSlides();   // Dec 27 2026: a redraw that stopped a Home arrow slide restarts it toward the same target
   const after = liveAll(FIELD_SEL);
   for (const sv of saved) {
     const el = after.find(x => fieldKey(x, after) === sv.key); if (!el) continue;
-    if (sv.edited && el.tagName !== 'SELECT' && el.value !== sv.value) { el.value = sv.value; el.dataset.pmEdited = '1'; }
+    // Dec 27 2026: a speaker volume slider the user moved is marked edited too, and putting that old dragged value back here
+    // undid the sync to the saved volume (the knob stayed at the end while the number showed the lock). Speaker volume follows the saved value.
+    if (sv.edited && el.tagName !== 'SELECT' && el.value !== sv.value && !(el.type === 'range' && el.dataset.act === 'spkvol' && !rangeHeld.has(el))) { el.value = sv.value; el.dataset.pmEdited = '1'; }
     if (el.type === 'checkbox' || el.type === 'radio') el.checked = sv.checked;
     if (sv.focused) { el.focus({ preventScroll: true }); if (sv.start != null) { try { el.setSelectionRange(sv.start, sv.end, sv.dir || 'none'); } catch { } } }
   }
@@ -2445,7 +2644,7 @@ function talkEnd() {
   const p = annPress; annPress = null; try { Ann.pageTalker().stop(p); } catch { /* already ended */ }
 }
 let signInAdmin, needAdmin, addSpeakerPanel, backupPanel;   // panels.js (Premium-native sign-in as admin, Add a speaker, Backup)
-function go(r, keepQueueView) { if (r === 'speakers') r = 'zones'; if (r === 'queue' && !keepQueueView) setQueueView(null); if (r === 'library') { S.libList = null; S.la = null; RM.open = null; } if (r === 'home') loadHome(); if (r !== 'library' || S.route !== 'library') { S.libSearch = null; SQ.seq++; SQ.page?.abort(); document.querySelectorAll('.pm-srch').forEach(p => p.remove()); } S.route = r; S.open = null; S.openSpk = null; S.psub = ''; history.replaceState(null, '', '#' + r); render(); if (r === 'jukebox') loadJb(); S.gsOpen = false; }   // Dec 25 2026: any navigation (incl. the Help menu) leaves the detailed Getting started page
+function go(r, keepQueueView) { if (r === 'speakers') r = 'zones'; if (r === 'queue' && !keepQueueView) setQueueView(null); if (r === 'library') { S.libList = null; S.la = null; S.openPl = null; RM.open = null; } if (r === 'home') { loadHome(); if (S.route !== 'home') HREMOTE.sections = []; loadHomeRemote(true); } if (r !== 'library' || S.route !== 'library') { S.libSearch = null; SQ.seq++; SQ.page?.abort(); document.querySelectorAll('.pm-srch').forEach(p => p.remove()); } S.route = r; S.open = null; S.openSpk = null; S.psub = ''; history.replaceState(null, '', '#' + r); render(); if (r === 'jukebox') loadJb(); S.gsOpen = false; }   // Dec 25 2026: any navigation (incl. the Help menu) leaves the detailed Getting started page
 
 // Rename a zone: ask for the new name, save it with PATCH /groups/{id} (admin-only on the server), then reload so the header and card update.
 async function renameZone(id, at) {
@@ -2499,9 +2698,15 @@ async function onClick(ev) {
   if (gs5 && gs5.handles(act_)) { gs5.act(a, ev); return; }   // Dec 25 2026: detailed Getting started page buttons
   switch (act_) {
     case 'spktest': { ev.stopPropagation(); const d = S.devices.find(x => String(x.id) === String(a.dataset.dev)); return d ? testSpeaker(d) : undefined; }
+    case 'hremote': {
+      S.libTab = 'music'; S.libTool = null; S.libSearch = null; go('library');
+      const opened = rmOpen('album', a.dataset.sid, a.dataset.v, a.dataset.n);
+      if (RM.open) RM.open.fromHome = true;
+      return opened;
+    }
     case 'hopen': { const c = a.closest('[data-album]'); if (!c || !lib5) return; S.libTab = 'music'; go('library'); lib5.openFilter('artist', c.dataset.artist); return render(); }
     case 'hall': return homeSeeAll(a.dataset.id);
-    case 'hscroll': { const row = a.closest('.hshelf')?.querySelector('.hrow'); if (row) row.scrollBy({ left: +a.dataset.d * scrollStep(row.clientWidth), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+    case 'hscroll': { const row = a.closest('.hshelf')?.querySelector('.hrow'); if (row) hArrowPress(row, +a.dataset.d); return; }
     case 'hcat': { if (!lib5) return; S.libTab = 'music'; S.libTool = ''; go('library'); lib5.openFilter(a.dataset.k, a.dataset.v); return render(); }
     case 'hcatplay': { ev.stopPropagation(); return act(zp('/stream/play'), { kind: 'node', node: a.dataset.k + ':' + a.dataset.v }); }
     case 'hpl': { S.libTab = 'playlists'; return go('library'); }
@@ -2633,6 +2838,7 @@ async function onClick(ev) {
     }
     case 'qzone': { ev.stopPropagation(); try { const r = await api('/queues/' + encodeURIComponent(a.dataset.qid) + '/zone', { method: 'POST', body: { zoneId: +a.dataset.zid, assigned: a.dataset.on === '1' } }); if (r?.state) S.qstate = r.state; render(); refresh(); } catch (e) { toast(e.message || 'Zone is locked', true); } return; }
     case 'qspk': { ev.stopPropagation(); try { const r = await api('/queues/' + encodeURIComponent(a.dataset.qid) + '/speaker', { method: 'POST', body: { deviceId: +a.dataset.did, assigned: a.dataset.on === '1' } }); if (r?.state) S.qstate = r.state; render(); refresh(); } catch (e) { toast(e.message || 'Speaker is locked', true); } return; }
+    case 'spkmute5': { ev.stopPropagation(); const d = S.devices.find(x => String(x.id) === String(a.dataset.did)); if (!d) return; try { await api('/zones/' + encodeURIComponent(d.id), { method: 'PATCH', body: { muted: !d.muted } }); d.muted = !d.muted; } catch (e) { toast(e.message, true); } return refresh(); }   // Dec 27 2026: round Mute button on the Devices rows
     case 'spkvollock': { ev.stopPropagation(); await api('/zones/' + encodeURIComponent(a.dataset.did) + '/volumelock', { method: 'PUT', body: { locked: a.dataset.on === '1' } }).catch(e => toast(e.message, true)); return refresh(); }
     case 'qvollock': { ev.stopPropagation(); await api('/queues/' + encodeURIComponent(a.dataset.qid) + '/volumelock', { method: 'PUT', body: { locked: a.dataset.on === '1' } }).catch(e => toast(e.message, true)); return refresh(); }
     case 'zvollock': { ev.stopPropagation(); await api('/groups/' + a.dataset.zid + '/volumelock', { method: 'PUT', body: { locked: a.dataset.on === '1' } }).catch(e => toast(e.message, true)); return refresh(); }
@@ -2752,10 +2958,21 @@ async function onClick(ev) {
     case 'npmore': { const r = a.getBoundingClientRect(); const slpSel = sleepSelKey(); return pop(r.left - 200, r.bottom + 6, [{ h: 'Sleep timer' }, ...[15, 30, 45, 60].map(m => ({ label: m + ' min', icon: 'moon', on: slpSel === String(m), run: () => sleepStart(String(m)) })), { label: 'End of song', on: slpSel === 'song', run: () => sleepStart('song') }, { label: 'Off', on: slpSel === 'off', run: () => sleepStart('off') }, '-', ...npQueueItems(), { label: 'Pick speakers…', icon: 'rooms', sub: plural5(activeQueueObj(S).deviceIds?.length || 0, 'device') + ' on ' + activeQueueObj(S).name, run: () => { S.spkOpen = true; render(); } }]); }
     case 'playalbum': { const al = a.closest('[data-album]'); return act(zp('/stream/play'), { kind: 'node', node: 'album:' + al.dataset.artist + '\u001f' + al.dataset.album }); }
     case 'queuealbum': { const al = a.closest('[data-album]'); return act(zp('/queue/add'), { kind: 'node', node: 'album:' + al.dataset.artist + '\u001f' + al.dataset.album }, 'Added to the queue'); }
-    case 'fav': { const al = a.closest('[data-album]'); return act('/favorites', { kind: 'album', artist: al.dataset.artist, album: al.dataset.album, on: true }, 'Added to Favorites'); }
+    case 'fav': { const al = a.closest('[data-album]'); if (!al) return;
+      // Dec 27 2026 (Trevor): the album heart used act(), which POSTs. Favorites are saved with PUT, so the server answered 404.
+      // It also sent artist and album separately; an album favorite is stored as one ref, album artist + U+001F + album.
+      const ref = (al.dataset.artist || '') + '\u001f' + (al.dataset.album || '');
+      return api('/favorites', { method: 'PUT', body: { kind: 'album', ref, on: true } }).then(() => { toast('Added to Favorites'); setTimeout(refresh, 150); }).catch(e => toast(e.message || 'That did not work.', true)); }
     case 'almenu': { const al = a.closest('[data-album]'), r = a.getBoundingClientRect(), node = { kind: 'node', node: 'album:' + al.dataset.artist + '\u001f' + al.dataset.album };
       return pop(r.left, r.bottom + 6, [{ label: 'Play', icon: 'play', run: () => act(zp('/stream/play'), node) }, { label: 'Play next', icon: 'next', run: () => act(zp('/queue/add'), { ...node, next: true }, 'Will play next') }, { label: 'Add to queue', icon: 'queue', run: () => act(zp('/queue/add'), node, 'Added to the queue') }, { label: 'Add to queue in…', icon: 'queue', more: true, run: () => queueInMenu(r.left, r.bottom + 6, node) }, '-', { label: 'Add to playlist…', icon: 'list', run: () => addToPlaylistPicker(r.left, r.bottom, { query: { artist: al.dataset.artist, album: al.dataset.album } }) }]); }
-    case 'playpl': return act(zp('/stream/play'), { kind: 'playlist', id: +a.closest('[data-pl]').dataset.pl });
+    case 'playpl': ev.stopPropagation(); return act(zp('/stream/play'), { kind: 'playlist', id: +a.closest('[data-pl]').dataset.pl });
+    case 'openpl': return openPlaylist(+a.closest('[data-pl]').dataset.pl);
+    case 'plback': S.openPl = null; return render();
+    case 'plplay': return act(zp('/stream/play'), { kind: 'playlist', id: +a.dataset.pl });
+    case 'plshuf': return act(zp('/stream/play'), { kind: 'playlist', id: +a.dataset.pl, shuffle: true });
+    case 'plmenu': { const r = a.getBoundingClientRect(); return void a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 6 })); }
+    case 'plqueue': return act(zp('/queue/add'), { kind: 'playlist', id: +a.dataset.pl }, 'Added to the queue');
+    case 'plsong': { if (a.dataset.off) { toast(a.dataset.off, true); return; } return act(zp('/stream/play'), { kind: 'playlist', id: +a.dataset.pl, startIndex: +a.dataset.i }); }
     case 'plimport': return plio5?.chooseFile();
     case 'newpl': { const name = await askName('Playlist name'); if (name) { await act('/playlists', { name }); S.playlists = (await safe('/playlists')) || []; render(); } return; }
     case 'rfsave': return radioSaveFound(+a.dataset.i, false);
@@ -2764,7 +2981,7 @@ async function onClick(ev) {
     case 'libsrcmenu': return srcMenuDesktop(a);
     case 'libsrc': { const sel = srcSel(), k = a.dataset.v; if (sel[k] && !(k === 'local' ? sel.remote : sel.local)) { toast('At least one source stays on.'); return; } sel[k] = !sel[k]; try { localStorage.setItem(SRC_KEY, JSON.stringify(sel)); } catch {} S.libSource = srcRemoteOnly() ? 'remote' : 'local'; S.libSearch = null; RM.open = null; S.la = null; return render(); }
     case 'rmpill': RM.pill = a.dataset.v; RM.open = null; S.la = null; return render();
-    case 'rmback': RM.open = RM.open?.parent || null; return render();
+    case 'rmback': if (RM.open?.fromHome) { RM.open = null; return go('home'); } RM.open = RM.open?.parent || null; return render();
     case 'alback': S.la = null; return render();
     case 'rmsrv': { const r = a.getBoundingClientRect(); return pop(r.left, r.bottom + 4, [{ h: 'Remote library' }, { label: 'All remote libraries', run: () => { RM.sid = 'all'; RM.open = null; S.la = null; render(); } }, ...(RM.servers || []).map(s => ({ label: s.label || s.url, run: () => { RM.sid = s.id; RM.open = null; S.la = null; render(); } }))]); }
     case 'rmalbum': return rmOpen('album', a.dataset.sid, a.dataset.v, a.dataset.n);
@@ -3001,7 +3218,7 @@ export async function startPremium(el) {
   await loadAll();
   if (S.route === 'jukebox') loadJb();   // 0.1.8: opening #jukebox directly (reload, bookmark) loads the Jukebox state too
   if (!window.__pmWs) {
-    window.__pmWs = liveSocket('/ws', { onMessage: ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } if (['now', 'queue', 'zones', 'tick', 'sleep'].includes(m.type)) refresh(); if (S.route === 'jukebox' && ['now', 'queue', 'jukebox'].includes(m.type)) loadJb(); else if (['scenes', 'schedules', 'playlists', 'library', 'radio', 'inputs'].includes(m.type)) { loadAll(); if (m.type === 'library') lib5?.refresh?.(); } else if (m.type === 'ratings' || m.type === 'favorites') { rate5?.reload(); HOME.at = 0; loadHome(true); if (m.type === 'favorites') lib5?.refresh?.(); } else if (m.type === 'notice') toast(m.data?.message, true); else if (m.type === 'art') artArrived(m.data || {}); } });
+    window.__pmWs = liveSocket('/ws', { onMessage: ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } if (['now', 'queue', 'zones', 'tick', 'sleep'].includes(m.type)) refresh(); if (S.route === 'jukebox' && ['now', 'queue', 'jukebox'].includes(m.type)) loadJb(); else if (['scenes', 'schedules', 'playlists', 'library', 'radio', 'inputs'].includes(m.type)) { loadAll(); if (m.type === 'library') refreshHomeRemote(); if (m.type === 'library') lib5?.refresh?.(); } else if (m.type === 'ratings' || m.type === 'favorites') { rate5?.reload(); HOME.at = 0; loadHome(true); if (m.type === 'favorites') lib5?.refresh?.(); } else if (m.type === 'notice') toast(m.data?.message, true); else if (m.type === 'art') artArrived(m.data || {}); } });
     setInterval(tickPos, 1000);
     addEventListener('resize', () => marquee(root));
   }
@@ -3398,7 +3615,7 @@ function searchResultsBody(f) {
   const art = artists.slice(0, nShow('artists')), alb = albums.slice(0, nShow('albums'));
   if (artists.length) h += '<div class="sh"><h3>Artists <span class="dim">' + artists.length + '</span></h3></div>' + (list || ph
     ? '<div class="lb5list">' + art.map(x => { const n = x.name || x.artist || x; return '<div class="lb5row" role="button" tabindex="0" data-srart="' + esc(n) + '"><b>' + esc(n) + '</b><small>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : '') + '</small></div>'; }).join('') + '</div>'
-    : '<div class="agrid lb5g rd">' + art.map(x => { const n = x.name || x.artist || x; return '<div class="lb5t" role="button" tabindex="0" data-srart="' + esc(n) + '"><div class="art" data-gk="artist" data-gn="' + esc(n) + '" style="--cover:' + srArtistArt(x, n) + '"></div><b>' + esc(n) + '</b><span>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : 'Artist') + '</span></div>'; }).join('') + '</div>') + more('artists', artists);
+    : '<div class="agrid lb5g rd">' + art.map(x => { const n = x.name || x.artist || x; return '<div class="lb5t" role="button" tabindex="0" data-srart="' + esc(n) + '"><div class="art" data-gk="artist" data-gn="' + esc(n) + '" style="--cover:' + artistTileCss(n, srArtistArt(x, n)) + '"></div><b>' + esc(n) + '</b><span>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : 'Artist') + '</span></div>'; }).join('') + '</div>') + more('artists', artists);
   if (albums.length) h += '<div class="sh"><h3>Albums <span class="dim">' + albums.length + '</span></h3></div>' + (list ? lib5.albumList(alb) : '<div class="agrid">' + alb.map(albumTile).join('') + '</div>') + more('albums', albums);
   if (tracks.length) {
     const tr = tracks.slice(0, nShow('tracks'));
@@ -3928,8 +4145,8 @@ function mergedBody() {
     (rm || []).forEach(x => { const k = artKeyN(x.name), e = map.get(k); if (e) { e._src = e._src === 'local' ? 'both' : e._src; e._rm = e._rm || x; } else map.set(k, { ...x, _src: 'remote' }); });
     const rows = lib5.sorted('artists', [...map.values()]);
     if (!rows.length) return wait + '<div class="empty">Nothing here yet.</div>';
-    if (list) return wait + '<table class="lb5tbl"><tr><th></th><th>Artist</th><th>Albums</th><th>Source</th></tr>' + rows.map(x => '<tr class="lb5r' + (x._src === 'remote' ? ' rmart' : '') + '"' + (x._src === 'remote' ? ' role="button" tabindex="0" data-act="rmartist" data-sid="' + esc(x._sid) + '" data-v="' + esc(x.id) + '" data-n="' + esc(x.name) + '"' : ' data-lb5="open" data-k="artist" data-v="' + esc(x.name) + '"') + '><td><span class="lb5th rd" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + (x._src === 'remote' ? rmArt(x.artUrl) : artTrack(x.artTrackId)) + '"></span></td><td><b>' + esc(x.name) + '</b></td><td>' + (x.albums ?? '') + '</td><td>' + srcBadge(x._src) + '</td></tr>').join('') + '</table>';
-    return wait + '<div class="agrid lb5g rd">' + rows.map(x => x._src === 'remote' ? rmTileArtist(x, true) : withBadge('<div class="lb5t" role="button" tabindex="0" data-lb5="open" data-k="artist" data-v="' + esc(x.name) + '" data-artist="' + esc(x.name) + '"><div class="art" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + artTrack(([...(x.artTrackIds || []), x.artTrackId].filter(Boolean)[0]) || null) + '"><div class="ov"><div class="tinyp" role="button" tabindex="0" aria-label="Play" data-lb5="play" data-k="artist" data-v="' + esc(x.name) + '">' + I('play') + '</div></div></div><b>' + esc(x.name) + '</b><span>' + (x.albums || 0) + ' album' + (x.albums === 1 ? '' : 's') + '</span></div>', x._src)).join('') + '</div>';
+    if (list) return wait + '<table class="lb5tbl"><tr><th></th><th>Artist</th><th>Albums</th><th>Source</th></tr>' + rows.map(x => '<tr class="lb5r' + (x._src === 'remote' ? ' rmart' : '') + '"' + (x._src === 'remote' ? ' role="button" tabindex="0" data-act="rmartist" data-sid="' + esc(x._sid) + '" data-v="' + esc(x.id) + '" data-n="' + esc(x.name) + '"' : ' data-lb5="open" data-k="artist" data-v="' + esc(x.name) + '"') + '><td><span class="lb5th rd" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + (x._src === 'remote' ? rmArt(x.artUrl) : artistTileCss(x.name, artTrack(x.artTrackId))) + '"></span></td><td><b>' + esc(x.name) + '</b></td><td>' + (x.albums ?? '') + '</td><td>' + srcBadge(x._src) + '</td></tr>').join('') + '</table>';
+    return wait + '<div class="agrid lb5g rd">' + rows.map(x => x._src === 'remote' ? rmTileArtist(x, true) : withBadge('<div class="lb5t" role="button" tabindex="0" data-lb5="open" data-k="artist" data-v="' + esc(x.name) + '" data-artist="' + esc(x.name) + '"><div class="art" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + artistTileCss(x.name, artTrack(([...(x.artTrackIds || []), x.artTrackId].filter(Boolean)[0]) || null)) + '"><div class="ov"><div class="tinyp" role="button" tabindex="0" aria-label="Play" data-lb5="play" data-k="artist" data-v="' + esc(x.name) + '">' + I('play') + '</div></div></div><b>' + esc(x.name) + '</b><span>' + (x.albums || 0) + ' album' + (x.albums === 1 ? '' : 's') + '</span></div>', x._src)).join('') + '</div>';
   }
   let loc;
   if (p === 'recent') { loc = S.l5.data.recent; if (!loc) return lib5.body() + wait; } else loc = S.albums || [];
@@ -3971,7 +4188,7 @@ function mergedSearchBody(f) {
   }
   if (M_art.length) h += '<div class="sh"><h3>Artists <span class="dim">' + M_art.length + '</span></h3></div>' + (list || ph
     ? '<div class="lb5list">' + M_art.map(x => '<div class="lb5row' + (x._src === 'remote' ? ' rmart' : '') + '" role="button" tabindex="0" ' + (x._src === 'remote' ? 'data-act="rmartist" data-sid="' + esc(x._sid) + '" data-v="' + esc(x.id) + '" data-n="' + esc(x.name) + '"' : 'data-srart="' + esc(x.name) + '"') + '><b>' + esc(x.name) + '</b><small>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : '') + srcBadge(x._src) + '</small></div>').join('') + '</div>'
-    : '<div class="agrid lb5g rd">' + M_art.map(x => x._src === 'remote' ? rmTileArtist(x, true) : withBadge('<div class="lb5t" role="button" tabindex="0" data-srart="' + esc(x.name) + '"><div class="art" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + srArtistArt(x, x.name) + '"></div><b>' + esc(x.name) + '</b><span>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : 'Artist') + '</span></div>', x._src)).join('') + '</div>');
+    : '<div class="agrid lb5g rd">' + M_art.map(x => x._src === 'remote' ? rmTileArtist(x, true) : withBadge('<div class="lb5t" role="button" tabindex="0" data-srart="' + esc(x.name) + '"><div class="art" data-gk="artist" data-gn="' + esc(x.name) + '" style="--cover:' + artistTileCss(x.name, srArtistArt(x, x.name)) + '"></div><b>' + esc(x.name) + '</b><span>' + (x.albums != null ? x.albums + ' album' + (x.albums === 1 ? '' : 's') : 'Artist') + '</span></div>', x._src)).join('') + '</div>');
   if (M_alb.length) h += '<div class="sh"><h3>Albums <span class="dim">' + M_alb.length + '</span></h3></div>' + (list
     ? '<table class="lb5tbl"><tr><th></th><th>Album</th><th>Artist</th><th>Year</th><th>Songs</th><th>Source</th></tr>' + M_alb.map(a => '<tr class="lb5r' + (a._src === 'remote' ? ' rmal' : '') + '" data-artist="' + esc(a.artist || '') + '" data-album="' + esc(a.album) + '"' + (a._src === 'remote' ? ' role="button" tabindex="0" data-act="rmalbum" data-sid="' + esc(a._sid) + '" data-v="' + esc(a.id) + '" data-n="' + esc(a.album) + '"' : '') + '><td><span class="lb5th" data-gk="album" data-gn="' + esc(a.album) + '" data-ga="' + esc(a.artist || '') + '" style="--cover:' + (a._src === 'remote' ? rmArt(a.artUrl) : albumArt(a)) + '"></span></td><td><b>' + esc(a.album) + '</b></td><td>' + esc(a.artist || '') + (a.tracks != null ? '<span class="phn"> · ' + songsLabel(a.tracks) + '</span>' : '') + '</td><td>' + (a.year || '') + '</td><td class="sgn">' + (a.tracks ?? '') + '</td><td>' + srcBadge(a._src) + '</td></tr>').join('') + '</table>'
     : '<div class="agrid">' + M_alb.map(a => a._src === 'remote' ? rmTileAlbum(a, multi, true) : withBadge(albumTile(a), a._src)).join('') + '</div>');
@@ -4007,6 +4224,7 @@ document.addEventListener('change', async ev => {
   if (!el) return;
   const actName = el.dataset.act, val = clampCap(el, Math.max(0, Math.min(100, Math.round(+el.value || 0))));
   if (String(val) !== el.value) el.value = String(val);
+  if (el.dataset.cap != null && +el.value > +el.dataset.cap) el.value = String(+el.dataset.cap);
   if (actName === 'spkvol') {
     await api('/zones/' + el.dataset.did, { method: 'PATCH', body: { volume: val } }).catch(e => toast(e.message, true));
     refresh();
@@ -4023,6 +4241,7 @@ document.addEventListener('input', ev => {
   if (!el) return;
   const val = clampCap(el, Math.max(0, Math.min(100, Math.round(+el.value || 0))));
   if (String(val) !== el.value) el.value = String(val);
+  if (el.dataset.cap != null && +el.value > +el.dataset.cap) el.value = String(+el.dataset.cap);
   const host = el.closest('.sl-ft') || el.closest('.vcap-wrap') || el;
   const pct = host.parentElement?.querySelector('.chk-pct')
     || host.closest('.spg-card')?.querySelector('.chk-pct');   // HWMP-126: desktop Speakers cards keep the % in the right-hand control column

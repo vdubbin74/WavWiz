@@ -126,19 +126,40 @@ public sealed class CategoryArt
         if (covers.Count == 1) { Remember(key, covers[0]); return covers[0]; }
         var sig = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key + "|" + string.Join(",", covers.Select(c => Convert.ToHexString(SHA1.HashData(c))))))).ToLowerInvariant();
         var file = Path.Combine(_dir, sig + ".jpg");
-        if (File.Exists(file)) { try { var b = await File.ReadAllBytesAsync(file, ct); if (ArtService.LooksLikeJpeg(b)) { Remember(key, b); return b; } } catch { } }
+        if (await CachedCollage(file, covers[0], ct) is { } cached) { Remember(key, cached); return cached; }
         await _gate.WaitAsync(ct);
         try
         {
-            if (File.Exists(file)) { try { var b = await File.ReadAllBytesAsync(file, ct); if (ArtService.LooksLikeJpeg(b)) { Remember(key, b); return b; } } catch { } }
-            var jpg = await Collage(covers, size, ct) ?? covers[0];
+            if (await CachedCollage(file, covers[0], ct) is { } again) { Remember(key, again); return again; }
+            var made = await Collage(covers, size, ct);
+            var jpg = made ?? covers[0];
             Interlocked.Increment(ref Rendered);
-            try { var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, jpg, ct); File.Move(tmp, file, true); } catch { }
-            Remember(key, jpg); return jpg;
+            // A failed collage used to be saved as the first cover, and that single cover then stayed cached.
+            // Only a real collage is written, so the next request can try again.
+            if (made != null)
+            {
+                try { var tmp = file + "." + Environment.CurrentManagedThreadId + ".tmp"; await File.WriteAllBytesAsync(tmp, made, ct); File.Move(tmp, file, true); } catch { }
+                Remember(key, made);
+            }
+            return jpg;
         }
         finally { _gate.Release(); }
     }
     private void Remember(string key, byte[]? b) { if (_mem.Count > 2000) _mem.Clear(); _mem[key] = b; }
+
+    /// <summary>A cached category picture, unless it is the old fallback: the first cover saved unchanged after the collage failed.</summary>
+    private static async Task<byte[]?> CachedCollage(string file, byte[] firstCover, CancellationToken ct)
+    {
+        if (!File.Exists(file)) return null;
+        try
+        {
+            var b = await File.ReadAllBytesAsync(file, ct);
+            if (!ArtService.LooksLikeJpeg(b)) return null;
+            if (b.AsSpan().SequenceEqual(firstCover)) return null;
+            return b;
+        }
+        catch { return null; }
+    }
 
     /// <summary>Layout of n (2..4) covers on an S x S canvas: list of (x, y, w, h).</summary>
     public static List<(int X, int Y, int W, int H)> Layout(int n, int s)
@@ -153,6 +174,13 @@ public sealed class CategoryArt
     }
 
     private async Task<byte[]?> Collage(List<byte[]> covers, int s, CancellationToken ct)
+    {
+        // Pi / full ffmpeg: overlay collage. Windows ships an LGPL ffmpeg without overlay, color, or setsar, so that call fails
+        // and used to fall back to one cover. The tile path uses only scale and crop, which the shipped build has.
+        return await CollageWithOverlay(covers, s, ct) ?? await CollageFromTiles(covers, s, ct);
+    }
+
+    private async Task<byte[]?> CollageWithOverlay(List<byte[]> covers, int s, CancellationToken ct)
     {
         s = Math.Max(64, s); var lay = Layout(covers.Count, s);
         var psi = new System.Diagnostics.ProcessStartInfo(_ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -192,5 +220,83 @@ public sealed class CategoryArt
         }
         catch { return null; }
         finally { foreach (var f in tmp) { try { File.Delete(f); } catch { } } }
+    }
+
+    /// <summary>
+    /// Collage for an ffmpeg that can scale and crop but cannot overlay pictures (the Windows LGPL build).
+    /// Each cover is scaled and cropped to its tile, decoded, pasted onto one canvas, and encoded back to JPEG through a PPM.
+    /// </summary>
+    private async Task<byte[]?> CollageFromTiles(List<byte[]> covers, int s, CancellationToken ct)
+    {
+        s = Math.Max(64, s); var lay = Layout(covers.Count, s);
+        var canvas = new byte[s * s * 3];
+        var tmp = new List<string>();
+        try
+        {
+            for (int i = 0; i < lay.Count; i++)
+            {
+                var (x, y, w, hh) = lay[i];
+                var src = Path.Combine(Path.GetTempPath(), "wwcat-" + Guid.NewGuid().ToString("N") + ".jpg");
+                await File.WriteAllBytesAsync(src, covers[i], ct); tmp.Add(src);
+                var tile = await RunFfmpeg(new[]
+                {
+                    "-v", "error", "-y", "-i", src,
+                    "-vf", $"scale={w}:{hh}:force_original_aspect_ratio=increase:flags={ArtService.Sws},crop={w}:{hh}",
+                    "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1"
+                }, ct);
+                if (tile == null || !ArtService.LooksLikeJpeg(tile)) return null;
+                byte[] rgb; int tw, th;
+                try { (rgb, tw, th) = JpegRgb.Decode(tile); } catch { return null; }
+                Paste(canvas, s, rgb, tw, th, x, y, w, hh);
+            }
+            var ppm = Path.Combine(Path.GetTempPath(), "wwcat-" + Guid.NewGuid().ToString("N") + ".ppm");
+            tmp.Add(ppm);
+            var header = Encoding.ASCII.GetBytes($"P6\n{s} {s}\n255\n");
+            var ppmBytes = new byte[header.Length + canvas.Length];
+            Buffer.BlockCopy(header, 0, ppmBytes, 0, header.Length);
+            Buffer.BlockCopy(canvas, 0, ppmBytes, header.Length, canvas.Length);
+            await File.WriteAllBytesAsync(ppm, ppmBytes, ct);
+            var jpg = await RunFfmpeg(new[]
+            {
+                "-v", "error", "-y", "-f", "ppm_pipe", "-i", ppm,
+                "-sws_flags", ArtService.Sws, "-vf", "format=yuvj420p",
+                "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1"
+            }, ct);
+            return jpg != null && ArtService.LooksLikeJpeg(jpg) ? jpg : null;
+        }
+        catch { return null; }
+        finally { foreach (var f in tmp) { try { File.Delete(f); } catch { } } }
+    }
+
+    static void Paste(byte[] canvas, int s, byte[] rgb, int tw, int th, int x, int y, int w, int h)
+    {
+        int cw = Math.Min(w, tw), ch = Math.Min(h, th);
+        for (int row = 0; row < ch; row++)
+        {
+            int dy = y + row; if (dy < 0 || dy >= s) continue;
+            for (int col = 0; col < cw; col++)
+            {
+                int dx = x + col; if (dx < 0 || dx >= s) continue;
+                int si = (row * tw + col) * 3, di = (dy * s + dx) * 3;
+                canvas[di] = rgb[si]; canvas[di + 1] = rgb[si + 1]; canvas[di + 2] = rgb[si + 2];
+            }
+        }
+    }
+
+    async Task<byte[]?> RunFfmpeg(string[] args, CancellationToken ct)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(_ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            using var tk = CancellationTokenSource.CreateLinkedTokenSource(ct); tk.CancelAfter(TimeSpan.FromSeconds(20));
+            var err = p.StandardError.ReadToEndAsync(tk.Token);
+            using var ms = new MemoryStream(); await p.StandardOutput.BaseStream.CopyToAsync(ms, tk.Token);
+            await p.WaitForExitAsync(tk.Token); await err;
+            var jpg = ms.ToArray();
+            return p.ExitCode == 0 && jpg.Length > 0 ? jpg : null;
+        }
+        catch { return null; }
     }
 }

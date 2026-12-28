@@ -277,9 +277,10 @@ public sealed class JukeboxService
         foreach (var (it, src) in remote)
         {
             if (outp.Count >= max) break;
-            if (it.Kind != "remote" || !it.Location.StartsWith(Library.SubsonicService.Scheme) || explicitFilter && Explicit(it.Title, it.Album)) continue;
+            var parsed = Library.RemoteLibraryHub.ParseLocation(it.Location);
+            if (it.Kind != "remote" || parsed == null || explicitFilter && Explicit(it.Title, it.Album)) continue;
             if (!seen.Add(Key(it.Title, it.Artist))) continue;
-            outp.Add(new Song(null, it.Title, it.Artist, it.Album, it.DurationMs, it.Location[Library.SubsonicService.Scheme.Length..], src, GuestArt(it)));
+            outp.Add(new Song(null, it.Title, it.Artist, it.Album, it.DurationMs, $"{parsed.Value.ServerId}:{parsed.Value.ItemId}", src, GuestArt(it)));
         }
         return outp;
     }

@@ -11,7 +11,7 @@ export function applyPmTileSize() { try { document.documentElement.dataset.pmtil
 import { loadPlAsk, savePlAsk } from '../js/plsave.js';
 export function installMus5(ctx) {
   const { S, api, esc, I, toast, render } = ctx;
-  const D = { roots: null, st: null, nas: null, rem: null, set: null, lf: null, hist: null, at: 0 };
+  const D = { roots: null, st: null, nas: null, rem: null, set: null, lf: null, hist: null, at: 0, remType: 'subsonic' };
   async function load(force) {
     if (!force && Date.now() - D.at < 8000) return; D.at = Date.now();
     const [roots, st, nas, rem, set, lf, hist] = await Promise.all(['/library/roots', '/library/status', '/library/nas', '/remote/servers', '/settings', '/lastfm', '/history?limit=6'].map(u => api(u).catch(() => null)));
@@ -76,8 +76,34 @@ export function installMus5(ctx) {
       card('Network share logins (NAS)', 'Save the login first, then add the folder above. The password is encrypted and never shown again.', (D.nas?.shares || []).map(n => lr('lock', esc(n.share), 'as ' + esc(n.user || '') + (n.connected ? ' · connected' : n.lastError ? ' · ' + esc(n.lastError) : ''), btn('Test', 'nastest', n.share) + btn('Forget', 'nasrm', n.share, 'dng'))).join('') +
         // HWMP-122 (Trevor, Dec 20 2026): one clean horizontal form row on the full-width card
         '<div class="m5row m5form5">' + inp('nshare', '\\\\NAS\\Music') + inp('nuser', 'User name') + inp('npass', 'Password', 'password') + btn('Save', 'nassave', '', 'pri') + '</div>', true) +
-      card('Remote libraries', 'Subsonic / OpenSubsonic servers such as Navidrome. Songs show under Library › Remote.', (D.rem?.servers || []).map(x => lr('cast', esc(x.label || x.url), esc(x.url) + ' · as ' + esc(x.user || '') + (x.online ? ' · connected' : x.lastError ? ' · ' + esc(x.lastError) : ''), btn('Test', 'remtest', x.id) + btn('Remove', 'remrm', x.id, 'dng'))).join('') +
-        '<div class="m5row m5form5">' + inp('rurl', 'http://192.168.1.20:4533') + inp('ruser', 'User name') + inp('rpass', 'Password', 'password') + inp('rlabel', 'Label (optional)') + btn('Add', 'remadd', '', 'pri') + '</div>', true);
+      (() => {
+        const isJf = D.remType === 'jellyfin';
+        const isPh = document.documentElement.classList.contains('handset');
+        const srvRows = (D.rem?.servers || []).map(x => {
+          const jf = x.type === 'jellyfin';
+          const status = x.auth === 'signin' ? 'sign in again' : x.online ? 'connected' : x.lastError ? x.lastError : 'saved';
+          const ver = jf && x.serverVersion ? ' · Jellyfin ' + x.serverVersion : '';
+          const sub = isPh
+            ? (jf ? 'Jellyfin' : 'Subsonic') + ' · ' + esc(status)
+            : esc(x.url) + ' · as ' + esc(x.user || '') + ' · ' + esc(status) + esc(ver);
+          const pill = jf ? '<span class="rem-type-pill">Jellyfin</span>' : '';
+          const head = '<div class="rem-srv-card' + (x.lastError ? ' err' : '') + '"><div class="rem-srv-top"><div class="grow rem-srv-info"><div class="rem-srv-name"><b>' + esc(x.label || x.url) + '</b>' + pill + '</div><small>' + sub + '</small></div><div class="rem-srv-acts">' + btn('Test', 'remtest', x.id) + btn('Remove', 'remrm', x.id, 'dng') + '</div></div>' +
+            (jf && x.auth === 'signin' ? '<div class="m5row rem-signin-row"><input class="m5in" data-m5si="' + esc(x.id) + '" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">' + btn('Sign in', 'remsignin', x.id, 'pri') + '</div>' : '') +
+            '</div>';
+          const switches = jf ? '<div class="rem-switches">' +
+            '<div class="tgl m5lv"><div class="grow"><b>Report plays to Jellyfin</b><small>Tells Jellyfin when a song starts, how far it plays, and when it stops.</small></div><div class="sw' + (x.reportPlays !== false ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + (x.reportPlays !== false) + '" aria-label="Report plays to Jellyfin" data-m5="remopt" data-k="reportPlays" data-v="' + esc(x.id) + '"></div></div>' +
+            '<div class="tgl m5lv"><div class="grow"><b>Sync favorites</b><small>Hearts on songs from this server stay in sync both ways.</small></div><div class="sw' + (x.syncFavorites !== false ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + (x.syncFavorites !== false) + '" aria-label="Sync favorites" data-m5="remopt" data-k="syncFavorites" data-v="' + esc(x.id) + '"></div></div>' +
+            '</div>' : '';
+          return head + switches;
+        }).join('');
+        const typeRow = '<div class="tgl m5lv rem-type-row"><div class="grow"><b>Server type</b></div><div class="seg" role="radiogroup" aria-label="Server type">' +
+          '<span role="radio" tabindex="0" aria-checked="' + (!isJf) + '"' + (!isJf ? ' class="on"' : '') + ' data-m5="remtype" data-v="subsonic">Navidrome / Subsonic</span>' +
+          '<span role="radio" tabindex="0" aria-checked="' + isJf + '"' + (isJf ? ' class="on"' : '') + ' data-m5="remtype" data-v="jellyfin">Jellyfin</span>' +
+          '</div></div>';
+        const form = '<div class="m5row m5form5">' + inp('rurl', isJf ? 'http://192.168.1.20:8096' : 'http://192.168.1.20:4533') + inp('ruser', 'User name') + inp('rpass', 'Password', 'password') + inp('rlabel', 'Label (optional)') + btn('Add', 'remadd', '', 'pri') + '</div>';
+        const note = isJf ? '<div class="rem-note">The password is not saved. WavWiz keeps only a sign-in token, stored encrypted on this server. If the token is revoked, you sign in again.</div>' : '';
+        return card('Remote libraries', 'Subsonic / OpenSubsonic servers such as Navidrome, and Jellyfin servers. Songs show under Library › Remote.', srvRows + typeRow + form + note, true);
+      })();
   }
   function art() {
     if (!D.set) { load(); return '<div class="card s5c s5wide"><div class="d">Loading…</div></div>'; }
@@ -93,6 +119,7 @@ export function installMus5(ctx) {
     const k = el.dataset.m5, v = el.dataset.v, root = el.closest('.cards, .s5cards') || document;
     if (k === 'tab') { S.musTab = v; return render(); }
     if (k === 'lv') return lvAct(el.dataset.k, v);
+    if (k === 'remtype') { D.remType = v === 'jellyfin' ? 'jellyfin' : 'subsonic'; render(); return; }
     if (k === 'dsopen') return openDefSortSheet();
     try {
       switch (k) {
@@ -105,7 +132,9 @@ export function installMus5(ctx) {
         case 'nassave': { const share = val(root, 'nshare'), user = val(root, 'nuser'), password = root.querySelector('[data-m5i=npass]')?.value || ''; if (!share || !user) return toast('Type the share and the user name.', true); const r = await api('/library/nas', { method: 'POST', body: { share, user, password } }); toast(r.message || 'Saved'); break; }
         case 'remtest': { const r = await api('/remote/servers/test', { method: 'POST', body: { id: v } }); toast(r.ok ? 'Connected' : (r.error || 'Could not connect'), !r.ok); break; }
         case 'remrm': await api('/remote/servers/remove', { method: 'POST', body: { id: v } }); toast('Removed'); break;
-        case 'remadd': { const url = val(root, 'rurl'), user = val(root, 'ruser'), password = root.querySelector('[data-m5i=rpass]')?.value || '', label = val(root, 'rlabel'); if (!url) return toast('Type the server address.', true); const r = await api('/remote/servers', { method: 'POST', body: { url, user, password, label: label || null } }); toast(r.message || 'Saved'); break; }
+        case 'remadd': { const url = val(root, 'rurl'), user = val(root, 'ruser'), password = root.querySelector('[data-m5i=rpass]')?.value || '', label = val(root, 'rlabel'); if (!url) return toast('Type the server address.', true); const r = await api('/remote/servers', { method: 'POST', body: { type: D.remType, url, user, password, label: label || null } }); const pwEl = root.querySelector('[data-m5i=rpass]'); if (pwEl) pwEl.value = ''; toast(r.message || 'Saved'); break; }
+        case 'remopt': { const optKey = el.dataset.k; const cur = (D.rem?.servers || []).find(s => s.id === v); if (!cur || !optKey) return; const next = !(cur[optKey] !== false); await api('/remote/servers/options', { method: 'POST', body: { id: v, [optKey]: next } }); break; }
+        case 'remsignin': { const pwEl = root.querySelector('[data-m5si="' + v + '"]'); const password = pwEl?.value || ''; if (!password) return toast('Enter the password.', true); const r = await api('/remote/servers/signin', { method: 'POST', body: { id: v, password } }); if (pwEl) pwEl.value = ''; toast(r.message || 'Signed in'); break; }
         case 'art': await api('/settings', { method: 'PUT', body: { 'library.onlineArt': !(D.set['library.onlineArt'] !== false) } }); break;
         case 'lookup': { const r = await api('/library/online-art/retry', { method: 'POST', body: {} }); toast('Looking up ' + (r.queued ?? 0) + ' missing covers and photos'); break; }   // Phase 3: the only manual online lookup
         case 'rebuild': await api('/library/art/rebuild', { method: 'POST', body: {} }); toast('Rebuilding covers'); break;

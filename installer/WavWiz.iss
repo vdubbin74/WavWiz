@@ -1,7 +1,7 @@
 ; WavWiz (BETA) installer. Compile:  ISCC /DAppVersion=0.0.4 /DDistDir=<dist> /DRepoDir=<repo> /DOutDir=<out> installer\WavWiz.iss   (build\make-installer.ps1 does this; works under Wine)
 ; FULL self-contained installer only: the target PCs have no .NET. There is no slim / framework-dependent variant.
 #ifndef AppVersion
-  #define AppVersion "0.9.3"
+  #define AppVersion "0.9.6"
 #endif
 #ifndef RepoDir
   #define RepoDir ".."
@@ -531,6 +531,14 @@ begin
   Result := PremiumServiceFolder;
 end;
 
+{ Old Premium player-only installs live in C:\Program Files\WavWizPremium and used a different AppId.
+  They are detected for the component choice, but the install folder stays the current default (WavWiz).
+  Do not point the previous-install record at WavWizPremium: that would move the install back there. }
+function OldPremiumFolderHasFiles: Boolean;
+begin
+  Result := PremiumFolderHasFiles(ExpandConstant('{autopf}\WavWizPremium'));
+end;
+
 function InitializeSetup: Boolean;
 var AppPath, Dir, Unins: String;
 begin
@@ -540,7 +548,14 @@ begin
     RegQueryStringValue(HKLM64, WavWizUninstallKey, 'Inno Setup: App Path', AppPath);
     if Trim(AppPath) <> '' then Exit;   { the previous-install record is there: Inno handles the upgrade itself }
     Dir := FindInstalledPremiumFolder;
-    if Dir = '' then Exit;             { fresh install }
+    if Dir = '' then
+    begin
+      if not OldPremiumFolderHasFiles then Exit;   { fresh install }
+      { previous player-only install is still in WavWizPremium, and this AppId has no record.
+        Record the current default folder so Inno treats this run as an upgrade: folder page skipped, no "already exists" question.
+        The folder written is WavWiz, not WavWizPremium. }
+      Dir := ExpandConstant('{autopf}\WavWiz');
+    end;
     Dir := RemoveBackslashUnlessRoot(Dir);
     RegWriteStringValue(HKLM64, WavWizUninstallKey, 'Inno Setup: App Path', Dir);
     if not RegKeyExists(HKLM64, WavWizUninstallKey) then Exit;
@@ -619,6 +634,20 @@ begin
   end;
   if (not HasServer) and (not HasPlayer) then
   begin
+    { Player-only (or server) files left in the old Premium folder still count, when the current folder has none. }
+    if OldPremiumFolderHasFiles then
+    begin
+      HasPlayer := FileExists(ExpandConstant('{autopf}\WavWizPremium') + '\Player\wavwiz-player.exe');
+      HasServer := FileExists(ExpandConstant('{autopf}\WavWizPremium') + '\Server\wavwiz-server.exe') or FileExists(ExpandConstant('{autopf}\WavWizPremium') + '\Server\WavWiz.Server.dll');
+      if HasServer or HasPlayer then
+      begin
+        InstalledComponentsApplied := True;
+        if HasServer then WizardSelectComponents('server') else WizardSelectComponents('!server');
+        if HasPlayer then WizardSelectComponents('player') else WizardSelectComponents('!player');
+        Log('Premium upgrade: installed parts found in the old WavWizPremium folder: server=' + IfThenStr(HasServer, 'yes', 'no') + ' player=' + IfThenStr(HasPlayer, 'yes', 'no'));
+        Exit;
+      end;
+    end;
     if ClassicDetected and (ClassicHasServer or ClassicHasPlayer) then
     begin
       InstalledComponentsApplied := True;

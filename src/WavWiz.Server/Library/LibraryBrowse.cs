@@ -51,7 +51,7 @@ public sealed partial class LibraryService
 
     // ---- 0.2.0 item 14: favorites (hearts) stored on the server, so they follow you to every browser. kind = track | album.
     // A track's ref is its id; an album's ref is "<album artist>\u001f<album>" (the same key the album pages use).
-    public static readonly string[] FavoriteKinds = { "track", "album" };
+    public static readonly string[] FavoriteKinds = { "track", "album", "remote" };
     public List<(string Kind, string Ref)> Favorites() => _db.Query("SELECT kind, ref FROM favorite ORDER BY created_at DESC", r => (r.GetString(0), r.GetString(1)));
     public string? SetFavorite(string? kind, string? reference, bool on)
     {

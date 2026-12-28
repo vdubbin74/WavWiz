@@ -21,7 +21,8 @@ test('glass arrows: none when the row fits, no left at the start, no right at th
 test('glass arrows: one click scrolls about one screen, never less than 200 px', () => {
   assert.equal(scrollStep(1000), 850);
   assert.equal(scrollStep(100), 200);
-  assert.ok(app.includes('row.scrollBy({ left: +a.dataset.d * scrollStep(row.clientWidth)'));
+  assert.ok(app.includes('hArrowPress(row, +a.dataset.d)'), 'arrow click goes through hArrowPress');
+  assert.ok(app.includes('base + dir * scrollStep(row.clientWidth)'), 'one press still moves one scrollStep');
 });
 
 test('glass arrows: round frosted-glass overlays on each desktop row; the old header arrows are gone', () => {

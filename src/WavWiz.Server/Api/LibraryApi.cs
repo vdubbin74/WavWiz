@@ -15,7 +15,15 @@ public static class LibraryApi
         g.MapGet("/favorites/items", (HttpContext c) => s.LibCache.Serve(c, "favitems", () => { var (t, a) = L.FavoriteItems(); return new { tracks = t, albums = a }; })).Req(Role.View);
         g.MapPut("/favorites", async (HttpContext c) =>
         {
-            var b = await c.Request.Body(); var err = L.SetFavorite(b.Str("kind"), b.Str("ref"), b.Bool("on") ?? true);
+            var b = await c.Request.Body();
+            var kind = b.Str("kind"); var rf = b.Str("ref"); var on = b.Bool("on") ?? true;
+            if (kind == "remote" && Library.JellyfinService.ParseLocation(rf) is { } jfLoc && s.Remote?.Jellyfin != null)
+            {
+                await s.Remote.Jellyfin.SetRemoteFavorite(jfLoc.ServerId, jfLoc.ItemId, b.Str("itemKind") ?? "Audio", on, b.Prop("meta"), c.RequestAborted);
+                s.Events.Publish("favorites");
+                return Results.Json(new { ok = true });
+            }
+            var err = L.SetFavorite(kind, rf, on);
             if (err != null) return Ext.Bad(err);
             s.Events.Publish("favorites");
             return Results.Json(new { ok = true });

@@ -160,8 +160,15 @@ internal sealed class TrayMenuForm : Form
 
     private void RunAndClose(Action act)
     {
+        // Close() disposes this menu, which destroys its window handle. BeginInvoke on this form then throws
+        // "Invoke or BeginInvoke cannot be called on a control until the window handle has been created."
+        // Post the action to the Windows Forms UI thread instead, so it still runs after the menu has closed.
+        // Only a Windows Forms context marshals back to that thread. Any other current context can run on the
+        // thread pool, so if this is not the Windows Forms context, run the action here: the click is already on the UI thread.
+        var ui = SynchronizationContext.Current as WindowsFormsSynchronizationContext;
         Close();
-        BeginInvoke(act);
+        if (ui != null) ui.Post(_ => act(), null);
+        else act();
     }
 
     private void LayoutAndPlace()

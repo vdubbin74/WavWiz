@@ -8,6 +8,31 @@ approximate for early builds.
 
 WavWiz is currently in **beta**. Breaking changes and rough edges are expected.
 
+## [0.9.6] - 2026-12-27 (beta)
+
+Changes since 0.9.3.
+
+### Added
+
+- **Jellyfin connector.** A Jellyfin library can be added as a remote library, and Home can show shelves from it.
+
+### Changed
+
+- **Installer.** On a PC that only had the player, Setup no longer offers the server. The option at the end of Setup opens the player.
+- **Devices.** Play all / Pause all is on Queues, not on Devices. On a phone, the queue buttons on Devices fit their words instead of stretching.
+- **Buttons.** Forget and the other bright or flat buttons use the quiet dark style with a thin theme outline, including the Done button in Input settings.
+- **Library tiles.** Tiles size themselves to the window again and match across Artists, Albums, Genres, Years and the other categories. Play-only tiles put the play button in the bottom right, like Home, and the artist buttons sit inside the circles so they are not cut off. Artist tiles show the saved artist photo when there is one. Genre and Years tiles on the Windows server show the multi-album collage again. Radio stations show a play button on hover.
+
+### Fixed
+
+- **Player window.** The Windows player window starts on the app's own thread, so it no longer stays on the loading screen and stops responding.
+- **Tray menu.** Clicking a tray menu item no longer crashes after the menu closes.
+- **Jukebox.** The page stays where you scrolled instead of jumping back to the top.
+- **Volume lock.** The older hidden volume limit moves onto the Volume Lock. Volume stops at the locked level, the locked bar is no longer grey, the lock follows the theme's indicator color, and sliders no longer flash on hover.
+- **Input settings.** The gain slider matches the volume sliders.
+- **Home shelf arrows.** Pressing an arrow again keeps moving a full page.
+- **Library.** Album favorites, the Library options button, back buttons, and restoring the Library tab and scroll position.
+
 ## [0.9.3] - 2026-12-26 (beta)
 
 Fixes since 0.9.2.

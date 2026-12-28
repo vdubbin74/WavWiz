@@ -71,7 +71,7 @@ export function installContextMenus(ctx) {
         { label: 'Add to queue in…', icon: 'queue', more: true, run: () => queueInMenu(LASTPT.x, LASTPT.y, n) },
         { label: 'Add to playlist…', icon: 'list', run: () => addToPlaylistPicker(LASTPT.x, LASTPT.y, { query: { artist: a, album: b } }) }, '-',
         { label: 'Go to artist', icon: 'users', run: () => findLib(a) },
-        { label: 'Favorite', icon: 'heart', run: () => api('/favorites', { method: 'PUT', body: { kind: 'album', artist: a, album: b, on: true } }).then(() => toast('Added to Favorites')).catch(e => toast(e.message, true)) }];
+        { label: 'Favorite', icon: 'heart', run: () => api('/favorites', { method: 'PUT', body: { kind: 'album', ref: (a || '') + '\u001f' + (b || ''), on: true } }).then(() => toast('Added to Favorites')).catch(e => toast(e.message, true)) }];
     }
     // radio
     const rd = t.closest('[data-act="playradio"]');
@@ -165,6 +165,22 @@ export function installContextMenus(ctx) {
     if (art && rate5) { const song = npSong(); if (song) { LASTPT.x = x; LASTPT.y = y; return rate5.open(song, { x, y, anchor: art }); } }
     let items = itemsFor(t); if (!items) return false;
     LASTPT.x = x; LASTPT.y = y;
+    // Keep the open playlist page in step when its own More menu renames or deletes that playlist.
+    const detail = t.closest?.('[data-act="plmenu"][data-pl]');
+    if (detail) {
+      const id = +detail.dataset.pl;
+      items = items.map(it => {
+        if (!it || (it.label !== 'Rename…' && it.label !== 'Delete playlist')) return it;
+        return { ...it, run: async () => {
+          await it.run();
+          if (!S.openPl || +S.openPl.id !== id) return;
+          const current = S.playlists.find(x => +x.id === id);
+          if (!current && it.label === 'Delete playlist') S.openPl = null;
+          else if (current && it.label === 'Rename…') S.openPl = { ...S.openPl, name: current.name };
+          refresh();
+        } };
+      });
+    }
     items = items.map(it => it && it.admin && !isAdmin() ? { ...it, run: () => needAdmin({ x, y }, 'Sign in as admin to do this.', it.run) } : it);
     if (isPhone()) sheet(items); else { pop(x, y, items); keys(); }
     return true;

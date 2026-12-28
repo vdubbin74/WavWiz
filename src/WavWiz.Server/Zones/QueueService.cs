@@ -256,6 +256,35 @@ public sealed class QueueService
     }
 
     // ---------------- Per-Speaker Volume Lock ----------------
+    /// <summary>Dec 27 2026 (Trevor): the older per-speaker Max volume (setting "volcap.{id}") is no longer shown anywhere in Devices,
+    /// yet a locked one still held the speaker down (WavWiz Server stayed at 75 % while its Volume Lock was off). Move each locked older
+    /// Max volume onto the visible per-speaker Volume Lock, then unlock the older setting so it cannot limit the speaker unseen.
+    /// New lock off: it turns on at the older cap. New lock already on: it keeps the lower of the two limits.
+    /// The saved volume is not rescaled: unlocking the older max only stops it scaling, the speaker keeps the level it plays at.
+    /// Zone caps ("gvolcap.{group}") are a separate, visible zone limit and are not touched. Runs once per start; a second run finds nothing locked.</summary>
+    public int MigrateOldSpeakerCaps()
+    {
+        int moved = 0;
+        foreach (var id in _db.Query("SELECT id FROM zone", r => r.GetInt64(0)).ToList())
+        {
+            var old = _zm.VolCapOf(id);
+            if (!old.Locked || old.Cap is not double oc || !double.IsFinite(oc)) continue;
+            // A locked older max of 0 % was already ignored (it pinned speakers at 0), and 100 % limits nothing: just unlock those.
+            if (oc > 0 && oc < 100)
+            {
+                double cap = Math.Clamp(Math.Round(oc, MidpointRounding.AwayFromZero), 1, 99);
+                var cur = SpeakerVolumeLockOf(id);
+                if (cur.Locked) cap = Math.Min(cap, Math.Clamp(Math.Round(cur.Ceiling, MidpointRounding.AwayFromZero), 0, 100));
+                _db.SetSetting("spkvollock." + id, JsonSerializer.Serialize(new SpeakerVolumeLockState { Locked = true, Ceiling = cap }));
+                var vol = _db.Scalar("SELECT volume FROM zone WHERE id=$i", ("$i", id));
+                if (vol != null && Convert.ToDouble(vol) > cap) _db.Exec("UPDATE zone SET volume=$v WHERE id=$i", ("$v", cap), ("$i", id));
+                moved++;
+            }
+            _db.SetSetting("volcap." + id, JsonSerializer.Serialize(new VolumeCap(old.Cap, false)));
+        }
+        return moved;
+    }
+
     public SpeakerVolumeLockState SpeakerVolumeLockOf(long deviceId)
     {
         try

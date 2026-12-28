@@ -14,10 +14,10 @@ public static class PlaybackApi
         // F176: source pill per row: local / remote (server display name; removed server -> "Remote") / radio. serverId only, never the stream URL / Location.
         (string Src, string Label, string? Sid) Source(QueueItem x)
         {
-            if (x.Origin == Features.KeepPlayingService.Origin) return ("keep", Features.KeepPlayingService.Label, x.Kind == "remote" ? Library.SubsonicService.ServerIdOf(x.Location) : null);   // Keep playing added it
+            if (x.Origin == Features.KeepPlayingService.Origin) return ("keep", Features.KeepPlayingService.Label, x.Kind == "remote" ? Library.RemoteLibraryHub.ServerIdOf(x.Location) : null);   // Keep playing added it
             if (x.Kind == "radio") return ("radio", "Radio", null);
             if (x.Kind != "remote") return ("local", "Local", null);
-            var sid = Library.SubsonicService.ServerIdOf(x.Location);
+            var sid = Library.RemoteLibraryHub.ServerIdOf(x.Location);
             labels ??= s.Remote?.Labels() ?? new();
             return ("remote", sid != null && labels.TryGetValue(sid, out var l) && !string.IsNullOrWhiteSpace(l) ? l : "Remote", sid);
         }
@@ -86,7 +86,7 @@ public static class PlaybackApi
                     var list = new List<QueueItem>();
                     if (b.Prop("songs") is JsonElement arr && arr.ValueKind == JsonValueKind.Array)
                         foreach (var x in arr.EnumerateArray().Take(5000)) if (x.Str("id") is { Length: > 0 } sgid)
-                            list.Add(Library.SubsonicService.Item(sid, sgid, x.Str("title") ?? "", x.Str("artist") ?? "", x.Str("album") ?? "", x.Long("durationMs") ?? 0, x.Str("coverArt"), (int?)x.Long("trackNo"), (int?)x.Long("year"), x.Str("genre")));
+                            list.Add(s.Remote.MakeItem(sid, sgid, x.Str("title") ?? "", x.Str("artist") ?? "", x.Str("album") ?? "", x.Long("durationMs") ?? 0, x.Str("coverArt"), (int?)x.Long("trackNo"), (int?)x.Long("year"), x.Str("genre")));
                     if (list.Count == 0) error = "no songs given";
                     return list;
                 }
@@ -322,7 +322,13 @@ public static class PlaybackApi
             var p = s.Db.Query("SELECT id,name FROM playlist WHERE id=$i", r => (Id: r.GetInt64(0), Name: r.GetString(1)), ("$i", id)).FirstOrDefault();
             if (p == default) return Ext.Bad("not found", 404);
             var items = PlaylistItems(s, id);
-            return Results.Json(new { id = p.Id, name = p.Name, items = items.Select((x, i) => new { index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, refId = x.RefId, location = x.Kind == "remote" ? x.Location : null, artUrl = x.Kind == "remote" ? x.ArtUrl : null }) });   // 0.8.3: location lets the client send a remote song back on reorder
+            var labels = s.Remote?.Labels() ?? new();
+            return Results.Json(new { id = p.Id, name = p.Name, items = items.Select((x, i) => {
+                string? rsid = x.Kind == "remote" ? Library.RemoteLibraryHub.ServerIdOf(x.Location) : null;
+                var (offline, removed) = rsid != null && s.Remote != null ? s.Remote.ServerStatus(rsid) : (false, false);
+                string? srcLabel = rsid == null ? null : (labels.TryGetValue(rsid, out var l) && !string.IsNullOrWhiteSpace(l) ? l : (removed ? "Removed" : "Remote"));
+                return new { index = i, kind = x.Kind, title = x.Title, artist = x.Artist, album = x.Album, durationMs = x.DurationMs, refId = x.RefId, location = x.Kind == "remote" ? x.Location : null, artUrl = x.Kind == "remote" ? x.ArtUrl : null, source = x.Kind == "remote" ? "remote" : x.Kind == "radio" ? "radio" : "local", sourceLabel = srcLabel, serverId = rsid, serverOffline = offline, serverRemoved = removed };
+            }) });
         }).Req(Role.View);
 
         g.MapPost("/playlists", async (HttpContext c) =>
@@ -365,7 +371,7 @@ public static class PlaybackApi
                 var k = e.Str("kind") ?? "track";
                 if (k == "remote")   // 0.8.3: {kind:"remote", location, title, artist, album, durationMs, artUrl}
                 {
-                    var loc = e.Str("location"); if (loc == null || !loc.StartsWith(Library.SubsonicService.Scheme)) return Ext.Bad("a remote item needs its location");
+                    var loc = e.Str("location"); if (loc == null || !Library.RemoteLibraryHub.IsRemoteLocation(loc)) return Ext.Bad("a remote item needs its location");
                     list.Add(new PlRow("remote", null, PlRow.RemoteJson(new QueueItem(0, "remote", loc, e.Str("title") ?? "Remote song", e.Str("artist") ?? "", e.Str("album") ?? "", e.Long("durationMs") ?? 0, null, null, null, e.Str("artUrl")))));
                     continue;
                 }
@@ -534,7 +540,7 @@ public static class PlaybackApi
                 using var doc = JsonDocument.Parse(json); var e = doc.RootElement;
                 string? P(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 int? I(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
-                var u = P("u"); if (u == null || !u.StartsWith(Library.SubsonicService.Scheme)) return null;
+                var u = P("u"); if (u == null || !Library.RemoteLibraryHub.IsRemoteLocation(u)) return null;
                 return new QueueItem(0, "remote", u, P("t") ?? "Remote song", P("ar") ?? "", P("al") ?? "", e.TryGetProperty("d", out var dv) && dv.ValueKind == JsonValueKind.Number && dv.TryGetInt64(out var dl) ? dl : 0, null, P("g"), I("y"), P("img"), I("n"));
             }
             catch (JsonException) { return null; }

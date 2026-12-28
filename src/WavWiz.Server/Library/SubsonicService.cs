@@ -12,10 +12,13 @@ namespace WavWiz.Server.Library;
 /// track table, so an unreachable server only dims its row; the local library is never touched.
 /// Queue items: Kind "remote", Location "subsonic:{serverId}:{songId}" (no secret in the saved queue); the stream URL is minted at play time.
 /// </summary>
-public sealed class SubsonicService
+public sealed partial class SubsonicService : IRemoteLibrary
 {
     public const string Key = "admin.subsonic.servers";
     public const string Scheme = "subsonic:";
+    public string Type => "subsonic";
+    string IRemoteLibrary.Scheme => Scheme;
+    public bool Owns(string serverId) => Get(serverId) != null;
     private const string ApiVersion = "1.16.1", Client = "WavWiz";
     public sealed record Saved(string Id, string Url, string User, string Secret, string? Label, bool Legacy, DateTimeOffset SavedAt);
 
@@ -43,7 +46,7 @@ public sealed class SubsonicService
     {
         var l = Load(); lock (_l)
             return l.Select(c => { var has = _state.TryGetValue(c.Id, out var st);
-                return (object)new { id = c.Id, url = c.Url, user = c.User, label = Display(c), savedAt = c.SavedAt, online = has && st.Error == null, checkedAt = has ? st.At : (DateTime?)null, lastError = has ? st.Error : null }; }).ToList();
+                return (object)new { id = c.Id, type = "subsonic", url = c.Url, user = c.User, label = Display(c), savedAt = c.SavedAt, online = has && st.Error == null, checkedAt = has ? st.At : (DateTime?)null, lastError = has ? st.Error : null }; }).ToList();
     }
 
     public static string? NormalizeUrl(string? url)
@@ -195,6 +198,15 @@ public sealed class SubsonicService
         return list;
     }
     /// <summary>"subsonic:{sid}:{songId}" → a fresh stream URL (new salt), or null when the server was removed / the password cannot be read.</summary>
+    public RemoteStream? Stream(string location) => StreamUrl(location) is { Length: > 0 } u ? new RemoteStream(u) : null;
+    public QueueItem MakeItem(string sid, string songId, string title, string artist, string album, long durMs, string? coverArt, int? trackNo = null, int? year = null, string? genre = null) => Item(sid, songId, title, artist, album, durMs, coverArt, trackNo, year, genre);
+    Task<object> IRemoteLibrary.Artists(string sid, CancellationToken ct) => Artists(sid);
+    Task<object> IRemoteLibrary.ArtistAlbums(string sid, string artistId, CancellationToken ct) => ArtistAlbums(sid, artistId);
+    Task<object> IRemoteLibrary.Albums(string sid, string type, int size, int offset, CancellationToken ct) => Albums(sid, type, size, offset);
+    Task<object> IRemoteLibrary.Album(string sid, string albumId, CancellationToken ct) => Album(sid, albumId);
+    Task<object> IRemoteLibrary.Search(string sid, string query, CancellationToken ct) => Search(sid, query);
+    Task<List<QueueItem>> IRemoteLibrary.AlbumItems(string sid, string albumId, CancellationToken ct) => AlbumItems(sid, albumId);
+    Task<List<QueueItem>> IRemoteLibrary.ArtistItems(string sid, string artistId, CancellationToken ct) => ArtistItems(sid, artistId);
     public string? StreamUrl(string location)
     {
         if (!location.StartsWith(Scheme)) return null; var rest = location[Scheme.Length..]; int c = rest.IndexOf(':'); if (c <= 0) return null;

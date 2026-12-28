@@ -10,7 +10,7 @@ internal sealed class PlayerApp : ApplicationContext
 {
     private readonly PlayerSettings _s; private readonly DpapiSecretStore _secrets = new(); private readonly StopwatchClock _clock = new();
     private readonly WasapiOutputProvider _outputs; private readonly WasapiMicProvider _mics; private readonly WasapiInputProvider _inputs; private System.Threading.Timer? _inputPoll; private string _inputSig = ""; private PlayerClient? _client; private readonly NotifyIcon _tray; private TrayMenuForm? _trayMenu;
-    private readonly CancellationTokenSource _cts = new(); private WebUiForm? _web; private readonly SynchronizationContext _ui = SynchronizationContext.Current ?? new SynchronizationContext();
+    private readonly CancellationTokenSource _cts = new(); private WebUiForm? _web; private readonly SynchronizationContext _ui; private readonly Control _uiThread;
     private readonly string _logPath = Path.Combine(PlayerSettings.Dir, "logs", "player.log");
 
     private readonly bool _showWindow; private MediaKeys? _media;
@@ -21,6 +21,13 @@ internal sealed class PlayerApp : ApplicationContext
     public PlayerApp(bool showWindow = true)
     {
         _showWindow = showWindow;
+        // Field initializers run before any window exists, so SynchronizationContext.Current is still empty there.
+        // A default context posts to the thread pool. That thread is not STA, so WebView2 fails with
+        // "Cannot change thread mode after it is set", and it does not pump messages, so the window stays Not Responding.
+        // Create a handle on this STA thread first, then keep the Windows Forms context that belongs to it.
+        _uiThread = new Control();
+        _ = _uiThread.Handle;
+        _ui = SynchronizationContext.Current as WindowsFormsSynchronizationContext ?? new WindowsFormsSynchronizationContext();
         _s = PlayerSettings.Load(); Directory.CreateDirectory(Path.GetDirectoryName(_logPath)!);
         // 0.3.5 J16: the tray Display size (the Player window's extra zoom on top of Windows scaling) is NOT the same setting as Settings >
         // Appearance size (the page's own Small / Default / Large); both multiplied. With the tray item gone, an old extra zoom could no longer be

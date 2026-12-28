@@ -29,6 +29,16 @@ export function phoneStepBtnHtml(d, dir) {
   return '<button type="button" class="spg-step" data-spgstep="' + dir + '" data-did="' + d.id + '" data-stop="1" aria-label="' + esc(lbl) + '" title="' + (dir < 0 ? 'Volume \u22121%' : 'Volume +1%') + '">' + (dir < 0 ? '\u2212' : '+') + '</button>';
 }
 
+// Dec 27 2026 (Trevor): Devices pages get a round Mute button on the right of each speaker volume row (under the options button).
+// Muted shows only as the glowing crossed-out speaker icon; there is no "Muted" word. Same mute setting as the speaker menu's Mute.
+const SPK_SVG5 = '<svg class="i" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.6 6.4a8 8 0 0 1 0 11.2"/></svg>';
+const MUTED_SVG5 = '<svg class="i" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke="none"/><path d="M16.5 9.5l5 5"/><path d="M21.5 9.5l-5 5"/></svg>';
+export function speakerMuteBtnHtml(d) {
+  const m = !!d?.muted, name = d?.name || 'speaker';
+  const title = (m ? 'Unmute ' : 'Mute ') + name;
+  return '<button type="button" class="spkmute5' + (m ? ' on' : '') + '" data-act="spkmute5" data-stop="1" data-did="' + esc(d?.id) + '" aria-pressed="' + (m ? 'true' : 'false') + '" aria-label="' + esc(title) + '" title="' + esc(title) + '">' + (m ? MUTED_SVG5 : SPK_SVG5) + '</button>';
+}
+
 export function speakerLockBtnHtml(did, cap) {
   const on = cap != null;
   const title = on ? 'Volume Lock on (max ' + cap + '% — click to unlock)' : 'Lock max volume at current level';
@@ -309,9 +319,9 @@ export function speakerChecklistHtml(S, I, isPhone) {
       '<div class="chk-spktop">' + sbox + speakerIconBadgeHtml(devFull, I, 15) +
       '<div class="chk-spkmeta"><b>' + esc(sp.name) + '</b><span class="chk-sub ' + (spIn ? 'on' : spBusy ? 'busy' : 'idle') + '">' + esc(subTxt) + '</span></div>' +
       '</div>' +
-      '<div class="chk-spkvol">' +
+      '<div class="chk-spkvol">' + speakerLockBtnHtml(did, cap) +
       volSliderHtml(volSp, 'class="pm-rng" min="0" max="100" data-act="spkvol" data-did="' + did + '" aria-label="' + esc(sp.name) + ' volume"', cap) +
-      '<span class="chk-pct">' + shownVol + '</span>' + speakerLockBtnHtml(did, cap) + '</div></div>';
+      '<span class="chk-pct">' + shownVol + '</span>' + speakerMuteBtnHtml(devFull) + '</div></div>';
   };
   // Dec 25 2026 (Trevor): group the speakers already checked for this queue at the top ("In this queue"), and put the others behind an
   // "Add speakers" dropdown that starts closed. Checking a speaker moves it up into the group; unchecking moves it back into the dropdown.
@@ -401,9 +411,9 @@ export function speakersGroupedHtml(S, I, opts = {}) {
       return '<div class="card pspk-card spg-card" role="button" tabindex="0" data-act="openspkdsp" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" data-tab="sound">' +
         '<div class="spg-ptop">' + speakerIconBadgeHtml(d, I, 16) +
         '<div class="grow spg-pmeta"><b>' + esc(d.name) + '</b><div class="spg-psub">' + online + tagStrip + '</div></div>' +
-        '<button type="button" class="ibtn sm" data-act="spkmenu" data-stop="1" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" title="Speaker options" aria-label="Options for ' + esc(d.name) + '">' + I('dots', 16) + '</button></div>' +
-        '<div class="row pspk-vol spg-pvol" style="gap:8px" data-stop="1">' + phoneStepBtnHtml(d, -1) + volSliderHtml(volD, 'class="pm-rng" min="0" max="100" data-act="spkvol" data-did="' + d.id + '" aria-label="' + esc(d.name) + ' volume"', cap) + phoneStepBtnHtml(d, 1) +
-        '<span class="chk-pct">' + shownVol + '%</span>' + speakerLockBtnHtml(d.id, cap) + '</div>' +
+        '<button type="button" class="ibtn sm" data-act="spkmenu" data-stop="1" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" title="Speaker options" aria-label="Options for ' + esc(d.name) + '">' + I('sliders', 16) + '</button></div>' +
+        '<div class="row pspk-vol spg-pvol" style="gap:8px" data-stop="1">' + speakerLockBtnHtml(d.id, cap) + phoneStepBtnHtml(d, -1) + volSliderHtml(volD, 'class="pm-rng" min="0" max="100" data-act="spkvol" data-did="' + d.id + '" aria-label="' + esc(d.name) + ' volume"', cap) + phoneStepBtnHtml(d, 1) +
+        '<span class="chk-pct">' + shownVol + '%</span>' + speakerMuteBtnHtml(d) + '</div>' +
         '</div>';
     }
 
@@ -413,11 +423,11 @@ export function speakersGroupedHtml(S, I, opts = {}) {
     return '<div class="card spk-card spg-card" role="button" tabindex="0" data-act="openspkdsp" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" data-tab="sound">' +
       speakerIconBadgeHtml(d, I, 18, ' spg-ico') +
       '<div class="spg-namecol"><b class="spg-nm" title="' + esc(d.name) + '">' + esc(d.name) + '</b><div class="dpc-sub">' + online + tagStrip + '</div></div>' +
-      '<div class="spk-cvol spg-vol" data-stop="1"><div class="row" style="gap:8px">' + I('vol', 15) +
+      '<div class="spk-cvol spg-vol" data-stop="1"><div class="row" style="gap:8px">' + speakerLockBtnHtml(d.id, cap) +
       volSliderHtml(volD, 'class="pm-rng spk-wheel" min="0" max="100" data-act="spkvol" data-did="' + d.id + '" aria-label="' + esc(d.name) + ' volume"', cap) +
       '</div></div>' +
-      '<div class="spg-ctl" data-stop="1"><span class="chk-pct">' + shownVol + '%</span>' + speakerLockBtnHtml(d.id, cap) +
-      '<button type="button" class="ibtn sm" data-act="spkmenu" data-stop="1" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" title="Speaker options" aria-label="Options for ' + esc(d.name) + '">' + I('dots', 16) + '</button>' +
+      '<div class="spg-ctl" data-stop="1"><span class="chk-pct">' + shownVol + '%</span>' + speakerMuteBtnHtml(d) +
+      '<button type="button" class="ibtn sm" data-act="spkmenu" data-stop="1" data-gid="' + esc(gid) + '" data-did="' + d.id + '" data-dev="' + d.id + '" title="Speaker options" aria-label="Options for ' + esc(d.name) + '">' + I('sliders', 16) + '</button>' +
       '</div>' +
       '</div>';
   };
@@ -431,14 +441,14 @@ export function speakersGroupedHtml(S, I, opts = {}) {
         '<button type="button" class="spg-tog" data-act="zcol" data-zid="' + g.id + '" aria-expanded="' + (!isCol) + '">' +
           '<span class="spg-chev">' + (isCol ? '▸' : '▾') + '</span>' +
           '<h3>' + esc(g.name) + '</h3>' +
-          '<span class="spg-cnt">' + cntLbl + '</span>' +
+          '<span class="spg-cnt spg-cntico" title="' + cntLbl + '">' + I('rooms', 16) + '<span>' + cntLbl.split(' ')[0] + '</span></span>' +
         '</button>' +
         '<div class="spg-acts">' +
           (() => { const zq = (S.qstate?.zones || []).find(z => z.id === g.id) || {}; const qn = zq.queueName || (zq.queueId ? (qById[String(zq.queueId)]?.name || 'Queue') : '');
             return '<button type="button" class="spg-zqpill' + (qn ? ' on' : '') + '" data-act="zpickqueue" data-zid="' + g.id + '" title="Queue for ' + esc(g.name) + '">' +
               (qn ? '<span class="q-dot"></span>' : '') + '<span class="spg-zqn">' + esc(qn || 'No queue') + '</span>' + I('down', 12) + '</button>'; })() +
           (phone || !canTalk ? '' : '<button type="button" class="btn sm ghost zd-talk5" data-act="talk" data-target="' + g.id + '">' + I('mic', 14) + 'Hold to talk</button>') +
-          '<button type="button" class="ibtn sm" data-act="zonemenu" data-id="' + g.id + '" title="Zone options" aria-label="Zone options for ' + esc(g.name) + '">' + I('dots', 16) + '</button>' +
+          '<button type="button" class="ibtn sm" data-act="zonemenu" data-id="' + g.id + '" title="Zone options" aria-label="Zone options for ' + esc(g.name) + '">' + I('sliders', 16) + '</button>' +
         '</div>' +
       '</header>' +
       (isCol ? '' : '<div class="spg-list">' + (spks.length ? spks.map(d => renderCard(d, g.id, g)).join('') : '<div class="spg-empty">No devices in this zone yet — use ••• to add one.</div>') + '</div>') +
@@ -453,7 +463,7 @@ export function speakersGroupedHtml(S, I, opts = {}) {
         '<button type="button" class="spg-tog" data-act="zcol" data-zid="ungrouped" aria-expanded="' + (!isCol) + '">' +
           '<span class="spg-chev">' + (isCol ? '▸' : '▾') + '</span>' +
           '<h3>Ungrouped</h3>' +
-          '<span class="spg-cnt">' + cntLbl + '</span>' +
+          '<span class="spg-cnt spg-cntico" title="' + cntLbl + '">' + I('rooms', 16) + '<span>' + cntLbl.split(' ')[0] + '</span></span>' +
         '</button>' +
       '</header>' +
       (isCol ? '' : '<div class="spg-list">' + ungrouped.map(d => renderCard(d, '')).join('') + '</div>') +

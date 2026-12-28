@@ -13,11 +13,12 @@ public sealed class FfmpegDecoder : IPcmDecoder, IReaderDone
     public string? Error { get; private set; }
     public string Path { get; }
 
-    public FfmpegDecoder(string ffmpeg, string path, long startMs = 0, int stallSeconds = 20, int rate = 48000)
+    public FfmpegDecoder(string ffmpeg, string path, long startMs = 0, int stallSeconds = 20, int rate = 48000, IReadOnlyList<string>? inputArgs = null)
     {
         Path = path;
         var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-nostdin", "-hide_banner", "-loglevel", "error" }) psi.ArgumentList.Add(a);
+        if (inputArgs != null) foreach (var a in inputArgs) psi.ArgumentList.Add(a);
         if (startMs > 0) { psi.ArgumentList.Add("-ss"); psi.ArgumentList.Add((startMs / 1000.0).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)); }
         foreach (var a in new[] { "-i", path, "-vn", "-sn", "-dn", "-f", "f32le", "-ac", "2", "-ar", rate.ToString(System.Globalization.CultureInfo.InvariantCulture), "pipe:1" }) psi.ArgumentList.Add(a);
         try { _p = Process.Start(psi) ?? throw new InvalidOperationException("ffmpeg did not start"); }
@@ -54,10 +55,11 @@ public sealed class FfmpegDecoder : IPcmDecoder, IReaderDone
         catch (OperationCanceledException) { }
         catch (Exception e) { Error ??= e.Message; }
         try { if (!_p.HasExited && !_cts.IsCancellationRequested) _p.WaitForExit(2000); } catch { }
-        if (Error == null && _p.HasExited && _p.ExitCode != 0 && _ring.Count == 0 && _stderr.Length > 0) Error = _stderr.Trim();
+        if (Error == null && _p.HasExited && _p.ExitCode != 0 && _ring.Count == 0 && _stderr.Length > 0) Error = ScrubSecrets(_stderr.Trim());
         _eof = true;
     }
 
+    public static string ScrubSecrets(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"Token=""[^""]*""", "Token=\"[REDACTED]\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     public int Read(Span<float> dst, int frames) => _ring.Read(dst, frames);
     public bool Finished => _eof && _ring.Count == 0;
     public int Buffered => _ring.Count;

@@ -238,9 +238,11 @@ public sealed class Conductor : IDisposable
             _radio = r; return r;
         }
         if (it.Kind == "remote")
-        {   // F164: Subsonic / OpenSubsonic song - the stream URL (fresh auth salt) is minted now, ffmpeg reads it like a file (seekable over HTTP ranges)
-            var url = RemoteResolver?.Invoke(it.Location) ?? throw new InvalidOperationException("the remote library for this song was removed");
-            return new FfmpegDecoder(_ffmpeg, url, startMs, stallSeconds: 30, rate: _openRate);
+        {   // F164 / Jellyfin: remote song - stream URL (+ optional auth headers for Jellyfin) minted at play time, ffmpeg decodes over HTTP ranges
+            var rs = RemoteStreamResolver?.Invoke(it.Location);
+            var url = rs?.Url ?? RemoteResolver?.Invoke(it.Location);
+            if (string.IsNullOrEmpty(url)) throw new InvalidOperationException(RemoteFailureReason?.Invoke(it.Location) ?? "the remote library for this song was removed");
+            return new FfmpegDecoder(_ffmpeg, url, startMs, stallSeconds: 30, rate: _openRate, inputArgs: rs?.BuildFfmpegInputArgs());
         }
         var dec = new FfmpegDecoder(_ffmpeg, it.Location, startMs, rate: _openRate);
         // 0.1.3 ReplayGain + iTunSMPB end trim (tags read off the stream thread)
@@ -250,6 +252,8 @@ public sealed class Conductor : IDisposable
 
     /// <summary>F164: "subsonic:{server}:{song}" → stream URL (set by the host to SubsonicService.StreamUrl).</summary>
     public static Func<string, string?>? RemoteResolver { get; set; }
+    public static Func<string, Library.RemoteStream?>? RemoteStreamResolver { get; set; }
+    public static Func<string, string?>? RemoteFailureReason { get; set; }
     /// <summary>Tests can swap the tag reader.</summary>
     public Func<string, TrackTags> TagReader { get; set; } = Loudness.Read;
     /// <summary>0.3.0: Settings > Playback > Crossfade, 0-12 s, 0 (off) by default.</summary>
@@ -693,7 +697,7 @@ public sealed class Conductor : IDisposable
                 if (kind == "track" && id != null) it = TracksToItems(new[] { id.Value }).FirstOrDefault();
                 else if (kind == "radio" && id != null) it = StationToItem(id.Value);
                 else if (kind == "radio" && e.TryGetProperty("u", out var up) && up.GetString() is { Length: > 0 } url) it = UrlItem(url, e.TryGetProperty("t", out var tp) ? tp.GetString() ?? "" : "");
-                else if (kind == "remote" && e.TryGetProperty("u", out var ru) && ru.GetString() is { Length: > 0 } rl && rl.StartsWith("subsonic:"))
+                else if (kind == "remote" && e.TryGetProperty("u", out var ru) && ru.GetString() is { Length: > 0 } rl && Library.RemoteLibraryHub.IsRemoteLocation(rl))
                 {
                     string? P(string n) => e.TryGetProperty(n, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
                     it = new QueueItem(0, "remote", rl, P("t") ?? "Remote song", P("ar") ?? "", P("al") ?? "", e.TryGetProperty("d", out var dv) && dv.TryGetInt64(out var dl) ? dl : 0, null, P("g"), e.TryGetProperty("y", out var yv) && yv.ValueKind == System.Text.Json.JsonValueKind.Number && yv.TryGetInt32(out var yi) ? yi : null, P("img"), e.TryGetProperty("n", out var nv) && nv.ValueKind == System.Text.Json.JsonValueKind.Number && nv.TryGetInt32(out var ni) ? ni : null);

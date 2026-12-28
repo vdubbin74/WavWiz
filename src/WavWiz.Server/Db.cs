@@ -180,6 +180,21 @@ public sealed class Db
         ALTER TABLE radio_station ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE radio_station ADD COLUMN last_played_at TEXT;
         """,
+        // v19 (Jellyfin remote library): cache & pending sync state for two-way remote favorites (Audio, MusicAlbum, MusicArtist).
+        """
+        CREATE TABLE IF NOT EXISTS remote_favorite (
+          server_id TEXT NOT NULL,
+          item_id   TEXT NOT NULL,
+          item_kind TEXT NOT NULL,
+          meta      TEXT NOT NULL,
+          is_fav    INTEGER NOT NULL,
+          local_updated_at TEXT,
+          remote_seen_at   TEXT,
+          pending   TEXT,
+          PRIMARY KEY (server_id, item_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_remote_favorite_pending ON remote_favorite(server_id, pending);
+        """,
     };
 
     public SqliteConnection Open()

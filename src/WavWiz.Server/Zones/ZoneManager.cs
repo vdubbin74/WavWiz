@@ -710,7 +710,22 @@ public sealed class ZoneManager
     {
         double zc = 100;
         foreach (var gid in _db.Query("SELECT group_id FROM zone_group_member WHERE device_id=$d", r => r.GetInt64(0), ("$d", deviceId)).ToList()) zc = Math.Min(zc, ZoneCeiling(gid));
-        return Math.Round(MaxOf(deviceId) * zc / 100, 2);
+        double cap = Math.Round(MaxOf(deviceId) * zc / 100, 2);
+        // Dec 27 2026: the visible per-speaker Volume Lock (spkvollock.{id}) is a hard ceiling on the saved volume too, so zone / queue /
+        // scene writes cannot raise a locked speaker past the level where its lock was set. Unlocking that lock removes this ceiling.
+        if (SpeakerLockCeiling(deviceId) is double lk) cap = Math.Min(cap, lk);
+        return cap;
+    }
+    /// <summary>The speaker's own Volume Lock ceiling (setting "spkvollock.{id}") when that lock is on; null when it is off.</summary>
+    public double? SpeakerLockCeiling(long deviceId)
+    {
+        var j = _db.Setting("spkvollock." + deviceId); if (string.IsNullOrWhiteSpace(j)) return null;
+        try
+        {
+            var st = System.Text.Json.JsonSerializer.Deserialize<SpeakerVolumeLockState>(j);
+            return st is { Locked: true } ? Math.Clamp(Math.Round(st.Ceiling, MidpointRounding.AwayFromZero), 0, 100) : null;
+        }
+        catch { return null; }
     }
     public string? SetVolCap(long id, double? cap, bool? locked)
     {

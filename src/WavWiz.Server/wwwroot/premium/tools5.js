@@ -26,10 +26,11 @@ export function installTools5(ctx) {
     if (S.libTool === 'rip' && phone()) S.libTool = 'tidy';
     const t = TOOLS[S.libTool]; if (!t) return '';
     const ph = phone(), made = madeTool(S.libTool), finding = made && tp.isFind() && (S.libTool === 'tags' || S.libTool === 'tidy');
-    const back = '<span class="chip" role="button" tabindex="0" data-t5="back">‹ Library</span>';
+    // Dec 27 2026 (Trevor): "‹ Library" is the same plain-text back link as "‹ Queues" on the Queue page, on its own line above the header (phone and desktop).
+    const back = '<span class="back-lnk qd5-back" role="button" tabindex="0" data-t5="back">‹ Library</span>';
     const title = finding ? 'Edit tags yourself' : t[0], sub = finding ? 'Find a song, then change its tags.' : (made && PHONE_SUB[S.libTool]) || t[1];
     const seg = finding ? '' : '<div class="seg t5seg' + (ph ? ' t5fit' : '') + '">' + Object.entries(TOOLS).filter(([k]) => k !== 'rip' || (S.status?.ripAllowed !== false && !ph)).map(([k, v]) => '<span' + (k === S.libTool ? ' class="on"' : '') + ' data-t5="open" data-v="' + k + '">' + v[0] + '</span>').join('') + '</div>';
-    return '<div class="t5' + (made ? ' t5tm' : '') + (made && !ph ? ' t5tmdesk' : '') + '">' + (ph ? '<div class="t5backrow">' + back + '</div>' : '') + '<div class="t5h">' + (ph ? '' : back) + '<div class="grow"><div class="eyebrow">Library tools</div><h1>' + title + '</h1><p class="dim">' + sub + '</p></div>' +
+    return '<div class="t5' + (made ? ' t5tm' : '') + (made && !ph ? ' t5tmdesk' : '') + '"><div class="t5backrow">' + back + '</div><div class="t5h"><div class="grow"><div class="eyebrow">Library tools</div><h1>' + title + '</h1><p class="dim">' + sub + '</p></div>' +
       seg + '</div>' +
       '<div class="' + (made ? 't5body t5tmbody' : 'glass t5body') + '" id="pmtool"></div></div>';
   }
@@ -44,8 +45,33 @@ export function installTools5(ctx) {
     let el = cache[k]; if (!el) { try { const v = t[2](S); el = cache[k] = v instanceof Node ? v : v.el; v.reload?.(); } catch (e) { host.textContent = 'Could not open ' + t[0] + ': ' + e.message; return; } }
     if (el.parentNode !== host) host.append(el);
   }
-  function open(k) { if (k === 'rip' && phone()) k = 'tidy'; tp.switched(); S.libTool = k; S.libTab = 'music'; render(); }   // Dec 14 2026 (Trevor): no CD ripper on the phone
-  function act(el) { const k = el.dataset.t5; if (k === 'back') { if (tp.back()) return; S.libTool = ''; return render(); } if (k === 'open') return open(el.dataset.v); }
+  // Dec 27 2026 (Trevor): opening a Library tool switched the Library to Music, so "‹ Library" came back to Music instead of the
+  // Playlists / Radio / Inputs tab he was on. Remember the tab (and the scroll position) before that switch, and put them back on "‹ Library".
+  let libReturn = null;
+  const shown = e => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) { if (n.style && n.style.display === 'none') return false; } return true; };
+  function libScrollers() {
+    const out = [...document.querySelectorAll('main.main, .pg')].filter(e => shown(e) && /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+    return out;
+  }
+  function rememberLibrary() {
+    libReturn = { tab: S.libTab || 'music', pill: S.libPill, win: [scrollX, scrollY],
+      els: libScrollers().map(e => [e, e.scrollTop]), tops: libScrollers().map(e => e.scrollTop) };
+  }
+  function restoreLibrary() {
+    const r = libReturn; libReturn = null; if (!r) return;
+    S.libTab = r.tab; if (r.pill !== undefined) S.libPill = r.pill;
+    render();
+    const put = () => {
+      r.els.forEach(([e, top]) => { if (e.isConnected && shown(e)) e.scrollTop = top; });
+      // a rebuilt page (other tabs are not kept parked like Music) gets the saved positions by matching scroll containers in order
+      const now = libScrollers();
+      if (r.tops.some(t => t > 0) && !now.some(e => e.scrollTop > 0)) now.forEach((e, i) => { if (r.tops[i]) e.scrollTop = r.tops[i]; });
+      if (r.win[1] || r.win[0]) scrollTo(r.win[0], r.win[1]);
+    };
+    put(); requestAnimationFrame(() => { put(); requestAnimationFrame(put); }); setTimeout(put, 120);
+  }
+  function open(k) { if (k === 'rip' && phone()) k = 'tidy'; if (!S.libTool) rememberLibrary(); tp.switched(); S.libTool = k; S.libTab = 'music'; render(); }   // Dec 14 2026 (Trevor): no CD ripper on the phone
+  function act(el) { const k = el.dataset.t5; if (k === 'back') { if (tp.back()) return; S.libTool = ''; if (libReturn) return restoreLibrary(); return render(); } if (k === 'open') return open(el.dataset.v); }
   const smart5 = installSmart5(ctx);
   async function tagEditor(ids, at, title) { await openTagEditor(S, ids, { title, onSaved: () => loadAll() }); }   // dlg5.js houses the dialog as a panel / sheet
   function smartEditor(sp, at) { smart5.open(sp || null, at); }

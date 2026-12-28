@@ -184,7 +184,9 @@ public sealed class ApprovalForm : Form
 public sealed class WebUiForm : Form
 {
     private static readonly Color Dark = Color.FromArgb(11, 13, 18);
-    private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(11, 13, 18) }; private readonly PlayerSettings _set; private string _url = "";
+    private WebView2 _web = NewWebView(); private readonly PlayerSettings _set; private string _url = "";
+    private static WebView2 NewWebView() => new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(11, 13, 18) };
+    private bool _initRunning; private int _initFails; private Panel? _failPanel;
     private FormBorderStyle _prevBorder; private FormWindowState _prevState; private bool _full; private bool _loadedOnce; private int _retries;
     private readonly System.Windows.Forms.Timer _watch = new() { Interval = 20000 };
     private readonly System.Windows.Forms.Timer _again = new();   // 0.6.9 #14: next try while the server is not answering yet
@@ -294,8 +296,10 @@ public sealed class WebUiForm : Form
 
     private async Task InitAsync()
     {
+        if (_initRunning || IsDisposed) return;
+        _initRunning = true;
         _url = UiAddress(_set);
-        if (_url.Length == 0) { ShowProblem("No WavWiz server is set up yet.", "Right-click the tray icon and choose 'Server & pairing...'."); return; }
+        if (_url.Length == 0) { _initRunning = false; ShowProblem("No WavWiz server is set up yet.", "Right-click the tray icon and choose 'Server & pairing...'."); return; }
         _watch.Start();
         try
         {
@@ -334,7 +338,7 @@ public sealed class WebUiForm : Form
             cw.ProcessFailed += (_, e) =>
             {
                 // the page's renderer or the GPU process died (graphics driver reset): reload once or twice, then explain instead of leaving a gray window
-                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { BeginInvoke(() => { OpenInBrowser(_url); Close(); }); return; }
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { BeginInvoke(() => { _ = RecoverEmbeddedViewAsync("The embedded browser process ended."); }); return; }
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.GpuProcessExited) { BeginInvoke(SyncWebView); return; }   // 0.3.2 F14: WebView2 restarts its GPU process; re-lay out the surface
                 if (_retries++ < 2) { try { BeginInvoke(() => cw.Navigate(_url)); } catch { } }
                 else BeginInvoke(() => ShowProblem("The WavWiz window stopped drawing.", "The page's display process ended (" + e.ProcessFailedKind + ")."));
@@ -346,11 +350,15 @@ public sealed class WebUiForm : Form
             await ClearCacheOnVersionChange(cw, folder);
             await EnsureWindowSession(cw);
             cw.Navigate(StartScreen != null ? UiUrl.WithScreen(_url, StartScreen) : _url);
+            _initFails = 0; HideFailPanel();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _watch.Stop(); OpenInBrowser(_url); Close();
+            _watch.Stop();
+            LogWindow("player window could not start its embedded view: " + ex);
+            await RecoverEmbeddedViewAsync(ex.GetType().Name + ": " + ex.Message);
         }
+        finally { _initRunning = false; }
     }
 
     /// <summary>
@@ -408,12 +416,90 @@ public sealed class WebUiForm : Form
         _again.Stop(); _again.Interval = (int)next.TotalMilliseconds; _again.Start();
     }
 
+
+    private static void LogWindow(string m)
+    {
+        try { var dir = Path.Combine(PlayerSettings.Dir, "logs"); Directory.CreateDirectory(dir); File.AppendAllText(Path.Combine(dir, "player.log"), $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {m}\n"); } catch { }
+    }
+
+    /// <summary>The embedded view failed to start, or its browser process ended. Keep this window, rebuild the view and try again.
+    /// The browser is opened only when the person chooses it (tray "Open in my web browser", or the link on the message in this window).</summary>
+    private async Task RecoverEmbeddedViewAsync(string why)
+    {
+        if (IsDisposed) return;
+        if (_initFails < 4)
+        {
+            _initFails++;
+            LogWindow($"player window: keeping the window and trying the embedded view again ({_initFails}/4): {why}");
+            ShowNativeMessage("Starting the WavWiz window…", "The player window is trying again. It will not open your web browser by itself.", retry: false);
+            try { await Task.Delay(600 * _initFails); } catch { }
+            if (IsDisposed) return;
+            RecreateWebView();
+            _initRunning = false;
+            await InitAsync();
+            return;
+        }
+        LogWindow("player window: the embedded view still could not start; the window stays open: " + why);
+        ShowNativeMessage("The WavWiz window could not start.", "The player window is still open. Press Try again, or open WavWiz in your web browser if you want to.", retry: true);
+    }
+
+    private void RecreateWebView()
+    {
+        try { Controls.Remove(_web); _web.Dispose(); } catch { }
+        _web = NewWebView();
+        Controls.Add(_web);
+        _web.SendToBack();
+        if (_failPanel is { IsDisposed: false }) _failPanel.BringToFront();
+    }
+
+    private void HideFailPanel()
+    {
+        if (_failPanel is { IsDisposed: false }) _failPanel.Visible = false;
+    }
+
+    private void ShowNativeMessage(string title, string detail, bool retry)
+    {
+        if (IsDisposed) return;
+        if (_failPanel == null || _failPanel.IsDisposed)
+        {
+            _failPanel = new Panel { Dock = DockStyle.Fill, BackColor = Dark };
+            Controls.Add(_failPanel);
+        }
+        _failPanel.Controls.Clear();
+        var box = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Dark, Padding = new Padding(24) };
+        box.Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = Color.FromArgb(232, 234, 240), Font = new Font("Segoe UI", 14f, FontStyle.Bold), MaximumSize = new Size(520, 0) });
+        box.Controls.Add(new Label { Text = detail, AutoSize = true, ForeColor = Color.FromArgb(232, 234, 240), Font = new Font("Segoe UI", 10f), MaximumSize = new Size(520, 0), Margin = new Padding(3, 10, 3, 10) });
+        if (retry)
+        {
+            var again = new Button { Text = "Try again", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(232, 234, 240), BackColor = Dark };
+            again.FlatAppearance.BorderColor = Color.FromArgb(255, 60, 0);
+            again.Click += async (_, _) => { _initFails = 0; HideFailPanel(); RecreateWebView(); await InitAsync(); };
+            var browser = new LinkLabel { Text = "Open in my browser", AutoSize = true, LinkColor = Color.FromArgb(255, 60, 0), ActiveLinkColor = Color.FromArgb(255, 120, 60), Margin = new Padding(3, 12, 3, 3) };
+            browser.Click += (_, _) => OpenInBrowser(_url);
+            box.Controls.Add(again);
+            box.Controls.Add(browser);
+        }
+        _failPanel.Controls.Add(box);
+        _failPanel.Visible = true;
+        _failPanel.BringToFront();
+        void Place() { box.Left = Math.Max(12, (_failPanel.ClientSize.Width - box.Width) / 2); box.Top = Math.Max(12, (_failPanel.ClientSize.Height - box.Height) / 2); }
+        _failPanel.Resize -= FailPanelResize; _failPanel.Resize += FailPanelResize;
+        Place();
+    }
+    private void FailPanelResize(object? sender, EventArgs e)
+    {
+        if (_failPanel == null || _failPanel.Controls.Count == 0) return;
+        var box = _failPanel.Controls[0];
+        box.Left = Math.Max(12, (_failPanel.ClientSize.Width - box.Width) / 2);
+        box.Top = Math.Max(12, (_failPanel.ClientSize.Height - box.Height) / 2);
+    }
+
     /// <summary>A plain, readable page inside the window (never a gray void) with Try again / Open in my browser.</summary>
     private void ShowProblem(string title, string detail)
     {
         if (IsDisposed) return;
         var cw = _web.CoreWebView2;
-        if (cw == null) { if (MessageBox.Show(this, title + "\n\n" + detail + "\n\nOpen WavWiz in your web browser instead?", WavWizInfo.DisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) OpenInBrowser(_url); Close(); return; }
+        if (cw == null) { ShowNativeMessage(title, detail, retry: true); return; }   // keep this window; the browser opens only if the person chooses the link
         string E(string x) => System.Net.WebUtility.HtmlEncode(x);
         var html = "<!doctype html><html><head><meta charset='utf-8'><style>body{background:#0b0d12;color:#e8eaf0;font:15px Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}"
             + "div{max-width:520px;border:1px solid #2a2f3a;padding:24px;border-radius:4px;background:#121620}a{display:inline-block;margin:14px 10px 0 0;padding:8px 14px;border:1px solid #FF3C00;color:#e8eaf0;text-decoration:none;border-radius:3px}</style></head>"
