@@ -115,7 +115,7 @@ network to the Pi (the receivers pick their own ports; `wavwiz-firewall.sh` prin
 
 - **Google Cast** (0.7.0): Nest speakers, Chromecast Audio, Cast TVs and soundbars appear in the **Cast speakers** card under Devices.
   The Cast device fetches the audio from the Pi over HTTP on port 47800, so allow it through any firewall.
-- **AirPlay** speakers (AirPlay 1; AirPlay 2 output is experimental and off by default). AirPlay 2 needs UDP ports 319/320: from 0.8.0 the
+- **AirPlay** speakers (AirPlay 1 and AirPlay 2, including Sonos; AirPlay 2 output is on by default). AirPlay 2 needs UDP ports 319/320: from 0.8.0 the
   systemd unit and the Docker image allow them (`CAP_NET_BIND_SERVICE`). For an older install, or a container that drops that capability,
   run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=319` on the host (or keep AirPlay 2 off).
 - **Windows WavWiz Players**, **phones and browsers** (including a browser on another Pi with a speaker).
@@ -164,6 +164,7 @@ Avahi-style socket held by a different user.
 - `Exec format error` / `cannot execute binary file`: you are on 32-bit Pi OS or used the x64 tarball. Use 64-bit OS + the arm64 tarball.
 - Speakers not found: check `network_mode: host` (Docker), that the Pi and the speakers are on the same network/VLAN, and that no firewall
   blocks UDP 5353. Diagnostics (Help > Diagnostics) shows the network checks.
+- Sonos speaker added but silent: once in a while a Sonos stays silent until it is removed and re-added, or rebooted.
 - Cast speaker added but silent: the speaker must reach `http://<pi-ip>:47800/` (firewall); and see the Cast notes in the Devices card.
 - Local speaker missing from Devices: Help > Diagnostics > "This machine's speakers (ALSA)" says why (no `/dev/snd` in the container, no libasound,
   `WAVWIZ_LOCAL_AUDIO=off`). Silent jack: `aplay -l` on the Pi should list the card; check `raspi-config` > Audio and the speaker's Output.

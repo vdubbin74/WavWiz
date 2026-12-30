@@ -73,5 +73,5 @@ Music and ordinary controls keep working over HTTP. The secure connection is req
 
 ## Limitations
 
-CD ripping is hidden. AirPlay 2 / Sonos speaker output is Windows-only (AirPlay 1 works). Network share passwords are not stored in the Windows login box; use [add-share](LINUX-SHARES.md) instead. 0.8.0: the tarball and `.deb` include the AirPlay 1 receiver and
+CD ripping is hidden. AirPlay 2 / Sonos speaker output works on Linux too and is on by default (AirPlay 1 also works). Network share passwords are not stored in the Windows login box; use [add-share](LINUX-SHARES.md) instead. 0.8.0: the tarball and `.deb` include the AirPlay 1 receiver and
 Spotify Connect, a USB mic on the server can calibrate, and a Linux PC or Pi can be a speaker with the [WavWiz Player](LINUX-PLAYER.md).

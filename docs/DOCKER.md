@@ -13,7 +13,7 @@ Docker is a **server only** build. It does not do everything the full Windows ap
 - **Headless:** no microphone on the Docker host (use a WavWiz Player PC's mic or a phone for calibration). Local speakers need `/dev/snd` (0.7.0).
 - **No CD ripping**, **no Windows share logins**.
 - **No audio inputs** (This PC · Speakers, Aux in, S/PDIF in, microphones as sources): they come only from the WavWiz Player on a Windows server PC, see [AUDIO-INPUTS.md](AUDIO-INPUTS.md). Announce from a phone or PC browser works.
-- **No AirPlay 2 / Sonos / HomePod output.**
+- **No HomePod / Apple TV output.**
 - **Windows Docker Desktop:** no real `network_mode: host`, so discovery (mDNS, AirPlay, Players finding the server) is weaker. Use published ports, see [Windows Docker Desktop (step-by-step)](#windows-docker-desktop-step-by-step).
 - **Want PC speakers or richer output?** Pair a Windows Player (or run the full Windows app).
 
@@ -189,7 +189,7 @@ Other env: `WAVWIZ_ADVERTISE_ADDRESS` (bridge mode, above), `WAVWIZ_SERVER_NAME`
 
 ### UDP 319/320 (AirPlay 2 timing) and `cap_drop: ALL`
 
-AirPlay 2 output (experimental, off by default) needs UDP ports 319 and 320, which are below 1024. From 0.8.0 the image gives the .NET host
+AirPlay 2 output (on by default) needs UDP ports 319 and 320, which are below 1024. From 0.8.0 the image gives the .NET host
 the file capability `cap_net_bind_service` (setcap), so the non-root `wavwiz` user can open them. A file capability only works if the
 container still has that capability in its bounding set. **`cap_drop: ALL` (or `--cap-drop ALL`) conflicts with it**: Linux then refuses
 to run the `dotnet` host at all ("Operation not permitted"), so the server does not start. If you drop all capabilities, add this one back:
@@ -248,7 +248,7 @@ Auto-update is off. `docker compose pull && docker compose up -d`. (Watchtower w
 
 ## Not on Linux
 
-Summary of [Limits vs the Windows app](#limits-vs-the-windows-app): CD ripping, audio inputs, AirPlay 2 / Sonos / HomePod **output**, the server's microphone (use a WavWiz Player PC's mic or a phone for calibration), Windows share logins; local speakers need `/dev/snd` (0.7.0). These are hidden or labelled in the UI.
+Summary of [Limits vs the Windows app](#limits-vs-the-windows-app): CD ripping, audio inputs, HomePod / Apple TV **output**, the server's microphone (use a WavWiz Player PC's mic or a phone for calibration), Windows share logins; local speakers need `/dev/snd` (0.7.0). These are hidden or labelled in the UI.
 
 ## Building the image (local / experimental)
 

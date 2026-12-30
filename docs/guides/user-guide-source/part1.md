@@ -33,7 +33,7 @@ The playback bar stays at the bottom as you browse. On a computer, it shows the 
 === first | Play your first music
 ### Quick start
 
-1. Open **Devices** and check that the device you want to hear is **Online**.
+1. Open **Devices** and check that the device you want to hear is **Online**. If it isn't listed yet, add it first; see **Add a device** on the next page.
 2. Open **Queue** and choose a queue, such as **Main Queue**. Select the device count on that queue to choose which devices play it.
 3. Open **Library**. Pick an album under **Music**, or choose a station under **Radio**.
 4. Start with a low volume. Select **Play** on the album, or use the play button on the album's cover.

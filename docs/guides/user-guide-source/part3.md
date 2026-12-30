@@ -215,7 +215,7 @@ In **Devices**, or at the top of **Settings** on a phone, choose:
 - **Plays audio** to use this phone as one of your WavWiz devices.
 - **Control only** to use the phone just as a remote for your other devices.
 
-If the phone is playing audio, tap the screen once if it asks you to start sound. Keep WavWiz open on an iPhone that's playing audio: iOS can stop web audio when the phone locks or you switch apps. For music that should continue with the phone locked, play it on other devices and use the phone in **Control only**, or send audio with AirPlay.
+If the phone is playing audio, tap the screen once if it asks you to start sound. On an iPhone that's playing audio, WavWiz keeps playing when the phone locks and shows music controls on the lock screen. Audio stops only if another app starts playing audio.
 
 ### Lock screen controls
 
